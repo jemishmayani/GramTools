@@ -37,6 +37,7 @@ fun GtIconButton(
 }
 
 /** Icon button that shows an on/off state with a tinted background. */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun GtToggleButton(
     @DrawableRes icon: Int,
