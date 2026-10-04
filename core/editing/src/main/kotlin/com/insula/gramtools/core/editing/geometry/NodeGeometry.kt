@@ -1,0 +1,130 @@
+package com.insula.gramtools.core.editing.geometry
+
+import com.insula.gramtools.core.model.GroupNode
+import com.insula.gramtools.core.model.Node
+import com.insula.gramtools.core.model.Project
+import com.insula.gramtools.core.model.Rect
+import com.insula.gramtools.core.model.ShapeNode
+import com.insula.gramtools.core.model.ShapeType
+import com.insula.gramtools.core.model.Vec2
+import com.insula.gramtools.core.model.valueAt
+import kotlin.math.abs
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.sqrt
+
+/**
+ * Maps a node's local box [0..width]×[0..height] into its parent's space.
+ * Same order as DocumentRenderer: translate(position) · rotate · scale · translate(−pivot·size).
+ */
+fun Node.localToParent(timeMs: Long = 0): Affine {
+    val p = transform.position.valueAt(timeMs)
+    val s = transform.scale.valueAt(timeMs)
+    val r = transform.rotation.valueAt(timeMs)
+    return Affine.translate(p.x.toDouble(), p.y.toDouble()) *
+        Affine.rotateDegrees(r.toDouble()) *
+        Affine.scale(s.x.toDouble(), s.y.toDouble()) *
+        Affine.translate(-(transform.pivot.x * size.width).toDouble(), -(transform.pivot.y * size.height).toDouble())
+}
+
+/** Maps a node's parent space into the artboard (identity for top-level layers). */
+fun Project.parentToArtboard(id: String, timeMs: Long = 0): Affine {
+    val path = pathTo(id) ?: return Affine.Identity
+    return path.dropLast(1).fold(Affine.Identity) { acc, ancestor -> acc * ancestor.localToParent(timeMs) }
+}
+
+/** Maps a node's local box into the artboard. */
+fun Project.localToArtboard(id: String, timeMs: Long = 0): Affine? {
+    val node = findNode(id) ?: return null
+    return parentToArtboard(id, timeMs) * node.localToParent(timeMs)
+}
+
+/** The four corners of [node]'s box after [toSpace], clockwise from top-left. */
+fun Node.corners(toSpace: Affine): List<Vec2> {
+    val w = size.width
+    val h = size.height
+    return listOf(Vec2(0f, 0f), Vec2(w, 0f), Vec2(w, h), Vec2(0f, h)).map(toSpace::map)
+}
+
+/** Axis-aligned bounds of points. */
+fun boundsOf(points: List<Vec2>): Rect {
+    require(points.isNotEmpty())
+    return Rect(points.minOf { it.x }, points.minOf { it.y }, points.maxOf { it.x }, points.maxOf { it.y })
+}
+
+fun Rect.union(other: Rect) = Rect(min(left, other.left), min(top, other.top), max(right, other.right), max(bottom, other.bottom))
+
+val Rect.centerX: Float get() = (left + right) / 2f
+val Rect.centerY: Float get() = (top + bottom) / 2f
+
+/** Axis-aligned bounds of a node on the artboard (rotation included). */
+fun Project.artboardBounds(id: String, timeMs: Long = 0): Rect? {
+    val node = findNode(id) ?: return null
+    return boundsOf(node.corners(parentToArtboard(id, timeMs) * node.localToParent(timeMs)))
+}
+
+/** Combined artboard bounds of several nodes, or null if none exist. */
+fun Project.artboardBounds(ids: Collection<String>, timeMs: Long = 0): Rect? =
+    ids.mapNotNull { artboardBounds(it, timeMs) }.reduceOrNull(Rect::union)
+
+/**
+ * Finds what is under [point] (artboard pixels). Returns the path from the top-level layer down to
+ * the deepest shape hit, so the caller can pick a top-level object or a child inside a group.
+ * Hidden, locked and fully transparent objects are skipped. [tolerance] (artboard pixels) widens
+ * the target for thin or small shapes.
+ */
+fun Project.hitTest(point: Vec2, tolerance: Float = 0f, timeMs: Long = 0): List<Node>? =
+    hitIn(layers, Affine.Identity, point, tolerance, timeMs)
+
+private fun hitIn(nodes: List<Node>, parent: Affine, point: Vec2, tolerance: Float, timeMs: Long): List<Node>? {
+    for (node in nodes.asReversed()) { // front-most first
+        if (node.hidden || node.locked || node.opacity.valueAt(timeMs) <= 0f) continue
+        val toArtboard = parent * node.localToParent(timeMs)
+        when (node) {
+            is GroupNode -> hitIn(node.children, toArtboard, point, tolerance, timeMs)?.let { return listOf(node) + it }
+            is ShapeNode -> {
+                val inverse = toArtboard.invert() ?: continue
+                val local = inverse.map(point)
+                // Convert the artboard tolerance into local units using the transform's average scale.
+                val localTolerance = tolerance / sqrt(abs(toArtboard.determinant)).toFloat().coerceAtLeast(1e-6f)
+                if (node.containsLocal(local, localTolerance)) return listOf(node)
+            }
+        }
+    }
+    return null
+}
+
+/** True if [p] (local coordinates) is inside the shape, grown by [tolerance]. */
+fun ShapeNode.containsLocal(p: Vec2, tolerance: Float = 0f): Boolean {
+    val w = size.width
+    val h = size.height
+    if (p.x < -tolerance || p.y < -tolerance || p.x > w + tolerance || p.y > h + tolerance) return false
+    return when (shape) {
+        ShapeType.ELLIPSE -> {
+            val rx = w / 2f + tolerance
+            val ry = h / 2f + tolerance
+            if (rx <= 0f || ry <= 0f) return false
+            val dx = (p.x - w / 2f) / rx
+            val dy = (p.y - h / 2f) / ry
+            dx * dx + dy * dy <= 1f
+        }
+        ShapeType.RECT -> {
+            val r = min(cornerRadius, min(w, h) / 2f)
+            if (r <= 0f) return true
+            // Inside a corner square: must also be inside that corner's circle.
+            val cx = when {
+                p.x < r -> r
+                p.x > w - r -> w - r
+                else -> return true
+            }
+            val cy = when {
+                p.y < r -> r
+                p.y > h - r -> h - r
+                else -> return true
+            }
+            val dx = p.x - cx
+            val dy = p.y - cy
+            sqrt(dx * dx + dy * dy) <= r + tolerance
+        }
+    }
+}
