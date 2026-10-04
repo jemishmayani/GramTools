@@ -72,7 +72,7 @@ class EditorStore(
             top.label == label && top.targetId == targetId &&
             now - top.timeMs <= mergeWindowMs
         if (merge) {
-            undoStack[undoStack.lastIndex] = top!!.copy(timeMs = now)
+            undoStack[undoStack.lastIndex] = top.copy(timeMs = now)
         } else {
             push(HistoryEntry(label, before, _selection.value, targetId, now))
         }
