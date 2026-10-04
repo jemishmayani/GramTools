@@ -5,6 +5,9 @@ on:
     branches: [main]
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -19,12 +22,35 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
 
       - name: Install Android SDK packages
-        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37" "build-tools;36.0.0" > /dev/null
+        shell: bash
+        run: |
+          SDKM="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          "$SDKM" --list 2>/dev/null | grep -E 'platforms;android-3[6-9]' | sort -u > sdk-platforms.txt || true
+          cat sdk-platforms.txt
+          "$SDKM" --install "platforms;android-37.0" "build-tools;36.0.0" > /dev/null 2>&1 \
+            || "$SDKM" --install "platforms;android-37" "build-tools;36.0.0" > /dev/null 2>&1 \
+            || echo "Explicit install failed; the Android Gradle plugin will try to download the platform."
 
       - name: Build debug APK
-        run: ./gradlew assembleDebug --stacktrace
+        shell: bash
+        run: ./gradlew assembleDebug --stacktrace 2>&1 | tee build.log
 
       - uses: actions/upload-artifact@v4
         with:
           name: GramTools-debug-apk
           path: app/build/outputs/apk/debug/app-debug.apk
+
+      # Publishes the build log to the ci-log branch so it can be reviewed in chat.
+      - name: Publish build log
+        if: always()
+        shell: bash
+        run: |
+          mkdir -p /tmp/ci
+          cp build.log sdk-platforms.txt /tmp/ci/ 2>/dev/null || true
+          cd /tmp/ci
+          git init -q -b ci-log
+          git config user.name "github-actions"
+          git config user.email "github-actions@users.noreply.github.com"
+          git add -A
+          git commit -q -m "CI log for ${GITHUB_SHA}" || exit 0
+          git push -q -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${GITHUB_REPOSITORY}.git" ci-log
