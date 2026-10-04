@@ -22,5 +22,7 @@ dependencies {
     implementation(project(":core:render"))
     implementation(libs.androidx.lifecycle.runtime.compose)
     implementation(libs.androidx.lifecycle.viewmodel.compose)
+    implementation(libs.androidx.lifecycle.viewmodel.savedstate)
+    testImplementation(libs.kotlin.test.junit)
     implementation(libs.kotlinx.coroutines.core)
 }

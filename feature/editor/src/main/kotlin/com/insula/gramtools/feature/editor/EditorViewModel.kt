@@ -1,6 +1,8 @@
 package com.insula.gramtools.feature.editor
 
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
+import com.insula.gramtools.core.model.Vec2
 import androidx.lifecycle.viewModelScope
 import com.insula.gramtools.core.editing.Command
 import com.insula.gramtools.core.editing.EditorStore
@@ -38,6 +40,7 @@ class EditorViewModel(
     private val sessionLock: SessionLock,
     private val appScope: CoroutineScope,
     private val performance: PerformanceLog? = null,
+    private val savedState: SavedStateHandle = SavedStateHandle(),
 ) : ViewModel() {
     private val openStartedAt = android.os.SystemClock.elapsedRealtime()
 
@@ -111,12 +114,81 @@ class EditorViewModel(
         }
     }
 
+    // --- Viewport (editor-only; survives rotation and process death) ---
+
+    private val _viewport = MutableStateFlow(
+        savedState.get<FloatArray>(KEY_VIEWPORT)?.takeIf { it.size == 3 }?.let { Viewport(it[0], it[1], it[2]) },
+    )
+    val viewport: StateFlow<Viewport?> = _viewport.asStateFlow()
+
+    /** While true, the viewport re-fits whenever the view size changes. */
+    private var fitted: Boolean = savedState[KEY_FITTED] ?: true
+    private var viewW = 0f
+    private var viewH = 0f
+    private var fitMargin = 0f
+
+    private fun currentProject(): Project? = (state.value as? EditorState.Ready)?.store?.project?.value
+
+    fun onViewSize(width: Float, height: Float, margin: Float) {
+        if (width <= 0f || height <= 0f) return
+        val oldW = viewW
+        val oldH = viewH
+        viewW = width
+        viewH = height
+        fitMargin = margin
+        val v = _viewport.value
+        when {
+            v == null || fitted -> fit()
+            oldW > 0f -> {
+                // Keep the artboard point that was at the old center at the new center.
+                val center = v.toArtboard(Vec2(oldW / 2f, oldH / 2f))
+                setViewport(v.copy(panX = width / 2f - center.x * v.zoom, panY = height / 2f - center.y * v.zoom), fitted = false)
+            }
+        }
+    }
+
+    fun fit() {
+        val p = currentProject() ?: return
+        if (viewW <= 0f) return
+        setViewport(Viewport.fit(p.artboardWidth.toFloat(), p.artboardHeight.toFloat(), viewW, viewH, fitMargin), fitted = true)
+    }
+
+    /** Double-tap on empty canvas: fitted ↔ 100% around the tapped point. */
+    fun toggleFitAndActualSize(focus: Vec2) {
+        val v = _viewport.value ?: return
+        if (fitted) setViewport(Viewport.actualSize(v, focus), fitted = false) else fit()
+    }
+
+    fun actualSize() {
+        val v = _viewport.value ?: return
+        setViewport(Viewport.actualSize(v, Vec2(viewW / 2f, viewH / 2f)), fitted = false)
+    }
+
+    fun transformViewport(centroid: Vec2, panX: Float, panY: Float, zoom: Float) {
+        val v = _viewport.value ?: return
+        setViewport(v.panBy(panX, panY).zoomAround(centroid, zoom), fitted = false)
+    }
+
+    fun panViewport(dx: Float, dy: Float) {
+        val v = _viewport.value ?: return
+        setViewport(v.panBy(dx, dy), fitted = false)
+    }
+
+    private fun setViewport(v: Viewport, fitted: Boolean) {
+        _viewport.value = v
+        this.fitted = fitted
+        savedState[KEY_VIEWPORT] = floatArrayOf(v.zoom, v.panX, v.panY)
+        savedState[KEY_FITTED] = fitted
+    }
+
     private fun saveWithThumbnail(project: Project) {
         val saved = storage.save(project)
         runCatching { Thumbnails.write(Thumbnails.render(saved), storage.thumbnailFile(saved.id)) }
     }
 
     private companion object {
+        const val KEY_VIEWPORT = "viewport"
+        const val KEY_FITTED = "fitted"
         val TestColors = listOf(
             "#FFFFFFFF", "#FF111111", "#FFF4E1D2", "#FF1E3A8A", "#FFE11D48", "#FF0F766E", "#FFFACC15",
         ).map(Color::fromHex)
