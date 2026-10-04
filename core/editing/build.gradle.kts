@@ -16,4 +16,13 @@ kotlin {
 
 dependencies {
     api(project(":core:model"))
+    api(libs.kotlinx.coroutines.core)
+    testImplementation(libs.kotlin.test.junit)
+}
+
+tasks.test {
+    testLogging {
+        events("failed")
+        exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
+    }
 }
