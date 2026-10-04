@@ -43,9 +43,9 @@ fun GtToggleButton(
     @DrawableRes icon: Int,
     label: String,
     checked: Boolean,
-    onCheckedChange: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
+    onCheckedChange: (Boolean) -> Unit,
 ) {
     TooltipBox(
         positionProvider = TooltipDefaults.rememberTooltipPositionProvider(TooltipAnchorPosition.Above),

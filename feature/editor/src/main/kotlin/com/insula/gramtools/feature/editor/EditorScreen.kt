@@ -136,7 +136,7 @@ private fun ReadyContent(
                 EditorBottomBar {
                     GtToggleButton(
                         if (multiSelect) UiR.drawable.gt_check_box else UiR.drawable.gt_check_box_outline_blank,
-                        "Select multiple", multiSelect, vm::setMultiSelect,
+                        "Select multiple", multiSelect, onCheckedChange = vm::setMultiSelect,
                     )
                     if (selection.size == 1) {
                         GtToggleButton(UiR.drawable.gt_transform, "Position and size", panel == Panel.FRAME) {
