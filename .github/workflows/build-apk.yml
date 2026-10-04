@@ -22,18 +22,11 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
 
       - name: Install Android SDK packages
-        shell: bash
-        run: |
-          SDKM="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
-          "$SDKM" --list 2>/dev/null | grep -E 'platforms;android-3[6-9]' | sort -u > sdk-platforms.txt || true
-          cat sdk-platforms.txt
-          "$SDKM" --install "platforms;android-37.0" "build-tools;36.0.0" > /dev/null 2>&1 \
-            || "$SDKM" --install "platforms;android-37" "build-tools;36.0.0" > /dev/null 2>&1 \
-            || echo "Explicit install failed; the Android Gradle plugin will try to download the platform."
+        run: '"$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.0" "build-tools;36.0.0" > /dev/null'
 
-      - name: Build debug APK
+      - name: Run tests and build debug APK
         shell: bash
-        run: ./gradlew assembleDebug --stacktrace 2>&1 | tee build.log
+        run: ./gradlew test assembleDebug --stacktrace 2>&1 | tee build.log
 
       - uses: actions/upload-artifact@v4
         with:
@@ -46,7 +39,7 @@ jobs:
         shell: bash
         run: |
           mkdir -p /tmp/ci
-          cp build.log sdk-platforms.txt /tmp/ci/ 2>/dev/null || true
+          cp build.log /tmp/ci/ 2>/dev/null || true
           cd /tmp/ci
           git init -q -b ci-log
           git config user.name "github-actions"

@@ -1,0 +1,78 @@
+package com.insula.gramtools.core.model
+
+/** A project that uses every Phase 0 model type, for round-trip tests. */
+fun fullFixtureProject(): Project {
+    val red = Color.fromHex("#FFE53935")
+    val blue = Color.fromHex("#FF1E88E5")
+    return Project(
+        id = "project-1",
+        name = "Fixture",
+        createdAt = 1_700_000_000_000,
+        updatedAt = 1_700_000_100_000,
+        kind = ProjectKind.CAROUSEL,
+        slideSize = PixelSize(1080, 1350),
+        slides = listOf(Slide("s1"), Slide("s2"), Slide("s3")),
+        background = Fill.LinearGradient(
+            stops = listOf(GradientStop(0f, red), GradientStop(1f, blue)),
+            angleDegrees = 45f,
+        ),
+        layers = listOf(
+            ShapeNode(
+                id = "rect-1",
+                size = Size(1500f, 400f), // crosses the slide 1/2 boundary
+                transform = Transform(position = Animatable(Vec2(1080f, 675f))),
+                fill = Fill.Solid(Color.fromHex("#80FFFFFF")),
+                cornerRadius = 24f,
+                constraints = Constraints(Constraint.START, Constraint.END),
+            ),
+            GroupNode(
+                id = "group-1",
+                locked = true,
+                size = Size(300f, 300f),
+                transform = Transform(
+                    position = Animatable(
+                        Vec2(500f, 500f),
+                        listOf(
+                            Keyframe(0, Vec2(500f, 500f), Easing.EASE_OUT),
+                            Keyframe(1000, Vec2(800f, 500f)),
+                        ),
+                    ),
+                    rotation = Animatable(15f),
+                    scale = Animatable(Vec2(2f, 2f)),
+                    pivot = Vec2(0f, 0f),
+                ),
+                opacity = Animatable(1f, listOf(Keyframe(0, 0f), Keyframe(500, 1f, Easing.EASE_IN_OUT))),
+                children = listOf(
+                    ShapeNode(
+                        id = "ellipse-1",
+                        hidden = true,
+                        shape = ShapeType.ELLIPSE,
+                        size = Size(100f, 100f),
+                        transform = Transform(position = Animatable(Vec2(50f, 50f))),
+                        fill = Fill.RadialGradient(
+                            stops = listOf(GradientStop(0f, Color.White), GradientStop(1f, Color.Transparent)),
+                            center = Vec2(0.3f, 0.3f),
+                            radius = 0.8f,
+                        ),
+                    ),
+                ),
+            ),
+        ),
+        assets = mapOf(
+            "a1" to Asset("a1", AssetType.IMAGE, "abc.jpg", "abc123", 4000, 3000),
+        ),
+        timeline = Timeline(durationMs = 1000, fps = 30),
+    )
+}
+
+/** The smallest valid project. */
+fun minimalProject(): Project = Project(
+    id = "p",
+    name = "Minimal",
+    createdAt = 0,
+    updatedAt = 0,
+    kind = ProjectKind.POST,
+    slideSize = PixelSize(1080, 1080),
+    slides = listOf(Slide("s1")),
+    background = Fill.Solid(Color.White),
+)
