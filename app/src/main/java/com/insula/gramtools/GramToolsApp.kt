@@ -4,6 +4,8 @@ import android.app.Application
 import android.content.pm.ApplicationInfo
 import android.os.StrictMode
 import com.insula.gramtools.core.storage.AppSettings
+import com.insula.gramtools.core.storage.PerformanceLog
+import java.io.File
 import com.insula.gramtools.core.storage.ProjectStorage
 import com.insula.gramtools.core.storage.SessionLock
 import kotlinx.coroutines.CoroutineScope
@@ -33,6 +35,14 @@ class AppContainer(app: Application) {
 
     /** Outlives screens, so final saves always complete. Runs on the main thread. */
     val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+
+    val performance: PerformanceLog? =
+        if (BuildConfig.SHOW_PERFORMANCE) PerformanceLog(File(app.filesDir, "performance.json"), appScope) else null
+
+    val isDebugBuild = app.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0
+
+    /** True until the first activity is created in this process (cold start). */
+    var isColdStart = true
 
     val versionName: String = runCatching {
         app.packageManager.getPackageInfo(app.packageName, 0).versionName

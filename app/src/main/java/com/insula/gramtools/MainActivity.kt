@@ -2,6 +2,10 @@ package com.insula.gramtools
 
 import android.graphics.Color
 import android.os.Bundle
+import android.os.Process
+import android.os.SystemClock
+import android.view.View
+import android.view.ViewTreeObserver
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
@@ -19,6 +23,10 @@ class MainActivity : ComponentActivity() {
         installSplashScreen()
         super.onCreate(savedInstanceState)
         val container = (application as GramToolsApp).container
+        if (container.isColdStart && savedInstanceState == null) {
+            container.performance?.let { measureColdStart(it::recordColdStart) }
+        }
+        container.isColdStart = false
 
         setContent {
             val mode by container.settings.themeMode.collectAsStateWithLifecycle(initialValue = ThemeMode.SYSTEM)
@@ -37,5 +45,21 @@ class MainActivity : ComponentActivity() {
                 AppNavigation(container)
             }
         }
+    }
+
+    /** Process start to first drawn frame, the same span adb's "TotalTime" reports. */
+    private fun measureColdStart(record: (Long) -> Unit) {
+        val content = findViewById<View>(android.R.id.content)
+        content.viewTreeObserver.addOnDrawListener(object : ViewTreeObserver.OnDrawListener {
+            private var done = false
+            override fun onDraw() {
+                if (done) return
+                done = true
+                content.post {
+                    record(SystemClock.uptimeMillis() - Process.getStartUptimeMillis())
+                    content.viewTreeObserver.removeOnDrawListener(this)
+                }
+            }
+        })
     }
 }

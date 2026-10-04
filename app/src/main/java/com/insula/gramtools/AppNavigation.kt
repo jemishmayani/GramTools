@@ -33,6 +33,7 @@ fun AppNavigation(container: AppContainer) {
                 storage = container.storage,
                 sessionLock = container.sessionLock,
                 appScope = container.appScope,
+                performance = container.performance,
                 onBack = { nav.popBackStack() },
             )
         }
@@ -40,6 +41,8 @@ fun AppNavigation(container: AppContainer) {
             SettingsScreen(
                 settings = container.settings,
                 versionName = container.versionName,
+                performance = container.performance,
+                isDebugBuild = container.isDebugBuild,
                 onOpenLicenses = { nav.navigate(LicensesRoute) { launchSingleTop = true } },
                 onBack = { nav.popBackStack() },
             )

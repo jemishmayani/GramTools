@@ -24,14 +24,31 @@ jobs:
       - name: Install Android SDK packages
         run: '"$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.0" "build-tools;36.0.0" > /dev/null'
 
-      - name: Run tests and build debug APK
+      - name: Test, lint and build APKs
         shell: bash
-        run: ./gradlew test assembleDebug --stacktrace 2>&1 | tee build.log
+        run: ./gradlew test lint assembleDebug assembleRelease --stacktrace 2>&1 | tee build.log
+
+      - name: Check permissions
+        shell: bash
+        run: |
+          AAPT2="$ANDROID_HOME/build-tools/36.0.0/aapt2"
+          "$AAPT2" dump permissions app/build/outputs/apk/release/app-release.apk | tee -a build.log
+          # The only allowed entry is AndroidX's app-private receiver permission.
+          if "$AAPT2" dump permissions app/build/outputs/apk/release/app-release.apk \
+              | grep "uses-permission" | grep -v "DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION"; then
+            echo "Unexpected permission found" | tee -a build.log; exit 1
+          fi
+          echo "Permission check passed" | tee -a build.log
 
       - uses: actions/upload-artifact@v4
         with:
           name: GramTools-debug-apk
           path: app/build/outputs/apk/debug/app-debug.apk
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: GramTools-release-apk
+          path: app/build/outputs/apk/release/app-release.apk
 
       # Publishes the build log to the ci-log branch so it can be reviewed in chat.
       - name: Publish build log
@@ -41,6 +58,8 @@ jobs:
           mkdir -p /tmp/ci
           cp build.log /tmp/ci/ 2>/dev/null || true
           cp core/render/build/test-renders/*.png /tmp/ci/ 2>/dev/null || true
+          mkdir -p /tmp/ci/lint
+          find . -path "*/build/reports/lint-results*.txt" -exec sh -c 'cp "$1" /tmp/ci/lint/$(echo "$1" | cut -d/ -f2-3 | tr / -).txt' _ {} \; 2>/dev/null || true
           cd /tmp/ci
           git init -q -b ci-log
           git config user.name "github-actions"

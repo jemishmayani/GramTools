@@ -16,9 +16,25 @@ android {
         versionName = "0.1.0"
     }
 
+    signingConfigs {
+        // A fixed, non-secret test key so every build installs over the previous one.
+        // Phase 11 adds the real release key, which is never committed.
+        getByName("debug") {
+            storeFile = file("debug.keystore")
+            storePassword = "android"
+            keyAlias = "androiddebugkey"
+            keyPassword = "android"
+        }
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = false // R8 is configured in Phase 11
+            signingConfig = signingConfigs.getByName("debug") // test key until Phase 11
+        }
+        all {
+            // Phase 0 acceptance: on-device performance readout. Turned off in Phase 11.
+            buildConfigField("boolean", "SHOW_PERFORMANCE", "true")
         }
     }
 
@@ -29,6 +45,7 @@ android {
 
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 }
 

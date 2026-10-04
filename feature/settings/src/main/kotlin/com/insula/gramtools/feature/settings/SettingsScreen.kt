@@ -15,6 +15,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -27,6 +28,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.insula.gramtools.core.storage.AppSettings
+import com.insula.gramtools.core.storage.PerformanceLog
 import com.insula.gramtools.core.storage.ThemeMode
 import com.insula.gramtools.core.ui.GtIconButton
 import kotlinx.coroutines.launch
@@ -34,7 +36,14 @@ import com.insula.gramtools.core.ui.R as UiR
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun SettingsScreen(settings: AppSettings, versionName: String, onOpenLicenses: () -> Unit, onBack: () -> Unit) {
+fun SettingsScreen(
+    settings: AppSettings,
+    versionName: String,
+    performance: PerformanceLog?,
+    isDebugBuild: Boolean,
+    onOpenLicenses: () -> Unit,
+    onBack: () -> Unit,
+) {
     val theme by settings.themeMode.collectAsStateWithLifecycle(initialValue = ThemeMode.SYSTEM)
     val scope = rememberCoroutineScope()
     Scaffold(
@@ -45,7 +54,7 @@ fun SettingsScreen(settings: AppSettings, versionName: String, onOpenLicenses: (
             )
         },
     ) { padding ->
-        Column(Modifier.fillMaxSize().padding(padding)) {
+        Column(Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState())) {
             SectionLabel("Theme")
             ThemeMode.entries.forEach { mode ->
                 Row(
@@ -71,8 +80,49 @@ fun SettingsScreen(settings: AppSettings, versionName: String, onOpenLicenses: (
                 Modifier.padding(horizontal = 24.dp, vertical = 16.dp),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+            if (performance != null) {
+                HorizontalDivider(Modifier.padding(vertical = 8.dp))
+                PerformanceSection(performance, isDebugBuild)
+            }
         }
     }
+}
+
+/** Phase 0 acceptance readout. Medians of the last 10 samples against the spec's targets. */
+@Composable
+private fun PerformanceSection(performance: PerformanceLog, isDebugBuild: Boolean) {
+    val data by performance.data.collectAsStateWithLifecycle()
+    SectionLabel("Performance")
+    Column(Modifier.padding(horizontal = 24.dp)) {
+        val device = "${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL} · Android ${android.os.Build.VERSION.RELEASE}"
+        Text(device, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(
+            if (isDebugBuild) "Debug build: measure with the release build" else "Release build",
+            style = MaterialTheme.typography.bodySmall,
+            color = if (isDebugBuild) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        MetricRow("Cold start", PerformanceLog.median(data.coldStartsMs), data.coldStartsMs.size, targetMs = 1500)
+        MetricRow("Open project", PerformanceLog.median(data.projectOpensMs), data.projectOpensMs.size, targetMs = 500)
+        val pct = data.slowFramePercent
+        val framesOk = data.editorFrames > 0 && pct < 5.0
+        Text(
+            if (data.editorFrames == 0L) "Slow editor frames: no data yet"
+            else "Slow editor frames: ${"%.1f".format(pct)}% of ${data.editorFrames} (target < 5%) ${if (framesOk) "✓" else "✗"}",
+            style = MaterialTheme.typography.bodyMedium,
+            modifier = Modifier.padding(top = 8.dp),
+        )
+        TextButton(onClick = performance::reset, modifier = Modifier.padding(top = 4.dp)) { Text("Reset measurements") }
+    }
+}
+
+@Composable
+private fun MetricRow(label: String, medianMs: Long?, samples: Int, targetMs: Long) {
+    val text = if (medianMs == null) {
+        "$label: no data yet"
+    } else {
+        "$label: $medianMs ms median of $samples (target ≤ $targetMs) ${if (medianMs <= targetMs) "✓" else "✗"}"
+    }
+    Text(text, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 8.dp))
 }
 
 @Composable

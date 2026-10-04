@@ -10,6 +10,7 @@ import com.insula.gramtools.core.model.Project
 import com.insula.gramtools.core.render.Thumbnails
 import com.insula.gramtools.core.storage.Autosaver
 import com.insula.gramtools.core.storage.LoadResult
+import com.insula.gramtools.core.storage.PerformanceLog
 import com.insula.gramtools.core.storage.ProjectStorage
 import com.insula.gramtools.core.storage.SessionLock
 import kotlinx.coroutines.CoroutineScope
@@ -36,7 +37,9 @@ class EditorViewModel(
     private val storage: ProjectStorage,
     private val sessionLock: SessionLock,
     private val appScope: CoroutineScope,
+    private val performance: PerformanceLog? = null,
 ) : ViewModel() {
+    private val openStartedAt = android.os.SystemClock.elapsedRealtime()
 
     private val _state = MutableStateFlow<EditorState>(EditorState.Loading)
     val state: StateFlow<EditorState> = _state.asStateFlow()
@@ -68,6 +71,7 @@ class EditorViewModel(
                 withContext(Dispatchers.IO) { sessionLock.markOpen(projectId) }
                 viewModelScope.launch { store.project.drop(1).collect { saver.onChanged(it) } }
                 _state.value = EditorState.Ready(store)
+                performance?.recordProjectOpen(android.os.SystemClock.elapsedRealtime() - openStartedAt)
                 if (result.recoveredFromPrevious || crashedHere) _notice.value = "Recovered your last edits"
             }
             is LoadResult.NewerVersion ->

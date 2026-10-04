@@ -35,6 +35,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.insula.gramtools.core.editing.EditorStore
 import com.insula.gramtools.core.model.Project
 import com.insula.gramtools.core.render.DocumentRenderer
+import com.insula.gramtools.core.storage.PerformanceLog
 import com.insula.gramtools.core.storage.ProjectStorage
 import com.insula.gramtools.core.storage.SessionLock
 import com.insula.gramtools.core.ui.GtIconButton
@@ -48,11 +49,13 @@ fun EditorScreen(
     storage: ProjectStorage,
     sessionLock: SessionLock,
     appScope: CoroutineScope,
+    performance: PerformanceLog?,
     onBack: () -> Unit,
 ) {
     val vm: EditorViewModel = viewModel(key = projectId) {
-        EditorViewModel(projectId, storage, sessionLock, appScope)
+        EditorViewModel(projectId, storage, sessionLock, appScope, performance)
     }
+    if (performance != null) FrameMetricsRecorder(performance)
     val state by vm.state.collectAsStateWithLifecycle()
     val notice by vm.notice.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
@@ -137,4 +140,30 @@ private fun FailedContent(message: String, onBack: () -> Unit) {
         Spacer(Modifier.height(16.dp))
         TextButton(onClick = onBack) { Text("Back") }
     }
+}
+
+/** Counts editor frames slower than one 60 Hz frame while the editor is on screen. */
+@Composable
+private fun FrameMetricsRecorder(performance: PerformanceLog) {
+    val view = androidx.compose.ui.platform.LocalView.current
+    androidx.compose.runtime.DisposableEffect(view) {
+        val window = view.context.findActivity()?.window
+        var total = 0L
+        var slow = 0L
+        val listener = android.view.Window.OnFrameMetricsAvailableListener { _, metrics, _ ->
+            total++
+            if (metrics.getMetric(android.view.FrameMetrics.TOTAL_DURATION) > PerformanceLog.SLOW_FRAME_NS) slow++
+        }
+        window?.addOnFrameMetricsAvailableListener(listener, android.os.Handler(android.os.Looper.getMainLooper()))
+        onDispose {
+            runCatching { window?.removeOnFrameMetricsAvailableListener(listener) }
+            if (total > 0) performance.recordFrames(total, slow)
+        }
+    }
+}
+
+private tailrec fun android.content.Context.findActivity(): android.app.Activity? = when (this) {
+    is android.app.Activity -> this
+    is android.content.ContextWrapper -> baseContext.findActivity()
+    else -> null
 }
