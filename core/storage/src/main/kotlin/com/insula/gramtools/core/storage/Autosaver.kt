@@ -1,0 +1,68 @@
+package com.insula.gramtools.core.storage
+
+import com.insula.gramtools.core.model.Project
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+
+/**
+ * Saves the document [debounceMs] after the last change, and immediately on [flush]
+ * (call it when the app goes to background or the project closes).
+ *
+ * Call [onChanged] and [flush] from the thread that runs [scope] (the main thread in the app).
+ */
+class Autosaver(
+    private val scope: CoroutineScope,
+    private val ioDispatcher: CoroutineDispatcher,
+    private val debounceMs: Long = DEFAULT_DEBOUNCE_MS,
+    private val onError: (Throwable) -> Unit = {},
+    private val save: (Project) -> Unit,
+) {
+    private val mutex = Mutex()
+    private var pending: Project? = null
+    private var lastSaved: Project? = null
+    private var timer: Job? = null
+
+    /** True when there are changes not yet written to disk. */
+    val isDirty: Boolean get() = pending != null
+
+    fun onChanged(project: Project) {
+        if (project === lastSaved && pending == null) return
+        pending = project
+        timer?.cancel()
+        timer = scope.launch {
+            delay(debounceMs)
+            saveNow()
+        }
+    }
+
+    suspend fun flush() {
+        timer?.cancel()
+        timer = null
+        saveNow()
+    }
+
+    private suspend fun saveNow() = mutex.withLock {
+        val project = pending ?: return@withLock
+        pending = null
+        if (project === lastSaved) return@withLock
+        try {
+            // A save that has started always finishes, even if a newer change cancels the timer.
+            withContext(ioDispatcher + NonCancellable) { save(project) }
+            lastSaved = project
+        } catch (e: Exception) {
+            if (pending == null) pending = project // keep it for the next attempt
+            onError(e)
+        }
+    }
+
+    companion object {
+        const val DEFAULT_DEBOUNCE_MS = 1_500L
+    }
+}

@@ -1,0 +1,85 @@
+package com.insula.gramtools.core.storage
+
+import com.insula.gramtools.core.model.Project
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
+import java.io.IOException
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertSame
+import kotlin.test.assertTrue
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class AutosaverTest {
+    private val saved = mutableListOf<Project>()
+    private val errors = mutableListOf<Throwable>()
+    private var failNext = false
+
+    private fun TestScope.saver() = Autosaver(
+        scope = backgroundScope,
+        ioDispatcher = StandardTestDispatcher(testScheduler),
+        onError = { errors += it },
+    ) { project ->
+        if (failNext) { failNext = false; throw IOException("disk full") }
+        saved += project
+    }
+
+    @Test
+    fun savesOnceAfterChangesStop() = runTest {
+        val a = saver()
+        val p1 = testProject(color = 1); val p2 = testProject(color = 2); val p3 = testProject(color = 3)
+        a.onChanged(p1); advanceTimeBy(1_000)
+        a.onChanged(p2); advanceTimeBy(1_000)
+        a.onChanged(p3)
+        advanceTimeBy(1_499); runCurrent()
+        assertTrue(saved.isEmpty())
+        advanceTimeBy(2); runCurrent()
+        assertEquals(1, saved.size)
+        assertSame(p3, saved.single())
+        assertFalse(a.isDirty)
+    }
+
+    @Test
+    fun flushSavesImmediatelyAndOnlyWhenDirty() = runTest {
+        val a = saver()
+        a.flush()
+        assertTrue(saved.isEmpty())
+
+        val p = testProject()
+        a.onChanged(p)
+        a.flush()
+        assertEquals(listOf(p), saved)
+
+        advanceTimeBy(5_000); runCurrent()
+        assertEquals(1, saved.size) // timer was cancelled by flush
+    }
+
+    @Test
+    fun unchangedDocumentIsNotSavedAgain() = runTest {
+        val a = saver()
+        val p = testProject()
+        a.onChanged(p); a.flush()
+        a.onChanged(p); a.flush()
+        assertEquals(1, saved.size)
+    }
+
+    @Test
+    fun failedSaveIsRetried() = runTest {
+        val a = saver()
+        val p = testProject()
+        failNext = true
+        a.onChanged(p); a.flush()
+        assertTrue(saved.isEmpty())
+        assertEquals(1, errors.size)
+        assertTrue(a.isDirty)
+
+        a.flush()
+        assertEquals(listOf(p), saved)
+        assertFalse(a.isDirty)
+    }
+}

@@ -1,0 +1,152 @@
+package com.insula.gramtools.core.storage
+
+import com.insula.gramtools.core.model.Migration
+import com.insula.gramtools.core.model.ProjectJson
+import com.insula.gramtools.core.model.ProjectMigrator
+import org.junit.Rule
+import org.junit.rules.TemporaryFolder
+import java.io.File
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
+import kotlin.test.assertIs
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+class ProjectStorageTest {
+    @get:Rule val tmp = TemporaryFolder()
+
+    private var now = 1_000L
+    private fun storage(migrator: ProjectMigrator = ProjectMigrator.Default) =
+        ProjectStorage(tmp.root, clock = { now }, migrator = migrator)
+
+    private fun file(id: String, name: String) = File(tmp.root, "projects/$id/$name")
+
+    @Test
+    fun saveThenLoadReturnsSavedProject() {
+        val s = storage()
+        val saved = s.save(testProject())
+        assertEquals(1_000L, saved.updatedAt)
+        val result = assertIs<LoadResult.Loaded>(s.load("p1"))
+        assertEquals(saved, result.project)
+        assertFalse(result.recoveredFromPrevious)
+        assertNull(result.migratedFrom)
+    }
+
+    @Test
+    fun secondSaveKeepsPreviousCopy() {
+        val s = storage()
+        s.save(testProject(color = 1))
+        now = 2_000
+        s.save(testProject(color = 2))
+        assertTrue(file("p1", "project.prev.json").readText().contains("#00000001"))
+        assertTrue(file("p1", "project.json").readText().contains("#00000002"))
+        assertFalse(file("p1", "project.json.tmp").exists())
+    }
+
+    @Test
+    fun corruptCurrentFileRecoversFromPrevious() {
+        val s = storage()
+        s.save(testProject(color = 1)); s.save(testProject(color = 2))
+        file("p1", "project.json").writeText("{ truncated")
+        val result = assertIs<LoadResult.Loaded>(s.load("p1"))
+        assertTrue(result.recoveredFromPrevious)
+        assertEquals("#00000001", (result.project.background as com.insula.gramtools.core.model.Fill.Solid).color.toHex())
+    }
+
+    @Test
+    fun crashBetweenRotateAndRenameRecovers() {
+        val s = storage()
+        s.save(testProject(color = 1)); s.save(testProject(color = 2))
+        // Simulate: current moved to prev, tmp written but never renamed.
+        file("p1", "project.json").renameTo(file("p1", "project.json.tmp"))
+        val result = assertIs<LoadResult.Loaded>(s.load("p1"))
+        assertTrue(result.recoveredFromPrevious)
+        assertFalse(file("p1", "project.json.tmp").exists()) // leftover cleaned up
+    }
+
+    @Test
+    fun bothFilesCorruptReportsErrorAndTouchesNothing() {
+        val s = storage()
+        s.save(testProject()); s.save(testProject())
+        file("p1", "project.json").writeText("bad current")
+        file("p1", "project.prev.json").writeText("bad previous")
+        val before = File(tmp.root, "projects/p1").listFiles()!!.associate { it.name to it.readText() }
+
+        assertIs<LoadResult.Corrupt>(s.load("p1"))
+
+        val after = File(tmp.root, "projects/p1").listFiles()!!.associate { it.name to it.readText() }
+        assertEquals(before, after)
+    }
+
+    @Test
+    fun newerVersionIsRefusedAndUntouched() {
+        val s = storage()
+        s.save(testProject())
+        val f = file("p1", "project.json")
+        val newer = f.readText().replace("\"schemaVersion\":1", "\"schemaVersion\":99")
+        f.writeText(newer)
+        val result = assertIs<LoadResult.NewerVersion>(s.load("p1"))
+        assertEquals(99, result.fileVersion)
+        assertEquals(newer, f.readText())
+    }
+
+    @Test
+    fun migratedLoadBacksUpOriginal() {
+        storage().save(testProject())
+        val original = file("p1", "project.json").readText()
+        val v2 = ProjectMigrator(currentVersion = 2, migrations = mapOf(1 to Migration { it }))
+
+        val result = assertIs<LoadResult.Loaded>(storage(v2).load("p1"))
+        assertEquals(1, result.migratedFrom)
+        assertEquals(2, result.project.schemaVersion)
+        assertEquals(original, file("p1", "project.v1.bak.json").readText())
+    }
+
+    @Test
+    fun listReturnsNewestFirstFromMeta() {
+        val s = storage()
+        now = 1; s.save(testProject("a", "Older"))
+        now = 5; s.save(testProject("b", "Newer"))
+        val list = s.list()
+        assertEquals(listOf("b", "a"), list.map { it.id })
+        assertEquals(2, list.first().slideCount)
+    }
+
+    @Test
+    fun listRebuildsMissingMetaAndSkipsBrokenProjects() {
+        val s = storage()
+        s.save(testProject("ok"))
+        file("ok", "meta.json").delete()
+        File(tmp.root, "projects/broken").mkdirs()
+        File(tmp.root, "projects/broken/project.json").writeText("nope")
+
+        assertEquals(listOf("ok"), s.list().map { it.id })
+        assertTrue(file("ok", "meta.json").exists())
+    }
+
+    @Test
+    fun missingProjectAndDelete() {
+        val s = storage()
+        assertEquals(LoadResult.NotFound, s.load("ghost"))
+        s.save(testProject())
+        assertTrue(s.delete("p1"))
+        assertEquals(LoadResult.NotFound, s.load("p1"))
+        assertTrue(s.list().isEmpty())
+    }
+
+    @Test
+    fun unsafeIdsAreRejected() {
+        val s = storage()
+        for (bad in listOf("", "..", "a/b", "a\\b")) {
+            assertFailsWith<IllegalArgumentException>(bad) { s.projectDir(bad) }
+        }
+    }
+
+    @Test
+    fun savedFileIsCurrentSchema() {
+        storage().save(testProject())
+        assertTrue(file("p1", "project.json").readText().contains("\"schemaVersion\":${ProjectJson.CURRENT_SCHEMA_VERSION}"))
+    }
+}
