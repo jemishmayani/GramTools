@@ -23,7 +23,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -144,9 +144,9 @@ private fun ThemeMode.label() = when (this) {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun LicensesScreen(onBack: () -> Unit) {
-    val context = LocalContext.current
-    val interLicense = remember {
-        context.resources.openRawResource(UiR.raw.inter_ofl).bufferedReader().use { it.readText() }
+    val resources = LocalResources.current
+    val interLicense = remember(resources) {
+        resources.openRawResource(UiR.raw.inter_ofl).bufferedReader().use { it.readText() }
     }
     Scaffold(
         topBar = {

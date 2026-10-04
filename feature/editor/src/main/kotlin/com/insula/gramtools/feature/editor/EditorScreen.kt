@@ -109,6 +109,7 @@ private fun ReadyContent(
 }
 
 /** Shows the whole artboard fitted to the available space, drawn by the shared renderer. */
+@android.annotation.SuppressLint("UseKtx") // plain save/restore avoids a core-ktx dependency
 @Composable
 private fun ArtboardView(project: Project, modifier: Modifier) {
     val renderer = remember { DocumentRenderer() }
