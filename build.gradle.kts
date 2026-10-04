@@ -5,3 +5,16 @@ plugins {
     alias(libs.plugins.kotlin.compose) apply false
     alias(libs.plugins.kotlin.serialization) apply false
 }
+
+// Text lint reports for every Android module, published by CI for review.
+subprojects {
+    plugins.withId("com.android.base") {
+        extensions.configure<com.android.build.api.dsl.CommonExtension> {
+            lint {
+                textReport = true
+                abortOnError = true
+                warningsAsErrors = false
+            }
+        }
+    }
+}
