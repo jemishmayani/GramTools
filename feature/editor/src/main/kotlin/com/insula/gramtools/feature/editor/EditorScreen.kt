@@ -1,6 +1,10 @@
 package com.insula.gramtools.feature.editor
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -114,6 +118,8 @@ private fun ReadyContent(
     val viewport by vm.viewport.collectAsStateWithLifecycle()
     val rawSelection by store.selection.collectAsStateWithLifecycle()
     val multiSelect by vm.multiSelect.collectAsStateWithLifecycle()
+    val guides by vm.guides.collectAsStateWithLifecycle()
+    val snapping by vm.snapping.collectAsStateWithLifecycle()
     val selection = project.liveSelection(rawSelection)
     var panel by rememberSaveable { mutableStateOf(Panel.NONE) }
     if (selection.size != 1 && panel == Panel.FRAME) panel = Panel.NONE
@@ -133,6 +139,7 @@ private fun ReadyContent(
         bottomBar = {
             Column {
                 if (panel == Panel.FRAME && selection.size == 1) FramePanel(project, selection.single(), store)
+                if (panel == Panel.GUIDES) GuidesPanel(guides, snapping, vm::setGuides, vm::setSnapping)
                 EditorBottomBar {
                     GtToggleButton(
                         if (multiSelect) UiR.drawable.gt_check_box else UiR.drawable.gt_check_box_outline_blank,
@@ -146,6 +153,9 @@ private fun ReadyContent(
                     if (selection.isNotEmpty()) {
                         GtIconButton(UiR.drawable.gt_deselect, "Deselect", { store.setSelection(emptySet()) })
                     }
+                    GtToggleButton(UiR.drawable.gt_grid_on, "Grid and guides", panel == Panel.GUIDES) {
+                        panel = if (it) Panel.GUIDES else Panel.NONE
+                    }
                     GtIconButton(UiR.drawable.gt_fit_screen, "Fit to screen", vm::fit)
                     TextButton(onClick = vm::actualSize) {
                         Text(viewport?.let { "${(it.zoom * 100).roundToInt()}%" } ?: "", style = MaterialTheme.typography.labelLarge)
@@ -156,11 +166,54 @@ private fun ReadyContent(
         snackbarHost = { SnackbarHost(snackbar) },
         containerColor = MaterialTheme.colorScheme.surfaceContainer,
     ) { padding ->
-        EditorCanvas(project, viewport, selection, vm, store, Modifier.fillMaxSize().padding(padding))
+        val textMeasurer = rememberTextMeasurer()
+        val rulerLabel = MaterialTheme.typography.labelSmall.copy(color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 9.sp)
+        val tick = MaterialTheme.colorScheme.onSurfaceVariant
+        val rulerBg = MaterialTheme.colorScheme.surface
+        Column(Modifier.fillMaxSize().padding(padding)) {
+            if (guides.rulers) {
+                Row(Modifier.fillMaxWidth().height(RulerSize)) {
+                    Box(Modifier.size(RulerSize).background(rulerBg))
+                    Ruler(true, viewport, textMeasurer, rulerLabel, tick, rulerBg, Modifier.weight(1f).fillMaxHeight())
+                }
+            }
+            Row(Modifier.fillMaxWidth().weight(1f)) {
+                if (guides.rulers) Ruler(false, viewport, textMeasurer, rulerLabel, tick, rulerBg, Modifier.width(RulerSize).fillMaxHeight())
+                EditorCanvas(project, viewport, selection, guides, vm, store, Modifier.weight(1f).fillMaxHeight())
+            }
+        }
     }
 }
 
-private enum class Panel { NONE, FRAME }
+private val RulerSize = 20.dp
+
+private enum class Panel { NONE, FRAME, GUIDES }
+
+@Composable
+private fun GuidesPanel(
+    guides: GuideSettings,
+    snapping: Boolean,
+    onGuides: (GuideSettings) -> Unit,
+    onSnapping: (Boolean) -> Unit,
+) {
+    Surface(color = MaterialTheme.colorScheme.surface) {
+        Row(
+            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            GtToggleButton(UiR.drawable.gt_anchor, "Snapping", snapping, onCheckedChange = onSnapping)
+            GtToggleButton(UiR.drawable.gt_straighten, "Rulers", guides.rulers) { onGuides(guides.copy(rulers = it)) }
+            GtToggleButton(UiR.drawable.gt_padding, "Safe zones", guides.safeZones) { onGuides(guides.copy(safeZones = it)) }
+            GtToggleButton(UiR.drawable.gt_grid_3x3, "Thirds grid", guides.grid == GridMode.THIRDS) {
+                onGuides(guides.copy(grid = if (it) GridMode.THIRDS else GridMode.OFF))
+            }
+            GtToggleButton(UiR.drawable.gt_grid_4x4, "Fine grid", guides.grid == GridMode.FINE) {
+                onGuides(guides.copy(grid = if (it) GridMode.FINE else GridMode.OFF))
+            }
+        }
+    }
+}
 
 /** Exact position, size and rotation of one object, in its parent's pixels. */
 @Composable
@@ -230,6 +283,7 @@ private fun EditorCanvas(
     project: Project,
     viewport: Viewport?,
     selection: Set<String>,
+    guides: GuideSettings,
     vm: EditorViewModel,
     store: EditorStore,
     modifier: Modifier,
@@ -253,6 +307,9 @@ private fun EditorCanvas(
         rotationOffsetPx = with(density) { 28.dp.toPx() },
         dash = with(density) { PathEffect.dashPathEffect(floatArrayOf(6.dp.toPx(), 4.dp.toPx())) },
     )
+    val gridColor = MaterialTheme.colorScheme.secondary.copy(alpha = 0.35f)
+    val zoneColor = androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.28f)
+    val cropColor = androidx.compose.ui.graphics.Color.White.copy(alpha = 0.9f)
     val handler = remember(vm, store, density) {
         with(density) {
             EditorGestures(
@@ -262,7 +319,7 @@ private fun EditorCanvas(
                 handleRadiusPx = 24.dp.toPx(),
                 snapDistancePx = 8.dp.toPx(),
                 rotationOffsetPx = 28.dp.toPx(),
-                extraSnapLines = { emptyList<com.insula.gramtools.core.editing.SnapLine>() to emptyList() },
+                extraSnapLines = { guideSnapLines(store.project.value, vm.guides.value) },
                 onSnapEngaged = { haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove) },
                 onLongPressObject = { },
             )
@@ -296,6 +353,7 @@ private fun EditorCanvas(
             val x = v.toScreen(Vec2(project.slideRect(i).left, 0f)).x
             drawLine(slideLine, Offset(x, tl.y), Offset(x, tl.y + artSize.height), strokeWidth = 1.5f, pathEffect = style.dash)
         }
+        drawGuides(project, guides, v, gridColor, zoneColor, cropColor, style)
         drawGestureVisuals(project, visuals, v, style)
         drawSelection(project, selection, v, style)
         visuals.angle?.let { angle ->

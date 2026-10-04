@@ -129,6 +129,22 @@ class EditorViewModel(
     private val _visuals = MutableStateFlow(GestureVisuals.None)
     val visuals: StateFlow<GestureVisuals> = _visuals.asStateFlow()
 
+    private val _guides = MutableStateFlow(
+        GuideSettings(
+            grid = savedState.get<String>(KEY_GRID)?.let { runCatching { GridMode.valueOf(it) }.getOrNull() } ?: GridMode.OFF,
+            rulers = savedState[KEY_RULERS] ?: false,
+            safeZones = savedState[KEY_SAFE_ZONES] ?: false,
+        ),
+    )
+    val guides: StateFlow<GuideSettings> = _guides.asStateFlow()
+
+    fun setGuides(settings: GuideSettings) {
+        _guides.value = settings
+        savedState[KEY_GRID] = settings.grid.name
+        savedState[KEY_RULERS] = settings.rulers
+        savedState[KEY_SAFE_ZONES] = settings.safeZones
+    }
+
     fun setMultiSelect(enabled: Boolean) {
         _multiSelect.value = enabled
     }
@@ -229,6 +245,9 @@ class EditorViewModel(
         const val KEY_FITTED = "fitted"
         const val KEY_SELECTION = "selection"
         const val KEY_SNAPPING = "snapping"
+        const val KEY_GRID = "grid"
+        const val KEY_RULERS = "rulers"
+        const val KEY_SAFE_ZONES = "safe_zones"
         val TestColors = listOf(
             "#FFFFFFFF", "#FF111111", "#FFF4E1D2", "#FF1E3A8A", "#FFE11D48", "#FF0F766E", "#FFFACC15",
         ).map(Color::fromHex)
