@@ -164,7 +164,7 @@ class DocumentRendererTest {
             ),
         )
         val bmp = render(project(listOf(group)))
-        assertPixel(bmp, 35, 35, Color.fromHex("#FF808080"), 2)
+        assertPixel(bmp, 32, 32, Color.fromHex("#FF808080"), 2)
         // Overlap is NOT darker: the group fades as one image.
         assertPixel(bmp, 42, 42, Color.fromHex("#FF808080"), 2)
         assertPixel(bmp, 60, 60, white)
