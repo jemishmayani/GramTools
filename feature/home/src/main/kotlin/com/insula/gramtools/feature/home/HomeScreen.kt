@@ -1,0 +1,236 @@
+package com.insula.gramtools.feature.home
+
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.LargeFloatingActionButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LifecycleResumeEffect
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.insula.gramtools.core.model.ProjectKind
+import com.insula.gramtools.core.storage.ProjectStorage
+import com.insula.gramtools.core.ui.GtIconButton
+import com.insula.gramtools.core.ui.R as UiR
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun HomeScreen(
+    storage: ProjectStorage,
+    onOpenProject: (String) -> Unit,
+    onOpenSettings: () -> Unit,
+) {
+    val vm: HomeViewModel = viewModel { HomeViewModel(storage) }
+    val state by vm.state.collectAsStateWithLifecycle()
+    var showNewProject by rememberSaveable { mutableStateOf(false) }
+    var renaming by remember { mutableStateOf<ProjectItem?>(null) }
+    var deleting by remember { mutableStateOf<ProjectItem?>(null) }
+
+    LifecycleResumeEffect(Unit) {
+        vm.refresh()
+        onPauseOrDispose { }
+    }
+
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text("GramTools", style = MaterialTheme.typography.titleLarge) },
+                actions = { GtIconButton(UiR.drawable.gt_settings, "Settings", onOpenSettings) },
+            )
+        },
+        floatingActionButton = {
+            if (state.projects.isNotEmpty()) {
+                FloatingActionButton(onClick = { showNewProject = true }) {
+                    Icon(painterResource(UiR.drawable.gt_add), contentDescription = "New project")
+                }
+            }
+        },
+    ) { padding ->
+        Box(Modifier.fillMaxSize().padding(padding)) {
+            when {
+                state.loading -> Unit
+                state.projects.isEmpty() -> EmptyState(onCreate = { showNewProject = true })
+                else -> LazyVerticalGrid(
+                    columns = GridCells.Adaptive(150.dp),
+                    contentPadding = PaddingValues(16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(16.dp),
+                ) {
+                    items(state.projects, key = { it.meta.id }) { item ->
+                        ProjectCard(
+                            item = item,
+                            onOpen = { onOpenProject(item.meta.id) },
+                            onRename = { renaming = item },
+                            onDuplicate = { vm.duplicate(item.meta.id) },
+                            onDelete = { deleting = item },
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    if (showNewProject) {
+        NewProjectSheet(
+            onDismiss = { showNewProject = false },
+            onCreate = { project ->
+                showNewProject = false
+                vm.create(project, onOpenProject)
+            },
+        )
+    }
+
+    renaming?.let { item ->
+        RenameDialog(
+            initial = item.meta.name,
+            onDismiss = { renaming = null },
+            onConfirm = { name -> vm.rename(item.meta.id, name); renaming = null },
+        )
+    }
+
+    deleting?.let { item ->
+        AlertDialog(
+            onDismissRequest = { deleting = null },
+            title = { Text("Delete project?") },
+            text = { Text("\"${item.meta.name}\" will be permanently deleted.") },
+            confirmButton = {
+                TextButton(onClick = { vm.delete(item.meta.id); deleting = null }) { Text("Delete") }
+            },
+            dismissButton = { TextButton(onClick = { deleting = null }) { Text("Cancel") } },
+        )
+    }
+}
+
+@Composable
+private fun EmptyState(onCreate: () -> Unit) {
+    Column(
+        Modifier.fillMaxSize(),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+    ) {
+        LargeFloatingActionButton(onClick = onCreate) {
+            Icon(painterResource(UiR.drawable.gt_add), contentDescription = "New project", Modifier.size(36.dp))
+        }
+        Spacer(Modifier.height(16.dp))
+        Text("New project", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun ProjectCard(
+    item: ProjectItem,
+    onOpen: () -> Unit,
+    onRename: () -> Unit,
+    onDuplicate: () -> Unit,
+    onDelete: () -> Unit,
+) {
+    var menu by remember { mutableStateOf(false) }
+    val meta = item.meta
+    Column {
+        Box {
+            val shape = RoundedCornerShape(10.dp)
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .aspectRatio(meta.slideSize.width.toFloat() / meta.slideSize.height)
+                    .clip(shape)
+                    .background(MaterialTheme.colorScheme.surfaceVariant)
+                    .combinedClickable(onClick = onOpen, onLongClick = { menu = true }),
+            ) {
+                item.thumbnail?.let {
+                    Image(it, contentDescription = null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                }
+            }
+            DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                MenuItem("Rename", UiR.drawable.gt_edit) { menu = false; onRename() }
+                MenuItem("Duplicate", UiR.drawable.gt_content_copy) { menu = false; onDuplicate() }
+                MenuItem("Delete", UiR.drawable.gt_delete) { menu = false; onDelete() }
+            }
+        }
+        Spacer(Modifier.height(6.dp))
+        Text(meta.name, style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(
+            meta.subtitle(),
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+        )
+    }
+}
+
+@Composable
+private fun MenuItem(text: String, icon: Int, onClick: () -> Unit) {
+    DropdownMenuItem(
+        text = { Text(text) },
+        leadingIcon = { Icon(painterResource(icon), contentDescription = null) },
+        onClick = onClick,
+    )
+}
+
+private fun com.insula.gramtools.core.storage.ProjectMeta.subtitle(): String {
+    val format = when (kind) {
+        ProjectKind.CAROUSEL -> "$slideCount slides"
+        ProjectKind.STORY -> "Story"
+        ProjectKind.REEL -> "Reel"
+        ProjectKind.POST -> "${slideSize.width}×${slideSize.height}"
+    }
+    val ago = android.text.format.DateUtils.getRelativeTimeSpanString(
+        updatedAt, System.currentTimeMillis(), android.text.format.DateUtils.MINUTE_IN_MILLIS,
+    )
+    return "$format · $ago"
+}
+
+@Composable
+private fun RenameDialog(initial: String, onDismiss: () -> Unit, onConfirm: (String) -> Unit) {
+    var name by rememberSaveable { mutableStateOf(initial) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Rename") },
+        text = { OutlinedTextField(name, { name = it }, singleLine = true) },
+        confirmButton = {
+            TextButton(onClick = { onConfirm(name) }, enabled = name.isNotBlank()) { Text("Save") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+    )
+}

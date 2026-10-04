@@ -1,0 +1,89 @@
+package com.insula.gramtools.feature.home
+
+import android.graphics.BitmapFactory
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.insula.gramtools.core.model.Project
+import com.insula.gramtools.core.model.newId
+import com.insula.gramtools.core.render.Thumbnails
+import com.insula.gramtools.core.storage.LoadResult
+import com.insula.gramtools.core.storage.ProjectMeta
+import com.insula.gramtools.core.storage.ProjectStorage
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+data class ProjectItem(val meta: ProjectMeta, val thumbnail: ImageBitmap?)
+
+data class HomeState(val loading: Boolean = true, val projects: List<ProjectItem> = emptyList())
+
+class HomeViewModel(private val storage: ProjectStorage) : ViewModel() {
+    private val _state = MutableStateFlow(HomeState())
+    val state: StateFlow<HomeState> = _state.asStateFlow()
+
+    /** Thumbnails decoded so far, keyed by project id and updatedAt. */
+    private val thumbCache = mutableMapOf<Pair<String, Long>, ImageBitmap?>()
+
+    fun refresh() {
+        viewModelScope.launch {
+            val items = withContext(Dispatchers.IO) {
+                storage.list().map { meta ->
+                    val key = meta.id to meta.updatedAt
+                    val thumb = thumbCache.getOrPut(key) {
+                        BitmapFactory.decodeFile(storage.thumbnailFile(meta.id).path)?.asImageBitmap()
+                    }
+                    ProjectItem(meta, thumb)
+                }
+            }
+            _state.value = HomeState(loading = false, projects = items)
+        }
+    }
+
+    /** Saves a new project with its thumbnail, then reports its id. */
+    fun create(project: Project, onCreated: (String) -> Unit) {
+        viewModelScope.launch {
+            withContext(Dispatchers.IO) { saveWithThumbnail(project) }
+            onCreated(project.id)
+        }
+    }
+
+    fun rename(id: String, name: String) = editProject(id) { it.copy(name = name.trim()) }
+
+    fun duplicate(id: String) {
+        viewModelScope.launch {
+            withContext(Dispatchers.IO) {
+                val source = (storage.load(id) as? LoadResult.Loaded)?.project ?: return@withContext
+                val now = System.currentTimeMillis()
+                saveWithThumbnail(source.copy(id = newId(), name = "${source.name} copy", createdAt = now))
+            }
+            refresh()
+        }
+    }
+
+    fun delete(id: String) {
+        viewModelScope.launch {
+            withContext(Dispatchers.IO) { storage.delete(id) }
+            refresh()
+        }
+    }
+
+    private fun editProject(id: String, change: (Project) -> Project) {
+        viewModelScope.launch {
+            withContext(Dispatchers.IO) {
+                val project = (storage.load(id) as? LoadResult.Loaded)?.project ?: return@withContext
+                storage.save(change(project))
+            }
+            refresh()
+        }
+    }
+
+    private fun saveWithThumbnail(project: Project) {
+        val saved = storage.save(project)
+        runCatching { Thumbnails.write(Thumbnails.render(saved), storage.thumbnailFile(saved.id)) }
+    }
+}
