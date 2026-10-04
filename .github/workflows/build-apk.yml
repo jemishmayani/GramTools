@@ -40,6 +40,7 @@ jobs:
         run: |
           mkdir -p /tmp/ci
           cp build.log /tmp/ci/ 2>/dev/null || true
+          cp core/render/build/test-renders/*.png /tmp/ci/ 2>/dev/null || true
           cd /tmp/ci
           git init -q -b ci-log
           git config user.name "github-actions"
