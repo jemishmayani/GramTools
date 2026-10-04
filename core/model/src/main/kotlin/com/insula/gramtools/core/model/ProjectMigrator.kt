@@ -1,0 +1,45 @@
+package com.insula.gramtools.core.model
+
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+
+/** Upgrades a project file's JSON from version n to n + 1. Must be a pure function. */
+fun interface Migration {
+    fun migrate(project: JsonObject): JsonObject
+}
+
+/**
+ * Runs migrations in sequence on raw JSON. [migrations] maps each "from" version
+ * to the migration that upgrades it by one; every version below [currentVersion] needs one.
+ * The migrator sets schemaVersion itself after each step.
+ */
+class ProjectMigrator(
+    val currentVersion: Int,
+    private val migrations: Map<Int, Migration>,
+) {
+    init {
+        require(currentVersion >= 1) { "Current version must be at least 1" }
+        val missing = (1 until currentVersion).filter { it !in migrations }
+        require(missing.isEmpty()) { "Missing migrations from versions $missing" }
+        val extra = migrations.keys.filter { it !in 1 until currentVersion }
+        require(extra.isEmpty()) { "Unexpected migrations from versions $extra" }
+    }
+
+    fun migrate(project: JsonObject, fromVersion: Int): JsonObject {
+        require(fromVersion in 1..currentVersion) { "Cannot migrate from version $fromVersion" }
+        var json = project
+        for (version in fromVersion until currentVersion) {
+            json = migrations.getValue(version).migrate(json)
+            json = JsonObject(json + (ProjectJson.VERSION_KEY to JsonPrimitive(version + 1)))
+        }
+        return json
+    }
+
+    companion object {
+        /** The app's real migration chain. Add one entry per schema version bump. */
+        val Default = ProjectMigrator(
+            currentVersion = ProjectJson.CURRENT_SCHEMA_VERSION,
+            migrations = emptyMap(),
+        )
+    }
+}
