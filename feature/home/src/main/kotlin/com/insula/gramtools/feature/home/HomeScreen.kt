@@ -49,14 +49,7 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.insula.gramtools.core.model.ProjectKind
-import com.insula.gramtools.core.storage.PerfLog
 import com.insula.gramtools.core.storage.ProjectStorage
-import android.os.Process
-import android.os.SystemClock
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.withFrameNanos
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 import com.insula.gramtools.core.ui.GtIconButton
 import com.insula.gramtools.core.ui.R as UiR
 
@@ -64,7 +57,6 @@ import com.insula.gramtools.core.ui.R as UiR
 @Composable
 fun HomeScreen(
     storage: ProjectStorage,
-    perfLog: PerfLog,
     onOpenProject: (String) -> Unit,
     onOpenSettings: () -> Unit,
 ) {
@@ -73,16 +65,6 @@ fun HomeScreen(
     var showNewProject by rememberSaveable { mutableStateOf(false) }
     var renaming by remember { mutableStateOf<ProjectItem?>(null) }
     var deleting by remember { mutableStateOf<ProjectItem?>(null) }
-
-    // Cold start: process start until the project list is loaded and drawn.
-    LaunchedEffect(state.loading) {
-        if (!state.loading && !perfLog.coldStartRecorded) {
-            perfLog.coldStartRecorded = true
-            withFrameNanos { }
-            val ms = SystemClock.uptimeMillis() - Process.getStartUptimeMillis()
-            if (ms < 20_000) withContext(Dispatchers.IO) { perfLog.record(PerfLog.COLD_START_MS, ms.toDouble()) }
-        }
-    }
 
     LifecycleResumeEffect(Unit) {
         vm.refresh()

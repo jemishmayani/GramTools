@@ -36,14 +36,7 @@ import com.insula.gramtools.core.editing.EditorStore
 import com.insula.gramtools.core.model.Project
 import com.insula.gramtools.core.render.DocumentRenderer
 import com.insula.gramtools.core.storage.PerformanceLog
-import com.insula.gramtools.core.storage.PerfLog
 import com.insula.gramtools.core.storage.ProjectStorage
-import com.insula.gramtools.core.ui.FrameMonitor
-import android.os.SystemClock
-import androidx.compose.runtime.withFrameNanos
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import com.insula.gramtools.core.storage.SessionLock
 import com.insula.gramtools.core.ui.GtIconButton
 import kotlinx.coroutines.CoroutineScope
@@ -78,24 +71,7 @@ fun EditorScreen(
     when (val s = state) {
         EditorState.Loading -> Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background))
         is EditorState.Failed -> FailedContent(s.message, onBack)
-        is EditorState.Ready -> {
-            ReadyContent(s.store, snackbar, onBack, vm::cycleBackground)
-            // Project open: screen opened until the loaded artboard is drawn.
-            LaunchedEffect(Unit) {
-                withFrameNanos { }
-                val ms = SystemClock.uptimeMillis() - openedAt
-                withContext(Dispatchers.IO) { perfLog.record(PerfLog.OPEN_PROJECT_MS, ms.toDouble()) }
-            }
-            if (monitorFrames) {
-                FrameMonitor { frames, slow ->
-                    if (frames >= 60) {
-                        appScope.launch(Dispatchers.IO) {
-                            perfLog.record(PerfLog.SLOW_FRAME_PCT, slow * 100.0 / frames)
-                        }
-                    }
-                }
-            }
-        }
+        is EditorState.Ready -> ReadyContent(s.store, snackbar, onBack, vm::cycleBackground)
     }
 }
 

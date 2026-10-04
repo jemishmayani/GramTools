@@ -28,17 +28,6 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.insula.gramtools.core.storage.AppSettings
-import com.insula.gramtools.core.storage.MetricSummary
-import com.insula.gramtools.core.storage.PerfLog
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Switch
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 import com.insula.gramtools.core.storage.PerformanceLog
 import com.insula.gramtools.core.storage.ThemeMode
 import com.insula.gramtools.core.ui.GtIconButton
@@ -86,16 +75,11 @@ fun SettingsScreen(
                 "Licenses",
                 Modifier.fillMaxWidth().clickable(onClick = onOpenLicenses).padding(horizontal = 24.dp, vertical = 16.dp),
             )
-            // Tapping the version 5 times reveals the performance readout (Phase 0 acceptance check).
             Text(
                 "Version $versionName",
-                Modifier
-                    .fillMaxWidth()
-                    .clickable { versionTaps++ }
-                    .padding(horizontal = 24.dp, vertical = 16.dp),
+                Modifier.padding(horizontal = 24.dp, vertical = 16.dp),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            if (versionTaps >= 5) PerformanceSection(perfLog)
             if (performance != null) {
                 HorizontalDivider(Modifier.padding(vertical = 8.dp))
                 PerformanceSection(performance, isDebugBuild)
@@ -182,60 +166,6 @@ fun LicensesScreen(onBack: () -> Unit) {
                 style = MaterialTheme.typography.bodySmall,
                 modifier = Modifier.padding(top = 8.dp),
             )
-        }
-    }
-}
-
-private data class Target(val label: String, val limit: Double, val unit: String)
-
-private val Targets = mapOf(
-    PerfLog.COLD_START_MS to Target("Cold start", 1500.0, "ms"),
-    PerfLog.OPEN_PROJECT_MS to Target("Open project", 500.0, "ms"),
-    PerfLog.SLOW_FRAME_PCT to Target("Slow editor frames", 5.0, "%"),
-)
-
-@Composable
-private fun PerformanceSection(perfLog: PerfLog) {
-    val scope = rememberCoroutineScope()
-    var summary by remember { mutableStateOf<List<MetricSummary>>(emptyList()) }
-    var monitorFrames by remember { mutableStateOf(false) }
-    var refresh by remember { mutableIntStateOf(0) }
-    LaunchedEffect(refresh) {
-        withContext(Dispatchers.IO) {
-            summary = perfLog.summary()
-            monitorFrames = perfLog.isFrameMonitoringEnabled
-        }
-    }
-
-    HorizontalDivider(Modifier.padding(vertical = 8.dp))
-    SectionLabel("Performance (median of last 10)")
-    Column(Modifier.padding(horizontal = 24.dp)) {
-        Targets.forEach { (metric, target) ->
-            val m = summary.firstOrNull { it.metric == metric }
-            val text = if (m == null) {
-                "${target.label}: no data yet"
-            } else {
-                val pass = if (m.median <= target.limit) "PASS" else "FAIL"
-                "${target.label}: %.1f %s (target ≤ %.0f, max %.1f, %d runs) %s"
-                    .format(m.median, target.unit, target.limit, m.max, m.samples, pass)
-            }
-            Text(text, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(vertical = 4.dp))
-        }
-        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(vertical = 8.dp)) {
-            Text("Measure editor frames", Modifier.weight(1f))
-            Switch(checked = monitorFrames, onCheckedChange = { on ->
-                monitorFrames = on
-                scope.launch(Dispatchers.IO) { perfLog.setFrameMonitoring(on) }
-            })
-        }
-        Row(horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(12.dp)) {
-            OutlinedButton(onClick = { refresh++ }) { Text("Refresh") }
-            OutlinedButton(onClick = {
-                scope.launch {
-                    withContext(Dispatchers.IO) { perfLog.clear() }
-                    refresh++
-                }
-            }) { Text("Clear") }
         }
     }
 }

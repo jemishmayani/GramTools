@@ -47,6 +47,10 @@ android {
         compose = true
         buildConfig = true
     }
+    lint {
+        // targetSdk 36 is a deliberate choice (Play's current requirement); compileSdk is 37.
+        disable += "OldTargetApi"
+    }
 }
 
 dependencies {

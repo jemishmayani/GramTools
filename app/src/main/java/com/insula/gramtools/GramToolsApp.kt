@@ -4,7 +4,6 @@ import android.app.Application
 import android.content.pm.ApplicationInfo
 import android.os.StrictMode
 import com.insula.gramtools.core.storage.AppSettings
-import com.insula.gramtools.core.storage.PerfLog
 import com.insula.gramtools.core.storage.PerformanceLog
 import java.io.File
 import com.insula.gramtools.core.storage.ProjectStorage
@@ -33,7 +32,6 @@ class AppContainer(app: Application) {
     val storage = ProjectStorage(app.filesDir)
     val sessionLock = SessionLock(app.filesDir)
     val settings = AppSettings.create(app)
-    val perfLog = PerfLog(app.filesDir)
 
     /** Outlives screens, so final saves always complete. Runs on the main thread. */
     val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)

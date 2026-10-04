@@ -24,20 +24,21 @@ jobs:
       - name: Install Android SDK packages
         run: '"$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.0" "build-tools;36.0.0" > /dev/null'
 
-      - name: Test, lint and build
+      - name: Test, lint and build APKs
         shell: bash
         run: ./gradlew test lint assembleDebug assembleRelease --stacktrace 2>&1 | tee build.log
 
-      # Fails the build if the app asks for any permission. The only allowed entry is the
-      # app-private permission AndroidX adds to protect its own broadcast receivers.
       - name: Check permissions
         shell: bash
         run: |
-          APK=app/build/outputs/apk/release/app-release.apk
-          "$ANDROID_HOME/build-tools/36.0.0/aapt2" dump permissions "$APK" | tee permissions.txt
-          if grep "uses-permission" permissions.txt | grep -v "DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION"; then
-            echo "Unexpected permission found"; exit 1
+          AAPT2="$ANDROID_HOME/build-tools/36.0.0/aapt2"
+          "$AAPT2" dump permissions app/build/outputs/apk/release/app-release.apk | tee -a build.log
+          # The only allowed entry is AndroidX's app-private receiver permission.
+          if "$AAPT2" dump permissions app/build/outputs/apk/release/app-release.apk \
+              | grep "uses-permission" | grep -v "DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION"; then
+            echo "Unexpected permission found" | tee -a build.log; exit 1
           fi
+          echo "Permission check passed" | tee -a build.log
 
       - uses: actions/upload-artifact@v4
         with:
@@ -46,20 +47,19 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-          name: GramTools-release-test-apk
+          name: GramTools-release-apk
           path: app/build/outputs/apk/release/app-release.apk
 
-      # Publishes logs and review files to the ci-log branch so they can be read in chat.
+      # Publishes the build log to the ci-log branch so it can be reviewed in chat.
       - name: Publish build log
         if: always()
         shell: bash
         run: |
           mkdir -p /tmp/ci
-          cp build.log permissions.txt /tmp/ci/ 2>/dev/null || true
+          cp build.log /tmp/ci/ 2>/dev/null || true
           cp core/render/build/test-renders/*.png /tmp/ci/ 2>/dev/null || true
-          for r in $(find . -path "*/build/reports/lint-results-*.txt"); do
-            cp "$r" "/tmp/ci/lint-$(echo "$r" | cut -d/ -f2-3 | tr / -).txt"
-          done
+          mkdir -p /tmp/ci/lint
+          find . -path "*/build/reports/lint-results*.txt" -exec sh -c 'cp "$1" /tmp/ci/lint/$(echo "$1" | cut -d/ -f2-3 | tr / -).txt' _ {} \; 2>/dev/null || true
           cd /tmp/ci
           git init -q -b ci-log
           git config user.name "github-actions"

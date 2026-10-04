@@ -6,7 +6,6 @@ plugins {
     alias(libs.plugins.kotlin.serialization) apply false
 }
 
-
 // Text lint reports for every Android module, published by CI for review.
 subprojects {
     plugins.withId("com.android.library") {
