@@ -269,10 +269,11 @@ class DocumentRendererTest {
         canvas.scale(scale, scale)
         DocumentRenderer().render(canvas, p, region)
         // Slide boundaries are an editor overlay, drawn here only for review.
-        val line = android.graphics.Paint().apply { color = AColor.WHITE; strokeWidth = 1f }
+        // The canvas is already scaled, so draw in artboard pixels.
+        val line = android.graphics.Paint().apply { color = AColor.WHITE; strokeWidth = 4f }
         for (i in 1 until p.slides.size) {
-            val x = i * p.slideSize.width * scale
-            canvas.drawLine(x, 0f, x, bmp.height.toFloat(), line)
+            val x = (i * p.slideSize.width).toFloat()
+            canvas.drawLine(x, 0f, x, region.height, line)
         }
         val dir = File("build/test-renders").apply { mkdirs() }
         File(dir, "sample-carousel.png").outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
