@@ -23,6 +23,7 @@ fun AppNavigation(container: AppContainer) {
         composable<HomeRoute> {
             HomeScreen(
                 storage = container.storage,
+                perfLog = container.perfLog,
                 onOpenProject = { id -> nav.navigate(EditorRoute(id)) { launchSingleTop = true } },
                 onOpenSettings = { nav.navigate(SettingsRoute) { launchSingleTop = true } },
             )
@@ -33,6 +34,7 @@ fun AppNavigation(container: AppContainer) {
                 storage = container.storage,
                 sessionLock = container.sessionLock,
                 appScope = container.appScope,
+                perfLog = container.perfLog,
                 performance = container.performance,
                 onBack = { nav.popBackStack() },
             )
@@ -41,6 +43,7 @@ fun AppNavigation(container: AppContainer) {
             SettingsScreen(
                 settings = container.settings,
                 versionName = container.versionName,
+                perfLog = container.perfLog,
                 performance = container.performance,
                 isDebugBuild = container.isDebugBuild,
                 onOpenLicenses = { nav.navigate(LicensesRoute) { launchSingleTop = true } },
