@@ -3,6 +3,7 @@ package com.insula.gramtools.feature.editor
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import com.insula.gramtools.core.model.Vec2
+import com.insula.gramtools.core.editing.geometry.findNode
 import androidx.lifecycle.viewModelScope
 import com.insula.gramtools.core.editing.Command
 import com.insula.gramtools.core.editing.EditorStore
@@ -40,7 +41,7 @@ class EditorViewModel(
     private val sessionLock: SessionLock,
     private val appScope: CoroutineScope,
     private val performance: PerformanceLog? = null,
-    private val savedState: SavedStateHandle = SavedStateHandle(),
+    private val savedState: SavedStateHandle,
 ) : ViewModel() {
     private val openStartedAt = android.os.SystemClock.elapsedRealtime()
 
@@ -74,6 +75,7 @@ class EditorViewModel(
                 withContext(Dispatchers.IO) { sessionLock.markOpen(projectId) }
                 viewModelScope.launch { store.project.drop(1).collect { saver.onChanged(it) } }
                 _state.value = EditorState.Ready(store)
+                trackSelection(store)
                 performance?.recordProjectOpen(android.os.SystemClock.elapsedRealtime() - openStartedAt)
                 if (result.recoveredFromPrevious || crashedHere) _notice.value = "Recovered your last edits"
             }
@@ -111,6 +113,42 @@ class EditorViewModel(
         appScope.launch {
             saver.flush()
             withContext(Dispatchers.IO) { sessionLock.markClosed() }
+        }
+    }
+
+    // --- Selection and gesture visuals (editor-only) ---
+
+    /** Multi-select mode: taps add to the selection and drags on empty canvas draw a marquee. */
+    private val _multiSelect = MutableStateFlow(false)
+    val multiSelect: StateFlow<Boolean> = _multiSelect.asStateFlow()
+
+    private val _snapping = MutableStateFlow(savedState[KEY_SNAPPING] ?: true)
+    val snapping: StateFlow<Boolean> = _snapping.asStateFlow()
+
+    /** Snap lines, marquee and rotation angle shown while a gesture is in progress. */
+    private val _visuals = MutableStateFlow(GestureVisuals.None)
+    val visuals: StateFlow<GestureVisuals> = _visuals.asStateFlow()
+
+    fun setMultiSelect(enabled: Boolean) {
+        _multiSelect.value = enabled
+    }
+
+    fun setSnapping(enabled: Boolean) {
+        _snapping.value = enabled
+        savedState[KEY_SNAPPING] = enabled
+    }
+
+    fun setVisuals(visuals: GestureVisuals) {
+        _visuals.value = visuals
+    }
+
+    /** Restores the saved selection once the project is loaded, then keeps saving it. */
+    private fun trackSelection(store: com.insula.gramtools.core.editing.EditorStore) {
+        val saved = savedState.get<ArrayList<String>>(KEY_SELECTION).orEmpty()
+        val existing = saved.filter { id -> store.project.value.findNode(id) != null }
+        if (existing.isNotEmpty()) store.setSelection(existing.toSet())
+        viewModelScope.launch {
+            store.selection.collect { savedState[KEY_SELECTION] = ArrayList(it) }
         }
     }
 
@@ -189,6 +227,8 @@ class EditorViewModel(
     private companion object {
         const val KEY_VIEWPORT = "viewport"
         const val KEY_FITTED = "fitted"
+        const val KEY_SELECTION = "selection"
+        const val KEY_SNAPPING = "snapping"
         val TestColors = listOf(
             "#FFFFFFFF", "#FF111111", "#FFF4E1D2", "#FF1E3A8A", "#FFE11D48", "#FF0F766E", "#FFFACC15",
         ).map(Color::fromHex)

@@ -35,3 +35,25 @@ fun GtIconButton(
         }
     }
 }
+
+/** Icon button that shows an on/off state with a tinted background. */
+@Composable
+fun GtToggleButton(
+    @DrawableRes icon: Int,
+    label: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+) {
+    TooltipBox(
+        positionProvider = TooltipDefaults.rememberTooltipPositionProvider(TooltipAnchorPosition.Above),
+        tooltip = { PlainTooltip { Text(label) } },
+        state = rememberTooltipState(),
+        modifier = modifier,
+    ) {
+        androidx.compose.material3.FilledTonalIconToggleButton(checked = checked, onCheckedChange = onCheckedChange, enabled = enabled) {
+            Icon(painterResource(icon), contentDescription = label)
+        }
+    }
+}

@@ -1,6 +1,18 @@
 package com.insula.gramtools.feature.editor
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.text.drawText
+import androidx.compose.ui.text.rememberTextMeasurer
+import com.insula.gramtools.core.editing.Edits
+import com.insula.gramtools.core.editing.geometry.findNode
+import com.insula.gramtools.core.ui.GtToggleButton
+import com.insula.gramtools.core.ui.NumberField
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
@@ -101,6 +113,11 @@ private fun ReadyContent(
     val canUndo by store.canUndo.collectAsStateWithLifecycle()
     val canRedo by store.canRedo.collectAsStateWithLifecycle()
     val viewport by vm.viewport.collectAsStateWithLifecycle()
+    val rawSelection by store.selection.collectAsStateWithLifecycle()
+    val multiSelect by vm.multiSelect.collectAsStateWithLifecycle()
+    val selection = project.liveSelection(rawSelection)
+    var panel by rememberSaveable { mutableStateOf(Panel.NONE) }
+    if (selection.size != 1 && panel == Panel.FRAME) panel = Panel.NONE
 
     Scaffold(
         topBar = {
@@ -115,17 +132,61 @@ private fun ReadyContent(
             )
         },
         bottomBar = {
-            EditorBottomBar {
-                GtIconButton(UiR.drawable.gt_fit_screen, "Fit to screen", vm::fit)
-                TextButton(onClick = vm::actualSize) {
-                    Text(viewport?.let { "${(it.zoom * 100).roundToInt()}%" } ?: "", style = MaterialTheme.typography.labelLarge)
+            Column {
+                if (panel == Panel.FRAME && selection.size == 1) FramePanel(project, selection.single(), store)
+                EditorBottomBar {
+                    GtToggleButton(
+                        if (multiSelect) UiR.drawable.gt_check_box else UiR.drawable.gt_check_box_outline_blank,
+                        "Select multiple", multiSelect, vm::setMultiSelect,
+                    )
+                    if (selection.size == 1) {
+                        GtToggleButton(UiR.drawable.gt_transform, "Position and size", panel == Panel.FRAME) {
+                            panel = if (it) Panel.FRAME else Panel.NONE
+                        }
+                    }
+                    if (selection.isNotEmpty()) {
+                        GtIconButton(UiR.drawable.gt_deselect, "Deselect", { store.setSelection(emptySet()) })
+                    }
+                    GtIconButton(UiR.drawable.gt_fit_screen, "Fit to screen", vm::fit)
+                    TextButton(onClick = vm::actualSize) {
+                        Text(viewport?.let { "${(it.zoom * 100).roundToInt()}%" } ?: "", style = MaterialTheme.typography.labelLarge)
+                    }
                 }
             }
         },
         snackbarHost = { SnackbarHost(snackbar) },
         containerColor = MaterialTheme.colorScheme.surfaceContainer,
     ) { padding ->
-        EditorCanvas(project, viewport, vm, Modifier.fillMaxSize().padding(padding))
+        EditorCanvas(project, viewport, selection, vm, store, Modifier.fillMaxSize().padding(padding))
+    }
+}
+
+private enum class Panel { NONE, FRAME }
+
+/** Exact position, size and rotation of one object, in its parent's pixels. */
+@Composable
+private fun FramePanel(project: Project, id: String, store: EditorStore) {
+    val node = project.findNode(id) ?: return
+    val t = node.transform
+    val s = t.scale.value
+    val w = node.size.width * s.x
+    val h = node.size.height * s.y
+    val x = t.position.value.x - t.pivot.x * w
+    val y = t.position.value.y - t.pivot.y * h
+    fun edit(c: com.insula.gramtools.core.editing.Command) = store.dispatch("Position", c)
+    Surface(color = MaterialTheme.colorScheme.surface) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                NumberField("X", x, { edit(Edits.setFrame(id, x = it)) }, Modifier.weight(1f))
+                NumberField("Y", y, { edit(Edits.setFrame(id, y = it)) }, Modifier.weight(1f))
+                NumberField("°", t.rotation.value, { edit(Edits.setFrame(id, rotation = it)) }, Modifier.weight(1f), decimals = 1)
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                NumberField("W", w, { edit(Edits.setFrame(id, width = it)) }, Modifier.weight(1f))
+                NumberField("H", h, { edit(Edits.setFrame(id, height = it)) }, Modifier.weight(1f))
+                Spacer(Modifier.weight(1f))
+            }
+        }
     }
 }
 
@@ -162,20 +223,52 @@ private fun EditorBottomBar(content: @Composable RowScope.() -> Unit) {
 
 /**
  * The editable canvas: the artboard drawn by the shared renderer, then editor-only overlays
- * (slide boundaries), which never reach thumbnails or exports.
+ * (slide boundaries, selection, handles, snap lines), which never reach thumbnails or exports.
  */
 @android.annotation.SuppressLint("UseKtx") // plain save/restore avoids a core-ktx dependency
 @Composable
-private fun EditorCanvas(project: Project, viewport: Viewport?, vm: EditorViewModel, modifier: Modifier) {
+private fun EditorCanvas(
+    project: Project,
+    viewport: Viewport?,
+    selection: Set<String>,
+    vm: EditorViewModel,
+    store: EditorStore,
+    modifier: Modifier,
+) {
     val renderer = remember { DocumentRenderer() }
     val density = LocalDensity.current
+    val haptics = LocalHapticFeedback.current
+    val textMeasurer = rememberTextMeasurer()
+    val visuals by vm.visuals.collectAsStateWithLifecycle()
     val margin = with(density) { 24.dp.toPx() }
     val artboardEdge = MaterialTheme.colorScheme.outlineVariant
     val slideLine = MaterialTheme.colorScheme.secondary
-    val dash = remember(density) {
-        with(density) { PathEffect.dashPathEffect(floatArrayOf(6.dp.toPx(), 4.dp.toPx())) }
+    val labelStyle = MaterialTheme.typography.labelMedium.copy(color = MaterialTheme.colorScheme.onSecondary)
+    val labelBg = MaterialTheme.colorScheme.secondary
+    val style = OverlayStyle(
+        accent = MaterialTheme.colorScheme.secondary,
+        handleFill = androidx.compose.ui.graphics.Color.White,
+        marqueeFill = MaterialTheme.colorScheme.secondary.copy(alpha = 0.12f),
+        strokePx = with(density) { 1.5.dp.toPx() },
+        handleRadiusPx = with(density) { 6.dp.toPx() },
+        rotationOffsetPx = with(density) { 28.dp.toPx() },
+        dash = with(density) { PathEffect.dashPathEffect(floatArrayOf(6.dp.toPx(), 4.dp.toPx())) },
+    )
+    val handler = remember(vm, store, density) {
+        with(density) {
+            EditorGestures(
+                vm = vm,
+                store = store,
+                touchTolerancePx = 8.dp.toPx(),
+                handleRadiusPx = 24.dp.toPx(),
+                snapDistancePx = 8.dp.toPx(),
+                rotationOffsetPx = 28.dp.toPx(),
+                extraSnapLines = { emptyList<com.insula.gramtools.core.editing.SnapLine>() to emptyList() },
+                onSnapEngaged = { haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove) },
+                onLongPressObject = { },
+            )
+        }
     }
-    val handler = remember(vm) { ViewportGestures(vm) }
 
     Canvas(
         modifier
@@ -202,27 +295,23 @@ private fun EditorCanvas(project: Project, viewport: Viewport?, vm: EditorViewMo
         drawRect(artboardEdge, Offset(tl.x, tl.y), artSize, style = Stroke(1f))
         for (i in 1 until project.slides.size) {
             val x = v.toScreen(Vec2(project.slideRect(i).left, 0f)).x
-            drawLine(slideLine, Offset(x, tl.y), Offset(x, tl.y + artSize.height), strokeWidth = 1.5f, pathEffect = dash)
+            drawLine(slideLine, Offset(x, tl.y), Offset(x, tl.y + artSize.height), strokeWidth = 1.5f, pathEffect = style.dash)
         }
-    }
-}
-
-/** Step 2 gestures: pinch and two-finger pan, one-finger pan, double-tap fit/100%. */
-private class ViewportGestures(private val vm: EditorViewModel) : CanvasGestureHandler {
-    override fun onTap(position: Offset) = Unit
-    override fun onDoubleTap(position: Offset) = vm.toggleFitAndActualSize(Vec2(position.x, position.y))
-    override fun onLongPress(position: Offset) = Unit
-    override fun onTransform(centroid: Offset, pan: Offset, zoom: Float) =
-        vm.transformViewport(Vec2(centroid.x, centroid.y), pan.x, pan.y, zoom)
-
-    override fun onDragStart(position: Offset): DragSession = object : DragSession {
-        var last = position
-        override fun onDrag(position: Offset) {
-            vm.panViewport(position.x - last.x, position.y - last.y)
-            last = position
+        drawGestureVisuals(project, visuals, v, style)
+        drawSelection(project, selection, v, style)
+        visuals.angle?.let { angle ->
+            val id = selection.singleOrNull() ?: return@let
+            val layout = handleLayout(project, id, v, style.rotationOffsetPx) ?: return@let
+            val text = textMeasurer.measure("${"%.0f".format(angle)}°", labelStyle)
+            val pad = 6.dp.toPx()
+            val topLeft = Offset(layout.rotation.x + 16.dp.toPx(), layout.rotation.y - text.size.height / 2f)
+            drawRoundRect(
+                labelBg, topLeft - Offset(pad, pad / 2),
+                Size(text.size.width + 2 * pad, text.size.height + pad),
+                androidx.compose.ui.geometry.CornerRadius(pad),
+            )
+            drawText(text, topLeft = topLeft)
         }
-        override fun onEnd() = Unit
-        override fun onCancel() = Unit
     }
 }
 

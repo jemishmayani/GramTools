@@ -1,0 +1,240 @@
+package com.insula.gramtools.feature.editor
+
+import androidx.compose.ui.geometry.Offset
+import com.insula.gramtools.core.editing.Command
+import com.insula.gramtools.core.editing.Edits
+import com.insula.gramtools.core.editing.EditorStore
+import com.insula.gramtools.core.editing.SnapLine
+import com.insula.gramtools.core.editing.Snapping
+import com.insula.gramtools.core.editing.geometry.Handle
+import com.insula.gramtools.core.editing.geometry.artboardBounds
+import com.insula.gramtools.core.editing.geometry.findNode
+import com.insula.gramtools.core.editing.geometry.hitTest
+import com.insula.gramtools.core.editing.geometry.parentToArtboard
+import com.insula.gramtools.core.editing.geometry.resized
+import com.insula.gramtools.core.editing.geometry.rotated
+import com.insula.gramtools.core.model.Node
+import com.insula.gramtools.core.model.Project
+import com.insula.gramtools.core.model.Rect
+import com.insula.gramtools.core.model.Vec2
+import kotlin.math.abs
+import kotlin.math.max
+import kotlin.math.min
+
+/**
+ * Canvas gestures for editing: tap and marquee selection, moving, resizing and rotating with
+ * snapping, plus viewport pinch/pan. Every edit runs in an EditorStore transaction, so one
+ * gesture is one undo step.
+ */
+class EditorGestures(
+    private val vm: EditorViewModel,
+    private val store: EditorStore,
+    /** Screen pixels: touch tolerance, handle grab radius, snap distance, rotation handle offset. */
+    private val touchTolerancePx: Float,
+    private val handleRadiusPx: Float,
+    private val snapDistancePx: Float,
+    private val rotationOffsetPx: Float,
+    /** Extra snap lines from overlays (safe zones, grid), in artboard pixels. */
+    private val extraSnapLines: () -> Pair<List<SnapLine>, List<SnapLine>>,
+    private val onSnapEngaged: () -> Unit,
+    private val onLongPressObject: (Offset) -> Unit,
+) : CanvasGestureHandler {
+
+    private val project: Project get() = store.project.value
+    private val viewport: Viewport? get() = vm.viewport.value
+    private fun Offset.toArtboard(v: Viewport) = v.toArtboard(Vec2(x, y))
+
+    private fun hit(position: Offset): List<Node>? {
+        val v = viewport ?: return null
+        return project.hitTest(position.toArtboard(v), tolerance = touchTolerancePx / v.zoom)
+    }
+
+    // --- Taps ---
+
+    override fun onTap(position: Offset) {
+        val path = hit(position)
+        val selection = project.liveSelection(store.selection.value)
+        if (vm.multiSelect.value) {
+            val id = path?.first()?.id ?: return
+            store.setSelection(if (id in selection) selection - id else selection + id)
+        } else {
+            // Keep a child selected if the tap lands on it again; otherwise pick the top-level object.
+            val keepChild = path?.firstOrNull { it.id in selection && it != path.first() }
+            store.setSelection(setOfNotNull((keepChild ?: path?.first())?.id))
+        }
+    }
+
+    override fun onDoubleTap(position: Offset) {
+        val path = hit(position)
+        when {
+            path == null -> vm.toggleFitAndActualSize(Vec2(position.x, position.y))
+            path.size > 1 -> store.setSelection(setOf(path.last().id)) // into the group
+            else -> store.setSelection(setOf(path.first().id))
+        }
+    }
+
+    override fun onLongPress(position: Offset) {
+        val path = hit(position) ?: return
+        val selection = project.liveSelection(store.selection.value)
+        if (path.none { it.id in selection }) store.setSelection(setOf(path.first().id))
+        onLongPressObject(position)
+    }
+
+    override fun onTransform(centroid: Offset, pan: Offset, zoom: Float) =
+        vm.transformViewport(Vec2(centroid.x, centroid.y), pan.x, pan.y, zoom)
+
+    // --- Drags ---
+
+    override fun onDragStart(position: Offset): DragSession? {
+        val v = viewport ?: return null
+        val selection = project.liveSelection(store.selection.value)
+
+        if (selection.size == 1) {
+            handleLayout(project, selection.single(), v, rotationOffsetPx)?.let { layout ->
+                val p = Vec2(position.x, position.y)
+                if (distance(p, layout.rotation) <= handleRadiusPx) return RotateSession(layout.id, position)
+                layout.handles.minByOrNull { distance(p, it.value) }
+                    ?.takeIf { distance(p, it.value) <= handleRadiusPx }
+                    ?.let { return ResizeSession(layout.id, it.key) }
+            }
+        }
+
+        val path = hit(position)
+        if (path == null) return if (vm.multiSelect.value) MarqueeSession(position, selection) else PanSession(position)
+        val target = path.firstOrNull { it.id in selection }
+        val ids = if (target != null) selection else setOf(path.first().id).also { store.setSelection(it) }
+        return MoveSession(ids, position)
+    }
+
+    private fun snapThreshold(v: Viewport) = Snapping.threshold(snapDistancePx, v.zoom)
+
+    private fun engaged(old: GestureVisuals, new: GestureVisuals) {
+        val had = old.snapX.isNotEmpty() || old.snapY.isNotEmpty()
+        val has = new.snapX.isNotEmpty() || new.snapY.isNotEmpty()
+        if (has && (!had || new.snapX != old.snapX || new.snapY != old.snapY)) onSnapEngaged()
+    }
+
+    private abstract inner class EditSession(label: String, targetId: String?) : DragSession {
+        init {
+            store.beginTransaction(label, targetId)
+        }
+
+        protected fun show(visuals: GestureVisuals) {
+            engaged(vm.visuals.value, visuals)
+            vm.setVisuals(visuals)
+        }
+
+        override fun onEnd() {
+            store.commit()
+            vm.setVisuals(GestureVisuals.None)
+        }
+
+        override fun onCancel() {
+            store.cancel()
+            vm.setVisuals(GestureVisuals.None)
+        }
+    }
+
+    private inner class MoveSession(private val ids: Set<String>, private val start: Offset) : EditSession("Move", ids.singleOrNull()) {
+        private val startProject = project
+        private val startBounds = startProject.artboardBounds(ids)
+        private val targets = run {
+            val (x, y) = extraSnapLines()
+            Snapping.targets(startProject, exclude = ids, extraX = x, extraY = y)
+        }
+
+        override fun onDrag(position: Offset) {
+            val v = viewport ?: return
+            var delta = Vec2((position.x - start.x) / v.zoom, (position.y - start.y) / v.zoom)
+            var visuals = GestureVisuals.None
+            if (vm.snapping.value && startBounds != null) {
+                val moved = Rect(startBounds.left + delta.x, startBounds.top + delta.y, startBounds.right + delta.x, startBounds.bottom + delta.y)
+                val snap = Snapping.snapMove(moved, targets, snapThreshold(v))
+                delta = Vec2(delta.x + snap.dx, delta.y + snap.dy)
+                visuals = GestureVisuals(snapX = snap.linesX, snapY = snap.linesY)
+            }
+            val d = delta
+            store.update(Command { Edits.moveBy(ids, d).apply(startProject) })
+            show(visuals)
+        }
+    }
+
+    private inner class ResizeSession(private val id: String, private val handle: Handle) : EditSession("Resize", id) {
+        private val startNode = project.findNode(id)!!
+        private val toArtboard = project.parentToArtboard(id)
+        private val axisAligned = abs(startNode.transform.rotation.value % 90f) < 0.01f && toArtboard.b == 0.0 && toArtboard.c == 0.0
+        private val targets = run {
+            val (x, y) = extraSnapLines()
+            Snapping.targets(project, exclude = setOf(id), extraX = x, extraY = y)
+        }
+
+        override fun onDrag(position: Offset) {
+            val v = viewport ?: return
+            var p = Vec2(position.x, position.y).let(v::toArtboard)
+            var visuals = GestureVisuals.None
+            if (vm.snapping.value && axisAligned) {
+                val t = snapThreshold(v)
+                val sx = if (handle.hx != 0) Snapping.snapValue(p.x, targets.xs, t) else null
+                val sy = if (handle.hy != 0) Snapping.snapValue(p.y, targets.ys, t) else null
+                p = Vec2(sx?.first ?: p.x, sy?.first ?: p.y)
+                visuals = GestureVisuals(snapX = listOfNotNull(sx?.second), snapY = listOfNotNull(sy?.second))
+            }
+            val node = resized(startNode, toArtboard, handle, p, keepAspect = handle.isCorner)
+            store.update(Edits.replace(node))
+            show(visuals)
+        }
+    }
+
+    private inner class RotateSession(private val id: String, private val start: Offset) : EditSession("Rotate", id) {
+        private val startNode = project.findNode(id)!!
+        private val toArtboard = project.parentToArtboard(id)
+
+        override fun onDrag(position: Offset) {
+            val v = viewport ?: return
+            val node = rotated(
+                startNode, toArtboard,
+                start.toArtboard(v), position.toArtboard(v),
+                snap = vm.snapping.value,
+            )
+            store.update(Edits.replace(node))
+            show(GestureVisuals(angle = node.transform.rotation.value))
+        }
+    }
+
+    private inner class MarqueeSession(private val start: Offset, private val initial: Set<String>) : DragSession {
+        private var rect: Rect? = null
+
+        override fun onDrag(position: Offset) {
+            val v = viewport ?: return
+            val a = start.toArtboard(v)
+            val b = position.toArtboard(v)
+            rect = Rect(min(a.x, b.x), min(a.y, b.y), max(a.x, b.x), max(a.y, b.y)).also {
+                vm.setVisuals(GestureVisuals(marquee = it))
+            }
+        }
+
+        override fun onEnd() {
+            rect?.let { r ->
+                val inside = project.layers
+                    .filter { !it.hidden && !it.locked }
+                    .filter { node -> project.artboardBounds(node.id)?.intersects(r) == true }
+                    .map { it.id }
+                store.setSelection(initial + inside)
+            }
+            vm.setVisuals(GestureVisuals.None)
+        }
+
+        override fun onCancel() = vm.setVisuals(GestureVisuals.None)
+    }
+
+    private inner class PanSession(private var last: Offset) : DragSession {
+        override fun onDrag(position: Offset) {
+            vm.panViewport(position.x - last.x, position.y - last.y)
+            last = position
+        }
+        override fun onEnd() = Unit
+        override fun onCancel() = Unit
+    }
+}
+
+private fun Rect.intersects(o: Rect) = left < o.right && o.left < right && top < o.bottom && o.top < bottom
