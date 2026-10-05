@@ -5,6 +5,9 @@ import android.graphics.ColorMatrixColorFilter
 import android.graphics.Path
 import android.graphics.Rect
 import com.insula.gramtools.core.model.Adjustments
+import com.insula.gramtools.core.model.Border
+import com.insula.gramtools.core.model.MaskShape
+import com.insula.gramtools.core.model.Shadow
 import com.insula.gramtools.core.model.ImageFit
 import android.graphics.LinearGradient
 import android.graphics.Paint
@@ -54,6 +57,12 @@ class DocumentRenderer {
     private var project: Project? = null
     private var pixelScale = 1f
 
+    /** Blurred photos and shadow silhouettes, computed once and reused while dragging. */
+    private val effectCache = object : android.util.LruCache<String, Blur.Blurred>(EFFECT_CACHE_KB) {
+        override fun sizeOf(key: String, value: Blur.Blurred) = value.bitmap.byteCount / 1024
+    }
+    private val strokePath = Path()
+
     /** Where photos come from. Without one, image layers draw as neutral placeholders. */
     var images: ImageSource? = null
 
@@ -101,7 +110,7 @@ class DocumentRenderer {
         canvas.translate(-t.pivot.x * w, -t.pivot.y * h)
 
         when (node) {
-            is ShapeNode -> drawShape(canvas, node, opacity)
+            is ShapeNode -> drawShape(canvas, node, opacity, parentScale * maxOf(abs(scale.x), abs(scale.y)))
             is ImageNode -> drawImage(canvas, node, opacity, parentScale * maxOf(abs(scale.x), abs(scale.y)))
             is GroupNode -> {
                 // A group's opacity applies to its children as one image.
@@ -115,6 +124,7 @@ class DocumentRenderer {
     private fun drawImage(canvas: Canvas, node: ImageNode, opacity: Float, scale: Float) {
         val w = node.size.width
         val h = node.size.height
+        node.shadow?.let { drawShadow(canvas, it, node.mask, w, h, node.cornerRadius, opacity, scale) }
         val count = canvas.save()
         canvas.clipPath(maskPath(node.mask, w, h, node.cornerRadius, maskPath))
         val asset = project?.assets?.get(node.assetId)
@@ -129,9 +139,12 @@ class DocumentRenderer {
             canvas.drawRect(0f, 0f, w, h, paint)
         } else {
             if (node.flipX || node.flipY) canvas.scale(if (node.flipX) -1f else 1f, if (node.flipY) -1f else 1f, w / 2f, h / 2f)
+            // Blur radius converted from artboard pixels into this bitmap's pixels.
+            val bitmapPerArtboard = bitmap.width * node.crop.width / w
+            val (drawn, _) = blurredOrSelf(bitmap, node.adjust.blur * bitmapPerArtboard)
             src.set(
-                (node.crop.left * bitmap.width).roundToInt(), (node.crop.top * bitmap.height).roundToInt(),
-                (node.crop.right * bitmap.width).roundToInt(), (node.crop.bottom * bitmap.height).roundToInt(),
+                (node.crop.left * drawn.width).roundToInt(), (node.crop.top * drawn.height).roundToInt(),
+                (node.crop.right * drawn.width).roundToInt(), (node.crop.bottom * drawn.height).roundToInt(),
             )
             bounds.set(0f, 0f, w, h)
             paint.reset()
@@ -139,9 +152,62 @@ class DocumentRenderer {
             paint.isAntiAlias = true
             paint.alpha = (opacity * 255).roundToInt()
             paint.colorFilter = filterFor(node.adjust)
-            canvas.drawBitmap(bitmap, src, bounds, paint)
+            canvas.drawBitmap(drawn, src, bounds, paint)
         }
         canvas.restoreToCount(count)
+        node.border?.let { drawBorder(canvas, it, node.mask, w, h, node.cornerRadius, opacity) }
+    }
+
+    /** [bitmap] blurred by [radius] (its own pixels), cached; or the bitmap itself when no blur. */
+    private fun blurredOrSelf(bitmap: android.graphics.Bitmap, radius: Float): Pair<android.graphics.Bitmap, Float> {
+        if (radius < 0.5f) return bitmap to 1f
+        val key = "img:${System.identityHashCode(bitmap)}:${radius.roundToInt()}"
+        val b = effectCache.get(key) ?: Blur.blurred(bitmap, radius).also { effectCache.put(key, it) }
+        return b.bitmap to b.scale
+    }
+
+    /** A border drawn inside the outline: stroke twice as wide, clipped to the outline. */
+    private fun drawBorder(canvas: Canvas, border: Border, mask: MaskShape, w: Float, h: Float, corner: Float, opacity: Float) {
+        if (border.width <= 0f) return
+        val path = maskPath(mask, w, h, corner, strokePath)
+        val count = canvas.save()
+        canvas.clipPath(path)
+        paint.reset()
+        paint.isAntiAlias = true
+        paint.style = Paint.Style.STROKE
+        paint.strokeWidth = border.width * 2f
+        paint.color = border.color.argb
+        paint.alpha = (android.graphics.Color.alpha(border.color.argb) * opacity).roundToInt()
+        canvas.drawPath(path, paint)
+        canvas.restoreToCount(count)
+    }
+
+    /**
+     * A soft shadow: the outline filled with the shadow color, blurred once at roughly on-screen
+     * resolution, cached, and drawn offset under the layer.
+     */
+    private fun drawShadow(canvas: Canvas, shadow: Shadow, mask: MaskShape, w: Float, h: Float, corner: Float, opacity: Float, scale: Float) {
+        if (w <= 0f || h <= 0f) return
+        // Work resolution: on-screen size, capped so huge layers stay cheap.
+        val px = (pixelScale * scale).coerceIn(0.05f, 1f).let { k -> minOf(k, MAX_SHADOW_PX / maxOf(w, h)) }
+        val pad = shadow.blur * 2f
+        val key = "sh:$mask:${w.roundToInt()}:${h.roundToInt()}:${corner.roundToInt()}:${shadow.blur.roundToInt()}:${shadow.color.argb}:${(px * 100).roundToInt()}"
+        val blurred = effectCache.get(key) ?: run {
+            val bw = maxOf(1, ((w + 2 * pad) * px).roundToInt())
+            val bh = maxOf(1, ((h + 2 * pad) * px).roundToInt())
+            val silhouette = android.graphics.Bitmap.createBitmap(bw, bh, android.graphics.Bitmap.Config.ARGB_8888)
+            val c = Canvas(silhouette)
+            c.scale(px, px)
+            c.translate(pad, pad)
+            val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = shadow.color.argb }
+            c.drawPath(maskPath(mask, w, h, corner, Path()), p)
+            Blur.blurred(silhouette, shadow.blur * px).also { effectCache.put(key, it) }
+        }
+        paint.reset()
+        paint.isFilterBitmap = true
+        paint.alpha = (opacity * 255).roundToInt()
+        bounds.set(-pad + shadow.offset.x, -pad + shadow.offset.y, w + pad + shadow.offset.x, h + pad + shadow.offset.y)
+        canvas.drawBitmap(blurred.bitmap, null, bounds, paint)
     }
 
     private fun filterFor(a: Adjustments): ColorMatrixColorFilter? {
@@ -182,12 +248,22 @@ class DocumentRenderer {
             }
             ImageFit.STRETCH -> Unit
         }
+        // Background blur is in artboard pixels, converted to this bitmap's pixels.
+        val (drawn, k) = blurredOrSelf(bitmap, fill.blurRadius * (src.width().toFloat() / maxOf(1f, if (fill.fit == ImageFit.CONTAIN) dst.width() else area.width())))
+        if (k != 1f) src.set((src.left * k).roundToInt(), (src.top * k).roundToInt(), (src.right * k).roundToInt(), (src.bottom * k).roundToInt())
         paint.reset()
         paint.isFilterBitmap = true
-        canvas.drawBitmap(bitmap, src, dst, paint)
+        canvas.drawBitmap(drawn, src, dst, paint)
     }
 
-    private fun drawShape(canvas: Canvas, node: ShapeNode, opacity: Float) {
+    private fun drawShape(canvas: Canvas, node: ShapeNode, opacity: Float, scale: Float) {
+        val outlineMask = if (node.shape == ShapeType.ELLIPSE) MaskShape.ELLIPSE else MaskShape.RECT
+        node.shadow?.let { drawShadow(canvas, it, outlineMask, node.size.width, node.size.height, node.cornerRadius, opacity, scale) }
+        drawShapeFill(canvas, node, opacity)
+        node.border?.let { drawBorder(canvas, it, outlineMask, node.size.width, node.size.height, node.cornerRadius, opacity) }
+    }
+
+    private fun drawShapeFill(canvas: Canvas, node: ShapeNode, opacity: Float) {
         bounds.set(0f, 0f, node.size.width, node.size.height)
         if (!configurePaint(node.fill, bounds, opacity)) return
         when (node.shape) {
@@ -246,5 +322,8 @@ class DocumentRenderer {
     private companion object {
         /** Neutral gray shown while a photo loads or if it's missing. */
         const val PLACEHOLDER = 0xFFD9DADF.toInt()
+        const val EFFECT_CACHE_KB = 24 * 1024
+        /** Longest side of a shadow silhouette, in pixels. */
+        const val MAX_SHADOW_PX = 512f
     }
 }
