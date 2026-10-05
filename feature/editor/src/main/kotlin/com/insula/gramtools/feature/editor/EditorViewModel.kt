@@ -375,6 +375,7 @@ class EditorViewModel(
     val interacting: StateFlow<Boolean> = _interacting.asStateFlow()
 
     fun setInteracting(value: Boolean) {
+        PerfProbe.active = value
         if (_interacting.value != value) _interacting.value = value
     }
 

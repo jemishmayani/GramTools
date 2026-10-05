@@ -31,6 +31,9 @@ class PerformanceLog(private val file: File, private val scope: CoroutineScope) 
         val gestureFrames: Long = 0,
         val gestureSlowFrames: Long = 0,
         val gestureSlowCauses: Map<String, Long> = emptyMap(),
+        /** Editor work counted (and timed, in ns) during gestures, by name. */
+        val probeCounts: Map<String, Long> = emptyMap(),
+        val probeNanos: Map<String, Long> = emptyMap(),
     ) {
         val slowFramePercent: Double
             get() = if (editorFrames == 0L) 0.0 else editorSlowFrames * 100.0 / editorFrames
@@ -47,6 +50,8 @@ class PerformanceLog(private val file: File, private val scope: CoroutineScope) 
         val gestureTotal: Long = 0,
         val gestureSlow: Long = 0,
         val gestureCauses: Map<String, Long> = emptyMap(),
+        val probeCounts: Map<String, Long> = emptyMap(),
+        val probeNanos: Map<String, Long> = emptyMap(),
     )
 
     private val io = Dispatchers.IO.limitedParallelism(1)
@@ -73,6 +78,8 @@ class PerformanceLog(private val file: File, private val scope: CoroutineScope) 
             gestureFrames = it.gestureFrames + c.gestureTotal,
             gestureSlowFrames = it.gestureSlowFrames + c.gestureSlow,
             gestureSlowCauses = addCounts(it.gestureSlowCauses, c.gestureCauses),
+            probeCounts = addCounts(it.probeCounts, c.probeCounts),
+            probeNanos = addCounts(it.probeNanos, c.probeNanos),
         )
     }
 
@@ -95,6 +102,8 @@ class PerformanceLog(private val file: File, private val scope: CoroutineScope) 
         gestureFrames = saved.gestureFrames + fresh.gestureFrames,
         gestureSlowFrames = saved.gestureSlowFrames + fresh.gestureSlowFrames,
         gestureSlowCauses = addCounts(saved.gestureSlowCauses, fresh.gestureSlowCauses),
+        probeCounts = addCounts(saved.probeCounts, fresh.probeCounts),
+        probeNanos = addCounts(saved.probeNanos, fresh.probeNanos),
     )
 
     private fun addCounts(a: Map<String, Long>, b: Map<String, Long>): Map<String, Long> =

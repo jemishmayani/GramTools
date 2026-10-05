@@ -1,6 +1,7 @@
 package com.insula.gramtools.feature.editor
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.State
@@ -139,6 +140,7 @@ private fun ReadyContent(
 ) {
     // Per-frame values (the document during a drag, the viewport during a pinch) are passed down as
     // State and read where they're drawn, so a drag redraws the canvas without rebuilding the screen.
+    SideEffect { PerfProbe.count("Editor screen rebuild") }
     val projectState = store.project.collectAsStateWithLifecycle()
     val rawSelectionState = store.selection.collectAsStateWithLifecycle()
     val viewportState = vm.viewport.collectAsStateWithLifecycle()
@@ -483,6 +485,7 @@ private fun EditorTopBar(title: String, onBack: () -> Unit, actions: @Composable
 
 @Composable
 private fun EditorBottomBar(content: @Composable RowScope.() -> Unit) {
+    SideEffect { PerfProbe.count("Toolbar rebuild") }
     Surface(color = MaterialTheme.colorScheme.surface, tonalElevation = 2.dp) {
         Row(
             Modifier.fillMaxWidth().navigationBarsPadding().heightIn(min = 64.dp).horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp, vertical = 4.dp),
@@ -519,6 +522,7 @@ private fun EditorCanvas(
     val density = LocalDensity.current
     val haptics = LocalHapticFeedback.current
     val textMeasurer = rememberTextMeasurer()
+    SideEffect { PerfProbe.count("Canvas rebuild") }
     val visualsState = vm.visuals.collectAsStateWithLifecycle()
     val interactingState = vm.interacting.collectAsStateWithLifecycle()
     val margin = with(density) { 24.dp.toPx() }
@@ -561,6 +565,7 @@ private fun EditorCanvas(
             .onSizeChanged { vm.onViewSize(it.width.toFloat(), it.height.toFloat(), margin) }
             .canvasGestures(handler),
     ) {
+        PerfProbe.count("Canvas draw")
         // Read per-frame state here, in the draw phase: changes redraw without recomposing.
         val project = projectState.value
         val visuals = visualsState.value
@@ -579,7 +584,7 @@ private fun EditorCanvas(
                 val count = native.save()
                 native.translate(v.panX + region.left * v.zoom, v.panY + region.top * v.zoom)
                 native.scale(v.zoom, v.zoom)
-                renderer.render(native, project, region, pixelScale = v.zoom, interactive = interacting)
+                PerfProbe.time("Render") { renderer.render(native, project, region, pixelScale = v.zoom, interactive = interacting) }
                 native.restoreToCount(count)
             }
         }
@@ -651,8 +656,12 @@ private fun FrameMetricsRecorder(performance: PerformanceLog, isGesture: () -> B
         onDispose {
             runCatching { window?.removeOnFrameMetricsAvailableListener(listener) }
             if (total > 0) {
+                val (probeCounts, probeNanos) = PerfProbe.drain()
                 performance.recordFrames(
-                    PerformanceLog.FrameCounts(total, slow, HashMap(causes), gestureTotal, gestureSlow, HashMap(gestureCauses)),
+                    PerformanceLog.FrameCounts(
+                        total, slow, HashMap(causes), gestureTotal, gestureSlow, HashMap(gestureCauses),
+                        probeCounts, probeNanos,
+                    ),
                 )
             }
         }
@@ -686,4 +695,7 @@ private val FrameStages: List<Pair<Int, String>> = buildList {
 
 /** A separate recomposition scope for the open panel, so its per-frame updates stay inside it. */
 @Composable
-private fun PanelHost(content: @Composable () -> Unit) = content()
+private fun PanelHost(content: @Composable () -> Unit) {
+    SideEffect { PerfProbe.count("Panel rebuild") }
+    content()
+}

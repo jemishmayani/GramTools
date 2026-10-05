@@ -91,7 +91,9 @@ fun Modifier.canvasGestures(handler: CanvasGestureHandler): Modifier = pointerIn
                     drag = null
                     transforming = true
                 }
-                handler.onTransform(event.calculateCentroid(useCurrent = true), event.calculatePan(), event.calculateZoom())
+                PerfProbe.time("Touch") {
+                    handler.onTransform(event.calculateCentroid(useCurrent = true), event.calculatePan(), event.calculateZoom())
+                }
                 event.changes.forEach { if (it.positionChanged()) it.consume() }
                 continue
             }
@@ -104,7 +106,7 @@ fun Modifier.canvasGestures(handler: CanvasGestureHandler): Modifier = pointerIn
                 drag = handler.onDragStart(start)
             }
             drag?.let {
-                it.onDrag(change.position)
+                PerfProbe.time("Touch") { it.onDrag(change.position) }
                 change.consume()
             }
         }

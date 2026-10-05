@@ -114,6 +114,7 @@ private fun PerformanceSection(performance: PerformanceLog, isDebugBuild: Boolea
             modifier = Modifier.padding(top = 8.dp),
         )
         if (data.gestureSlowFrames > 0 && data.gestureSlowCauses.isNotEmpty()) CauseLine(data.gestureSlowCauses)
+        if (data.gestureFrames > 0 && data.probeCounts.isNotEmpty()) ProbeLine(data.gestureFrames, data.probeCounts, data.probeNanos)
         // For transparency: every editor frame, including panels, sheets, the keyboard and pickers.
         if (data.editorFrames > 0L) {
             Text(
@@ -191,6 +192,24 @@ private fun CauseLine(causes: Map<String, Long>) {
     Text(
         "Slow frames mostly: " + causes.entries.sortedByDescending { it.value }.take(3)
             .joinToString(" · ") { "${it.key} ${(it.value * 100 / total).toInt()}%" },
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(top = 4.dp),
+    )
+}
+
+/**
+ * Per editing frame: how often each part rebuilt (ideally 0× for the screen and toolbar, 1× for
+ * canvas draw) and the average time of timed work.
+ */
+@Composable
+private fun ProbeLine(frames: Long, counts: Map<String, Long>, nanos: Map<String, Long>) {
+    val parts = counts.entries.sortedBy { it.key }.map { (name, n) ->
+        val ns = nanos[name]
+        if (ns != null && n > 0) "$name ${"%.1f".format(ns / 1e6 / n)} ms" else "$name ${"%.2f".format(n.toDouble() / frames)}×/frame"
+    }
+    Text(
+        "Per editing frame: " + parts.joinToString(" · "),
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         modifier = Modifier.padding(top = 4.dp),

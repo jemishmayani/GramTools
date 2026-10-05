@@ -4,6 +4,8 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
@@ -300,60 +302,73 @@ private fun Project.shadowOf(ids: List<String>) = ids.firstNotNullOfOrNull {
 
 @Composable
 fun BorderPanel(project: Project, ids: List<String>, store: EditorStore) = PanelSurface {
-    val border = project.borderOf(ids)
+    // No on/off step: controls show a default border, and the first change creates it.
+    val existing = project.borderOf(ids)
+    val border = existing ?: DefaultBorder
     val live = LiveEdit(store, "Border")
     fun set(b: com.insula.gramtools.core.model.Border?) = com.insula.gramtools.core.editing.ImageEdits.setBorder(ids, b)
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        FilterChip(selected = border == null, onClick = { store.dispatch("Border", set(null)) }, label = { Text("Off") })
-        FilterChip(selected = border != null, onClick = {
-            if (border == null) store.dispatch("Border", set(com.insula.gramtools.core.model.Border(8f, Color.White)))
-        }, label = { Text("On") })
-    }
-    if (border != null) {
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            listOf(
-                com.insula.gramtools.core.model.BorderPosition.INSIDE to "Inside",
-                com.insula.gramtools.core.model.BorderPosition.CENTER to "Center",
-                com.insula.gramtools.core.model.BorderPosition.OUTSIDE to "Outside",
-            ).forEach { (position, label) ->
-                FilterChip(
-                    selected = border.position == position,
-                    onClick = { store.dispatch("Border", set(border.copy(position = position))) },
-                    label = { Text(label) },
-                )
-            }
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+        listOf(
+            com.insula.gramtools.core.model.BorderPosition.INSIDE to "Inside",
+            com.insula.gramtools.core.model.BorderPosition.CENTER to "Center",
+            com.insula.gramtools.core.model.BorderPosition.OUTSIDE to "Outside",
+        ).forEach { (position, label) ->
+            FilterChip(
+                selected = existing != null && border.position == position,
+                onClick = { store.dispatch("Border", set(border.copy(position = position))) },
+                label = { Text(label) },
+            )
         }
-        SliderRow("Width", border.width, 1f..60f, { "${it.roundToInt()}" }, { live.update(set(border.copy(width = it))) }, live::finish)
-        ColorPicker(
-            argb = border.color.argb,
-            onChange = { live.update(set(border.copy(color = Color(it)))) },
-            onChangeFinished = live::finish,
-            onPick = { store.dispatch("Border", set(border.copy(color = Color(it)))) },
-        )
+        Spacer(Modifier.weight(1f))
+        if (existing != null) RemoveButton("Remove border") { store.dispatch("Border", set(null)) }
     }
+    SliderRow("Width", border.width, 1f..60f, { "${it.roundToInt()}" }, { live.update(set(border.copy(width = it))) }, live::finish)
+    ColorPicker(
+        argb = border.color.argb,
+        onChange = { live.update(set(border.copy(color = Color(it)))) },
+        onChangeFinished = live::finish,
+        onPick = { store.dispatch("Border", set(border.copy(color = Color(it)))) },
+    )
 }
 
 @Composable
 fun ShadowPanel(project: Project, ids: List<String>, store: EditorStore) = PanelSurface {
-    val shadow = project.shadowOf(ids)
+    // No on/off step: controls show a default shadow, and the first change creates it.
+    val existing = project.shadowOf(ids)
+    val shadow = existing ?: DefaultShadow
     val live = LiveEdit(store, "Shadow")
     fun set(s: com.insula.gramtools.core.model.Shadow?) = com.insula.gramtools.core.editing.ImageEdits.setShadow(ids, s)
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        FilterChip(selected = shadow == null, onClick = { store.dispatch("Shadow", set(null)) }, label = { Text("Off") })
-        FilterChip(selected = shadow != null, onClick = {
-            if (shadow == null) store.dispatch("Shadow", set(com.insula.gramtools.core.model.Shadow(Color.fromHex("#66000000"))))
-        }, label = { Text("On") })
-    }
-    if (shadow != null) {
-        SliderRow("Softness", shadow.blur, 0f..80f, { "${it.roundToInt()}" }, { live.update(set(shadow.copy(blur = it))) }, live::finish)
-        SliderRow("Distance", shadow.offset.y, -60f..60f, { "${it.roundToInt()}" },
-            { live.update(set(shadow.copy(offset = com.insula.gramtools.core.model.Vec2(shadow.offset.x, it)))) }, live::finish)
-        ColorPicker(
-            argb = shadow.color.argb,
-            onChange = { live.update(set(shadow.copy(color = Color(it)))) },
-            onChangeFinished = live::finish,
-            onPick = { store.dispatch("Shadow", set(shadow.copy(color = Color(it)))) },
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(
+            if (existing == null) "Move a slider or pick a color to add a shadow" else "Shadow",
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.weight(1f),
         )
+        if (existing != null) RemoveButton("Remove shadow") { store.dispatch("Shadow", set(null)) }
+    }
+    SliderRow("Softness", shadow.blur, 0f..80f, { "${it.roundToInt()}" }, { live.update(set(shadow.copy(blur = it))) }, live::finish)
+    SliderRow("Distance", shadow.offset.y, -60f..60f, { "${it.roundToInt()}" },
+        { live.update(set(shadow.copy(offset = com.insula.gramtools.core.model.Vec2(shadow.offset.x, it)))) }, live::finish)
+    ColorPicker(
+        argb = shadow.color.argb,
+        onChange = { live.update(set(shadow.copy(color = Color(it)))) },
+        onChangeFinished = live::finish,
+        onPick = { store.dispatch("Shadow", set(shadow.copy(color = Color(it)))) },
+    )
+}
+
+private val DefaultBorder = com.insula.gramtools.core.model.Border(8f, Color.White)
+private val DefaultShadow = com.insula.gramtools.core.model.Shadow(Color.fromHex("#66000000"))
+
+@Composable
+private fun RemoveButton(label: String, onClick: () -> Unit) {
+    androidx.compose.material3.TextButton(onClick = onClick) {
+        androidx.compose.material3.Icon(
+            androidx.compose.ui.res.painterResource(UiR.drawable.gt_delete), contentDescription = null,
+            modifier = Modifier.size(18.dp).padding(end = 4.dp),
+        )
+        Text(label.substringBefore(' '))
     }
 }
 
