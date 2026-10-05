@@ -103,19 +103,47 @@ fun TextStylesPanel(
     fonts: FontLibrary,
     typeface: (FontRef) -> android.graphics.Typeface?,
     settings: AppSettings,
+    onEditTextColor: () -> Unit,
+    onEditBox: () -> Unit,
+    onEditOutline: () -> Unit,
 ) = PanelSurface {
     val scope = rememberCoroutineScope()
     val saved by settings.savedTextStyles.collectAsStateWithLifecycle(initialValue = emptyList())
     var saving by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf<SavedTextStyle?>(null) }
+    var renaming by remember { mutableStateOf<SavedTextStyle?>(null) }
+    var menuFor by remember { mutableStateOf<String?>(null) }
     val current = ids.firstNotNullOfOrNull { project.findNode(it) as? TextNode }?.style ?: return@PanelSurface
     val slideWidth = project.slideSize.width
     fun apply(name: String, style: TypeStyle) = store.dispatch("Text style: $name", TextEdits.setStyle(ids, measure) { style })
 
-    Text("Presets", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    // Quick access to the colors of the current look (e.g. a Call to action's box).
+    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text("Change", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        androidx.compose.material3.AssistChip(onClick = onEditTextColor, label = { Text("Text color") })
+        if (current.background != null) androidx.compose.material3.AssistChip(onClick = onEditBox, label = { Text("Box color") })
+        if (current.stroke != null) androidx.compose.material3.AssistChip(onClick = onEditOutline, label = { Text("Outline") })
+    }
+    Text("Presets", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 6.dp))
     Row(Modifier.horizontalScroll(rememberScrollState()).padding(vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         TextPresets.forEach { (name, style) ->
-            StyleCard(name, style, typeface, onClick = { apply(name, style.scaledFor(1080, slideWidth)) })
+            val scaled = style.scaledFor(1080, slideWidth)
+            Box {
+                StyleCard(
+                    name, style, typeface, selected = scaled == current,
+                    onClick = { apply(name, scaled) },
+                    onLongClick = { menuFor = "preset:$name" },
+                )
+                androidx.compose.material3.DropdownMenu(expanded = menuFor == "preset:$name", onDismissRequest = { menuFor = null }) {
+                    androidx.compose.material3.DropdownMenuItem(
+                        text = { Text("Save as my style (to edit)") },
+                        onClick = {
+                            menuFor = null
+                            scope.launch { settings.saveTextStyle(SavedTextStyle("My $name", style, 1080)) }
+                        },
+                    )
+                }
+            }
         }
     }
     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -124,14 +152,32 @@ fun TextStylesPanel(
     }
     if (saved.isEmpty()) {
         Text(
-            "Style some text the way you like, then tap Save current style to reuse it in any project. Long-press a saved style to delete it.",
+            "Style some text the way you like, then tap Save current style to reuse it in any project. Long-press a saved style to update, rename or delete it.",
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     } else {
         Row(Modifier.horizontalScroll(rememberScrollState()).padding(vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             saved.forEach { s ->
-                StyleCard(s.name, s.style, typeface, onClick = { apply(s.name, s.style.scaledFor(s.slideWidth, slideWidth)) }, onLongClick = { deleting = s })
+                val scaled = s.style.scaledFor(s.slideWidth, slideWidth)
+                Box {
+                    StyleCard(
+                        s.name, s.style, typeface, selected = scaled == current,
+                        onClick = { apply(s.name, scaled) },
+                        onLongClick = { menuFor = "saved:${s.name}" },
+                    )
+                    androidx.compose.material3.DropdownMenu(expanded = menuFor == "saved:${s.name}", onDismissRequest = { menuFor = null }) {
+                        androidx.compose.material3.DropdownMenuItem(
+                            text = { Text("Update to current look") },
+                            onClick = {
+                                menuFor = null
+                                scope.launch { settings.saveTextStyle(SavedTextStyle(s.name, current, slideWidth)) }
+                            },
+                        )
+                        androidx.compose.material3.DropdownMenuItem(text = { Text("Rename") }, onClick = { menuFor = null; renaming = s })
+                        androidx.compose.material3.DropdownMenuItem(text = { Text("Delete") }, onClick = { menuFor = null; deleting = s })
+                    }
+                }
             }
         }
     }
@@ -149,6 +195,25 @@ fun TextStylesPanel(
                 }) { Text("Save") }
             },
             dismissButton = { TextButton(onClick = { saving = false }) { Text("Cancel") } },
+        )
+    }
+    renaming?.let { s ->
+        var name by remember(s.name) { mutableStateOf(s.name) }
+        AlertDialog(
+            onDismissRequest = { renaming = null },
+            title = { Text("Rename style") },
+            text = { OutlinedTextField(name, { name = it }, singleLine = true) },
+            confirmButton = {
+                TextButton(enabled = name.isNotBlank(), onClick = {
+                    val newName = name.trim().take(40)
+                    scope.launch {
+                        settings.deleteTextStyle(s.name)
+                        settings.saveTextStyle(s.copy(name = newName))
+                    }
+                    renaming = null
+                }) { Text("Save") }
+            },
+            dismissButton = { TextButton(onClick = { renaming = null }) { Text("Cancel") } },
         )
     }
     deleting?.let { s ->
@@ -169,6 +234,7 @@ private fun StyleCard(
     name: String,
     style: TypeStyle,
     typeface: (FontRef) -> android.graphics.Typeface?,
+    selected: Boolean = false,
     onClick: () -> Unit,
     onLongClick: (() -> Unit)? = null,
 ) {
@@ -184,8 +250,8 @@ private fun StyleCard(
         Modifier
             .size(width = 120.dp, height = 88.dp)
             .clip(shape)
-            .background(MaterialTheme.colorScheme.surfaceContainerLow)
-            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, shape)
+            .background(if (selected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerLow)
+            .border(if (selected) 2.dp else 1.dp, if (selected) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.outlineVariant, shape)
             .combinedClickable(onClick = onClick, onLongClick = onLongClick, onClickLabel = name)
             .padding(8.dp),
         verticalArrangement = Arrangement.SpaceBetween,

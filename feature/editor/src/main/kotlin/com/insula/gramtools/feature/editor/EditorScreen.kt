@@ -241,7 +241,12 @@ private fun ReadyContent(
                                 onMessage = { msg -> scope.launch { snackbar.showSnackbar(msg) } },
                             )
                         }
-                        Panel.TEXT_STYLES -> TextStylesPanel(projectState.value, ids, store, vm.measure, fonts, { vm.typefaces?.typeface(it) }, settings)
+                        Panel.TEXT_STYLES -> TextStylesPanel(
+                            projectState.value, ids, store, vm.measure, fonts, { vm.typefaces?.typeface(it) }, settings,
+                            onEditTextColor = { panel = Panel.TEXT_COLOR },
+                            onEditBox = { panel = Panel.TEXT_BACKGROUND },
+                            onEditOutline = { panel = Panel.TEXT_OUTLINE },
+                        )
                         Panel.TEXT_SIZE -> TextSizePanel(projectState.value, ids, store, vm.measure)
                         Panel.TEXT_COLOR -> TextColorPanel(projectState.value, ids, store, vm.measure)
                         Panel.TEXT_ALIGN -> TextAlignPanel(projectState.value, ids, store, vm.measure)
@@ -555,8 +560,8 @@ private fun FramePanel(project: Project, id: String, store: EditorStore) {
 }
 
 /**
- * Width and height. Text: the width sets where lines wrap and the height always follows the
- * text. Others: W and H, with an optional proportion lock.
+ * Width and height, with sliders and an aspect-ratio lock. Text: the width sets where lines wrap
+ * and the height always follows the text.
  */
 @Composable
 private fun SizePanel(project: Project, id: String, store: EditorStore, measure: com.insula.gramtools.core.editing.TextHeight) {
@@ -564,44 +569,39 @@ private fun SizePanel(project: Project, id: String, store: EditorStore, measure:
     val sc = node.transform.scale.value
     val w = node.size.width * sc.x
     val h = node.size.height * sc.y
-    var step by rememberSaveable { mutableStateOf(1f) }
-    var locked by rememberSaveable(id) { mutableStateOf((node as? com.insula.gramtools.core.model.ImageNode)?.aspectLocked ?: false) }
+    var locked by rememberSaveable(id) { mutableStateOf((node as? com.insula.gramtools.core.model.ImageNode)?.aspectLocked ?: true) }
     val isText = node is com.insula.gramtools.core.model.TextNode
-    fun setSize(newW: Float, newH: Float?) {
-        if (isText) {
-            store.dispatch("Size", com.insula.gramtools.core.editing.TextEdits.setWidth(id, newW, measure), id)
-            return
-        }
-        val ratio = if (w > 0f) h / w else 1f
-        val finalH = when {
-            locked && newH == null -> newW * ratio
-            locked && newH != null -> newH
-            else -> newH ?: h
-        }
-        val finalW = if (locked && newH != null) newH / ratio else newW
-        store.dispatch("Size", Edits.setFrame(id, width = finalW.coerceAtLeast(1f), height = finalH.coerceAtLeast(1f)), id)
+    val ratio = if (w > 0f) h / w else 1f
+    val live = LiveEdit(store, "Size")
+    fun sizeCommand(newW: Float?, newH: Float?): com.insula.gramtools.core.editing.Command {
+        if (isText) return com.insula.gramtools.core.editing.TextEdits.setWidth(id, newW ?: w, measure)
+        val fw = (newW ?: if (locked && newH != null) newH / ratio else w).coerceAtLeast(1f)
+        val fh = (newH ?: if (locked && newW != null) newW * ratio else h).coerceAtLeast(1f)
+        return Edits.setFrame(id, width = fw, height = fh)
     }
+    val maxW = maxOf(project.slideSize.width * 2f, w * 1.5f)
+    val maxH = maxOf(project.slideSize.height * 2f, h * 1.5f)
     PanelSurface {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            NumberField(if (isText) "Line width" else "W", w, { setSize(it, null) }, Modifier.weight(1f))
+            NumberField(if (isText) "Line width" else "W", w, { store.dispatch("Size", sizeCommand(it, null), id) }, Modifier.weight(1f))
             if (!isText) {
-                NumberField("H", h, { setSize(w, it) }, Modifier.weight(1f))
-                androidx.compose.material3.FilterChip(selected = locked, onClick = { locked = !locked }, label = { Text("Lock") })
+                NumberField("H", h, { store.dispatch("Size", sizeCommand(null, it), id) }, Modifier.weight(1f))
+                GtToggleButton(
+                    if (locked) UiR.drawable.gt_lock else UiR.drawable.gt_lock_open,
+                    if (locked) "Ratio locked" else "Ratio free",
+                    locked,
+                ) { locked = it }
             }
         }
+        SliderRow(if (isText) "Width" else "W", w, 1f..maxW, { "${it.roundToInt()}" }, { v -> live.update(sizeCommand(v, null)) }, live::finish)
         if (isText) {
             Text(
                 "The height follows the text. Change the text size with Size in the text tools.",
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-        }
-        NudgeRow(step, listOf(1f, 5f, 10f, 50f), "Step px", { step = it }) { dx, dy ->
-            val cur = store.project.value.findNode(id) ?: return@NudgeRow
-            val cs = cur.transform.scale.value
-            val cw = cur.size.width * cs.x
-            val ch = cur.size.height * cs.y
-            if (dx != 0) setSize(cw + dx * step, null) else if (!isText) setSize(cw, ch - dy * step)
+        } else {
+            SliderRow("H", h, 1f..maxH, { "${it.roundToInt()}" }, { v -> live.update(sizeCommand(null, v)) }, live::finish)
         }
     }
 }
@@ -630,7 +630,7 @@ private fun RotatePanel(project: Project, id: String, store: EditorStore) {
     }
 }
 
-/** Step chips plus a direction pad (tap to nudge, hold to repeat). */
+/** Step chips on their own row, then a direction pad below (tap to nudge, hold to repeat). */
 @Composable
 private fun NudgeRow(
     step: Float,
@@ -640,18 +640,26 @@ private fun NudgeRow(
     horizontalOnly: Boolean = false,
     onNudge: (dx: Int, dy: Int) -> Unit,
 ) {
-    Row(Modifier.fillMaxWidth().padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-        Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(stepLabel, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            steps.forEach { v ->
-                androidx.compose.material3.FilterChip(selected = step == v, onClick = { onStep(v) }, label = { Text("${v.toInt()}") })
-            }
+    Row(
+        Modifier.fillMaxWidth().padding(top = 10.dp).horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(stepLabel, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        steps.forEach { v ->
+            androidx.compose.material3.FilterChip(
+                selected = step == v,
+                onClick = { onStep(v) },
+                label = { Text("${v.toInt()}", maxLines = 1, softWrap = false) },
+            )
         }
+    }
+    Box(Modifier.fillMaxWidth().padding(top = 4.dp), contentAlignment = Alignment.Center) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             if (!horizontalOnly) RepeatIconButton(UiR.drawable.gt_arrow_upward, "Up") { onNudge(0, -1) }
             Row {
                 RepeatIconButton(UiR.drawable.gt_chevron_left, "Left") { onNudge(-1, 0) }
-                if (!horizontalOnly) Spacer(Modifier.size(44.dp))
+                if (!horizontalOnly) Spacer(Modifier.size(44.dp)) else Spacer(Modifier.size(16.dp))
                 RepeatIconButton(UiR.drawable.gt_chevron_right, "Right") { onNudge(1, 0) }
             }
             if (!horizontalOnly) RepeatIconButton(UiR.drawable.gt_arrow_downward, "Down") { onNudge(0, 1) }

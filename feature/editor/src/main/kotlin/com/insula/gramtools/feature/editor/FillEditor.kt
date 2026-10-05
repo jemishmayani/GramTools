@@ -94,27 +94,40 @@ fun FillEditor(fill: Fill, onDrag: (Fill) -> Unit, onDragEnd: () -> Unit, onSet:
     selected = selected.coerceIn(0, stops.lastIndex)
 
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            FillKind.entries.forEach { k ->
-                FilterChip(selected = kind == k, onClick = { if (k != kind) onSet(build(k, stops, fill)) }, label = { Text(k.label) })
-            }
+        // First choice: Solid or Gradient. Gradient options appear only once Gradient is chosen.
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FilterChip(
+                selected = kind == FillKind.SOLID,
+                onClick = { if (kind != FillKind.SOLID) onSet(build(FillKind.SOLID, listOf(stops[selected]) + stops, fill)) },
+                label = { Text("Solid") },
+            )
+            FilterChip(
+                selected = kind != FillKind.SOLID,
+                onClick = { if (kind == FillKind.SOLID) onSet(build(FillKind.LINEAR, stops, fill)) },
+                label = { Text("Gradient") },
+            )
         }
-        // Ready-made gradients: one tap applies them (a solid fill becomes a linear gradient).
-        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            // From your design: neighbouring suggested colors paired into gradients.
-            val fromDesign = com.insula.gramtools.core.ui.LocalColorSuggestions.current.let { c ->
-                c.zipWithNext().take(5).map { (a, b) -> "From your design" to listOf("#%08X".format(a), "#%08X".format(b)) }
+        if (kind != FillKind.SOLID) {
+            // Gradient type.
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FillKind.entries.filter { it != FillKind.SOLID }.forEach { k ->
+                    FilterChip(selected = kind == k, onClick = { if (k != kind) onSet(build(k, stops, fill)) }, label = { Text(k.label) })
+                }
             }
-            (fromDesign + GradientPresets).forEach { (name, colors) ->
-                val presetStops = colors.mapIndexed { i, c -> GradientStop(i / (colors.size - 1f), Color.fromHex(c)) }
-                Box(
-                    Modifier.size(width = 44.dp, height = 28.dp).clip(RoundedCornerShape(8.dp))
-                        .background(Brush.horizontalGradient(presetStops.map { UiColor(it.color.argb) }))
-                        .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(8.dp))
-                        .clickable(onClickLabel = name) {
-                            onSet(if (kind == FillKind.SOLID) build(FillKind.LINEAR, presetStops, fill) else fill.withStops(presetStops))
-                        },
-                )
+            // Ready-made gradients, including pairs of colors from your design.
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                val fromDesign = com.insula.gramtools.core.ui.LocalColorSuggestions.current.let { c ->
+                    c.zipWithNext().take(5).map { (x, y) -> "From your design" to listOf("#%08X".format(x), "#%08X".format(y)) }
+                }
+                (fromDesign + GradientPresets).forEach { (name, colors) ->
+                    val presetStops = colors.mapIndexed { i, c -> GradientStop(i / (colors.size - 1f), Color.fromHex(c)) }
+                    Box(
+                        Modifier.size(width = 44.dp, height = 28.dp).clip(RoundedCornerShape(8.dp))
+                            .background(Brush.horizontalGradient(presetStops.map { UiColor(it.color.argb) }))
+                            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(8.dp))
+                            .clickable(onClickLabel = name) { onSet(fill.withStops(presetStops)) },
+                    )
+                }
             }
         }
         if (kind != FillKind.SOLID) {
