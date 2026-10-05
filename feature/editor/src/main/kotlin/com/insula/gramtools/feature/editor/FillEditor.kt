@@ -103,7 +103,7 @@ fun FillEditor(fill: Fill, onDrag: (Fill) -> Unit, onDragEnd: () -> Unit, onSet:
             // Preview of the gradient, then its color stops: tap one to edit it.
             Box(
                 Modifier.fillMaxWidth().height(14.dp).clip(RoundedCornerShape(7.dp))
-                    .background(Brush.horizontalGradient(stops.map { it.offset to UiColor(it.color.argb) }.toTypedArray())),
+                    .background(Brush.horizontalGradient(*stops.map { it.offset to UiColor(it.color.argb) }.toTypedArray())),
             )
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 stops.forEachIndexed { i, st ->
