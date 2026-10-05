@@ -78,7 +78,12 @@ class TextLayouts {
                 .setAlignment(align)
                 .setIncludePad(false)
                 .setLineSpacing(add, 1f)
-            if (style.align == TextAlign.JUSTIFY) builder.setJustificationMode(Layout.JUSTIFICATION_MODE_INTER_WORD)
+            if (style.align == TextAlign.JUSTIFY) {
+                builder.setJustificationMode(
+                    if (android.os.Build.VERSION.SDK_INT >= 29) android.graphics.text.LineBreaker.JUSTIFICATION_MODE_INTER_WORD
+                    else @Suppress("WrongConstant") Layout.JUSTIFICATION_MODE_INTER_WORD, // same value on Android 8–9
+                )
+            }
             return LaidOutText(builder.build(), paint, text, style)
         }
     }
