@@ -40,7 +40,7 @@ class EffectsRenderTest {
     )
 
     private fun render(p: Project, images: ImageSource? = null): Bitmap {
-        val bmp = Bitmap.createBitmap(100, 100, Bitmap.Config.ARGB_8888)
+        val bmp = Bitmap.createBitmap(p.artboardWidth, p.artboardHeight, Bitmap.Config.ARGB_8888)
         DocumentRenderer().apply { this.images = images }.render(Canvas(bmp), p, p.artboardRect())
         return bmp
     }
