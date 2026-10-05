@@ -268,8 +268,17 @@ class DocumentRenderer {
             ImageFit.STRETCH -> Unit
         }
         // Background blur is in artboard pixels, converted to this bitmap's pixels.
-        val (drawn, k) = blurredOrSelf(bitmap, fill.blurRadius * (src.width().toFloat() / maxOf(1f, if (fill.fit == ImageFit.CONTAIN) dst.width() else area.width())))
-        if (k != 1f) src.set((src.left * k).roundToInt(), (src.top * k).roundToInt(), (src.right * k).roundToInt(), (src.bottom * k).roundToInt())
+        val (drawn, _) = blurredOrSelf(
+            bitmap,
+            fill.blurRadius * (src.width().toFloat() / maxOf(1f, if (fill.fit == ImageFit.CONTAIN) dst.width() else area.width())),
+            "bg:${fill.assetId}:${fill.blurRadius.roundToInt()}",
+        )
+        // Map the source rectangle onto whatever size the (possibly reused) blurred copy has.
+        if (drawn !== bitmap) {
+            val kx = drawn.width.toFloat() / bitmap.width
+            val ky = drawn.height.toFloat() / bitmap.height
+            src.set((src.left * kx).roundToInt(), (src.top * ky).roundToInt(), (src.right * kx).roundToInt(), (src.bottom * ky).roundToInt())
+        }
         paint.reset()
         paint.isFilterBitmap = true
         canvas.drawBitmap(drawn, src, dst, paint)
