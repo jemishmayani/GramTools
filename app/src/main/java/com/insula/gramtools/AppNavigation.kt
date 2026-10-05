@@ -26,6 +26,7 @@ fun AppNavigation(container: AppContainer) {
         composable<HomeRoute> {
             HomeScreen(
                 storage = container.storage,
+                fonts = container.fonts,
                 onOpenProject = { id -> nav.navigate(EditorRoute(id)) { launchSingleTop = true } },
                 onOpenSettings = { nav.navigate(SettingsRoute) { launchSingleTop = true } },
             )
@@ -38,6 +39,7 @@ fun AppNavigation(container: AppContainer) {
                 appScope = container.appScope,
                 performance = container.performance,
                 settings = container.settings,
+                fonts = container.fonts,
                 onBack = { nav.popBackStack() },
             )
         }

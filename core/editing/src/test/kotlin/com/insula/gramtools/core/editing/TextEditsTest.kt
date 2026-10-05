@@ -1,0 +1,60 @@
+package com.insula.gramtools.core.editing
+
+import com.insula.gramtools.core.editing.geometry.Affine
+import com.insula.gramtools.core.editing.geometry.Handle
+import com.insula.gramtools.core.editing.geometry.artboardBounds
+import com.insula.gramtools.core.editing.geometry.findNode
+import com.insula.gramtools.core.model.TextNode
+import com.insula.gramtools.core.model.TextAlign
+import com.insula.gramtools.core.model.Vec2
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertSame
+
+class TextEditsTest {
+    /** Fake layout: one line per 10 characters, each line size × lineHeight tall. */
+    private val measure = TextHeight { n ->
+        val lines = (n.text.length + 9) / 10
+        maxOf(1, lines) * n.style.size * n.style.lineHeight
+    }
+
+    private fun projectWith(t: TextNode) = project(listOf(t))
+
+    @Test
+    fun newTextIsMeasured() {
+        val t = TextEdits.newText(Vec2(540f, 540f), 700f, 50f, measure, id = "t")
+        assertEquals(TextEdits.DEFAULT_TEXT, t.text)
+        assertClose(60f, t.size.height) // "Your text" = 1 line × 50 × 1.2
+    }
+
+    @Test
+    fun typingGrowsDownwardKeepingTheTop() {
+        val p = projectWith(TextEdits.newText(Vec2(500f, 500f), 400f, 50f, measure, id = "t"))
+        val top = p.artboardBounds("t")!!.top
+        val q = TextEdits.setText("t", "x".repeat(25), measure).apply(p) // 3 lines
+        assertClose(180f, q.findNode("t")!!.size.height)
+        assertClose(top, q.artboardBounds("t")!!.top)
+    }
+
+    @Test
+    fun styleChangesRemeasureAndUnchangedStylesAreNoOps() {
+        val p = projectWith(TextEdits.newText(Vec2(500f, 500f), 400f, 50f, measure, id = "t"))
+        val bigger = TextEdits.setStyle(listOf("t"), measure) { it.copy(size = 100f) }.apply(p)
+        assertClose(120f, bigger.findNode("t")!!.size.height)
+        assertSame(p, TextEdits.setStyle(listOf("t"), measure) { it }.apply(p))
+        val centered = TextEdits.setStyle(listOf("t"), measure) { it.copy(align = TextAlign.END) }.apply(p)
+        assertEquals(TextAlign.END, (centered.findNode("t") as TextNode).style.align)
+    }
+
+    @Test
+    fun sideHandleChangesWidthCornerScalesText() {
+        val t = TextEdits.newText(Vec2(500f, 500f), 400f, 50f, measure, id = "t") // x 300..700
+        val wider = TextEdits.resizedText(t, Affine.Identity, Handle.RIGHT, Vec2(900f, 500f), measure)
+        assertClose(600f, wider.size.width)
+        assertClose(50f, wider.style.size) // letters unchanged
+        val scaled = TextEdits.resizedText(t, Affine.Identity, Handle.BOTTOM_RIGHT, Vec2(1100f, 590f), measure)
+        assertClose(2f, scaled.size.width / t.size.width, 0.05f)
+        assertClose(100f, scaled.style.size, 2f) // text doubled with the box
+        assertSame(t, TextEdits.resizedText(t, Affine.Identity, Handle.BOTTOM, Vec2(500f, 900f), measure))
+    }
+}

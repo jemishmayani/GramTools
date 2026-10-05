@@ -43,7 +43,13 @@ class EditorViewModel(
     private val appScope: CoroutineScope,
     private val performance: PerformanceLog? = null,
     private val savedState: SavedStateHandle,
+    /** Bundled (and, from Phase 3 Step 5, imported) fonts for drawing and measuring text. */
+    val typefaces: com.insula.gramtools.core.render.TypefaceSource? = null,
 ) : ViewModel() {
+    private val textMeasurer = com.insula.gramtools.core.render.TextMeasurer(typefaces)
+
+    /** Height a text layer needs at its width; every text command re-measures with this. */
+    val measure = com.insula.gramtools.core.editing.TextHeight { textMeasurer.height(it) }
     private val openStartedAt = android.os.SystemClock.elapsedRealtime()
 
     private val _state = MutableStateFlow<EditorState>(EditorState.Loading)
@@ -116,6 +122,45 @@ class EditorViewModel(
         val shape = com.insula.gramtools.core.editing.Edits.newShape(type, clamped, p.slideSize.width * 0.3f, Fill.Solid(NewShapeColor))
         st.dispatch("Add shape", com.insula.gramtools.core.editing.Edits.add(shape))
         st.setSelection(setOf(shape.id))
+    }
+
+    /** Adds "Your text" in the middle of the visible area, 70% of the slide wide, and opens editing. */
+    fun addText() {
+        val st = store ?: return
+        val p = st.project.value
+        val v = _viewport.value
+        val center = if (v != null && viewW > 0f) v.toArtboard(Vec2(viewW / 2f, viewH / 2f)) else Vec2(p.slideSize.width / 2f, p.slideSize.height / 2f)
+        val text = com.insula.gramtools.core.editing.TextEdits.newText(
+            Vec2(center.x.coerceIn(0f, p.artboardWidth.toFloat()), center.y.coerceIn(0f, p.artboardHeight.toFloat())),
+            width = p.slideSize.width * 0.7f, size = p.slideSize.width * 0.08f, measure = measure,
+        )
+        st.dispatch("Add text", com.insula.gramtools.core.editing.Edits.add(text))
+        st.setSelection(setOf(text.id))
+        startTextEdit(text.id)
+    }
+
+    // --- Text editing: one editing session = one undo step ---
+
+    private val _editingText = MutableStateFlow<String?>(null)
+    /** Id of the text layer whose words are being typed, or null. */
+    val editingText: StateFlow<String?> = _editingText.asStateFlow()
+
+    fun startTextEdit(id: String) {
+        store?.setSelection(setOf(id))
+        _editingText.value = id
+    }
+
+    fun typeText(text: String) {
+        val st = store ?: return
+        val id = _editingText.value ?: return
+        if (!st.isInTransaction) st.beginTransaction("Edit text", id)
+        st.update(com.insula.gramtools.core.editing.TextEdits.setText(id, text, measure))
+    }
+
+    fun finishTextEdit() {
+        val st = store
+        if (st != null && st.isInTransaction) st.commit()
+        _editingText.value = null
     }
 
     fun duplicateSelection() {
@@ -462,7 +507,7 @@ class EditorViewModel(
 
     private fun saveWithThumbnail(project: Project) {
         val saved = storage.save(project)
-        runCatching { Thumbnails.write(Thumbnails.render(saved, images = SyncImageSource(storage.assetsDir(saved.id))), storage.thumbnailFile(saved.id)) }
+        runCatching { Thumbnails.write(Thumbnails.render(saved, renderer = com.insula.gramtools.core.render.DocumentRenderer().apply { fonts = typefaces }, images = SyncImageSource(storage.assetsDir(saved.id))), storage.thumbnailFile(saved.id)) }
     }
 
     private companion object {

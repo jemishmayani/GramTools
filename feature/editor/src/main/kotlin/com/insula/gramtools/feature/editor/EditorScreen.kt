@@ -105,10 +105,14 @@ fun EditorScreen(
     appScope: CoroutineScope,
     performance: PerformanceLog?,
     settings: AppSettings,
+    fonts: com.insula.gramtools.core.fonts.FontLibrary,
     onBack: () -> Unit,
 ) {
     val vm: EditorViewModel = viewModel(key = projectId) {
-        EditorViewModel(projectId, storage, sessionLock, appScope, performance, createSavedStateHandle())
+        EditorViewModel(
+            projectId, storage, sessionLock, appScope, performance, createSavedStateHandle(),
+            typefaces = com.insula.gramtools.core.render.TypefaceSource { fonts.typeface(it.family, it.weight, it.italic) },
+        )
     }
     if (performance != null) FrameMetricsRecorder(performance) { vm.interacting.value }
     val state by vm.state.collectAsStateWithLifecycle()
@@ -202,7 +206,19 @@ private fun ReadyContent(
               CompositionLocalProvider(LocalToolLabels provides true) {
                 // Own update scope: a slider drag redraws only the open panel, not the whole toolbar.
                 PanelHost {
-                    when (panel) {
+                    val editingId = vm.editingText.collectAsStateWithLifecycle().value
+                    if (editingId != null) {
+                        TextEditPanel(projectState.value, editingId, vm::typeText, vm::finishTextEdit)
+                    } else when (panel) {
+                        Panel.TEXT_SIZE -> TextSizePanel(projectState.value, ids, store, vm.measure)
+                        Panel.TEXT_COLOR -> TextColorPanel(projectState.value, ids, store, vm.measure)
+                        Panel.TEXT_ALIGN -> TextAlignPanel(projectState.value, ids, store, vm.measure)
+                        Panel.TEXT_SPACING -> TextSpacingPanel(projectState.value, ids, store, vm.measure)
+                        Panel.TEXT_OUTLINE -> TextOutlinePanel(projectState.value, ids, store, vm.measure)
+                        Panel.TEXT_SHADOW -> TextShadowPanel(projectState.value, ids, store, vm.measure)
+                        Panel.TEXT_BACKGROUND -> TextBackgroundPanel(projectState.value, ids, store, vm.measure)
+                        Panel.TEXT_HIGHLIGHT -> TextHighlightPanel(projectState.value, ids, store, vm.measure)
+                        Panel.TEXT_CURVE -> TextCurvePanel(projectState.value, ids, store, vm.measure)
                         Panel.ADD -> AddPanel(
                             onAdd = { vm.addShape(it); panel = Panel.NONE },
                             onGallery = { panel = Panel.NONE; pickPhotos.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
@@ -213,6 +229,7 @@ private fun ReadyContent(
                                 cameraUri = uri.toString()
                                 runCatching { takePhoto.launch(uri) }.onFailure { scope.launch { snackbar.showSnackbar("No camera app found") } }
                             },
+                            onText = { panel = Panel.NONE; vm.addText() },
                         )
                         Panel.BACKGROUND -> BackgroundPanel(projectState.value, store) {
                             pickBackground.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
@@ -256,6 +273,18 @@ private fun ReadyContent(
                                 GtToggleButton(UiR.drawable.gt_hexagon, "Mask", panel == Panel.MASK, onCheckedChange = toggle(Panel.MASK))
                                 GtToggleButton(UiR.drawable.gt_flip, "Flip", panel == Panel.FLIP, onCheckedChange = toggle(Panel.FLIP))
                                 GtToggleButton(UiR.drawable.gt_tune, "Adjust", panel == Panel.ADJUST, onCheckedChange = toggle(Panel.ADJUST))
+                            }
+                            if (kind == SelectionKind.TEXT) {
+                                GtIconButton(UiR.drawable.gt_edit, "Edit text", { vm.startTextEdit(ids.first()) })
+                                GtToggleButton(UiR.drawable.gt_format_size, "Size", panel == Panel.TEXT_SIZE, onCheckedChange = toggle(Panel.TEXT_SIZE))
+                                GtToggleButton(UiR.drawable.gt_format_color_text, "Color", panel == Panel.TEXT_COLOR, onCheckedChange = toggle(Panel.TEXT_COLOR))
+                                GtToggleButton(UiR.drawable.gt_format_align_center, "Text align", panel == Panel.TEXT_ALIGN, onCheckedChange = toggle(Panel.TEXT_ALIGN))
+                                GtToggleButton(UiR.drawable.gt_format_line_spacing, "Spacing", panel == Panel.TEXT_SPACING, onCheckedChange = toggle(Panel.TEXT_SPACING))
+                                GtToggleButton(UiR.drawable.gt_border_color, "Outline", panel == Panel.TEXT_OUTLINE, onCheckedChange = toggle(Panel.TEXT_OUTLINE))
+                                GtToggleButton(UiR.drawable.gt_shadow, "Shadow", panel == Panel.TEXT_SHADOW, onCheckedChange = toggle(Panel.TEXT_SHADOW))
+                                GtToggleButton(UiR.drawable.gt_format_color_fill, "Background", panel == Panel.TEXT_BACKGROUND, onCheckedChange = toggle(Panel.TEXT_BACKGROUND))
+                                GtToggleButton(UiR.drawable.gt_ink_highlighter, "Highlight", panel == Panel.TEXT_HIGHLIGHT, onCheckedChange = toggle(Panel.TEXT_HIGHLIGHT))
+                                GtToggleButton(UiR.drawable.gt_line_curve, "Curve", panel == Panel.TEXT_CURVE, onCheckedChange = toggle(Panel.TEXT_CURVE))
                             }
                             if (kind == SelectionKind.SHAPE || kind == SelectionKind.SHAPES) {
                                 GtToggleButton(UiR.drawable.gt_format_color_fill, "Fill", panel == Panel.FILL, onCheckedChange = toggle(Panel.FILL))
@@ -335,7 +364,7 @@ private fun ReadyContent(
     }
 }
 
-private enum class SelectionKind { NONE, SHAPE, SHAPES, IMAGE, GROUP, MIXED }
+private enum class SelectionKind { NONE, SHAPE, SHAPES, IMAGE, TEXT, GROUP, MIXED }
 
 private fun selectionKind(project: Project, selection: Set<String>): SelectionKind {
     val nodes = selection.mapNotNull { project.findNode(it) }
@@ -343,6 +372,7 @@ private fun selectionKind(project: Project, selection: Set<String>): SelectionKi
         nodes.isEmpty() -> SelectionKind.NONE
         nodes.size == 1 && nodes[0] is com.insula.gramtools.core.model.GroupNode -> SelectionKind.GROUP
         nodes.size == 1 && nodes[0] is com.insula.gramtools.core.model.ImageNode -> SelectionKind.IMAGE
+        nodes.all { it is com.insula.gramtools.core.model.TextNode } -> SelectionKind.TEXT
         nodes.size == 1 -> SelectionKind.SHAPE
         nodes.all { it is com.insula.gramtools.core.model.ShapeNode } -> SelectionKind.SHAPES
         else -> SelectionKind.MIXED
@@ -358,6 +388,11 @@ private fun panelsFor(kind: SelectionKind): Set<Panel> = when (kind) {
     SelectionKind.SHAPE -> setOf(Panel.NONE, Panel.FILL, Panel.CORNER, Panel.OPACITY, Panel.ARRANGE, Panel.ALIGN, Panel.FRAME, Panel.BORDER, Panel.SHADOW)
     SelectionKind.SHAPES -> setOf(Panel.NONE, Panel.FILL, Panel.CORNER, Panel.OPACITY, Panel.ARRANGE, Panel.ALIGN, Panel.BORDER, Panel.SHADOW)
     SelectionKind.IMAGE -> setOf(Panel.NONE, Panel.MASK, Panel.FLIP, Panel.ADJUST, Panel.BORDER, Panel.SHADOW, Panel.OPACITY, Panel.ARRANGE, Panel.ALIGN, Panel.FRAME)
+    SelectionKind.TEXT -> setOf(
+        Panel.NONE, Panel.TEXT_SIZE, Panel.TEXT_COLOR, Panel.TEXT_ALIGN, Panel.TEXT_SPACING, Panel.TEXT_OUTLINE,
+        Panel.TEXT_SHADOW, Panel.TEXT_BACKGROUND, Panel.TEXT_HIGHLIGHT, Panel.TEXT_CURVE,
+        Panel.OPACITY, Panel.ARRANGE, Panel.ALIGN, Panel.FRAME,
+    )
     SelectionKind.GROUP -> setOf(Panel.NONE, Panel.OPACITY, Panel.ARRANGE, Panel.ALIGN, Panel.FRAME)
     SelectionKind.MIXED -> setOf(Panel.NONE, Panel.OPACITY, Panel.ARRANGE, Panel.ALIGN)
 }
@@ -408,7 +443,10 @@ private fun FirstUseHint(modifier: Modifier, onDismiss: () -> Unit) {
 private val RulerSize = 20.dp
 private const val MAX_PICK = 20
 
-private enum class Panel { NONE, ADD, BACKGROUND, GUIDES, FILL, CORNER, OPACITY, ARRANGE, ALIGN, FRAME, MASK, FLIP, ADJUST, BORDER, SHADOW }
+private enum class Panel {
+    NONE, ADD, BACKGROUND, GUIDES, FILL, CORNER, OPACITY, ARRANGE, ALIGN, FRAME, MASK, FLIP, ADJUST, BORDER, SHADOW,
+    TEXT_SIZE, TEXT_COLOR, TEXT_ALIGN, TEXT_SPACING, TEXT_OUTLINE, TEXT_SHADOW, TEXT_BACKGROUND, TEXT_HIGHLIGHT, TEXT_CURVE,
+}
 
 @Composable
 private fun GuidesPanel(
@@ -511,7 +549,7 @@ private fun EditorCanvas(
     onObjectMenu: (Offset) -> Unit,
     modifier: Modifier,
 ) {
-    val renderer = remember(vm) { DocumentRenderer().apply { images = vm.images } }
+    val renderer = remember(vm) { DocumentRenderer().apply { images = vm.images; fonts = vm.typefaces } }
     val imagesVersion = vm.images.version.collectAsStateWithLifecycle()
     // Bumped (from a background thread) whenever a blur or shadow finishes computing.
     val effectsVersion = remember { mutableIntStateOf(0) }

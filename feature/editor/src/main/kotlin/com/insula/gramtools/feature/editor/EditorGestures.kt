@@ -58,6 +58,7 @@ class EditorGestures(
     private val cropping: String? get() = vm.cropTarget.value
 
     override fun onTap(position: Offset) {
+        vm.finishTextEdit() // any canvas gesture ends a typing session first
         if (cropping != null) return
         val path = hit(position)
         val selection = project.liveSelection(store.selection.value)
@@ -74,7 +75,9 @@ class EditorGestures(
     override fun onDoubleTap(position: Offset) {
         if (cropping != null) return
         val path = hit(position)
+        val text = path?.lastOrNull() as? com.insula.gramtools.core.model.TextNode
         when {
+            text != null -> vm.startTextEdit(text.id) // double-tap text: edit its words
             path == null -> vm.toggleFitAndActualSize(Vec2(position.x, position.y))
             path.size > 1 -> store.setSelection(setOf(path.last().id)) // into the group
             else -> store.setSelection(setOf(path.first().id))
@@ -82,6 +85,7 @@ class EditorGestures(
     }
 
     override fun onLongPress(position: Offset) {
+        vm.finishTextEdit() // any canvas gesture ends a typing session first
         if (cropping != null) return
         val path = hit(position) ?: return
         val selection = project.liveSelection(store.selection.value)
@@ -111,6 +115,7 @@ class EditorGestures(
     // --- Drags ---
 
     override fun onDragStart(position: Offset): DragSession? {
+        vm.finishTextEdit() // any canvas gesture ends a typing session first
         vm.setInteracting(true)
         val v = viewport ?: return null
         cropping?.let { return CropPanSession(it, position) }
@@ -206,7 +211,12 @@ class EditorGestures(
                 p = Vec2(sx?.first ?: p.x, sy?.first ?: p.y)
                 visuals = GestureVisuals(snapX = listOfNotNull(sx?.second), snapY = listOfNotNull(sy?.second))
             }
-            val node = resized(startNode, toArtboard, handle, p, keepAspect = handle.isCorner)
+            val node = if (startNode is com.insula.gramtools.core.model.TextNode) {
+                // Text never distorts: sides change wrap width, corners scale the text size.
+                com.insula.gramtools.core.editing.TextEdits.resizedText(startNode, toArtboard, handle, p, vm.measure)
+            } else {
+                resized(startNode, toArtboard, handle, p, keepAspect = handle.isCorner)
+            }
             store.update(Edits.replace(node))
             show(visuals)
         }

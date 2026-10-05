@@ -57,10 +57,13 @@ import com.insula.gramtools.core.ui.R as UiR
 @Composable
 fun HomeScreen(
     storage: ProjectStorage,
+    fonts: com.insula.gramtools.core.fonts.FontLibrary? = null,
     onOpenProject: (String) -> Unit,
     onOpenSettings: () -> Unit,
 ) {
-    val vm: HomeViewModel = viewModel { HomeViewModel(storage) }
+    val vm: HomeViewModel = viewModel {
+        HomeViewModel(storage, fonts?.let { f -> com.insula.gramtools.core.render.TypefaceSource { f.typeface(it.family, it.weight, it.italic) } })
+    }
     val state by vm.state.collectAsStateWithLifecycle()
     var showNewProject by rememberSaveable { mutableStateOf(false) }
     var renaming by remember { mutableStateOf<ProjectItem?>(null) }

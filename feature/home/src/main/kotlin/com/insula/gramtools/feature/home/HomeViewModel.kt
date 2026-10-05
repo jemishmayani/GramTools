@@ -23,7 +23,10 @@ data class ProjectItem(val meta: ProjectMeta, val thumbnail: ImageBitmap?)
 
 data class HomeState(val loading: Boolean = true, val projects: List<ProjectItem> = emptyList())
 
-class HomeViewModel(private val storage: ProjectStorage) : ViewModel() {
+class HomeViewModel(
+    private val storage: ProjectStorage,
+    private val typefaces: com.insula.gramtools.core.render.TypefaceSource? = null,
+) : ViewModel() {
     private val _state = MutableStateFlow(HomeState())
     val state: StateFlow<HomeState> = _state.asStateFlow()
 
@@ -87,6 +90,6 @@ class HomeViewModel(private val storage: ProjectStorage) : ViewModel() {
 
     private fun saveWithThumbnail(project: Project) {
         val saved = storage.save(project)
-        runCatching { Thumbnails.write(Thumbnails.render(saved, images = SyncImageSource(storage.assetsDir(saved.id))), storage.thumbnailFile(saved.id)) }
+        runCatching { Thumbnails.write(Thumbnails.render(saved, renderer = com.insula.gramtools.core.render.DocumentRenderer().apply { fonts = typefaces }, images = SyncImageSource(storage.assetsDir(saved.id))), storage.thumbnailFile(saved.id)) }
     }
 }

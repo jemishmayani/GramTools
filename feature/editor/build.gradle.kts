@@ -16,6 +16,7 @@ android {
 
 dependencies {
     implementation(project(":core:ui"))
+    implementation(project(":core:fonts"))
     implementation(project(":core:model"))
     implementation(project(":core:editing"))
     implementation(project(":core:storage"))
