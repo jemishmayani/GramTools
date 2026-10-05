@@ -151,6 +151,16 @@ class EditorViewModel(
         startTextEdit(id)
     }
 
+    // --- On-canvas gradient handles ---
+
+    private val _gradientTarget = MutableStateFlow<GradientTarget?>(null)
+    /** Whose gradient the canvas handles edit (set while a fill panel is open), or null. */
+    val gradientTarget: StateFlow<GradientTarget?> = _gradientTarget.asStateFlow()
+
+    fun setGradientTarget(target: GradientTarget?) {
+        if (_gradientTarget.value != target) _gradientTarget.value = target
+    }
+
     // --- Color suggestions from the design (photos and objects) ---
 
     private val _suggestions = MutableStateFlow<List<Int>>(emptyList())

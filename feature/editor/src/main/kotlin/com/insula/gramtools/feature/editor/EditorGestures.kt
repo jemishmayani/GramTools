@@ -123,6 +123,19 @@ class EditorGestures(
         vm.finishTextEdit() // any canvas gesture ends a typing session first
         vm.setInteracting(true)
         val v = viewport ?: return null
+        // Gradient handles (shown while a fill panel is open) take priority over moving the object.
+        vm.gradientTarget.value?.let { target ->
+            val p = project
+            val fill = GradientHandles.fillOf(p, target)
+            val area = GradientHandles.areaOf(p, target)
+            if (fill != null && area != null) {
+                val touch = Vec2(position.x, position.y)
+                GradientHandles.handles(fill, area.w, area.h)
+                    .minByOrNull { distance(touch, v.toScreen(area.toArtboard.map(it.local))) }
+                    ?.takeIf { distance(touch, v.toScreen(area.toArtboard.map(it.local))) <= handleRadiusPx }
+                    ?.let { return GradientSession(target, it.kind, area) }
+            }
+        }
         cropping?.let { id ->
             // Crop mode: a handle moves that crop edge; anywhere else moves the photo in its frame.
             handleLayout(project, id, v, rotationOffsetPx)?.let { layout ->
@@ -278,6 +291,24 @@ class EditorGestures(
         }
 
         override fun onCancel() = vm.setVisuals(GestureVisuals.None)
+    }
+
+    /** Drags a gradient handle on the canvas; the whole drag is one undo step. */
+    private inner class GradientSession(
+        private val target: GradientTarget,
+        private val kind: GradientHandleKind,
+        private val area: GradientArea,
+    ) : EditSession("Gradient", null) {
+        private val startFill = GradientHandles.fillOf(project, target)
+        private val toLocal = area.toArtboard.invert()
+
+        override fun onDrag(position: Offset) {
+            val v = viewport ?: return
+            val fill = startFill ?: return
+            val m = toLocal ?: return
+            val local = m.map(v.toArtboard(Vec2(position.x, position.y)))
+            store.update(GradientHandles.setFill(target, GradientHandles.dragged(fill, kind, local, area.w, area.h), vm.measure))
+        }
     }
 
     /** Drags one crop edge or corner; the photo stays put. Runs inside crop mode's own transaction. */

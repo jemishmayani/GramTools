@@ -187,6 +187,17 @@ private fun ReadyContent(
         cameraFile = null
         cameraUri = null
     }
+    // On-canvas gradient handles follow the open fill panel.
+    LaunchedEffect(panel, ids) {
+        vm.setGradientTarget(
+            when {
+                panel == Panel.BACKGROUND -> GradientTarget.Background
+                panel == Panel.FILL && ids.size == 1 -> GradientTarget.ShapeFill(ids.single())
+                panel == Panel.TEXT_COLOR && ids.size == 1 -> GradientTarget.TextFill(ids.single())
+                else -> null
+            },
+        )
+    }
     // Close a panel that no longer fits the selection.
     if (panel !in panelsFor(kind)) panel = Panel.NONE
     fun toggle(p: Panel) = { on: Boolean -> panel = if (on) p else Panel.NONE }
@@ -800,6 +811,7 @@ private fun EditorCanvas(
         vm.cropTarget.value?.let { id -> drawCropGhost(project, id, v, vm.images) }
         // In crop mode the handles crop (no rotation handle); otherwise they resize and rotate.
         drawSelection(project, selection, v, style, showHandles = true, rotationHandle = vm.cropTarget.value == null)
+        vm.gradientTarget.value?.let { t -> drawGradientHandles(project, t, v, style) }
         visuals.angle?.let { angle ->
             val id = selection.singleOrNull() ?: return@let
             val layout = handleLayout(project, id, v, style.rotationOffsetPx) ?: return@let
@@ -975,5 +987,26 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawCropGhost(
         paint.color = android.graphics.Color.WHITE
         n.drawRect(full, paint)
         n.restoreToCount(count)
+    }
+}
+
+/** Gradient handles on the canvas: a line between them, white dots with a dark ring. Editor-only. */
+private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawGradientHandles(
+    project: Project,
+    target: GradientTarget,
+    v: Viewport,
+    style: OverlayStyle,
+) {
+    val fill = GradientHandles.fillOf(project, target) ?: return
+    val area = GradientHandles.areaOf(project, target) ?: return
+    val pts = GradientHandles.handles(fill, area.w, area.h).map { v.toScreen(area.toArtboard.map(it.local)) }
+    if (pts.isEmpty()) return
+    if (pts.size == 2) {
+        drawLine(androidx.compose.ui.graphics.Color.White, Offset(pts[0].x, pts[0].y), Offset(pts[1].x, pts[1].y), style.strokePx * 2.2f)
+        drawLine(androidx.compose.ui.graphics.Color(0xFF141418), Offset(pts[0].x, pts[0].y), Offset(pts[1].x, pts[1].y), style.strokePx)
+    }
+    pts.forEach { p ->
+        drawCircle(androidx.compose.ui.graphics.Color.White, style.handleRadiusPx * 1.35f, Offset(p.x, p.y))
+        drawCircle(androidx.compose.ui.graphics.Color(0xFF141418), style.handleRadiusPx * 1.35f, Offset(p.x, p.y), style = Stroke(style.strokePx * 1.4f))
     }
 }
