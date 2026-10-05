@@ -3,6 +3,7 @@ package com.insula.gramtools.feature.editor
 import androidx.compose.foundation.Canvas
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
@@ -18,8 +19,20 @@ import kotlin.math.ceil
 import kotlin.math.floor
 import kotlin.math.roundToInt
 
+const val PROFILE_GRID_LABEL = "Profile grid"
+
 /** Grid lines and Instagram safe zones over the artboard. Editor-only. */
-fun DrawScope.drawGuides(project: Project, settings: GuideSettings, v: Viewport, gridColor: Color, zoneColor: Color, cropColor: Color, style: OverlayStyle) {
+fun DrawScope.drawGuides(
+    project: Project,
+    settings: GuideSettings,
+    v: Viewport,
+    gridColor: Color,
+    zoneColor: Color,
+    cropColor: Color,
+    style: OverlayStyle,
+    textMeasurer: TextMeasurer,
+    labelStyle: TextStyle,
+) {
     val top = v.toScreen(Vec2(0f, 0f)).y
     val bottom = v.toScreen(Vec2(0f, project.artboardHeight.toFloat())).y
     val left = v.toScreen(Vec2(0f, 0f)).x
@@ -39,6 +52,16 @@ fun DrawScope.drawGuides(project: Project, settings: GuideSettings, v: Viewport,
             val tl = v.toScreen(Vec2(c.left, c.top))
             val br = v.toScreen(Vec2(c.right, c.bottom))
             drawRect(cropColor, Offset(tl.x, tl.y), Size(br.x - tl.x, br.y - tl.y), style = Stroke(style.strokePx, pathEffect = style.dash))
+            // Name the box: it's the profile-grid tile, not a general margin.
+            val text = textMeasurer.measure(PROFILE_GRID_LABEL, labelStyle)
+            val pad = 4.dp.toPx()
+            val labelW = text.size.width + 2 * pad
+            val labelH = text.size.height + pad
+            if (labelW < br.x - tl.x - 2 * pad && labelH < br.y - tl.y) {
+                val at = Offset(tl.x + pad, tl.y + pad)
+                drawRoundRect(cropColor, at, Size(labelW, labelH), CornerRadius(pad))
+                drawText(text, topLeft = Offset(at.x + pad, at.y + pad / 2))
+            }
         }
     }
 }

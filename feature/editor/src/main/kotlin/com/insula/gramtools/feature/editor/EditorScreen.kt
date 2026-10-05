@@ -451,6 +451,7 @@ private fun EditorCanvas(
     val gridColor = MaterialTheme.colorScheme.secondary.copy(alpha = 0.35f)
     val zoneColor = androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.28f)
     val cropColor = androidx.compose.ui.graphics.Color.White.copy(alpha = 0.9f)
+    val cropLabelStyle = MaterialTheme.typography.labelSmall.copy(color = androidx.compose.ui.graphics.Color.Black)
     val handler = remember(vm, store, density) {
         with(density) {
             EditorGestures(
@@ -494,7 +495,7 @@ private fun EditorCanvas(
             val x = v.toScreen(Vec2(project.slideRect(i).left, 0f)).x
             drawLine(slideLine, Offset(x, tl.y), Offset(x, tl.y + artSize.height), strokeWidth = 1.5f, pathEffect = style.dash)
         }
-        drawGuides(project, guides, v, gridColor, zoneColor, cropColor, style)
+        drawGuides(project, guides, v, gridColor, zoneColor, cropColor, style, textMeasurer, cropLabelStyle)
         drawGestureVisuals(project, visuals, v, style)
         drawSelection(project, selection, v, style)
         visuals.angle?.let { angle ->
