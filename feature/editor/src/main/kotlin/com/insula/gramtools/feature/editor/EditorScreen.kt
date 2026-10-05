@@ -1,6 +1,7 @@
 package com.insula.gramtools.feature.editor
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -158,7 +159,8 @@ private fun ReadyContent(
             )
         },
         bottomBar = {
-            Column {
+            // Lift the panels and toolbar above the keyboard (the app draws edge to edge).
+            Column(Modifier.imePadding()) {
                 when (panel) {
                     Panel.ADD -> AddPanel { vm.addShape(it); panel = Panel.NONE }
                     Panel.BACKGROUND -> BackgroundPanel(project, store)
