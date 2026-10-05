@@ -45,6 +45,15 @@ data class Viewport(val zoom: Float, val panX: Float, val panY: Float) {
             return Viewport(zoom, (viewWidth - artboardWidth * zoom) / 2f, (viewHeight - artboardHeight * zoom) / 2f)
         }
 
+        /** Fits [rect] (artboard pixels) into the view with [margin] screen pixels around it. */
+        fun fitRect(rect: Rect, viewWidth: Float, viewHeight: Float, margin: Float): Viewport {
+            val zoom = min((viewWidth - 2 * margin) / rect.width, (viewHeight - 2 * margin) / rect.height)
+                .coerceIn(MIN_ZOOM, MAX_ZOOM)
+            val cx = (rect.left + rect.right) / 2f
+            val cy = (rect.top + rect.bottom) / 2f
+            return Viewport(zoom, viewWidth / 2f - cx * zoom, viewHeight / 2f - cy * zoom)
+        }
+
         /** 100%: one artboard pixel per screen pixel, keeping the artboard point under [focus] in place. */
         fun actualSize(current: Viewport, focus: Vec2): Viewport = current.zoomAround(focus, 1f / current.zoom)
     }

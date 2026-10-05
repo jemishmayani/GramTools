@@ -130,7 +130,7 @@ fun EditorScreen(
     when (val s = state) {
         EditorState.Loading -> Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background))
         is EditorState.Failed -> FailedContent(s.message, onBack)
-        is EditorState.Ready -> ReadyContent(vm, s.store, settings, snackbar, onBack)
+        is EditorState.Ready -> ReadyContent(vm, s.store, settings, fonts, snackbar, onBack)
     }
 }
 
@@ -139,6 +139,7 @@ private fun ReadyContent(
     vm: EditorViewModel,
     store: EditorStore,
     settings: AppSettings,
+    fonts: com.insula.gramtools.core.fonts.FontLibrary,
     snackbar: SnackbarHostState,
     onBack: () -> Unit,
 ) {
@@ -163,6 +164,7 @@ private fun ReadyContent(
     var panel by rememberSaveable { mutableStateOf(Panel.NONE) }
     var menuAt by remember { mutableStateOf<Offset?>(null) }
     var showLayers by rememberSaveable { mutableStateOf(false) }
+    var showFonts by rememberSaveable { mutableStateOf(false) }
     val context = LocalContext.current
     // Survive the activity being recreated while the camera app is open.
     var cameraFile by rememberSaveable { mutableStateOf<String?>(null) }
@@ -276,6 +278,7 @@ private fun ReadyContent(
                             }
                             if (kind == SelectionKind.TEXT) {
                                 GtIconButton(UiR.drawable.gt_edit, "Edit text", { vm.startTextEdit(ids.first()) })
+                                GtIconButton(UiR.drawable.gt_font_download, "Font", { showFonts = true })
                                 GtToggleButton(UiR.drawable.gt_format_size, "Size", panel == Panel.TEXT_SIZE, onCheckedChange = toggle(Panel.TEXT_SIZE))
                                 GtToggleButton(UiR.drawable.gt_format_color_text, "Color", panel == Panel.TEXT_COLOR, onCheckedChange = toggle(Panel.TEXT_COLOR))
                                 GtToggleButton(UiR.drawable.gt_format_align_center, "Text align", panel == Panel.TEXT_ALIGN, onCheckedChange = toggle(Panel.TEXT_ALIGN))
@@ -349,6 +352,28 @@ private fun ReadyContent(
                                 onLock = vm::lockSelection,
                                 onHide = vm::hideSelection,
                                 onArrange = vm::arrangeSelection,
+                            )
+                        }
+                    }
+                    if (projectState.value.slides.size > 1) {
+                        SlideNavigator(
+                            slideCount = projectState.value.slides.size,
+                            viewport = viewportState,
+                            vm = vm,
+                            hasSelection = selection.isNotEmpty(),
+                            modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 12.dp),
+                        )
+                    }
+                    if (showFonts && kind == SelectionKind.TEXT) {
+                        val first = ids.firstNotNullOfOrNull { projectState.value.findNode(it) as? com.insula.gramtools.core.model.TextNode }
+                        if (first != null) {
+                            FontBrowserSheet(
+                                fonts = fonts,
+                                settings = settings,
+                                current = first.style.font,
+                                sample = first.text,
+                                onPick = { ref -> store.dispatch("Font", com.insula.gramtools.core.editing.TextEdits.setStyle(ids, vm.measure) { it.copy(font = ref) }) },
+                                onDismiss = { showFonts = false },
                             )
                         }
                     }
@@ -736,4 +761,37 @@ private val FrameStages: List<Pair<Int, String>> = buildList {
 private fun PanelHost(content: @Composable () -> Unit) {
     SideEffect { PerfProbe.count("Panel rebuild") }
     content()
+}
+
+/**
+ * Carousel navigation, floating over the canvas: previous and next slide, the current slide
+ * (tap to fit it), and zoom to the selection. Reads the viewport itself, so panning updates only it.
+ */
+@Composable
+private fun SlideNavigator(
+    slideCount: Int,
+    viewport: State<Viewport?>,
+    vm: EditorViewModel,
+    hasSelection: Boolean,
+    modifier: Modifier,
+) {
+    val current = vm.slideAtCenter(viewport.value)
+    Surface(
+        modifier = modifier,
+        shape = androidx.compose.foundation.shape.RoundedCornerShape(50),
+        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.94f),
+        tonalElevation = 6.dp,
+        shadowElevation = 6.dp,
+    ) {
+        Row(Modifier.padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            GtIconButton(UiR.drawable.gt_chevron_left, "Previous slide", vm::previousSlide, enabled = current > 0)
+            TextButton(onClick = { vm.fitSlide(current) }) {
+                Text("${current + 1} / $slideCount", style = MaterialTheme.typography.labelLarge)
+            }
+            GtIconButton(UiR.drawable.gt_chevron_right, "Next slide", vm::nextSlide, enabled = current < slideCount - 1)
+            GtIconButton(UiR.drawable.gt_fit_page, "Fit this slide", { vm.fitSlide(current) })
+            GtIconButton(UiR.drawable.gt_fit_screen, "Show all slides", vm::fit)
+            if (hasSelection) GtIconButton(UiR.drawable.gt_center_focus_strong, "Zoom to selection", vm::zoomToSelection)
+        }
+    }
 }

@@ -3,6 +3,7 @@ package com.insula.gramtools.feature.editor
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import com.insula.gramtools.core.model.Vec2
+import com.insula.gramtools.core.editing.geometry.artboardBounds
 import com.insula.gramtools.core.editing.geometry.findNode
 import androidx.lifecycle.viewModelScope
 import com.insula.gramtools.core.editing.EditorStore
@@ -469,6 +470,34 @@ class EditorViewModel(
                 setViewport(v.copy(panX = width / 2f - center.x * v.zoom, panY = height / 2f - center.y * v.zoom), fitted = false)
             }
         }
+    }
+
+    /** The slide under the middle of the view. */
+    fun slideAtCenter(v: Viewport?): Int {
+        val p = currentProject() ?: return 0
+        if (v == null || viewW <= 0f) return 0
+        val x = v.toArtboard(Vec2(viewW / 2f, viewH / 2f)).x
+        return (x / p.slideSize.width).toInt().coerceIn(0, p.slides.lastIndex)
+    }
+
+    /** Fits one slide to the screen (carousel navigation). */
+    fun fitSlide(index: Int) {
+        val p = currentProject() ?: return
+        if (viewW <= 0f) return
+        setViewport(Viewport.fitRect(p.slideRect(index.coerceIn(0, p.slides.lastIndex)), viewW, viewH, fitMargin), fitted = false)
+    }
+
+    fun nextSlide() = fitSlide(slideAtCenter(_viewport.value) + 1)
+    fun previousSlide() = fitSlide(slideAtCenter(_viewport.value) - 1)
+
+    /** Zooms to the selected objects, with room around them. */
+    fun zoomToSelection() {
+        val st = store ?: return
+        val p = st.project.value
+        val b = p.artboardBounds(p.liveSelection(st.selection.value)) ?: return
+        if (viewW <= 0f) return
+        val pad = maxOf(b.width, b.height) * 0.15f
+        setViewport(Viewport.fitRect(com.insula.gramtools.core.model.Rect(b.left - pad, b.top - pad, b.right + pad, b.bottom + pad), viewW, viewH, fitMargin), fitted = false)
     }
 
     fun fit() {
