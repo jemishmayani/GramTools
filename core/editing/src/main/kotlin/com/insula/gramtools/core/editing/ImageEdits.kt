@@ -78,6 +78,8 @@ object ImageEdits {
                 when (it) {
                     is ImageNode -> it.copy(border = border)
                     is ShapeNode -> it.copy(border = border)
+                    // A text "border" is its outline (stroke).
+                    is com.insula.gramtools.core.model.TextNode -> it.copy(style = it.style.copy(stroke = border))
                     else -> it
                 }
             }
@@ -90,6 +92,7 @@ object ImageEdits {
                 when (it) {
                     is ImageNode -> it.copy(shadow = shadow)
                     is ShapeNode -> it.copy(shadow = shadow)
+                    is com.insula.gramtools.core.model.TextNode -> it.copy(style = it.style.copy(shadow = shadow))
                     else -> it
                 }
             }

@@ -91,5 +91,6 @@ fun Node.withCommon(
 ): Node = when (this) {
     is ShapeNode -> copy(name = name, locked = locked, hidden = hidden, size = size, transform = transform, opacity = opacity)
     is ImageNode -> copy(name = name, locked = locked, hidden = hidden, size = size, transform = transform, opacity = opacity)
+    is com.insula.gramtools.core.model.TextNode -> copy(name = name, locked = locked, hidden = hidden, size = size, transform = transform, opacity = opacity)
     is GroupNode -> copy(name = name, locked = locked, hidden = hidden, size = size, transform = transform, opacity = opacity)
 }

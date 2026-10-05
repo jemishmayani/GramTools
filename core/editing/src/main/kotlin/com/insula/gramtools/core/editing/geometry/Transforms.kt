@@ -85,6 +85,11 @@ fun resized(
             size = Size(newEw / sx, newEh / sy),
             transform = t.copy(position = shifted),
         )
+        // Text: the editor then re-measures the height (and scales the size for corner handles).
+        is com.insula.gramtools.core.model.TextNode -> start.copy(
+            size = Size(newEw / sx, newEh / sy),
+            transform = t.copy(position = shifted),
+        )
         is GroupNode -> start.copy(
             transform = t.copy(
                 position = shifted,

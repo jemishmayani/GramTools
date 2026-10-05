@@ -8,7 +8,7 @@ fun Project.usedAssetIds(): Set<String> {
             when (n) {
                 is ImageNode -> used += n.assetId
                 is GroupNode -> walk(n.children)
-                is ShapeNode -> Unit
+                is ShapeNode, is TextNode -> Unit
             }
         }
     }

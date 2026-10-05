@@ -85,6 +85,15 @@ private fun hitIn(nodes: List<Node>, parent: Affine, point: Vec2, tolerance: Flo
         val toArtboard = parent * node.localToParent(timeMs)
         when (node) {
             is GroupNode -> hitIn(node.children, toArtboard, point, tolerance, timeMs)?.let { return listOf(node) + it }
+            // Text is hit by its whole box (easier to grab than individual letters).
+            is com.insula.gramtools.core.model.TextNode -> {
+                val inverse = toArtboard.invert() ?: continue
+                val local = inverse.map(point)
+                val localTolerance = tolerance / sqrt(abs(toArtboard.determinant)).toFloat().coerceAtLeast(1e-6f)
+                if (local.x >= -localTolerance && local.y >= -localTolerance &&
+                    local.x <= node.size.width + localTolerance && local.y <= node.size.height + localTolerance
+                ) return listOf(node)
+            }
             is ImageNode -> {
                 val inverse = toArtboard.invert() ?: continue
                 val localTolerance = tolerance / sqrt(abs(toArtboard.determinant)).toFloat().coerceAtLeast(1e-6f)

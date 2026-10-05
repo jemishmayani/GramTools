@@ -288,6 +288,7 @@ private fun Project.borderOf(ids: List<String>) = ids.firstNotNullOfOrNull {
     when (val n = findNode(it)) {
         is com.insula.gramtools.core.model.ImageNode -> n.border ?: Unit
         is ShapeNode -> n.border ?: Unit
+        is com.insula.gramtools.core.model.TextNode -> n.style.stroke ?: Unit
         else -> null
     }
 } as? com.insula.gramtools.core.model.Border
@@ -296,6 +297,7 @@ private fun Project.shadowOf(ids: List<String>) = ids.firstNotNullOfOrNull {
     when (val n = findNode(it)) {
         is com.insula.gramtools.core.model.ImageNode -> n.shadow ?: Unit
         is ShapeNode -> n.shadow ?: Unit
+        is com.insula.gramtools.core.model.TextNode -> n.style.shadow ?: Unit
         else -> null
     }
 } as? com.insula.gramtools.core.model.Shadow

@@ -45,6 +45,8 @@ class ProjectMigrator(
                 1 to Migration { it },
                 // v3 adds Border.position. Existing borders default to INSIDE, which is how v2 drew them.
                 2 to Migration { it },
+                // v4 adds text layers. Nothing in v3 data changes.
+                3 to Migration { it },
             ),
         )
     }

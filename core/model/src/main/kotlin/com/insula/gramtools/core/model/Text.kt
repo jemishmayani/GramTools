@@ -1,0 +1,78 @@
+package com.insula.gramtools.core.model
+
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
+
+@Serializable
+enum class FontSource { BUNDLED, IMPORTED }
+
+/**
+ * A font by family, not by file. BUNDLED families use the library id (e.g. "montserrat");
+ * IMPORTED families use the imported font's content hash, so re-importing never breaks projects.
+ */
+@Serializable
+data class FontRef(
+    val source: FontSource = FontSource.BUNDLED,
+    val family: String,
+    val weight: Int = 400,
+    val italic: Boolean = false,
+) {
+    companion object {
+        val Default = FontRef(family = "inter")
+    }
+}
+
+@Serializable
+enum class TextAlign { START, CENTER, END, JUSTIFY }
+
+/** A box behind the whole text. Padding and radius are in artboard pixels. */
+@Serializable
+data class TextBackground(val color: Color, val padding: Float = 24f, val cornerRadius: Float = 12f)
+
+/** A marker behind each line of text. Padding is in artboard pixels. */
+@Serializable
+data class TextHighlight(val color: Color, val padding: Float = 8f)
+
+/** How a text layer looks. One style per layer (see Phase 3 decisions). */
+@Serializable
+data class TypeStyle(
+    val font: FontRef = FontRef.Default,
+    /** Artboard pixels. */
+    val size: Float = 64f,
+    /** Solid or LinearGradient (gradient text spans the whole text box). */
+    val fill: Fill = Fill.Solid(Color.Black),
+    val align: TextAlign = TextAlign.CENTER,
+    /** Multiple of [size]. */
+    val lineHeight: Float = 1.2f,
+    /** In em (fractions of [size]). */
+    val letterSpacing: Float = 0f,
+    /** Outline; INSIDE is drawn as CENTER for text. */
+    val stroke: Border? = null,
+    val shadow: Shadow? = null,
+    val background: TextBackground? = null,
+    val highlight: TextHighlight? = null,
+    /** -1..1: bends single-line text along an arc (positive arches upward). 0 is straight. */
+    val curve: Float = 0f,
+) {
+    init {
+        require(size > 0f) { "Text size must be positive" }
+        require(curve in -1f..1f) { "Curve must be within -1..1" }
+    }
+}
+
+/** A text layer (schema v4). Its width sets wrapping; with [autoHeight] its height follows the text. */
+@Serializable
+@SerialName("text")
+data class TextNode(
+    override val id: String,
+    override val name: String = "Text",
+    override val locked: Boolean = false,
+    override val hidden: Boolean = false,
+    override val size: Size,
+    override val transform: Transform,
+    override val opacity: Animatable<Float> = Animatable(1f),
+    override val constraints: Constraints = Constraints(),
+    val text: String,
+    val style: TypeStyle = TypeStyle(),
+    val autoHeight: Boolean = true,
+) : Node

@@ -1,6 +1,9 @@
 package com.insula.gramtools.core.render
 
 import android.graphics.Canvas
+import com.insula.gramtools.core.model.Color
+import com.insula.gramtools.core.model.TextNode
+import android.graphics.Typeface
 import android.graphics.ColorMatrixColorFilter
 import android.graphics.Path
 import android.graphics.Rect
@@ -118,6 +121,13 @@ class DocumentRenderer {
     /** Where photos come from. Without one, image layers draw as neutral placeholders. */
     var images: ImageSource? = null
 
+    /** Typefaces for text layers; null (or a missing font) falls back to the platform default. */
+    var fonts: TypefaceSource? = null
+
+    private val textLayouts = TextLayouts()
+    private val textRect = RectF()
+    private val arcPath = Path()
+
     fun render(
         canvas: Canvas,
         project: Project,
@@ -168,6 +178,7 @@ class DocumentRenderer {
         when (node) {
             is ShapeNode -> drawShape(canvas, node, opacity, parentScale * maxOf(abs(scale.x), abs(scale.y)))
             is ImageNode -> drawImage(canvas, node, opacity, parentScale * maxOf(abs(scale.x), abs(scale.y)))
+            is TextNode -> drawText(canvas, node, opacity, parentScale * maxOf(abs(scale.x), abs(scale.y)))
             is GroupNode -> {
                 // A group's opacity applies to its children as one image.
                 if (opacity < 1f) canvas.saveLayerAlpha(null, (opacity * 255).roundToInt())
@@ -175,6 +186,136 @@ class DocumentRenderer {
             }
         }
         canvas.restoreToCount(count)
+    }
+
+    /**
+     * Text, in this order: shadow, background box, line highlights, outline, fill. Drawn in the
+     * layer's box with lines starting at its top.
+     */
+    private fun drawText(canvas: Canvas, node: TextNode, opacity: Float, scale: Float) {
+        val style = node.style
+        val typeface = fonts?.typeface(style.font) ?: Typeface.DEFAULT
+        val laid = textLayouts.get(node, typeface)
+        val w = node.size.width
+        val h = node.size.height
+        val tp = laid.paint
+
+        style.shadow?.let { shadow -> drawTextShadow(canvas, node, laid, shadow, opacity, scale) }
+
+        if (!laid.curved) {
+            style.background?.let { bg ->
+                var left = Float.MAX_VALUE
+                var right = -Float.MAX_VALUE
+                for (i in 0 until laid.layout.lineCount) {
+                    left = minOf(left, laid.layout.getLineLeft(i))
+                    right = maxOf(right, laid.layout.getLineRight(i))
+                }
+                if (right > left) {
+                    paint.reset()
+                    paint.isAntiAlias = true
+                    paint.color = bg.color.argb
+                    paint.alpha = (android.graphics.Color.alpha(bg.color.argb) * opacity).roundToInt()
+                    textRect.set(left - bg.padding, -bg.padding, right + bg.padding, laid.layout.height + bg.padding)
+                    canvas.drawRoundRect(textRect, bg.cornerRadius, bg.cornerRadius, paint)
+                }
+            }
+            style.highlight?.let { hl ->
+                paint.reset()
+                paint.isAntiAlias = true
+                paint.color = hl.color.argb
+                paint.alpha = (android.graphics.Color.alpha(hl.color.argb) * opacity).roundToInt()
+                for (i in 0 until laid.layout.lineCount) {
+                    val l = laid.layout.getLineLeft(i)
+                    val r = laid.layout.getLineRight(i)
+                    if (r <= l) continue
+                    textRect.set(l - hl.padding, laid.layout.getLineTop(i).toFloat(), r + hl.padding, laid.layout.getLineBottom(i).toFloat())
+                    canvas.drawRect(textRect, paint)
+                }
+            }
+        }
+
+        // Outline under the fill: OUTSIDE shows only outside the letters; CENTER straddles them.
+        style.stroke?.takeIf { it.width > 0f }?.let { stroke ->
+            tp.shader = null
+            tp.style = Paint.Style.STROKE
+            tp.strokeJoin = Paint.Join.ROUND
+            tp.strokeWidth = if (stroke.position == com.insula.gramtools.core.model.BorderPosition.OUTSIDE) stroke.width * 2f else stroke.width
+            tp.color = stroke.color.argb
+            tp.alpha = (android.graphics.Color.alpha(stroke.color.argb) * opacity).roundToInt()
+            drawLaidOut(canvas, laid, w)
+        }
+
+        bounds.set(0f, 0f, w, h)
+        if (configurePaint(style.fill, bounds, opacity)) {
+            tp.style = Paint.Style.FILL
+            tp.shader = paint.shader
+            tp.color = paint.color
+            tp.alpha = paint.alpha
+            drawLaidOut(canvas, laid, w)
+            tp.shader = null
+        }
+    }
+
+    /** Draws the text as laid out, or along an arc when curved. */
+    private fun drawLaidOut(canvas: Canvas, laid: LaidOutText, width: Float) {
+        if (!laid.curved) {
+            laid.layout.draw(canvas)
+            return
+        }
+        val r = laid.arcRadius
+        val sweepDeg = Math.toDegrees(laid.arcSweep.toDouble()).toFloat()
+        val cx = width / 2f
+        val size = laid.style.size
+        arcPath.reset()
+        if (laid.style.curve > 0f) {
+            // Arches upward: the circle's center is below the text.
+            val top = size
+            textRect.set(cx - r, top, cx + r, top + 2 * r)
+            arcPath.addArc(textRect, 270f - sweepDeg / 2f, sweepDeg)
+        } else {
+            // Bends downward like a smile: the circle's center is above the text.
+            val bottom = laid.height - laid.paint.descent()
+            textRect.set(cx - r, bottom - 2 * r, cx + r, bottom)
+            arcPath.addArc(textRect, 90f + sweepDeg / 2f, -sweepDeg)
+        }
+        canvas.drawTextOnPath(laid.text, arcPath, 0f, 0f, laid.paint)
+    }
+
+    /** A soft text shadow: the letters' silhouette, blurred once (in the background in the editor). */
+    private fun drawTextShadow(canvas: Canvas, node: TextNode, laid: LaidOutText, shadow: Shadow, opacity: Float, scale: Float) {
+        val w = node.size.width
+        val h = maxOf(node.size.height, laid.height)
+        val pad = shadow.blur * 2f + 4f
+        val px = quantize((pixelScale * scale).coerceIn(0.05f, 1f).let { k -> minOf(k, MAX_SHADOW_PX / maxOf(w, h)) })
+        val base = "tsh:${node.text.hashCode()}:${node.style.copy(fill = Fill.Solid(Color.Black)).hashCode()}:${w.roundToInt()}:${shadow.blur.roundToInt()}:${shadow.color.argb}"
+        val blurred = effect(base, "$base:$px") {
+            val bw = maxOf(1, ((w + 2 * pad) * px).roundToInt())
+            val bh = maxOf(1, ((h + 2 * pad) * px).roundToInt())
+            val silhouette = android.graphics.Bitmap.createBitmap(bw, bh, android.graphics.Bitmap.Config.ARGB_8888)
+            val c = Canvas(silhouette)
+            c.scale(px, px)
+            c.translate(pad, pad)
+            // Its own layout and paint: this may run on a background thread.
+            val copy = TextLayouts.build(laid.text, laid.style, laid.paint.typeface, maxOf(1, w.roundToInt()))
+            copy.paint.color = shadow.color.argb
+            val shape = copy.style.stroke
+            if (shape != null && shape.width > 0f) {
+                copy.paint.style = Paint.Style.FILL_AND_STROKE
+                copy.paint.strokeWidth = shape.width * 2f
+            }
+            if (copy.curved) {
+                val holder = DocumentRenderer()
+                holder.drawLaidOut(c, copy, w)
+            } else {
+                copy.layout.draw(c)
+            }
+            Blur.blurred(silhouette, shadow.blur * px)
+        } ?: return
+        paint.reset()
+        paint.isFilterBitmap = true
+        paint.alpha = (opacity * 255).roundToInt()
+        textRect.set(-pad + shadow.offset.x, -pad + shadow.offset.y, w + pad + shadow.offset.x, h + pad + shadow.offset.y)
+        canvas.drawBitmap(blurred.bitmap, null, textRect, paint)
     }
 
     private fun drawImage(canvas: Canvas, node: ImageNode, opacity: Float, scale: Float) {
