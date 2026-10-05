@@ -82,7 +82,8 @@ fun FontBrowserPanel(
     }
 
     // A fixed share of the screen, so the design stays visible above while fonts scroll.
-    val panelHeight = (androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp * 0.42f).dp
+    val windowHeightPx = androidx.compose.ui.platform.LocalWindowInfo.current.containerSize.height
+    val panelHeight = with(androidx.compose.ui.platform.LocalDensity.current) { (windowHeightPx * 0.42f).toDp() }
     androidx.compose.material3.Surface(
         color = MaterialTheme.colorScheme.surface,
         shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp),
