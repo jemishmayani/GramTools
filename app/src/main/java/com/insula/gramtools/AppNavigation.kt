@@ -9,6 +9,9 @@ import com.insula.gramtools.feature.editor.EditorScreen
 import com.insula.gramtools.feature.home.HomeScreen
 import com.insula.gramtools.feature.settings.LicensesScreen
 import com.insula.gramtools.feature.settings.SettingsScreen
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 
 @Serializable object HomeRoute
@@ -44,6 +47,13 @@ fun AppNavigation(container: AppContainer) {
                 versionName = container.versionName,
                 performance = container.performance,
                 isDebugBuild = container.isDebugBuild,
+                onCreateTestProject = {
+                    container.appScope.launch {
+                        val project = PerfTestProject.create(System.currentTimeMillis())
+                        withContext(Dispatchers.IO) { container.storage.save(project) }
+                        nav.navigate(EditorRoute(project.id)) { launchSingleTop = true }
+                    }
+                },
                 onOpenLicenses = { nav.navigate(LicensesRoute) { launchSingleTop = true } },
                 onBack = { nav.popBackStack() },
             )

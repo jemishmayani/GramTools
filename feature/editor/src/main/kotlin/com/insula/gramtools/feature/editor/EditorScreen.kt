@@ -167,6 +167,7 @@ private fun ReadyContent(
                     Panel.CORNER -> CornerPanel(project, ids, store)
                     Panel.OPACITY -> OpacityPanel(project, ids, store)
                     Panel.ARRANGE -> ArrangePanel(vm::arrangeSelection)
+                    Panel.ALIGN -> AlignPanel(ids.size, vm::alignSelection, vm::distributeSelection)
                     Panel.FRAME -> if (ids.size == 1) FramePanel(project, ids.single(), store)
                     Panel.NONE -> Unit
                 }
@@ -194,6 +195,7 @@ private fun ReadyContent(
                                 GtToggleButton(UiR.drawable.gt_rounded_corner, "Corner radius", panel == Panel.CORNER, onCheckedChange = toggle(Panel.CORNER))
                             }
                             GtToggleButton(UiR.drawable.gt_opacity, "Opacity", panel == Panel.OPACITY, onCheckedChange = toggle(Panel.OPACITY))
+                            GtToggleButton(UiR.drawable.gt_align_horizontal_center, "Align", panel == Panel.ALIGN, onCheckedChange = toggle(Panel.ALIGN))
                             GtToggleButton(UiR.drawable.gt_flip_to_front, "Arrange", panel == Panel.ARRANGE, onCheckedChange = toggle(Panel.ARRANGE))
                             if (ids.size == 1) {
                                 GtToggleButton(UiR.drawable.gt_transform, "Position and size", panel == Panel.FRAME, onCheckedChange = toggle(Panel.FRAME))
@@ -272,10 +274,10 @@ private fun hasRectangle(project: Project, selection: Set<String>) = selection.a
 
 private fun panelsFor(kind: SelectionKind): Set<Panel> = when (kind) {
     SelectionKind.NONE -> setOf(Panel.NONE, Panel.ADD, Panel.BACKGROUND, Panel.GUIDES)
-    SelectionKind.SHAPE -> setOf(Panel.NONE, Panel.FILL, Panel.CORNER, Panel.OPACITY, Panel.ARRANGE, Panel.FRAME)
-    SelectionKind.SHAPES -> setOf(Panel.NONE, Panel.FILL, Panel.CORNER, Panel.OPACITY, Panel.ARRANGE)
-    SelectionKind.GROUP -> setOf(Panel.NONE, Panel.OPACITY, Panel.ARRANGE, Panel.FRAME)
-    SelectionKind.MIXED -> setOf(Panel.NONE, Panel.OPACITY, Panel.ARRANGE)
+    SelectionKind.SHAPE -> setOf(Panel.NONE, Panel.FILL, Panel.CORNER, Panel.OPACITY, Panel.ARRANGE, Panel.ALIGN, Panel.FRAME)
+    SelectionKind.SHAPES -> setOf(Panel.NONE, Panel.FILL, Panel.CORNER, Panel.OPACITY, Panel.ARRANGE, Panel.ALIGN)
+    SelectionKind.GROUP -> setOf(Panel.NONE, Panel.OPACITY, Panel.ARRANGE, Panel.ALIGN, Panel.FRAME)
+    SelectionKind.MIXED -> setOf(Panel.NONE, Panel.OPACITY, Panel.ARRANGE, Panel.ALIGN)
 }
 
 @Composable
@@ -323,7 +325,7 @@ private fun FirstUseHint(modifier: Modifier, onDismiss: () -> Unit) {
 
 private val RulerSize = 20.dp
 
-private enum class Panel { NONE, ADD, BACKGROUND, GUIDES, FILL, CORNER, OPACITY, ARRANGE, FRAME }
+private enum class Panel { NONE, ADD, BACKGROUND, GUIDES, FILL, CORNER, OPACITY, ARRANGE, ALIGN, FRAME }
 
 @Composable
 private fun GuidesPanel(

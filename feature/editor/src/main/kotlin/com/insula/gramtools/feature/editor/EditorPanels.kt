@@ -187,3 +187,25 @@ fun BackgroundPanel(project: Project, store: EditorStore) = PanelSurface {
 private fun contrastFor(c: Color): Color =
     if (c == Color.White) Color.fromHex("#FF1E3A8A") else Color.White
 
+
+/** Align to the slide (one object) or to each other (several); distribute needs 3 or more. */
+@Composable
+fun AlignPanel(count: Int, onAlign: (com.insula.gramtools.core.editing.Alignment) -> Unit, onDistribute: (com.insula.gramtools.core.editing.Axis) -> Unit) = PanelSurface {
+    Text(
+        if (count == 1) "Align to slide" else "Align to selection",
+        style = MaterialTheme.typography.labelMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+    IconRow {
+        GtIconButton(UiR.drawable.gt_align_horizontal_left, "Align left", { onAlign(com.insula.gramtools.core.editing.Alignment.LEFT) })
+        GtIconButton(UiR.drawable.gt_align_horizontal_center, "Align centers horizontally", { onAlign(com.insula.gramtools.core.editing.Alignment.CENTER_H) })
+        GtIconButton(UiR.drawable.gt_align_horizontal_right, "Align right", { onAlign(com.insula.gramtools.core.editing.Alignment.RIGHT) })
+        GtIconButton(UiR.drawable.gt_align_vertical_top, "Align top", { onAlign(com.insula.gramtools.core.editing.Alignment.TOP) })
+        GtIconButton(UiR.drawable.gt_align_vertical_center, "Align middles", { onAlign(com.insula.gramtools.core.editing.Alignment.CENTER_V) })
+        GtIconButton(UiR.drawable.gt_align_vertical_bottom, "Align bottom", { onAlign(com.insula.gramtools.core.editing.Alignment.BOTTOM) })
+        if (count >= 3) {
+            GtIconButton(UiR.drawable.gt_horizontal_distribute, "Distribute horizontally", { onDistribute(com.insula.gramtools.core.editing.Axis.HORIZONTAL) })
+            GtIconButton(UiR.drawable.gt_vertical_distribute, "Distribute vertically", { onDistribute(com.insula.gramtools.core.editing.Axis.VERTICAL) })
+        }
+    }
+}

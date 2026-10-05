@@ -162,6 +162,20 @@ class EditorViewModel(
         st.setSelection(group.children.map { it.id }.toSet())
     }
 
+    /** One object aligns to its slide; several align to their combined bounds. */
+    fun alignSelection(alignment: com.insula.gramtools.core.editing.Alignment) {
+        val st = store ?: return
+        val ids = selected().ifEmpty { return }
+        st.dispatch("Align", com.insula.gramtools.core.editing.Edits.align(ids, alignment))
+    }
+
+    fun distributeSelection(axis: com.insula.gramtools.core.editing.Axis) {
+        val st = store ?: return
+        val ids = selected()
+        if (ids.size < 3) return
+        st.dispatch("Distribute", com.insula.gramtools.core.editing.Edits.distribute(ids, axis))
+    }
+
     fun select(ids: Set<String>) {
         store?.setSelection(ids)
     }

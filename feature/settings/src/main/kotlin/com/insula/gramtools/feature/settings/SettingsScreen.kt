@@ -41,6 +41,7 @@ fun SettingsScreen(
     versionName: String,
     performance: PerformanceLog?,
     isDebugBuild: Boolean,
+    onCreateTestProject: (() -> Unit)? = null,
     onOpenLicenses: () -> Unit,
     onBack: () -> Unit,
 ) {
@@ -82,7 +83,7 @@ fun SettingsScreen(
             )
             if (performance != null) {
                 HorizontalDivider(Modifier.padding(vertical = 8.dp))
-                PerformanceSection(performance, isDebugBuild)
+                PerformanceSection(performance, isDebugBuild, onCreateTestProject)
             }
         }
     }
@@ -90,7 +91,7 @@ fun SettingsScreen(
 
 /** Phase 0 acceptance readout. Medians of the last 10 samples against the spec's targets. */
 @Composable
-private fun PerformanceSection(performance: PerformanceLog, isDebugBuild: Boolean) {
+private fun PerformanceSection(performance: PerformanceLog, isDebugBuild: Boolean, onCreateTestProject: (() -> Unit)?) {
     val data by performance.data.collectAsStateWithLifecycle()
     SectionLabel("Performance")
     Column(Modifier.padding(horizontal = 24.dp)) {
@@ -112,6 +113,9 @@ private fun PerformanceSection(performance: PerformanceLog, isDebugBuild: Boolea
             modifier = Modifier.padding(top = 8.dp),
         )
         TextButton(onClick = performance::reset, modifier = Modifier.padding(top = 4.dp)) { Text("Reset measurements") }
+        onCreateTestProject?.let { create ->
+            TextButton(onClick = create) { Text("Create 50-shape test project") }
+        }
     }
 }
 
