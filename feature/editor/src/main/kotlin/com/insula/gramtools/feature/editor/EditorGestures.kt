@@ -123,6 +123,19 @@ class EditorGestures(
         vm.finishTextEdit() // any canvas gesture ends a typing session first
         vm.setInteracting(true)
         val v = viewport ?: return null
+        // Blur markers (shown while the Blur panel is open) take priority over moving the photo.
+        vm.blurTarget.value?.let { id ->
+            val node = project.findNode(id) as? ImageNode
+            val e = node?.blur
+            val m = project.localToArtboard(id)
+            if (node != null && e != null && m != null) {
+                val touch = Vec2(position.x, position.y)
+                BlurHandles.handles(e, node.size.width, node.size.height)
+                    .minByOrNull { distance(touch, v.toScreen(m.map(it.second))) }
+                    ?.takeIf { distance(touch, v.toScreen(m.map(it.second))) <= handleRadiusPx }
+                    ?.let { return BlurSession(id, it.first) }
+            }
+        }
         // Gradient handles (shown while a fill panel is open) take priority over moving the object.
         vm.gradientTarget.value?.let { target ->
             val p = project
@@ -291,6 +304,22 @@ class EditorGestures(
         }
 
         override fun onCancel() = vm.setVisuals(GestureVisuals.None)
+    }
+
+    /** Drags a blur marker on the photo; the whole drag is one undo step. */
+    private inner class BlurSession(private val id: String, private val kind: BlurHandleKind) : EditSession("Blur", id) {
+        private val start = project.findNode(id) as? ImageNode
+        private val toLocal = project.localToArtboard(id)?.invert()
+
+        override fun onDrag(position: Offset) {
+            val v = viewport ?: return
+            val node = start ?: return
+            val e = node.blur ?: return
+            val m = toLocal ?: return
+            val local = m.map(v.toArtboard(Vec2(position.x, position.y)))
+            val next = BlurHandles.dragged(e, kind, local, node.size.width, node.size.height)
+            store.update(ImageEdits.update(listOf(id)) { it.copy(blur = next) })
+        }
     }
 
     /** Drags a gradient handle on the canvas; the whole drag is one undo step. */

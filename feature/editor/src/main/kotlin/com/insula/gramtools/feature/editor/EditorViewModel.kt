@@ -157,6 +157,14 @@ class EditorViewModel(
 
     // --- On-canvas gradient handles ---
 
+    /** Photo whose blur controls are shown on the canvas (while the Blur panel is open). */
+    private val _blurTarget = MutableStateFlow<String?>(null)
+    val blurTarget: StateFlow<String?> = _blurTarget.asStateFlow()
+
+    fun setBlurTarget(id: String?) {
+        if (_blurTarget.value != id) _blurTarget.value = id
+    }
+
     private val _gradientTarget = MutableStateFlow<GradientTarget?>(null)
     /** Whose gradient the canvas handles edit (set while a fill panel is open), or null. */
     val gradientTarget: StateFlow<GradientTarget?> = _gradientTarget.asStateFlow()

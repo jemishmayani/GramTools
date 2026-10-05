@@ -193,6 +193,8 @@ private fun ReadyContent(
         cameraFile = null
         cameraUri = null
     }
+    // On-canvas blur controls follow the open Blur panel.
+    LaunchedEffect(panel, ids) { vm.setBlurTarget(if (panel == Panel.BLUR && ids.size == 1) ids.single() else null) }
     // On-canvas gradient handles follow the open fill panel.
     LaunchedEffect(panel, ids) {
         vm.setGradientTarget(
@@ -828,6 +830,7 @@ private fun EditorCanvas(
         vm.cropTarget.value?.let { id -> drawCropGhost(project, id, v, vm.images) }
         // In crop mode the handles crop (no rotation handle); otherwise they resize and rotate.
         drawSelection(project, selection, v, style, showHandles = true, rotationHandle = vm.cropTarget.value == null)
+        vm.blurTarget.value?.let { id -> drawBlurGuides(project, id, v, style) }
         vm.gradientTarget.value?.let { t -> drawGradientHandles(project, t, v, style) }
         visuals.angle?.let { angle ->
             val id = selection.singleOrNull() ?: return@let
@@ -1025,5 +1028,75 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawGradientHandles
     pts.forEach { p ->
         drawCircle(androidx.compose.ui.graphics.Color.White, style.handleRadiusPx * 1.35f, Offset(p.x, p.y))
         drawCircle(androidx.compose.ui.graphics.Color(0xFF141418), style.handleRadiusPx * 1.35f, Offset(p.x, p.y), style = Stroke(style.strokePx * 1.4f))
+    }
+}
+
+/**
+ * Blur tool markers on the photo: motion direction, zoom center with spokes, or the tilt-shift
+ * sharp band with its blurred areas shaded. Editor-only.
+ */
+private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawBlurGuides(project: Project, id: String, v: Viewport, style: OverlayStyle) {
+    val node = project.findNode(id) as? com.insula.gramtools.core.model.ImageNode ?: return
+    val e = node.blur ?: return
+    val m = project.localToArtboard(id) ?: return
+    val w = node.size.width
+    val h = node.size.height
+    fun sp(x: Float, y: Float): Offset = v.toScreen(m.map(Vec2(x, y))).let { Offset(it.x, it.y) }
+    val accent = style.accent
+    val thin = style.strokePx
+    when (e.type) {
+        com.insula.gramtools.core.model.BlurType.MOTION -> {
+            val r = Math.toRadians(e.angle.toDouble())
+            val dx = kotlin.math.cos(r).toFloat()
+            val dy = kotlin.math.sin(r).toFloat()
+            val len = minOf(w, h) * 0.35f
+            // Streak lines across the photo show the direction.
+            for (k in -2..2) {
+                val ox = -dy * k * h * 0.15f
+                val oy = dx * k * h * 0.15f
+                drawLine(accent.copy(alpha = 0.45f), sp(w / 2 - dx * len + ox, h / 2 - dy * len + oy), sp(w / 2 + dx * len + ox, h / 2 + dy * len + oy), thin, pathEffect = style.dash)
+            }
+            drawLine(accent, sp(w / 2, h / 2), sp(w / 2 + dx * len, h / 2 + dy * len), thin * 2)
+        }
+        com.insula.gramtools.core.model.BlurType.ZOOM -> {
+            val cx = e.center.x * w
+            val cy = e.center.y * h
+            val reach = maxOf(w, h) * 0.45f
+            for (i in 0 until 12) {
+                val a = i * Math.PI / 6
+                val ex = cx + (kotlin.math.cos(a) * reach).toFloat()
+                val ey = cy + (kotlin.math.sin(a) * reach).toFloat()
+                drawLine(accent.copy(alpha = 0.45f), sp(cx + (ex - cx) * 0.25f, cy + (ey - cy) * 0.25f), sp(ex, ey), thin, pathEffect = style.dash)
+            }
+        }
+        com.insula.gramtools.core.model.BlurType.TILT_SHIFT -> {
+            val mid = e.center.y * h
+            val half = e.focusSize * h / 2f
+            val top = (mid - half).coerceIn(0f, h)
+            val bottom = (mid + half).coerceIn(0f, h)
+            // Shade the blurred areas; outline the sharp band.
+            fun shade(y0: Float, y1: Float) {
+                if (y1 <= y0) return
+                val path = androidx.compose.ui.graphics.Path().apply {
+                    sp(0f, y0).let { moveTo(it.x, it.y) }
+                    sp(w, y0).let { lineTo(it.x, it.y) }
+                    sp(w, y1).let { lineTo(it.x, it.y) }
+                    sp(0f, y1).let { lineTo(it.x, it.y) }
+                    close()
+                }
+                drawPath(path, accent.copy(alpha = 0.16f))
+            }
+            shade(0f, top)
+            shade(bottom, h)
+            drawLine(accent, sp(0f, top), sp(w, top), thin * 1.5f)
+            drawLine(accent, sp(0f, bottom), sp(w, bottom), thin * 1.5f)
+            drawLine(accent.copy(alpha = 0.6f), sp(0f, mid), sp(w, mid), thin, pathEffect = style.dash)
+        }
+        com.insula.gramtools.core.model.BlurType.SOFT -> return
+    }
+    BlurHandles.handles(e, w, h).forEach { (_, p) ->
+        val c = sp(p.x, p.y)
+        drawCircle(style.handleFill, style.handleRadiusPx * 1.3f, c)
+        drawCircle(accent, style.handleRadiusPx * 1.3f, c, style = androidx.compose.ui.graphics.drawscope.Stroke(style.strokePx * 1.5f))
     }
 }
