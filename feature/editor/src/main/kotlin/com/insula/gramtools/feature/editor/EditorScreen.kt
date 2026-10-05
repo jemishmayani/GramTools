@@ -1,6 +1,7 @@
 package com.insula.gramtools.feature.editor
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.mutableIntStateOf
@@ -165,7 +166,6 @@ private fun ReadyContent(
     var panel by rememberSaveable { mutableStateOf(Panel.NONE) }
     var menuAt by remember { mutableStateOf<Offset?>(null) }
     var showLayers by rememberSaveable { mutableStateOf(false) }
-    var showFonts by rememberSaveable { mutableStateOf(false) }
     val context = LocalContext.current
     // Survive the activity being recreated while the camera app is open.
     var cameraFile by rememberSaveable { mutableStateOf<String?>(null) }
@@ -213,6 +213,12 @@ private fun ReadyContent(
                     if (editingId != null) {
                         TextEditPanel(projectState.value, editingId, vm::typeText, vm::finishTextEdit)
                     } else when (panel) {
+                        Panel.TEXT_FONT -> projectState.value.findNode(ids.first()).let { n ->
+                            if (n is com.insula.gramtools.core.model.TextNode) FontBrowserPanel(
+                                fonts = fonts, settings = settings, current = n.style.font, sample = n.text,
+                                onPick = { ref -> store.dispatch("Font", com.insula.gramtools.core.editing.TextEdits.setStyle(ids, vm.measure) { it.copy(font = ref) }) },
+                            )
+                        }
                         Panel.TEXT_SIZE -> TextSizePanel(projectState.value, ids, store, vm.measure)
                         Panel.TEXT_COLOR -> TextColorPanel(projectState.value, ids, store, vm.measure)
                         Panel.TEXT_ALIGN -> TextAlignPanel(projectState.value, ids, store, vm.measure)
@@ -285,7 +291,7 @@ private fun ReadyContent(
                             }
                             if (kind == SelectionKind.TEXT) {
                                 GtIconButton(UiR.drawable.gt_edit, "Edit text", { vm.startTextEdit(ids.first()) })
-                                GtIconButton(UiR.drawable.gt_font_download, "Font", { showFonts = true })
+                                GtToggleButton(UiR.drawable.gt_font_download, "Font", panel == Panel.TEXT_FONT, onCheckedChange = toggle(Panel.TEXT_FONT))
                                 GtToggleButton(UiR.drawable.gt_format_size, "Size", panel == Panel.TEXT_SIZE, onCheckedChange = toggle(Panel.TEXT_SIZE))
                                 GtToggleButton(UiR.drawable.gt_format_color_text, "Color", panel == Panel.TEXT_COLOR, onCheckedChange = toggle(Panel.TEXT_COLOR))
                                 GtToggleButton(UiR.drawable.gt_format_align_center, "Text align", panel == Panel.TEXT_ALIGN, onCheckedChange = toggle(Panel.TEXT_ALIGN))
@@ -371,19 +377,6 @@ private fun ReadyContent(
                             modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 12.dp),
                         )
                     }
-                    if (showFonts && kind == SelectionKind.TEXT) {
-                        val first = ids.firstNotNullOfOrNull { projectState.value.findNode(it) as? com.insula.gramtools.core.model.TextNode }
-                        if (first != null) {
-                            FontBrowserSheet(
-                                fonts = fonts,
-                                settings = settings,
-                                current = first.style.font,
-                                sample = first.text,
-                                onPick = { ref -> store.dispatch("Font", com.insula.gramtools.core.editing.TextEdits.setStyle(ids, vm.measure) { it.copy(font = ref) }) },
-                                onDismiss = { showFonts = false },
-                            )
-                        }
-                    }
                     if (showLayers) LayersSheet(projectState.value, selection, store, vm) { showLayers = false }
                     if (!hintSeen) {
                         FirstUseHint(Modifier.align(Alignment.TopCenter).padding(12.dp)) {
@@ -421,7 +414,7 @@ private fun panelsFor(kind: SelectionKind): Set<Panel> = when (kind) {
     SelectionKind.SHAPES -> setOf(Panel.NONE, Panel.FILL, Panel.CORNER, Panel.OPACITY, Panel.ARRANGE, Panel.ALIGN, Panel.BORDER, Panel.SHADOW)
     SelectionKind.IMAGE -> setOf(Panel.NONE, Panel.MASK, Panel.FLIP, Panel.ADJUST, Panel.BORDER, Panel.SHADOW, Panel.OPACITY, Panel.ARRANGE, Panel.ALIGN, Panel.FRAME)
     SelectionKind.TEXT -> setOf(
-        Panel.NONE, Panel.TEXT_SIZE, Panel.TEXT_COLOR, Panel.TEXT_ALIGN, Panel.TEXT_SPACING, Panel.TEXT_OUTLINE,
+        Panel.NONE, Panel.TEXT_FONT, Panel.TEXT_SIZE, Panel.TEXT_COLOR, Panel.TEXT_ALIGN, Panel.TEXT_SPACING, Panel.TEXT_OUTLINE,
         Panel.TEXT_SHADOW, Panel.TEXT_BACKGROUND, Panel.TEXT_HIGHLIGHT, Panel.TEXT_CURVE,
         Panel.OPACITY, Panel.ARRANGE, Panel.ALIGN, Panel.FRAME,
     )
@@ -477,7 +470,7 @@ private const val MAX_PICK = 20
 
 private enum class Panel {
     NONE, ADD, BACKGROUND, GUIDES, FILL, CORNER, OPACITY, ARRANGE, ALIGN, FRAME, MASK, FLIP, ADJUST, BORDER, SHADOW,
-    TEXT_SIZE, TEXT_COLOR, TEXT_ALIGN, TEXT_SPACING, TEXT_OUTLINE, TEXT_SHADOW, TEXT_BACKGROUND, TEXT_HIGHLIGHT, TEXT_CURVE,
+    TEXT_FONT, TEXT_SIZE, TEXT_COLOR, TEXT_ALIGN, TEXT_SPACING, TEXT_OUTLINE, TEXT_SHADOW, TEXT_BACKGROUND, TEXT_HIGHLIGHT, TEXT_CURVE,
 }
 
 @Composable
@@ -517,19 +510,79 @@ private fun FramePanel(project: Project, id: String, store: EditorStore) {
     val x = t.position.value.x - t.pivot.x * w
     val y = t.position.value.y - t.pivot.y * h
     fun edit(c: com.insula.gramtools.core.editing.Command) = store.dispatch("Position", c)
-    Surface(color = MaterialTheme.colorScheme.surface) {
-        Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp)) {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                NumberField("X", x, { edit(Edits.setFrame(id, x = it)) }, Modifier.weight(1f))
-                NumberField("Y", y, { edit(Edits.setFrame(id, y = it)) }, Modifier.weight(1f))
-                NumberField("°", t.rotation.value, { edit(Edits.setFrame(id, rotation = it)) }, Modifier.weight(1f), decimals = 1)
+    var mode by rememberSaveable { mutableStateOf(NudgeMode.MOVE) }
+    var step by rememberSaveable { mutableStateOf(1f) }
+    // Repeated taps on the same thing merge into one undo step (EditorStore's merge window).
+    fun nudge(dx: Int, dy: Int) {
+        val cur = store.project.value.findNode(id) ?: return
+        val ct = cur.transform
+        val cw = cur.size.width * ct.scale.value.x
+        val ch = cur.size.height * ct.scale.value.y
+        when (mode) {
+            NudgeMode.MOVE -> store.dispatch("Nudge", Edits.moveBy(listOf(id), Vec2(dx * step, dy * step)), id)
+            NudgeMode.SIZE -> store.dispatch(
+                "Nudge size",
+                Edits.setFrame(id, width = (cw + dx * step).coerceAtLeast(1f), height = (ch - dy * step).coerceAtLeast(1f)),
+                id,
+            )
+            NudgeMode.ROTATE -> store.dispatch("Nudge rotate", Edits.setFrame(id, rotation = ct.rotation.value + (dx - dy) * step), id)
+        }
+    }
+    PanelSurface {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            NumberField("X", x, { edit(Edits.setFrame(id, x = it)) }, Modifier.weight(1f))
+            NumberField("Y", y, { edit(Edits.setFrame(id, y = it)) }, Modifier.weight(1f))
+            NumberField("W", w, { edit(Edits.setFrame(id, width = it)) }, Modifier.weight(1f))
+            NumberField("H", h, { edit(Edits.setFrame(id, height = it)) }, Modifier.weight(1f))
+            NumberField("°", t.rotation.value, { edit(Edits.setFrame(id, rotation = it)) }, Modifier.weight(1f), decimals = 1)
+        }
+        Row(Modifier.fillMaxWidth().padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    NudgeMode.entries.forEach { m ->
+                        androidx.compose.material3.FilterChip(selected = mode == m, onClick = { mode = m }, label = { Text(m.label) })
+                    }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(if (mode == NudgeMode.ROTATE) "Step °" else "Step px", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    listOf(1f, 5f, 10f, 50f).forEach { v ->
+                        androidx.compose.material3.FilterChip(selected = step == v, onClick = { step = v }, label = { Text("${v.toInt()}") })
+                    }
+                }
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                NumberField("W", w, { edit(Edits.setFrame(id, width = it)) }, Modifier.weight(1f))
-                NumberField("H", h, { edit(Edits.setFrame(id, height = it)) }, Modifier.weight(1f))
-                Spacer(Modifier.weight(1f))
+            // Direction pad: tap to nudge, hold to repeat.
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                RepeatIconButton(UiR.drawable.gt_arrow_upward, if (mode == NudgeMode.SIZE) "Taller" else "Up") { nudge(0, -1) }
+                Row {
+                    RepeatIconButton(UiR.drawable.gt_chevron_left, if (mode == NudgeMode.SIZE) "Narrower" else "Left") { nudge(-1, 0) }
+                    Spacer(Modifier.size(44.dp))
+                    RepeatIconButton(UiR.drawable.gt_chevron_right, if (mode == NudgeMode.SIZE) "Wider" else "Right") { nudge(1, 0) }
+                }
+                RepeatIconButton(UiR.drawable.gt_arrow_downward, if (mode == NudgeMode.SIZE) "Shorter" else "Down") { nudge(0, 1) }
             }
         }
+    }
+}
+
+private enum class NudgeMode(val label: String) { MOVE("Move"), SIZE("Size"), ROTATE("Rotate") }
+
+/** Tap once to act; hold to repeat quickly (after a short pause), like PixelLab's arrows. */
+@Composable
+private fun RepeatIconButton(icon: Int, label: String, action: () -> Unit) {
+    val current by androidx.compose.runtime.rememberUpdatedState(action)
+    val source = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+    val pressed by source.collectIsPressedAsState()
+    LaunchedEffect(pressed) {
+        if (pressed) {
+            kotlinx.coroutines.delay(400)
+            while (true) {
+                current()
+                kotlinx.coroutines.delay(70)
+            }
+        }
+    }
+    androidx.compose.material3.FilledTonalIconButton(onClick = { current() }, interactionSource = source, modifier = Modifier.size(44.dp)) {
+        Icon(painterResource(icon), contentDescription = label)
     }
 }
 

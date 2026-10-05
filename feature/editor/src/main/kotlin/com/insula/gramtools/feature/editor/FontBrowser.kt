@@ -7,24 +7,20 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -55,15 +51,13 @@ private enum class FontTab(val label: String) { ALL("All"), FAVORITES("Favorites
  * Pick a font for the selected text. Every row previews the font in the layer's own words.
  * Picking applies immediately (one undo step) and keeps the sheet open, so fonts can be compared.
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun FontBrowserSheet(
+fun FontBrowserPanel(
     fonts: FontLibrary,
     settings: AppSettings,
     current: FontRef,
     sample: String,
     onPick: (FontRef) -> Unit,
-    onDismiss: () -> Unit,
 ) {
     val scope = rememberCoroutineScope()
     val favorites by settings.favoriteFonts.collectAsStateWithLifecycle(initialValue = emptyList())
@@ -87,8 +81,14 @@ fun FontBrowserSheet(
         scope.launch { settings.markFontUsed(ref.family) }
     }
 
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
-        Column(Modifier.navigationBarsPadding()) {
+    // A fixed share of the screen, so the design stays visible above while fonts scroll.
+    val panelHeight = (androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp * 0.42f).dp
+    androidx.compose.material3.Surface(
+        color = MaterialTheme.colorScheme.surface,
+        shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp),
+        shadowElevation = 8.dp,
+    ) {
+        Column(Modifier.fillMaxWidth().height(panelHeight)) {
             PrimaryTabRow(selectedTabIndex = tab.ordinal) {
                 FontTab.entries.forEach { t -> Tab(selected = tab == t, onClick = { tab = t }, text = { Text(t.label) }) }
             }
@@ -133,7 +133,7 @@ fun FontBrowserSheet(
                     modifier = Modifier.padding(24.dp),
                 )
             }
-            LazyColumn(Modifier.fillMaxWidth().heightIn(max = 460.dp)) {
+            LazyColumn(Modifier.fillMaxWidth().weight(1f)) {
                 items(shown, key = { it.id }) { family ->
                     FontRow(
                         family = family,
