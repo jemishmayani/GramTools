@@ -6,6 +6,7 @@ import android.graphics.Path
 import android.graphics.Rect
 import com.insula.gramtools.core.model.Adjustments
 import com.insula.gramtools.core.model.Border
+import com.insula.gramtools.core.model.BorderPosition
 import com.insula.gramtools.core.model.MaskShape
 import com.insula.gramtools.core.model.Shadow
 import com.insula.gramtools.core.model.ImageFit
@@ -57,7 +58,7 @@ class DocumentRenderer {
     private var interactive = false
 
     /** Most recent effect for each base key (any resolution), reused while [interactive]. */
-    private val latestEffect = HashMap<String, Blur.Blurred>()
+    private val latestEffect = java.util.concurrent.ConcurrentHashMap<String, Blur.Blurred>()
 
     /** One color filter per distinct adjustment, so several adjusted photos don't rebuild filters every frame. */
     private val colorFilters = HashMap<Adjustments, ColorMatrixColorFilter>()
@@ -66,14 +67,46 @@ class DocumentRenderer {
      * Cached effect for [key]. On a miss: while interactive, the latest version of [baseKey] at any
      * resolution is reused (no work during a gesture); otherwise it is computed and remembered.
      */
-    private inline fun effect(baseKey: String, key: String, compute: () -> Blur.Blurred): Blur.Blurred {
+    private fun effect(baseKey: String, key: String, compute: () -> Blur.Blurred): Blur.Blurred? {
         effectCache.get(key)?.let { return it }
-        if (interactive) latestEffect[baseKey]?.let { return it }
-        val made = compute()
+        val ready = onEffectReady
+        if (ready == null) {
+            // Thumbnails and export: compute right here, so the output is always complete.
+            if (interactive) latestEffect[baseKey]?.let { return it }
+            return compute().also { remember(baseKey, key, it) }
+        }
+        // Editor: never block a frame. Show the latest version (if any) and compute in the background.
+        if (!interactive || latestEffect[baseKey] == null) {
+            if (pendingEffects.add(key)) {
+                effectWorker.execute {
+                    try {
+                        remember(baseKey, key, compute())
+                        ready()
+                    } catch (_: OutOfMemoryError) {
+                        effectCache.evictAll()
+                    } finally {
+                        pendingEffects.remove(key)
+                    }
+                }
+            }
+        }
+        return latestEffect[baseKey]
+    }
+
+    private fun remember(baseKey: String, key: String, made: Blur.Blurred) {
         effectCache.put(key, made)
         if (latestEffect.size > 256) latestEffect.clear()
         latestEffect[baseKey] = made
-        return made
+    }
+
+    /**
+     * Set by the editor: effects (blur, shadows) are then computed on a background thread and this
+     * is called when one is ready, so the canvas can redraw. Null means compute inline.
+     */
+    @Volatile var onEffectReady: (() -> Unit)? = null
+    private val pendingEffects: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
+    private val effectWorker: java.util.concurrent.ExecutorService by lazy {
+        java.util.concurrent.Executors.newSingleThreadExecutor { r -> Thread(r, "gramtools-effects").apply { isDaemon = true } }
     }
 
     /** Blurred photos and shadow silhouettes, computed once and reused while dragging. */
@@ -185,19 +218,27 @@ class DocumentRenderer {
         if (radius < 0.5f) return bitmap to 1f
         // Keyed by photo and decoded size, so it is computed once per size rather than per bitmap object.
         val b = effect("img:$base", "img:$base:${bitmap.width}x${bitmap.height}") { Blur.blurred(bitmap, radius) }
+            ?: return bitmap to 1f // not ready yet: sharp for a moment
         return b.bitmap to b.scale
     }
 
-    /** A border drawn inside the outline: stroke twice as wide, clipped to the outline. */
+    /**
+     * A border of exactly [Border.width], placed by [Border.position]: inside the outline (stroke
+     * twice as wide, clipped to the shape), outside it (same, clipped away from the shape), or centered.
+     */
     private fun drawBorder(canvas: Canvas, border: Border, mask: MaskShape, w: Float, h: Float, corner: Float, opacity: Float) {
         if (border.width <= 0f) return
         val path = maskPath(mask, w, h, corner, strokePath)
         val count = canvas.save()
-        canvas.clipPath(path)
+        when (border.position) {
+            BorderPosition.INSIDE -> canvas.clipPath(path)
+            BorderPosition.OUTSIDE -> canvas.clipOutPath(path)
+            BorderPosition.CENTER -> Unit
+        }
         paint.reset()
         paint.isAntiAlias = true
         paint.style = Paint.Style.STROKE
-        paint.strokeWidth = border.width * 2f
+        paint.strokeWidth = if (border.position == BorderPosition.CENTER) border.width else border.width * 2f
         paint.color = border.color.argb
         paint.alpha = (android.graphics.Color.alpha(border.color.argb) * opacity).roundToInt()
         canvas.drawPath(path, paint)
@@ -225,6 +266,7 @@ class DocumentRenderer {
             c.drawPath(maskPath(mask, w, h, corner, Path()), p)
             Blur.blurred(silhouette, shadow.blur * px)
         }
+            ?: return // not ready yet: appears as soon as it is computed
         paint.reset()
         paint.isFilterBitmap = true
         paint.alpha = (opacity * 255).roundToInt()

@@ -43,6 +43,8 @@ class ProjectMigrator(
                 // v2 adds image layers and border/shadow on shapes. Every new field has a default,
                 // so v1 data needs no rewriting; the step only marks the file as v2.
                 1 to Migration { it },
+                // v3 adds Border.position. Existing borders default to INSIDE, which is how v2 drew them.
+                2 to Migration { it },
             ),
         )
     }

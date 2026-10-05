@@ -310,6 +310,19 @@ fun BorderPanel(project: Project, ids: List<String>, store: EditorStore) = Panel
         }, label = { Text("On") })
     }
     if (border != null) {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf(
+                com.insula.gramtools.core.model.BorderPosition.INSIDE to "Inside",
+                com.insula.gramtools.core.model.BorderPosition.CENTER to "Center",
+                com.insula.gramtools.core.model.BorderPosition.OUTSIDE to "Outside",
+            ).forEach { (position, label) ->
+                FilterChip(
+                    selected = border.position == position,
+                    onClick = { store.dispatch("Border", set(border.copy(position = position))) },
+                    label = { Text(label) },
+                )
+            }
+        }
         SliderRow("Width", border.width, 1f..60f, { "${it.roundToInt()}" }, { live.update(set(border.copy(width = it))) }, live::finish)
         ColorPicker(
             argb = border.color.argb,

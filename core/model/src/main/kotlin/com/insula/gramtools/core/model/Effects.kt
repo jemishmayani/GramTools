@@ -4,12 +4,23 @@ import kotlinx.serialization.Serializable
 
 /** A border drawn inside the layer's outline, so it never changes size or alignment. */
 @Serializable
-data class Border(val width: Float, val color: Color) {
+data class Border(
+    val width: Float,
+    val color: Color,
+    /** Where the border sits relative to the outline (v3). */
+    val position: BorderPosition = BorderPosition.INSIDE,
+) {
     init {
         require(width >= 0f) { "Border width cannot be negative" }
     }
 }
 
+/**
+ * INSIDE keeps the layer's visible size (the border covers the edge of the content);
+ * OUTSIDE adds the border around it; CENTER straddles the outline.
+ */
+@Serializable
+enum class BorderPosition { INSIDE, CENTER, OUTSIDE }
 /** A soft drop shadow under the layer's outline. [blur] and [offset] are in artboard pixels. */
 @Serializable
 data class Shadow(

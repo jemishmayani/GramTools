@@ -1,6 +1,8 @@
 package com.insula.gramtools.feature.editor
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.State
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.foundation.layout.heightIn
@@ -504,7 +506,13 @@ private fun EditorCanvas(
     modifier: Modifier,
 ) {
     val renderer = remember(vm) { DocumentRenderer().apply { images = vm.images } }
-    val imagesVersion by vm.images.version.collectAsStateWithLifecycle()
+    val imagesVersion = vm.images.version.collectAsStateWithLifecycle()
+    // Bumped (from a background thread) whenever a blur or shadow finishes computing.
+    val effectsVersion = remember { mutableIntStateOf(0) }
+    DisposableEffect(renderer) {
+        renderer.onEffectReady = { effectsVersion.intValue++ }
+        onDispose { renderer.onEffectReady = null }
+    }
     val density = LocalDensity.current
     val haptics = LocalHapticFeedback.current
     val textMeasurer = rememberTextMeasurer()
@@ -560,7 +568,8 @@ private fun EditorCanvas(
         val artSize = Size(art.width * v.zoom, art.height * v.zoom)
 
         val region = v.visibleRegion(size.width, size.height, art)
-        if (imagesVersion < 0) return@Canvas // reading it redraws the canvas when a photo finishes decoding
+        // Reading these redraws the canvas when a photo finishes decoding or an effect is ready.
+        if (imagesVersion.value < 0 || effectsVersion.intValue < 0) return@Canvas
         if (region != null) {
             drawIntoCanvas { canvas ->
                 val native = canvas.nativeCanvas

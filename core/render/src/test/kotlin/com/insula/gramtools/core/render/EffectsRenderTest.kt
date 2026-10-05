@@ -7,6 +7,7 @@ import com.insula.gramtools.core.model.Animatable
 import com.insula.gramtools.core.model.Asset
 import com.insula.gramtools.core.model.AssetType
 import com.insula.gramtools.core.model.Border
+import com.insula.gramtools.core.model.BorderPosition
 import com.insula.gramtools.core.model.Color
 import com.insula.gramtools.core.model.Fill
 import com.insula.gramtools.core.model.ImageNode
@@ -69,6 +70,23 @@ class EffectsRenderTest {
         assertEquals(255, red(bmp.getPixel(32, 50))) // 2 px inside the left edge (30)
         assertEquals(255, green(bmp.getPixel(50, 50))) // middle still green
         assertEquals(0xFFFFFFFF.toInt(), bmp.getPixel(27, 50)) // nothing outside the shape
+    }
+
+    @Test
+    fun outsideBorderSurroundsTheShape() {
+        val bmp = render(project(box(border = Border(6f, Color.fromHex("#FFFF0000"), BorderPosition.OUTSIDE))))
+        assertEquals(255, red(bmp.getPixel(27, 50))) // 3 px outside the left edge (30)
+        assertEquals(255, green(bmp.getPixel(32, 50))) // shape edge untouched
+        assertEquals(0xFFFFFFFF.toInt(), bmp.getPixel(21, 50)) // beyond the 6 px border
+    }
+
+    @Test
+    fun centerBorderStraddlesTheOutline() {
+        val bmp = render(project(box(border = Border(6f, Color.fromHex("#FFFF0000"), BorderPosition.CENTER))))
+        assertEquals(255, red(bmp.getPixel(28, 50))) // outside half
+        assertEquals(255, red(bmp.getPixel(31, 50))) // inside half
+        assertEquals(255, green(bmp.getPixel(36, 50)))
+        assertEquals(0xFFFFFFFF.toInt(), bmp.getPixel(24, 50))
     }
 
     @Test
