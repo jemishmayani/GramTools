@@ -39,7 +39,11 @@ class ProjectMigrator(
         /** The app's real migration chain. Add one entry per schema version bump. */
         val Default = ProjectMigrator(
             currentVersion = ProjectJson.CURRENT_SCHEMA_VERSION,
-            migrations = emptyMap(),
+            migrations = mapOf(
+                // v2 adds image layers and border/shadow on shapes. Every new field has a default,
+                // so v1 data needs no rewriting; the step only marks the file as v2.
+                1 to Migration { it },
+            ),
         )
     }
 }

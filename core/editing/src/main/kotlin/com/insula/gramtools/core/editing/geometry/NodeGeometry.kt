@@ -1,6 +1,9 @@
 package com.insula.gramtools.core.editing.geometry
 
 import com.insula.gramtools.core.model.GroupNode
+import com.insula.gramtools.core.model.ImageNode
+import com.insula.gramtools.core.model.MaskGeometry
+import com.insula.gramtools.core.model.MaskShape
 import com.insula.gramtools.core.model.Node
 import com.insula.gramtools.core.model.Project
 import com.insula.gramtools.core.model.Rect
@@ -82,6 +85,11 @@ private fun hitIn(nodes: List<Node>, parent: Affine, point: Vec2, tolerance: Flo
         val toArtboard = parent * node.localToParent(timeMs)
         when (node) {
             is GroupNode -> hitIn(node.children, toArtboard, point, tolerance, timeMs)?.let { return listOf(node) + it }
+            is ImageNode -> {
+                val inverse = toArtboard.invert() ?: continue
+                val localTolerance = tolerance / sqrt(abs(toArtboard.determinant)).toFloat().coerceAtLeast(1e-6f)
+                if (node.containsLocal(inverse.map(point), localTolerance)) return listOf(node)
+            }
             is ShapeNode -> {
                 val inverse = toArtboard.invert() ?: continue
                 val local = inverse.map(point)
@@ -92,6 +100,69 @@ private fun hitIn(nodes: List<Node>, parent: Affine, point: Vec2, tolerance: Flo
         }
     }
     return null
+}
+
+/** True if [p] (local coordinates) is inside the image's mask, grown by [tolerance]. */
+fun ImageNode.containsLocal(p: Vec2, tolerance: Float = 0f): Boolean {
+    val w = size.width
+    val h = size.height
+    if (p.x < -tolerance || p.y < -tolerance || p.x > w + tolerance || p.y > h + tolerance) return false
+    return when (mask) {
+        MaskShape.RECT -> roundedRectContains(p, w, h, cornerRadius, tolerance)
+        MaskShape.ELLIPSE -> ellipseContains(p, w, h, tolerance)
+        MaskShape.ARCH -> {
+            val r = MaskGeometry.archRadius(w, h)
+            if (p.y >= r) true
+            else {
+                val dx = p.x - w / 2f
+                val dy = p.y - r
+                // Within the half circle; the box corners beside it are empty.
+                abs(dx) <= w / 2f + tolerance && sqrt(dx * dx + dy * dy) <= w / 2f + tolerance
+            }
+        }
+        MaskShape.HEXAGON -> polygonContains(MaskGeometry.hexagon(w, h), p) ||
+            (tolerance > 0f && polygonContains(MaskGeometry.hexagon(w + 2 * tolerance, h + 2 * tolerance), Vec2(p.x + tolerance, p.y + tolerance)))
+    }
+}
+
+private fun ellipseContains(p: Vec2, w: Float, h: Float, tolerance: Float): Boolean {
+    val rx = w / 2f + tolerance
+    val ry = h / 2f + tolerance
+    if (rx <= 0f || ry <= 0f) return false
+    val dx = (p.x - w / 2f) / rx
+    val dy = (p.y - h / 2f) / ry
+    return dx * dx + dy * dy <= 1f
+}
+
+private fun roundedRectContains(p: Vec2, w: Float, h: Float, radius: Float, tolerance: Float): Boolean {
+    val r = min(radius, min(w, h) / 2f)
+    if (r <= 0f) return true
+    val cx = when {
+        p.x < r -> r
+        p.x > w - r -> w - r
+        else -> return true
+    }
+    val cy = when {
+        p.y < r -> r
+        p.y > h - r -> h - r
+        else -> return true
+    }
+    val dx = p.x - cx
+    val dy = p.y - cy
+    return sqrt(dx * dx + dy * dy) <= r + tolerance
+}
+
+/** Even-odd ray casting. */
+private fun polygonContains(poly: List<Vec2>, p: Vec2): Boolean {
+    var inside = false
+    var j = poly.lastIndex
+    for (i in poly.indices) {
+        val a = poly[i]
+        val b = poly[j]
+        if ((a.y > p.y) != (b.y > p.y) && p.x < (b.x - a.x) * (p.y - a.y) / (b.y - a.y) + a.x) inside = !inside
+        j = i
+    }
+    return inside
 }
 
 /** True if [p] (local coordinates) is inside the shape, grown by [tolerance]. */

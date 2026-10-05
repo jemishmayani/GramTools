@@ -24,6 +24,7 @@ import com.insula.gramtools.core.editing.geometry.withCommon
 import com.insula.gramtools.core.model.Animatable
 import com.insula.gramtools.core.model.Fill
 import com.insula.gramtools.core.model.GroupNode
+import com.insula.gramtools.core.model.ImageNode
 import com.insula.gramtools.core.model.Node
 import com.insula.gramtools.core.model.Project
 import com.insula.gramtools.core.model.Rect
@@ -84,6 +85,7 @@ object Edits {
 
     private fun Node.deepCopy(id: String): Node = when (this) {
         is ShapeNode -> copy(id = id)
+        is ImageNode -> copy(id = id)
         is GroupNode -> copy(id = id, children = children.map { it.deepCopy(newId()) })
     }
 
@@ -120,6 +122,7 @@ object Edits {
             val eh = height?.coerceAtLeast(1f) ?: (node.size.height * s.y)
             val sized = when (node) {
                 is ShapeNode -> node.copy(size = Size(ew / s.x, eh / s.y))
+                is ImageNode -> node.copy(size = Size(ew / s.x, eh / s.y))
                 is GroupNode -> node.copy(
                     transform = t.copy(scale = t.scale.copy(value = Vec2(ew / node.size.width, eh / node.size.height))),
                 )

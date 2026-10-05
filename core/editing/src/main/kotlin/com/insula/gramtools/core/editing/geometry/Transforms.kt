@@ -2,6 +2,7 @@ package com.insula.gramtools.core.editing.geometry
 
 import com.insula.gramtools.core.model.Animatable
 import com.insula.gramtools.core.model.GroupNode
+import com.insula.gramtools.core.model.ImageNode
 import com.insula.gramtools.core.model.Node
 import com.insula.gramtools.core.model.ShapeNode
 import com.insula.gramtools.core.model.Size
@@ -77,6 +78,10 @@ fun resized(
     val shifted = t.position.shiftedBy(newPosition - t.position.value)
     return when (start) {
         is ShapeNode -> start.copy(
+            size = Size(newEw / sx, newEh / sy),
+            transform = t.copy(position = shifted),
+        )
+        is ImageNode -> start.copy(
             size = Size(newEw / sx, newEh / sy),
             transform = t.copy(position = shifted),
         )

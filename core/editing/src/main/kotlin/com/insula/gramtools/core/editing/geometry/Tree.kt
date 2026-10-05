@@ -1,6 +1,7 @@
 package com.insula.gramtools.core.editing.geometry
 
 import com.insula.gramtools.core.model.GroupNode
+import com.insula.gramtools.core.model.ImageNode
 import com.insula.gramtools.core.model.Node
 import com.insula.gramtools.core.model.Project
 import com.insula.gramtools.core.model.ShapeNode
@@ -89,5 +90,6 @@ fun Node.withCommon(
     opacity: com.insula.gramtools.core.model.Animatable<Float> = this.opacity,
 ): Node = when (this) {
     is ShapeNode -> copy(name = name, locked = locked, hidden = hidden, size = size, transform = transform, opacity = opacity)
+    is ImageNode -> copy(name = name, locked = locked, hidden = hidden, size = size, transform = transform, opacity = opacity)
     is GroupNode -> copy(name = name, locked = locked, hidden = hidden, size = size, transform = transform, opacity = opacity)
 }

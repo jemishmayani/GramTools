@@ -85,7 +85,7 @@ class ProjectStorageTest {
         val s = storage()
         s.save(testProject())
         val f = file("p1", "project.json")
-        val newer = f.readText().replace("\"schemaVersion\":1", "\"schemaVersion\":99")
+        val newer = f.readText().replace("\"schemaVersion\":${ProjectJson.CURRENT_SCHEMA_VERSION}", "\"schemaVersion\":99")
         f.writeText(newer)
         val result = assertIs<LoadResult.NewerVersion>(s.load("p1"))
         assertEquals(99, result.fileVersion)
@@ -96,12 +96,14 @@ class ProjectStorageTest {
     fun migratedLoadBacksUpOriginal() {
         storage().save(testProject())
         val original = file("p1", "project.json").readText()
-        val v2 = ProjectMigrator(currentVersion = 2, migrations = mapOf(1 to Migration { it }))
+        // Pretend a newer app version exists, one schema step ahead of today's.
+        val current = ProjectJson.CURRENT_SCHEMA_VERSION
+        val next = ProjectMigrator(currentVersion = current + 1, migrations = (1..current).associateWith { Migration { j -> j } })
 
-        val result = assertIs<LoadResult.Loaded>(storage(v2).load("p1"))
-        assertEquals(1, result.migratedFrom)
-        assertEquals(2, result.project.schemaVersion)
-        assertEquals(original, file("p1", "project.v1.bak.json").readText())
+        val result = assertIs<LoadResult.Loaded>(storage(next).load("p1"))
+        assertEquals(current, result.migratedFrom)
+        assertEquals(current + 1, result.project.schemaVersion)
+        assertEquals(original, file("p1", "project.v$current.bak.json").readText())
     }
 
     @Test

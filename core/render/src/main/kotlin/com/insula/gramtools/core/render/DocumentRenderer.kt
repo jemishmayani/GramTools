@@ -8,6 +8,7 @@ import android.graphics.RectF
 import android.graphics.Shader
 import com.insula.gramtools.core.model.Fill
 import com.insula.gramtools.core.model.GroupNode
+import com.insula.gramtools.core.model.ImageNode
 import com.insula.gramtools.core.model.Node
 import com.insula.gramtools.core.model.Project
 import com.insula.gramtools.core.model.ShapeNode
@@ -81,6 +82,7 @@ class DocumentRenderer {
 
         when (node) {
             is ShapeNode -> drawShape(canvas, node, opacity)
+            is ImageNode -> Unit // Drawn from Phase 2 Step 3.
             is GroupNode -> {
                 // A group's opacity applies to its children as one image.
                 if (opacity < 1f) canvas.saveLayerAlpha(null, (opacity * 255).roundToInt())

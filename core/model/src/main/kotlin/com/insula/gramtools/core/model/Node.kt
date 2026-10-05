@@ -6,7 +6,7 @@ import kotlinx.serialization.Serializable
 /**
  * A layer on the artboard. Positions are in artboard pixels and may cross slide boundaries.
  *
- * Phase 0 defines [GroupNode] and [ShapeNode]. Image, text and video nodes are added in later phases.
+ * Groups, shapes and (from schema v2) images. Text and video layers are added in later phases.
  */
 @Serializable
 sealed interface Node {
@@ -71,7 +71,33 @@ data class ShapeNode(
     val shape: ShapeType = ShapeType.RECT,
     val fill: Fill,
     val cornerRadius: Float = 0f,
+    val border: Border? = null,
+    val shadow: Shadow? = null,
 ) : Node
 
 @Serializable
 enum class ShapeType { RECT, ELLIPSE }
+
+/** A photo layer. The stored photo is never changed; crop, flip, mask and effects apply when drawing. */
+@Serializable
+@SerialName("image")
+data class ImageNode(
+    override val id: String,
+    override val name: String = "Image",
+    override val locked: Boolean = false,
+    override val hidden: Boolean = false,
+    override val size: Size,
+    override val transform: Transform,
+    override val opacity: Animatable<Float> = Animatable(1f),
+    override val constraints: Constraints = Constraints(),
+    val assetId: String,
+    val crop: ImageCrop = ImageCrop.Full,
+    val flipX: Boolean = false,
+    val flipY: Boolean = false,
+    val mask: MaskShape = MaskShape.RECT,
+    /** Rounds the corners of the RECT mask. */
+    val cornerRadius: Float = 0f,
+    val adjust: Adjustments = Adjustments(),
+    val border: Border? = null,
+    val shadow: Shadow? = null,
+) : Node

@@ -24,6 +24,7 @@ fun fullFixtureProject(): Project {
                 fill = Fill.Solid(Color.fromHex("#80FFFFFF")),
                 cornerRadius = 24f,
                 constraints = Constraints(Constraint.START, Constraint.END),
+                border = Border(2f, Color.Black),
             ),
             GroupNode(
                 id = "group-1",
@@ -56,6 +57,18 @@ fun fullFixtureProject(): Project {
                         ),
                     ),
                 ),
+            ),
+            ImageNode(
+                id = "photo-1",
+                size = Size(800f, 1000f),
+                transform = Transform(position = Animatable(Vec2(2700f, 675f)), rotation = Animatable(-5f)),
+                assetId = "a1",
+                crop = ImageCrop(0.25f, 0f, 0.75f, 1f),
+                flipX = true,
+                mask = MaskShape.ARCH,
+                adjust = Adjustments(brightness = 0.25f, contrast = -0.5f, saturation = 0.5f, warmth = 0.25f, blur = 8f),
+                border = Border(6f, Color.White),
+                shadow = Shadow(Color.fromHex("#80000000"), blur = 24f, offset = Vec2(0f, 12f)),
             ),
         ),
         assets = mapOf(
