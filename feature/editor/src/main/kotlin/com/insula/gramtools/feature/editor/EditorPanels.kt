@@ -34,6 +34,8 @@ import com.insula.gramtools.core.model.Color
 import com.insula.gramtools.core.model.Fill
 import com.insula.gramtools.core.model.GradientStop
 import com.insula.gramtools.core.model.Project
+import com.insula.gramtools.core.model.BlurType
+import com.insula.gramtools.core.model.MaskShape
 import com.insula.gramtools.core.model.ShapeNode
 import com.insula.gramtools.core.model.ShapeType
 import com.insula.gramtools.core.ui.ColorPicker
@@ -218,26 +220,25 @@ fun MaskPanel(project: Project, ids: List<String>, store: EditorStore) = PanelSu
         store.dispatch("Mask", com.insula.gramtools.core.editing.ImageEdits.update(ids, change))
     fun drag(change: (com.insula.gramtools.core.model.ImageNode) -> com.insula.gramtools.core.model.ImageNode) =
         live.update(com.insula.gramtools.core.editing.ImageEdits.update(ids, change))
-    val M = com.insula.gramtools.core.model.MaskShape
     Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         listOf(
-            M.RECT to "Rectangle", M.ELLIPSE to "Ellipse", M.ARCH to "Arch", M.POLYGON to "Polygon",
-            M.STAR to "Star", M.HEART to "Heart", M.SPEECH to "Bubble", M.HEXAGON to "Hexagon",
+            MaskShape.RECT to "Rectangle", MaskShape.ELLIPSE to "Ellipse", MaskShape.ARCH to "Arch", MaskShape.POLYGON to "Polygon",
+            MaskShape.STAR to "Star", MaskShape.HEART to "Heart", MaskShape.SPEECH to "Bubble", MaskShape.HEXAGON to "Hexagon",
         ).forEach { (m, label) ->
             FilterChip(selected = img.mask == m, onClick = {
-                set { it.copy(mask = m, maskSides = if (m == M.POLYGON && it.mask != M.POLYGON) 6 else it.maskSides) }
+                set { it.copy(mask = m, maskSides = if (m == MaskShape.POLYGON && it.mask != MaskShape.POLYGON) 6 else it.maskSides) }
             }, label = { Text(label) })
         }
     }
     when (img.mask) {
-        M.RECT, M.SPEECH -> {
+        MaskShape.RECT, MaskShape.SPEECH -> {
             val max = minOf(img.size.width, img.size.height) / 2f
             SliderRow("Corners", img.cornerRadius.coerceAtMost(max), 0f..max.coerceAtLeast(1f), { "${it.roundToInt()}" },
                 { r -> drag { it.copy(cornerRadius = r) } }, live::finish)
         }
-        M.POLYGON -> SliderRow("Sides", img.maskSides.toFloat(), 3f..12f, { "${it.roundToInt()}" },
+        MaskShape.POLYGON -> SliderRow("Sides", img.maskSides.toFloat(), 3f..12f, { "${it.roundToInt()}" },
             { v -> drag { it.copy(maskSides = v.roundToInt()) } }, live::finish)
-        M.STAR -> {
+        MaskShape.STAR -> {
             SliderRow("Points", img.maskSides.toFloat(), 3f..12f, { "${it.roundToInt()}" },
                 { v -> drag { it.copy(maskSides = v.roundToInt()) } }, live::finish)
             SliderRow("Depth", img.maskInner, 0.1f..0.95f, { "${(it * 100).roundToInt()}%" },
@@ -421,7 +422,6 @@ fun CropPanel(
 @Composable
 fun BlurPanel(project: Project, ids: List<String>, store: EditorStore) = PanelSurface {
     val img = project.image(ids) ?: return@PanelSurface
-    val B = com.insula.gramtools.core.model.BlurType
     val blur = img.blur ?: com.insula.gramtools.core.model.BlurEffect(amount = 0f)
     val live = LiveEdit(store, "Blur")
     fun set(b: com.insula.gramtools.core.model.BlurEffect?) =
@@ -430,7 +430,7 @@ fun BlurPanel(project: Project, ids: List<String>, store: EditorStore) = PanelSu
         live.update(com.insula.gramtools.core.editing.ImageEdits.update(ids) { it.copy(blur = b) })
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            listOf(B.SOFT to "Soft", B.MOTION to "Motion", B.ZOOM to "Zoom", B.TILT_SHIFT to "Tilt-shift").forEach { (t, label) ->
+            listOf(BlurType.SOFT to "Soft", BlurType.MOTION to "Motion", BlurType.ZOOM to "Zoom", BlurType.TILT_SHIFT to "Tilt-shift").forEach { (t, label) ->
                 FilterChip(selected = img.blur != null && blur.type == t, onClick = {
                     set(blur.copy(type = t, amount = if (blur.amount < 1f) 16f else blur.amount))
                 }, label = { Text(label) })
@@ -440,15 +440,15 @@ fun BlurPanel(project: Project, ids: List<String>, store: EditorStore) = PanelSu
     }
     SliderRow("Amount", blur.amount, 0f..120f, { "${it.roundToInt()}" }, { v -> drag(blur.copy(amount = v)) }, live::finish)
     when (blur.type) {
-        B.MOTION -> SliderRow("Direction", blur.angle, 0f..180f, { "${it.roundToInt()}°" }, { v -> drag(blur.copy(angle = v)) }, live::finish)
-        B.ZOOM -> {
+        BlurType.MOTION -> SliderRow("Direction", blur.angle, 0f..180f, { "${it.roundToInt()}°" }, { v -> drag(blur.copy(angle = v)) }, live::finish)
+        BlurType.ZOOM -> {
             SliderRow("Center X", blur.center.x, 0f..1f, { "${(it * 100).roundToInt()}%" }, { v -> drag(blur.copy(center = com.insula.gramtools.core.model.Vec2(v, blur.center.y))) }, live::finish)
             SliderRow("Center Y", blur.center.y, 0f..1f, { "${(it * 100).roundToInt()}%" }, { v -> drag(blur.copy(center = com.insula.gramtools.core.model.Vec2(blur.center.x, v))) }, live::finish)
         }
-        B.TILT_SHIFT -> {
+        BlurType.TILT_SHIFT -> {
             SliderRow("Focus at", blur.center.y, 0f..1f, { "${(it * 100).roundToInt()}%" }, { v -> drag(blur.copy(center = com.insula.gramtools.core.model.Vec2(blur.center.x, v))) }, live::finish)
             SliderRow("Focus size", blur.focusSize, 0f..1f, { "${(it * 100).roundToInt()}%" }, { v -> drag(blur.copy(focusSize = v)) }, live::finish)
         }
-        B.SOFT -> Unit
+        BlurType.SOFT -> Unit
     }
 }
