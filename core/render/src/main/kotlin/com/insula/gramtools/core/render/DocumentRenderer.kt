@@ -157,6 +157,45 @@ class DocumentRenderer {
     }
 
     /** Draws a node in its parent's coordinate space. Group children are relative to the group's top-left. */
+    /**
+     * A paint that mixes a layer in with [mode]. Android 10+ has every mode; Android 8–9 has the
+     * classic ones, and other modes draw as Normal there (null).
+     */
+    private fun blendPaint(mode: com.insula.gramtools.core.model.BlendMode): Paint? {
+        val p = Paint()
+        if (android.os.Build.VERSION.SDK_INT >= 29) {
+            p.blendMode = when (mode) {
+                com.insula.gramtools.core.model.BlendMode.NORMAL -> return null
+                com.insula.gramtools.core.model.BlendMode.MULTIPLY -> android.graphics.BlendMode.MULTIPLY
+                com.insula.gramtools.core.model.BlendMode.SCREEN -> android.graphics.BlendMode.SCREEN
+                com.insula.gramtools.core.model.BlendMode.OVERLAY -> android.graphics.BlendMode.OVERLAY
+                com.insula.gramtools.core.model.BlendMode.DARKEN -> android.graphics.BlendMode.DARKEN
+                com.insula.gramtools.core.model.BlendMode.LIGHTEN -> android.graphics.BlendMode.LIGHTEN
+                com.insula.gramtools.core.model.BlendMode.COLOR_DODGE -> android.graphics.BlendMode.COLOR_DODGE
+                com.insula.gramtools.core.model.BlendMode.COLOR_BURN -> android.graphics.BlendMode.COLOR_BURN
+                com.insula.gramtools.core.model.BlendMode.HARD_LIGHT -> android.graphics.BlendMode.HARD_LIGHT
+                com.insula.gramtools.core.model.BlendMode.SOFT_LIGHT -> android.graphics.BlendMode.SOFT_LIGHT
+                com.insula.gramtools.core.model.BlendMode.DIFFERENCE -> android.graphics.BlendMode.DIFFERENCE
+                com.insula.gramtools.core.model.BlendMode.EXCLUSION -> android.graphics.BlendMode.EXCLUSION
+                com.insula.gramtools.core.model.BlendMode.HUE -> android.graphics.BlendMode.HUE
+                com.insula.gramtools.core.model.BlendMode.SATURATION -> android.graphics.BlendMode.SATURATION
+                com.insula.gramtools.core.model.BlendMode.COLOR -> android.graphics.BlendMode.COLOR
+                com.insula.gramtools.core.model.BlendMode.LUMINOSITY -> android.graphics.BlendMode.LUMINOSITY
+            }
+            return p
+        }
+        val legacy = when (mode) {
+            com.insula.gramtools.core.model.BlendMode.MULTIPLY -> android.graphics.PorterDuff.Mode.MULTIPLY
+            com.insula.gramtools.core.model.BlendMode.SCREEN -> android.graphics.PorterDuff.Mode.SCREEN
+            com.insula.gramtools.core.model.BlendMode.OVERLAY -> android.graphics.PorterDuff.Mode.OVERLAY
+            com.insula.gramtools.core.model.BlendMode.DARKEN -> android.graphics.PorterDuff.Mode.DARKEN
+            com.insula.gramtools.core.model.BlendMode.LIGHTEN -> android.graphics.PorterDuff.Mode.LIGHTEN
+            else -> return null
+        }
+        p.xfermode = android.graphics.PorterDuffXfermode(legacy)
+        return p
+    }
+
     private fun drawNode(canvas: Canvas, node: Node, timeMs: Long, parentScale: Float) {
         if (node.hidden) return
         val opacity = node.opacity.valueAt(timeMs).coerceIn(0f, 1f)
@@ -175,6 +214,10 @@ class DocumentRenderer {
         canvas.scale(scale.x, scale.y)
         canvas.translate(-t.pivot.x * w, -t.pivot.y * h)
 
+        // Blend modes: draw the layer into its own buffer, then mix it with what's beneath.
+        if (node.blend != com.insula.gramtools.core.model.BlendMode.NORMAL) {
+            blendPaint(node.blend)?.let { canvas.saveLayer(null, it) }
+        }
         when (node) {
             is ShapeNode -> drawShape(canvas, node, opacity, parentScale * maxOf(abs(scale.x), abs(scale.y)))
             is ImageNode -> drawImage(canvas, node, opacity, parentScale * maxOf(abs(scale.x), abs(scale.y)))

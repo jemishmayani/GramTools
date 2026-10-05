@@ -55,6 +55,8 @@ class ProjectMigrator(
                 // more mask shapes, aspect lock and Blur as its own effect. Only the blur moves:
                 // a photo's Adjustments.blur becomes a SOFT BlurEffect of the same amount.
                 4 to Migration { moveImageBlur(it) as JsonObject },
+                // v6 adds a blend mode to every layer; existing layers are NORMAL, as they drew before.
+                5 to Migration { it },
             ),
         )
     }

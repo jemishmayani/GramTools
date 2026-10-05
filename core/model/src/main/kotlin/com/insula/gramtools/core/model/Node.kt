@@ -18,6 +18,15 @@ sealed interface Node {
     val transform: Transform
     val opacity: Animatable<Float>
     val constraints: Constraints
+    /** How this layer mixes with what's beneath it (v6). */
+    val blend: BlendMode
+}
+
+/** Layer blend modes, as in photo editors. */
+@Serializable
+enum class BlendMode {
+    NORMAL, MULTIPLY, SCREEN, OVERLAY, DARKEN, LIGHTEN, COLOR_DODGE, COLOR_BURN,
+    HARD_LIGHT, SOFT_LIGHT, DIFFERENCE, EXCLUSION, HUE, SATURATION, COLOR, LUMINOSITY,
 }
 
 /**
@@ -53,6 +62,7 @@ data class GroupNode(
     override val transform: Transform,
     override val opacity: Animatable<Float> = Animatable(1f),
     override val constraints: Constraints = Constraints(),
+    override val blend: BlendMode = BlendMode.NORMAL,
     /** Bottom to top. */
     val children: List<Node> = emptyList(),
 ) : Node
@@ -68,6 +78,7 @@ data class ShapeNode(
     override val transform: Transform,
     override val opacity: Animatable<Float> = Animatable(1f),
     override val constraints: Constraints = Constraints(),
+    override val blend: BlendMode = BlendMode.NORMAL,
     val shape: ShapeType = ShapeType.RECT,
     val fill: Fill,
     val cornerRadius: Float = 0f,
@@ -90,6 +101,7 @@ data class ImageNode(
     override val transform: Transform,
     override val opacity: Animatable<Float> = Animatable(1f),
     override val constraints: Constraints = Constraints(),
+    override val blend: BlendMode = BlendMode.NORMAL,
     val assetId: String,
     val crop: ImageCrop = ImageCrop.Full,
     val flipX: Boolean = false,

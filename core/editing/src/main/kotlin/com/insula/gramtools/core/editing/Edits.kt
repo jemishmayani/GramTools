@@ -183,6 +183,10 @@ object Edits {
         }
     }
 
+    fun setBlend(ids: Collection<String>, mode: com.insula.gramtools.core.model.BlendMode) = Command { p ->
+        ids.fold(p) { acc, id -> acc.updateNode(id) { it.withCommon(blend = mode) } }
+    }
+
     fun setBackground(fill: Fill) = Command { p -> if (p.background == fill) p else p.copy(background = fill) }
 
     // --- Layer state ---

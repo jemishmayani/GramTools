@@ -136,4 +136,17 @@ class EffectsRenderTest {
         assertTrue((p and 0xFF) > red(p), "pixel past the streaks should stay blue, was ${"#%08X".format(p)}")
         assertTrue(red(bmp.getPixel(50, 20)) > 200, "deep in the red part stays red")
     }
+
+    @Test
+    fun multiplyBlendDarkensWhatIsBeneath() {
+        val red = ShapeNode(
+            id = "r", size = Size(60f, 60f), fill = Fill.Solid(Color.fromHex("#FFFF0000")),
+            transform = Transform(position = Animatable(Vec2(50f, 50f))),
+            blend = com.insula.gramtools.core.model.BlendMode.MULTIPLY,
+        )
+        val p = project(red).copy(background = Fill.Solid(Color.fromHex("#FF808080")))
+        val px = render(p).getPixel(50, 50)
+        // Multiply: red × grey = dark red (128, 0, 0), not plain red.
+        assertTrue(red(px) in 118..138 && (px shr 8 and 0xFF) < 10, "multiply should give dark red, was ${"#%08X".format(px)}")
+    }
 }

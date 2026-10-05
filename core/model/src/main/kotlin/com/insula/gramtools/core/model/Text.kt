@@ -96,6 +96,7 @@ data class TextNode(
     override val transform: Transform,
     override val opacity: Animatable<Float> = Animatable(1f),
     override val constraints: Constraints = Constraints(),
+    override val blend: BlendMode = BlendMode.NORMAL,
     val text: String,
     val style: TypeStyle = TypeStyle(),
     val autoHeight: Boolean = true,

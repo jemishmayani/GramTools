@@ -88,9 +88,10 @@ fun Node.withCommon(
     size: com.insula.gramtools.core.model.Size = this.size,
     transform: com.insula.gramtools.core.model.Transform = this.transform,
     opacity: com.insula.gramtools.core.model.Animatable<Float> = this.opacity,
+    blend: com.insula.gramtools.core.model.BlendMode = this.blend,
 ): Node = when (this) {
-    is ShapeNode -> copy(name = name, locked = locked, hidden = hidden, size = size, transform = transform, opacity = opacity)
-    is ImageNode -> copy(name = name, locked = locked, hidden = hidden, size = size, transform = transform, opacity = opacity)
-    is com.insula.gramtools.core.model.TextNode -> copy(name = name, locked = locked, hidden = hidden, size = size, transform = transform, opacity = opacity)
-    is GroupNode -> copy(name = name, locked = locked, hidden = hidden, size = size, transform = transform, opacity = opacity)
+    is ShapeNode -> copy(name = name, locked = locked, hidden = hidden, size = size, transform = transform, opacity = opacity, blend = blend)
+    is ImageNode -> copy(name = name, locked = locked, hidden = hidden, size = size, transform = transform, opacity = opacity, blend = blend)
+    is com.insula.gramtools.core.model.TextNode -> copy(name = name, locked = locked, hidden = hidden, size = size, transform = transform, opacity = opacity, blend = blend)
+    is GroupNode -> copy(name = name, locked = locked, hidden = hidden, size = size, transform = transform, opacity = opacity, blend = blend)
 }
