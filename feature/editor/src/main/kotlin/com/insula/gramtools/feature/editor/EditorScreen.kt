@@ -458,7 +458,8 @@ private fun EditorCanvas(
     onObjectMenu: (Offset) -> Unit,
     modifier: Modifier,
 ) {
-    val renderer = remember { DocumentRenderer() }
+    val renderer = remember(vm) { DocumentRenderer().apply { images = vm.images } }
+    val imagesVersion by vm.images.version.collectAsStateWithLifecycle()
     val density = LocalDensity.current
     val haptics = LocalHapticFeedback.current
     val textMeasurer = rememberTextMeasurer()
@@ -509,13 +510,14 @@ private fun EditorCanvas(
         val artSize = Size(art.width * v.zoom, art.height * v.zoom)
 
         val region = v.visibleRegion(size.width, size.height, art)
+        if (imagesVersion < 0) return@Canvas // reading it redraws the canvas when a photo finishes decoding
         if (region != null) {
             drawIntoCanvas { canvas ->
                 val native = canvas.nativeCanvas
                 val count = native.save()
                 native.translate(v.panX + region.left * v.zoom, v.panY + region.top * v.zoom)
                 native.scale(v.zoom, v.zoom)
-                renderer.render(native, project, region)
+                renderer.render(native, project, region, pixelScale = v.zoom)
                 native.restoreToCount(count)
             }
         }

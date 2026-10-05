@@ -116,8 +116,8 @@ fun ImageNode.containsLocal(p: Vec2, tolerance: Float = 0f): Boolean {
             else {
                 val dx = p.x - w / 2f
                 val dy = p.y - r
-                // Within the half circle; the box corners beside it are empty.
-                abs(dx) <= w / 2f + tolerance && sqrt(dx * dx + dy * dy) <= w / 2f + tolerance
+                // Within the half circle on top; the corners beside it are empty.
+                sqrt(dx * dx + dy * dy) <= r + tolerance
             }
         }
         MaskShape.HEXAGON -> polygonContains(MaskGeometry.hexagon(w, h), p) ||

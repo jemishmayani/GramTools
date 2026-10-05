@@ -22,14 +22,16 @@ object Thumbnails {
         project: Project,
         renderer: DocumentRenderer = DocumentRenderer(),
         widthPx: Int = WIDTH_PX,
+        images: ImageSource? = null,
     ): Bitmap {
+        renderer.images = images
         val region = project.slideRect(0)
         val scale = widthPx / region.width
         val heightPx = (region.height * scale).roundToInt().coerceAtLeast(1)
         val bitmap = Bitmap.createBitmap(widthPx, heightPx, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bitmap)
         canvas.scale(scale, scale)
-        renderer.render(canvas, project, region, timeMs = 0, quality = RenderQuality.PREVIEW)
+        renderer.render(canvas, project, region, timeMs = 0, quality = RenderQuality.PREVIEW, pixelScale = scale)
         return bitmap
     }
 

@@ -7,6 +7,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.insula.gramtools.core.model.Project
 import com.insula.gramtools.core.model.newId
+import com.insula.gramtools.core.render.SyncImageSource
 import com.insula.gramtools.core.render.Thumbnails
 import com.insula.gramtools.core.storage.LoadResult
 import com.insula.gramtools.core.storage.ProjectMeta
@@ -86,6 +87,6 @@ class HomeViewModel(private val storage: ProjectStorage) : ViewModel() {
 
     private fun saveWithThumbnail(project: Project) {
         val saved = storage.save(project)
-        runCatching { Thumbnails.write(Thumbnails.render(saved), storage.thumbnailFile(saved.id)) }
+        runCatching { Thumbnails.write(Thumbnails.render(saved, images = SyncImageSource(storage.assetsDir(saved.id))), storage.thumbnailFile(saved.id)) }
     }
 }

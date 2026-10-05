@@ -10,6 +10,7 @@ import com.insula.gramtools.core.model.Color
 import com.insula.gramtools.core.model.Fill
 import com.insula.gramtools.core.model.Project
 import com.insula.gramtools.core.model.withUsedAssetsOnly
+import com.insula.gramtools.core.render.SyncImageSource
 import com.insula.gramtools.core.render.Thumbnails
 import com.insula.gramtools.core.storage.Autosaver
 import com.insula.gramtools.core.storage.LoadResult
@@ -53,6 +54,9 @@ class EditorViewModel(
     val notice: StateFlow<String?> = _notice.asStateFlow()
 
     private var autosaver: Autosaver? = null
+
+    /** Decoded photos for the canvas; survives rotation with the ViewModel. */
+    val images = com.insula.gramtools.core.render.AsyncImageCache(storage.assetsDir(projectId), viewModelScope)
 
     init {
         viewModelScope.launch { open() }
@@ -389,7 +393,7 @@ class EditorViewModel(
 
     private fun saveWithThumbnail(project: Project) {
         val saved = storage.save(project)
-        runCatching { Thumbnails.write(Thumbnails.render(saved), storage.thumbnailFile(saved.id)) }
+        runCatching { Thumbnails.write(Thumbnails.render(saved, images = SyncImageSource(storage.assetsDir(saved.id))), storage.thumbnailFile(saved.id)) }
     }
 
     private companion object {
