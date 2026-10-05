@@ -27,6 +27,7 @@ fun AppNavigation(container: AppContainer) {
             HomeScreen(
                 storage = container.storage,
                 fonts = container.fonts,
+                importedFonts = container.importedFonts,
                 onOpenProject = { id -> nav.navigate(EditorRoute(id)) { launchSingleTop = true } },
                 onOpenSettings = { nav.navigate(SettingsRoute) { launchSingleTop = true } },
             )
@@ -40,6 +41,7 @@ fun AppNavigation(container: AppContainer) {
                 performance = container.performance,
                 settings = container.settings,
                 fonts = container.fonts,
+                importedFonts = container.importedFonts,
                 onBack = { nav.popBackStack() },
             )
         }

@@ -34,6 +34,8 @@ class AppContainer(app: Application) {
     val settings = AppSettings.create(app)
     /** Bundled font library; the manifest loads on first use. */
     val fonts = com.insula.gramtools.core.fonts.FontLibrary(app.assets)
+    /** The user's own fonts, kept privately in app storage. */
+    val importedFonts = com.insula.gramtools.core.fonts.ImportedFonts(app.filesDir)
 
     /** Outlives screens, so final saves always complete. Runs on the main thread. */
     val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)

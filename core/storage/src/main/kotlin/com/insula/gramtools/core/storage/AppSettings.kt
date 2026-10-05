@@ -16,6 +16,10 @@ import java.io.IOException
 
 enum class ThemeMode { SYSTEM, LIGHT, DARK }
 
+/** A named group of fonts. */
+@kotlinx.serialization.Serializable
+data class FontCollection(val name: String, val members: List<String>)
+
 /** Small app-wide settings. Create exactly one instance per process. */
 class AppSettings(private val dataStore: DataStore<Preferences>) {
 
@@ -53,6 +57,59 @@ class AppSettings(private val dataStore: DataStore<Preferences>) {
         }
     }
 
+    /**
+     * Named font collections. Members are font keys: a bundled family id, or "i:" + an imported
+     * font's id. Favorites and Recent use the same keys.
+     */
+    val fontCollections: Flow<List<FontCollection>> = dataStore.data
+        .catch { e -> if (e is IOException) emit(emptyPreferences()) else throw e }
+        .map { decodeCollections(it[FONT_COLLECTIONS]) }
+
+    suspend fun createCollection(name: String) {
+        val clean = name.trim().take(40)
+        if (clean.isEmpty()) return
+        editCollections { list -> if (list.any { it.name.equals(clean, ignoreCase = true) }) list else list + FontCollection(clean, emptyList()) }
+    }
+
+    suspend fun toggleInCollection(name: String, fontKey: String) = editCollections { list ->
+        list.map { c ->
+            if (c.name != name) c
+            else c.copy(members = if (fontKey in c.members) c.members - fontKey else c.members + fontKey)
+        }
+    }
+
+    suspend fun deleteCollection(name: String) = editCollections { list -> list.filter { it.name != name } }
+
+    /** Drops a deleted font from favorites, recent and every collection. */
+    suspend fun forgetFont(fontKey: String) {
+        dataStore.edit { prefs ->
+            prefs[FAVORITE_FONTS] = encode(decode(prefs[FAVORITE_FONTS]) - fontKey)
+            prefs[RECENT_FONTS] = encode(decode(prefs[RECENT_FONTS]) - fontKey)
+            prefs[FONT_COLLECTIONS] = encodeCollections(decodeCollections(prefs[FONT_COLLECTIONS]).map { it.copy(members = it.members - fontKey) })
+        }
+    }
+
+    /** True once the user has seen the note about licenses for fonts they import. */
+    val fontImportNoticeSeen: Flow<Boolean> = dataStore.data
+        .catch { e -> if (e is IOException) emit(emptyPreferences()) else throw e }
+        .map { it[FONT_IMPORT_NOTICE] ?: false }
+
+    suspend fun markFontImportNoticeSeen() {
+        dataStore.edit { it[FONT_IMPORT_NOTICE] = true }
+    }
+
+    private suspend fun editCollections(change: (List<FontCollection>) -> List<FontCollection>) {
+        dataStore.edit { prefs -> prefs[FONT_COLLECTIONS] = encodeCollections(change(decodeCollections(prefs[FONT_COLLECTIONS]))) }
+    }
+
+    private val collectionsJson = kotlinx.serialization.json.Json { ignoreUnknownKeys = true }
+    private val collectionsSerializer = kotlinx.serialization.builtins.ListSerializer(FontCollection.serializer())
+
+    private fun decodeCollections(raw: String?): List<FontCollection> =
+        raw?.let { runCatching { collectionsJson.decodeFromString(collectionsSerializer, it) }.getOrNull() }.orEmpty()
+
+    private fun encodeCollections(list: List<FontCollection>): String = collectionsJson.encodeToString(collectionsSerializer, list)
+
     private fun listFlow(key: Preferences.Key<String>): Flow<List<String>> = dataStore.data
         .catch { e -> if (e is IOException) emit(emptyPreferences()) else throw e }
         .map { decode(it[key]) }
@@ -69,6 +126,8 @@ class AppSettings(private val dataStore: DataStore<Preferences>) {
         private val EDITOR_HINT = booleanPreferencesKey("editor_hint_seen")
         private val FAVORITE_FONTS = stringPreferencesKey("favorite_fonts")
         private val RECENT_FONTS = stringPreferencesKey("recent_fonts")
+        private val FONT_COLLECTIONS = stringPreferencesKey("font_collections")
+        private val FONT_IMPORT_NOTICE = booleanPreferencesKey("font_import_notice_seen")
         const val RECENT_LIMIT = 12
 
         fun create(context: Context) = AppSettings(

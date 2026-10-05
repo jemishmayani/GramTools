@@ -61,11 +61,20 @@ import com.insula.gramtools.core.ui.R as UiR
 fun HomeScreen(
     storage: ProjectStorage,
     fonts: com.insula.gramtools.core.fonts.FontLibrary? = null,
+    importedFonts: com.insula.gramtools.core.fonts.ImportedFonts? = null,
     onOpenProject: (String) -> Unit,
     onOpenSettings: () -> Unit,
 ) {
     val vm: HomeViewModel = viewModel {
-        HomeViewModel(storage, fonts?.let { f -> com.insula.gramtools.core.render.TypefaceSource { f.typeface(it.family, it.weight, it.italic) } })
+        HomeViewModel(
+            storage,
+            fonts?.let { f ->
+                com.insula.gramtools.core.render.TypefaceSource {
+                    if (it.source == com.insula.gramtools.core.model.FontSource.IMPORTED) importedFonts?.typeface(it.family)
+                    else f.typeface(it.family, it.weight, it.italic)
+                }
+            },
+        )
     }
     val state by vm.state.collectAsStateWithLifecycle()
     var showNewProject by rememberSaveable { mutableStateOf(false) }

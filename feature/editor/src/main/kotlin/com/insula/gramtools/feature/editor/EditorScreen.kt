@@ -108,12 +108,17 @@ fun EditorScreen(
     performance: PerformanceLog?,
     settings: AppSettings,
     fonts: com.insula.gramtools.core.fonts.FontLibrary,
+    importedFonts: com.insula.gramtools.core.fonts.ImportedFonts,
     onBack: () -> Unit,
 ) {
     val vm: EditorViewModel = viewModel(key = projectId) {
         EditorViewModel(
             projectId, storage, sessionLock, appScope, performance, createSavedStateHandle(),
-            typefaces = com.insula.gramtools.core.render.TypefaceSource { fonts.typeface(it.family, it.weight, it.italic) },
+            typefaces = com.insula.gramtools.core.render.TypefaceSource {
+                // Imported fonts by id; a deleted one gives null, so the text falls back to Inter.
+                if (it.source == com.insula.gramtools.core.model.FontSource.IMPORTED) importedFonts.typeface(it.family)
+                else fonts.typeface(it.family, it.weight, it.italic)
+            },
         )
     }
     if (performance != null) FrameMetricsRecorder(performance) { vm.interacting.value }
@@ -132,7 +137,7 @@ fun EditorScreen(
     when (val s = state) {
         EditorState.Loading -> Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background))
         is EditorState.Failed -> FailedContent(s.message, onBack)
-        is EditorState.Ready -> ReadyContent(vm, s.store, settings, fonts, snackbar, onBack)
+        is EditorState.Ready -> ReadyContent(vm, s.store, settings, fonts, importedFonts, snackbar, onBack)
     }
 }
 
@@ -142,6 +147,7 @@ private fun ReadyContent(
     store: EditorStore,
     settings: AppSettings,
     fonts: com.insula.gramtools.core.fonts.FontLibrary,
+    importedFonts: com.insula.gramtools.core.fonts.ImportedFonts,
     snackbar: SnackbarHostState,
     onBack: () -> Unit,
 ) {
@@ -230,8 +236,9 @@ private fun ReadyContent(
                     } else when (panel) {
                         Panel.TEXT_FONT -> projectState.value.findNode(ids.first()).let { n ->
                             if (n is com.insula.gramtools.core.model.TextNode) FontBrowserPanel(
-                                fonts = fonts, settings = settings, current = n.style.font, sample = n.text,
+                                fonts = fonts, imported = importedFonts, settings = settings, current = n.style.font, sample = n.text,
                                 onPick = { ref -> store.dispatch("Font", com.insula.gramtools.core.editing.TextEdits.setStyle(ids, vm.measure) { it.copy(font = ref) }) },
+                                onMessage = { msg -> scope.launch { snackbar.showSnackbar(msg) } },
                             )
                         }
                         Panel.TEXT_SIZE -> TextSizePanel(projectState.value, ids, store, vm.measure)
