@@ -20,6 +20,9 @@ object ProjectJson {
         encodeDefaults = true
         ignoreUnknownKeys = false
         classDiscriminator = "type"
+        // A stray NaN or infinity (say, from a division by zero in an edit) must never stop a project
+        // from saving: losing work is worse than one odd value, which loads back the same way.
+        allowSpecialFloatingPointValues = true
     }
 
     fun encode(project: Project): String = json.encodeToString(Project.serializer(), project)

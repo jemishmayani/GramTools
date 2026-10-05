@@ -81,7 +81,11 @@ class EditorViewModel(
                 val saver = Autosaver(
                     scope = viewModelScope,
                     ioDispatcher = Dispatchers.IO,
-                    onError = { _notice.value = "Couldn't save. Will retry." },
+                    onError = { e ->
+                        // Say why, so a repeated failure can be traced and fixed.
+                        val reason = (e.message ?: e.javaClass.simpleName).lineSequence().first().take(90)
+                        _notice.value = "Couldn't save ($reason). Will retry."
+                    },
                 ) { project -> saveWithThumbnail(project) }
                 autosaver = saver
                 withContext(Dispatchers.IO) { sessionLock.markOpen(projectId) }

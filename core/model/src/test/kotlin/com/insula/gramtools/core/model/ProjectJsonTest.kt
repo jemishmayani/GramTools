@@ -102,4 +102,17 @@ class ProjectJsonTest {
 
     private fun mutate(text: String, change: (JsonObject) -> Map<String, JsonElement>): String =
         JsonObject(change(Json.parseToJsonElement(text).jsonObject)).toString()
+
+    @Test
+    fun projectsWithAnOddNumberStillSave() {
+        // A NaN anywhere (e.g. from a division by zero) must not block saving.
+        val odd = minimalProject().copy(timeline = Timeline(durationMs = 0, fps = 30), layers = listOf(
+            ShapeNode(
+                id = "s", size = Size(10f, 10f), transform = Transform(position = Animatable(Vec2(Float.NaN, 5f))),
+                fill = Fill.Solid(Color.Black),
+            ),
+        ))
+        val back = ProjectJson.decode(ProjectJson.encode(odd))
+        assertTrue(back.layers.single().transform.position.value.x.isNaN())
+    }
 }
