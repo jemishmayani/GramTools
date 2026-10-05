@@ -59,7 +59,7 @@ fun AppNavigation(container: AppContainer) {
             )
         }
         composable<LicensesRoute> {
-            LicensesScreen(onBack = { nav.popBackStack() })
+            LicensesScreen(fonts = container.fonts, onBack = { nav.popBackStack() })
         }
     }
 }

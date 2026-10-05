@@ -32,6 +32,8 @@ class AppContainer(app: Application) {
     val storage = ProjectStorage(app.filesDir)
     val sessionLock = SessionLock(app.filesDir)
     val settings = AppSettings.create(app)
+    /** Bundled font library; the manifest loads on first use. */
+    val fonts = com.insula.gramtools.core.fonts.FontLibrary(app.assets)
 
     /** Outlives screens, so final saves always complete. Runs on the main thread. */
     val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)

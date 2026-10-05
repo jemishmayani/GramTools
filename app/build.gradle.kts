@@ -56,6 +56,7 @@ android {
 dependencies {
     implementation(project(":core:ui"))
     implementation(project(":core:storage"))
+    implementation(project(":core:fonts"))
     implementation(project(":feature:home"))
     implementation(project(":feature:editor"))
     implementation(project(":feature:settings"))

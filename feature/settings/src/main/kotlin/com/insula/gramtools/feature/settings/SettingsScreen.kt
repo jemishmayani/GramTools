@@ -28,6 +28,9 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.insula.gramtools.core.storage.AppSettings
+import com.insula.gramtools.core.fonts.FontLibrary
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
 import com.insula.gramtools.core.storage.PerformanceLog
 import com.insula.gramtools.core.storage.ThemeMode
 import com.insula.gramtools.core.ui.GtIconButton
@@ -159,11 +162,12 @@ private fun ThemeMode.label() = when (this) {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun LicensesScreen(onBack: () -> Unit) {
+fun LicensesScreen(fonts: FontLibrary, onBack: () -> Unit) {
     val resources = LocalResources.current
     val interLicense = remember(resources) {
         resources.openRawResource(UiR.raw.inter_ofl).bufferedReader().use { it.readText() }
     }
+    var expanded by remember { mutableStateOf<String?>(null) }
     Scaffold(
         topBar = {
             TopAppBar(
@@ -173,15 +177,33 @@ fun LicensesScreen(onBack: () -> Unit) {
         },
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(24.dp)) {
-            Text("Inter", style = MaterialTheme.typography.titleMedium)
+            Text("Inter (app interface)", style = MaterialTheme.typography.titleMedium)
             Text("SIL Open Font License 1.1", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Text(interLicense, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 8.dp, bottom = 24.dp))
             Text("Material Symbols", style = MaterialTheme.typography.titleMedium)
             Text(
                 "Icons by Google, licensed under the Apache License, Version 2.0. https://www.apache.org/licenses/LICENSE-2.0",
                 style = MaterialTheme.typography.bodySmall,
-                modifier = Modifier.padding(top = 8.dp),
+                modifier = Modifier.padding(top = 8.dp, bottom = 24.dp),
             )
+            Text("Font library", style = MaterialTheme.typography.titleMedium)
+            Text("Tap a font to read its license.", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            fonts.manifest.families.sortedBy { it.name }.forEach { family ->
+                Column(
+                    Modifier.fillMaxWidth().clickable { expanded = if (expanded == family.id) null else family.id }.padding(vertical = 10.dp),
+                ) {
+                    Text(family.name, style = MaterialTheme.typography.bodyLarge)
+                    Text(
+                        (if (family.license == "OFL-1.1") "SIL Open Font License 1.1" else "Apache License 2.0") +
+                            (if (family.copyright.isNotBlank()) " · ${family.copyright}" else ""),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    if (expanded == family.id) {
+                        Text(fonts.licenseText(family), style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 8.dp))
+                    }
+                }
+            }
         }
     }
 }
