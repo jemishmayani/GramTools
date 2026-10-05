@@ -52,10 +52,29 @@ class DocumentRenderer {
     private val bounds = RectF()
     private val maskPath = Path()
     private val src = Rect()
-    private var colorFilterKey: Adjustments? = null
-    private var colorFilter: ColorMatrixColorFilter? = null
     private var project: Project? = null
     private var pixelScale = 1f
+    private var interactive = false
+
+    /** Most recent effect for each base key (any resolution), reused while [interactive]. */
+    private val latestEffect = HashMap<String, Blur.Blurred>()
+
+    /** One color filter per distinct adjustment, so several adjusted photos don't rebuild filters every frame. */
+    private val colorFilters = HashMap<Adjustments, ColorMatrixColorFilter>()
+
+    /**
+     * Cached effect for [key]. On a miss: while interactive, the latest version of [baseKey] at any
+     * resolution is reused (no work during a gesture); otherwise it is computed and remembered.
+     */
+    private inline fun effect(baseKey: String, key: String, compute: () -> Blur.Blurred): Blur.Blurred {
+        effectCache.get(key)?.let { return it }
+        if (interactive) latestEffect[baseKey]?.let { return it }
+        val made = compute()
+        effectCache.put(key, made)
+        if (latestEffect.size > 256) latestEffect.clear()
+        latestEffect[baseKey] = made
+        return made
+    }
 
     /** Blurred photos and shadow silhouettes, computed once and reused while dragging. */
     private val effectCache = object : android.util.LruCache<String, Blur.Blurred>(EFFECT_CACHE_KB) {
@@ -74,9 +93,12 @@ class DocumentRenderer {
         quality: RenderQuality = RenderQuality.PREVIEW,
         /** Output pixels per artboard pixel (editor zoom, thumbnail scale); photos decode to match. */
         pixelScale: Float = 1f,
+        /** True while a finger is moving the view or an object: reuse cached effects instead of computing new ones. */
+        interactive: Boolean = false,
     ) {
         this.project = project
         this.pixelScale = if (quality == RenderQuality.EXPORT) maxOf(pixelScale, 1f) else pixelScale
+        this.interactive = interactive && quality != RenderQuality.EXPORT
         val count = canvas.save()
         canvas.translate(-region.left, -region.top)
         canvas.clipRect(region.left, region.top, region.right, region.bottom)
@@ -141,7 +163,7 @@ class DocumentRenderer {
             if (node.flipX || node.flipY) canvas.scale(if (node.flipX) -1f else 1f, if (node.flipY) -1f else 1f, w / 2f, h / 2f)
             // Blur radius converted from artboard pixels into this bitmap's pixels.
             val bitmapPerArtboard = bitmap.width * node.crop.width / w
-            val (drawn, _) = blurredOrSelf(bitmap, node.adjust.blur * bitmapPerArtboard)
+            val (drawn, _) = blurredOrSelf(bitmap, node.adjust.blur * bitmapPerArtboard, "${node.assetId}:${node.adjust.blur.roundToInt()}")
             src.set(
                 (node.crop.left * drawn.width).roundToInt(), (node.crop.top * drawn.height).roundToInt(),
                 (node.crop.right * drawn.width).roundToInt(), (node.crop.bottom * drawn.height).roundToInt(),
@@ -159,10 +181,10 @@ class DocumentRenderer {
     }
 
     /** [bitmap] blurred by [radius] (its own pixels), cached; or the bitmap itself when no blur. */
-    private fun blurredOrSelf(bitmap: android.graphics.Bitmap, radius: Float): Pair<android.graphics.Bitmap, Float> {
+    private fun blurredOrSelf(bitmap: android.graphics.Bitmap, radius: Float, base: String): Pair<android.graphics.Bitmap, Float> {
         if (radius < 0.5f) return bitmap to 1f
-        val key = "img:${System.identityHashCode(bitmap)}:${radius.roundToInt()}"
-        val b = effectCache.get(key) ?: Blur.blurred(bitmap, radius).also { effectCache.put(key, it) }
+        // Keyed by photo and decoded size, so it is computed once per size rather than per bitmap object.
+        val b = effect("img:$base", "img:$base:${bitmap.width}x${bitmap.height}") { Blur.blurred(bitmap, radius) }
         return b.bitmap to b.scale
     }
 
@@ -189,10 +211,10 @@ class DocumentRenderer {
     private fun drawShadow(canvas: Canvas, shadow: Shadow, mask: MaskShape, w: Float, h: Float, corner: Float, opacity: Float, scale: Float) {
         if (w <= 0f || h <= 0f) return
         // Work resolution: on-screen size, capped so huge layers stay cheap.
-        val px = (pixelScale * scale).coerceIn(0.05f, 1f).let { k -> minOf(k, MAX_SHADOW_PX / maxOf(w, h)) }
+        val px = quantize((pixelScale * scale).coerceIn(0.05f, 1f).let { k -> minOf(k, MAX_SHADOW_PX / maxOf(w, h)) })
         val pad = shadow.blur * 2f
-        val key = "sh:$mask:${w.roundToInt()}:${h.roundToInt()}:${corner.roundToInt()}:${shadow.blur.roundToInt()}:${shadow.color.argb}:${(px * 100).roundToInt()}"
-        val blurred = effectCache.get(key) ?: run {
+        val base = "sh:$mask:${w.roundToInt()}:${h.roundToInt()}:${corner.roundToInt()}:${shadow.blur.roundToInt()}:${shadow.color.argb}"
+        val blurred = effect(base, "$base:$px") {
             val bw = maxOf(1, ((w + 2 * pad) * px).roundToInt())
             val bh = maxOf(1, ((h + 2 * pad) * px).roundToInt())
             val silhouette = android.graphics.Bitmap.createBitmap(bw, bh, android.graphics.Bitmap.Config.ARGB_8888)
@@ -201,7 +223,7 @@ class DocumentRenderer {
             c.translate(pad, pad)
             val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = shadow.color.argb }
             c.drawPath(maskPath(mask, w, h, corner, Path()), p)
-            Blur.blurred(silhouette, shadow.blur * px).also { effectCache.put(key, it) }
+            Blur.blurred(silhouette, shadow.blur * px)
         }
         paint.reset()
         paint.isFilterBitmap = true
@@ -212,11 +234,8 @@ class DocumentRenderer {
 
     private fun filterFor(a: Adjustments): ColorMatrixColorFilter? {
         if (a.isNeutralColor) return null
-        if (a != colorFilterKey) {
-            colorFilterKey = a
-            colorFilter = ColorMatrixColorFilter(colorMatrixFor(a))
-        }
-        return colorFilter
+        if (colorFilters.size > 64) colorFilters.clear()
+        return colorFilters.getOrPut(a) { ColorMatrixColorFilter(colorMatrixFor(a)) }
     }
 
     /** A photo filling the artboard: cover (crop to fill), contain (fit inside) or stretch. */
@@ -325,5 +344,12 @@ class DocumentRenderer {
         const val EFFECT_CACHE_KB = 24 * 1024
         /** Longest side of a shadow silhouette, in pixels. */
         const val MAX_SHADOW_PX = 512f
+
+        /** Rounds a resolution factor up to a power of two, so effects are rebuilt only at 2× zoom steps. */
+        fun quantize(px: Float): Float {
+            var q = 1f
+            while (q / 2f >= px && q > 1f / 64f) q /= 2f
+            return q
+        }
     }
 }

@@ -26,6 +26,8 @@ interface CanvasGestureHandler {
     fun onDragStart(position: Offset): DragSession?
     /** Two or more fingers: [pan] in pixels and [zoom] factor since the last event, around [centroid]. */
     fun onTransform(centroid: Offset, pan: Offset, zoom: Float)
+    /** All fingers lifted. */
+    fun onGestureEnd() {}
 }
 
 /**
@@ -79,6 +81,7 @@ fun Modifier.canvasGestures(handler: CanvasGestureHandler): Modifier = pointerIn
                         handler.onTap(up.position)
                     }
                 }
+                handler.onGestureEnd()
                 break
             }
 

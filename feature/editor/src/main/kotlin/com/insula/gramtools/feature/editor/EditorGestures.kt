@@ -89,7 +89,10 @@ class EditorGestures(
         onLongPressObject(position)
     }
 
+    override fun onGestureEnd() = vm.setInteracting(false)
+
     override fun onTransform(centroid: Offset, pan: Offset, zoom: Float) {
+        vm.setInteracting(true)
         val id = cropping
         if (id == null) {
             vm.transformViewport(Vec2(centroid.x, centroid.y), pan.x, pan.y, zoom)
@@ -108,6 +111,7 @@ class EditorGestures(
     // --- Drags ---
 
     override fun onDragStart(position: Offset): DragSession? {
+        vm.setInteracting(true)
         val v = viewport ?: return null
         cropping?.let { return CropPanSession(it, position) }
         val selection = project.liveSelection(store.selection.value)

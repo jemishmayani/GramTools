@@ -1,6 +1,9 @@
 package com.insula.gramtools.feature.editor
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.runtime.CompositionLocalProvider
+import com.insula.gramtools.core.ui.LocalToolLabels
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -186,6 +189,7 @@ private fun ReadyContent(
         bottomBar = {
             // Lift the panels and toolbar above the keyboard (the app draws edge to edge).
             Column(Modifier.imePadding()) {
+              CompositionLocalProvider(LocalToolLabels provides true) {
                 when (panel) {
                     Panel.ADD -> AddPanel(
                         onAdd = { vm.addShape(it); panel = Panel.NONE },
@@ -273,6 +277,7 @@ private fun ReadyContent(
                         }
                     }
                 }
+              }
             }
         },
         snackbarHost = { SnackbarHost(snackbar) },
@@ -469,7 +474,7 @@ private fun EditorTopBar(title: String, onBack: () -> Unit, actions: @Composable
 private fun EditorBottomBar(content: @Composable RowScope.() -> Unit) {
     Surface(color = MaterialTheme.colorScheme.surface, tonalElevation = 2.dp) {
         Row(
-            Modifier.fillMaxWidth().navigationBarsPadding().height(56.dp).horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp),
+            Modifier.fillMaxWidth().navigationBarsPadding().heightIn(min = 64.dp).horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp, vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
             content = content,
         )
@@ -498,6 +503,7 @@ private fun EditorCanvas(
     val haptics = LocalHapticFeedback.current
     val textMeasurer = rememberTextMeasurer()
     val visuals by vm.visuals.collectAsStateWithLifecycle()
+    val interacting by vm.interacting.collectAsStateWithLifecycle()
     val margin = with(density) { 24.dp.toPx() }
     val artboardEdge = MaterialTheme.colorScheme.outlineVariant
     val slideLine = MaterialTheme.colorScheme.secondary
@@ -551,7 +557,7 @@ private fun EditorCanvas(
                 val count = native.save()
                 native.translate(v.panX + region.left * v.zoom, v.panY + region.top * v.zoom)
                 native.scale(v.zoom, v.zoom)
-                renderer.render(native, project, region, pixelScale = v.zoom)
+                renderer.render(native, project, region, pixelScale = v.zoom, interactive = interacting)
                 native.restoreToCount(count)
             }
         }

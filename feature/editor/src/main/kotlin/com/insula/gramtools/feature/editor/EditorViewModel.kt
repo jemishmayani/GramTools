@@ -370,6 +370,14 @@ class EditorViewModel(
         savedState[KEY_SNAPPING] = enabled
     }
 
+    /** True while a finger is on the canvas; the renderer then skips expensive effect work. */
+    private val _interacting = MutableStateFlow(false)
+    val interacting: StateFlow<Boolean> = _interacting.asStateFlow()
+
+    fun setInteracting(value: Boolean) {
+        if (_interacting.value != value) _interacting.value = value
+    }
+
     fun setVisuals(visuals: GestureVisuals) {
         _visuals.value = visuals
     }
