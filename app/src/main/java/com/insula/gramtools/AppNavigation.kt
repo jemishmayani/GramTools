@@ -51,9 +51,9 @@ fun AppNavigation(container: AppContainer) {
                 versionName = container.versionName,
                 performance = container.performance,
                 isDebugBuild = container.isDebugBuild,
-                onCreateTestProject = {
+                onCreateTestProject = { texts ->
                     container.appScope.launch {
-                        val project = PerfTestProject.create(System.currentTimeMillis())
+                        val project = (if (texts) PerfTestProject.createText(System.currentTimeMillis()) else PerfTestProject.create(System.currentTimeMillis()))
                         withContext(Dispatchers.IO) { container.storage.save(project) }
                         nav.navigate(EditorRoute(project.id)) { launchSingleTop = true }
                     }
