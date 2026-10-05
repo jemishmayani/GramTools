@@ -57,6 +57,11 @@ class EditorGestures(
 
     private val cropping: String? get() = vm.cropTarget.value
 
+    /** Crop edits run inside crop mode's open transaction; if it has already ended, ignore them. */
+    private fun cropUpdate(command: com.insula.gramtools.core.editing.Command) {
+        if (store.isInTransaction) store.update(command)
+    }
+
     override fun onTap(position: Offset) {
         vm.finishTextEdit() // any canvas gesture ends a typing session first
         if (cropping != null) return
@@ -109,7 +114,7 @@ class EditorGestures(
         val dx = if (node.flipX) -local.x else local.x
         val dy = if (node.flipY) -local.y else local.y
         val crop = CropMath.zoom(CropMath.pan(node.crop, node.size.width, node.size.height, dx, dy), zoom)
-        store.update(ImageEdits.update(listOf(id)) { it.copy(crop = crop) })
+        cropUpdate(ImageEdits.update(listOf(id)) { it.copy(crop = crop) })
     }
 
     // --- Drags ---
@@ -287,7 +292,7 @@ class EditorGestures(
             val node = startNode ?: return
             val m = toLocal ?: return
             val local = m.mapVector(Vec2((position.x - start.x) / v.zoom, (position.y - start.y) / v.zoom))
-            store.update(com.insula.gramtools.core.editing.Edits.replace(CropMath.cropEdge(node, handle.hx, handle.hy, local.x, local.y)))
+            cropUpdate(com.insula.gramtools.core.editing.Edits.replace(CropMath.cropEdge(node, handle.hx, handle.hy, local.x, local.y)))
         }
         override fun onEnd() = Unit
         override fun onCancel() = Unit
@@ -306,7 +311,7 @@ class EditorGestures(
             val dx = if (node.flipX) -local.x else local.x
             val dy = if (node.flipY) -local.y else local.y
             val crop = CropMath.pan(node.crop, node.size.width, node.size.height, dx, dy)
-            store.update(ImageEdits.update(listOf(id)) { it.copy(crop = crop) })
+            cropUpdate(ImageEdits.update(listOf(id)) { it.copy(crop = crop) })
         }
         override fun onEnd() = Unit
         override fun onCancel() = Unit

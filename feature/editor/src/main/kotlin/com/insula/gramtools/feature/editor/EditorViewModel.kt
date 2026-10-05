@@ -158,7 +158,12 @@ class EditorViewModel(
         st.update(com.insula.gramtools.core.editing.TextEdits.setText(id, text, measure))
     }
 
+    /**
+     * Ends a typing session. Only commits when text is actually being typed: crop mode keeps its
+     * own open transaction (Done/Cancel), which must never be closed from here.
+     */
     fun finishTextEdit() {
+        if (_editingText.value == null) return
         val st = store
         if (st != null && st.isInTransaction) st.commit()
         _editingText.value = null
@@ -220,6 +225,7 @@ class EditorViewModel(
         val st = store ?: return
         val id = _cropTarget.value ?: return
         val node = st.project.value.findNode(id) as? com.insula.gramtools.core.model.ImageNode ?: return
+        if (!st.isInTransaction) return
         st.update(com.insula.gramtools.core.editing.Edits.replace(com.insula.gramtools.core.editing.CropMath.trimPercent(node, left, top, right, bottom)))
     }
 
@@ -230,6 +236,7 @@ class EditorViewModel(
         val node = st.project.value.findNode(id) as? com.insula.gramtools.core.model.ImageNode ?: return
         val asset = st.project.value.assets[node.assetId] ?: return
         val r = aspect ?: (asset.width.toFloat() / asset.height)
+        if (!st.isInTransaction) return
         st.update(com.insula.gramtools.core.editing.Command { p ->
             com.insula.gramtools.core.editing.ImageEdits.update(listOf(id)) { com.insula.gramtools.core.editing.CropMath.reframe(it, asset, r) }.apply(p)
         })
