@@ -17,6 +17,7 @@ android {
 
 dependencies {
     api(project(":core:model"))
+    implementation(libs.androidx.exifinterface)
     testImplementation(libs.kotlin.test.junit)
     testImplementation(libs.robolectric)
 }

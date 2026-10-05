@@ -92,6 +92,19 @@ class ProjectStorage(
 
     fun delete(id: String): Boolean = projectDir(id).deleteRecursively()
 
+    /** Deletes asset files that [project] no longer lists. Returns how many were removed. */
+    fun cleanUnusedAssetFiles(project: Project): Int {
+        val keep = project.assets.values.map { it.fileName }.toSet()
+        val files = assetsDir(project.id).listFiles() ?: return 0
+        return files.count { f -> f.isFile && f.name !in keep && f.delete() }
+    }
+
+    /** Copies a project's assets folder (used when duplicating a project). */
+    fun copyAssets(fromId: String, toId: String) {
+        val from = assetsDir(fromId)
+        if (from.isDirectory) from.copyRecursively(assetsDir(toId), overwrite = true)
+    }
+
     private fun Attempt.Ok.toLoaded(dir: File, recovered: Boolean): LoadResult.Loaded {
         val migratedFrom = loaded.fileVersion.takeIf { loaded.wasMigrated }
         if (migratedFrom != null) {

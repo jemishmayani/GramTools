@@ -1,6 +1,10 @@
 package com.insula.gramtools.feature.editor
 
 import androidx.compose.foundation.Canvas
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.material3.DropdownMenu
@@ -142,6 +146,20 @@ private fun ReadyContent(
     var panel by rememberSaveable { mutableStateOf(Panel.NONE) }
     var menuAt by remember { mutableStateOf<Offset?>(null) }
     var showLayers by rememberSaveable { mutableStateOf(false) }
+    val context = LocalContext.current
+    // Survive the activity being recreated while the camera app is open.
+    var cameraFile by rememberSaveable { mutableStateOf<String?>(null) }
+    var cameraUri by rememberSaveable { mutableStateOf<String?>(null) }
+    val pickPhotos = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(MAX_PICK)) { uris ->
+        vm.importImages(uris, context.contentResolver)
+    }
+    val takePhoto = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { saved ->
+        val uri = cameraUri?.let(android.net.Uri::parse)
+        val file = cameraFile?.let(::java.io.File)
+        if (saved && uri != null) vm.importImages(listOf(uri), context.contentResolver, deleteAfter = file) else file?.delete()
+        cameraFile = null
+        cameraUri = null
+    }
     // Close a panel that no longer fits the selection.
     if (panel !in panelsFor(kind)) panel = Panel.NONE
     fun toggle(p: Panel) = { on: Boolean -> panel = if (on) p else Panel.NONE }
@@ -162,7 +180,17 @@ private fun ReadyContent(
             // Lift the panels and toolbar above the keyboard (the app draws edge to edge).
             Column(Modifier.imePadding()) {
                 when (panel) {
-                    Panel.ADD -> AddPanel { vm.addShape(it); panel = Panel.NONE }
+                    Panel.ADD -> AddPanel(
+                        onAdd = { vm.addShape(it); panel = Panel.NONE },
+                        onGallery = { panel = Panel.NONE; pickPhotos.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
+                        onCamera = {
+                            panel = Panel.NONE
+                            val (file, uri) = vm.newCameraTarget(context)
+                            cameraFile = file.path
+                            cameraUri = uri.toString()
+                            runCatching { takePhoto.launch(uri) }.onFailure { scope.launch { snackbar.showSnackbar("No camera app found") } }
+                        },
+                    )
                     Panel.BACKGROUND -> BackgroundPanel(project, store)
                     Panel.GUIDES -> GuidesPanel(guides, snapping, vm::setGuides, vm::setSnapping)
                     Panel.FILL -> FillPanel(project, ids, store)
@@ -326,6 +354,7 @@ private fun FirstUseHint(modifier: Modifier, onDismiss: () -> Unit) {
 }
 
 private val RulerSize = 20.dp
+private const val MAX_PICK = 20
 
 private enum class Panel { NONE, ADD, BACKGROUND, GUIDES, FILL, CORNER, OPACITY, ARRANGE, ALIGN, FRAME }
 

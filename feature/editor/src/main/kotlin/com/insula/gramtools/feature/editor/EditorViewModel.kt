@@ -9,6 +9,7 @@ import com.insula.gramtools.core.editing.EditorStore
 import com.insula.gramtools.core.model.Color
 import com.insula.gramtools.core.model.Fill
 import com.insula.gramtools.core.model.Project
+import com.insula.gramtools.core.model.withUsedAssetsOnly
 import com.insula.gramtools.core.render.Thumbnails
 import com.insula.gramtools.core.storage.Autosaver
 import com.insula.gramtools.core.storage.LoadResult
@@ -143,6 +144,62 @@ class EditorViewModel(
         st.setSelection(emptySet())
     }
 
+    // --- Photos ---
+
+    /**
+     * Copies picked photos into the project and adds them as image layers in the visible area.
+     * Unsupported or unreadable files are skipped with a notice.
+     */
+    fun importImages(uris: List<android.net.Uri>, resolver: android.content.ContentResolver, deleteAfter: java.io.File? = null) {
+        val st = store ?: return
+        if (uris.isEmpty()) return
+        viewModelScope.launch {
+            val dir = storage.assetsDir(projectId)
+            val results = withContext(Dispatchers.IO) {
+                uris.map { uri ->
+                    runCatching {
+                        val stored = resolver.openInputStream(uri)?.use { com.insula.gramtools.core.storage.AssetStore.import(it, dir) }
+                            ?: throw java.io.IOException("Can't open photo")
+                        if (stored.format == com.insula.gramtools.core.storage.ImageFormat.HEIF && android.os.Build.VERSION.SDK_INT < 28) {
+                            throw com.insula.gramtools.core.storage.UnsupportedImageException("HEIC needs Android 9")
+                        }
+                        val info = com.insula.gramtools.core.render.ImageDecoding.probe(java.io.File(dir, stored.fileName))
+                            ?: throw com.insula.gramtools.core.storage.UnsupportedImageException("Unreadable photo")
+                        com.insula.gramtools.core.model.Asset(
+                            id = stored.sha256, type = com.insula.gramtools.core.model.AssetType.IMAGE,
+                            fileName = stored.fileName, sha256 = stored.sha256, width = info.width, height = info.height,
+                        )
+                    }
+                }.also { deleteAfter?.delete() }
+            }
+            val assets = results.mapNotNull { it.getOrNull() }
+            val failed = results.size - assets.size
+            if (assets.isNotEmpty()) {
+                val ids = assets.map { com.insula.gramtools.core.model.newId() }
+                st.dispatch(if (assets.size == 1) "Add image" else "Add images", com.insula.gramtools.core.editing.Edits.addImages(assets, visibleSlideArea(st.project.value), ids))
+                st.setSelection(ids.toSet())
+            }
+            if (failed > 0) _notice.value = if (failed == 1) "1 photo couldn't be added" else "$failed photos couldn't be added"
+        }
+    }
+
+    /** A file in the private cache for the camera to write into, shared through the FileProvider. */
+    fun newCameraTarget(context: android.content.Context): Pair<java.io.File, android.net.Uri> {
+        val file = java.io.File(context.cacheDir, "camera/photo-${System.currentTimeMillis()}.jpg").apply { parentFile?.mkdirs() }
+        val uri = androidx.core.content.FileProvider.getUriForFile(context, "${context.packageName}.files", file)
+        return file to uri
+    }
+
+    /** The slide under the middle of the screen, clipped to what's visible. */
+    private fun visibleSlideArea(p: Project): com.insula.gramtools.core.model.Rect {
+        val v = _viewport.value
+        if (v == null || viewW <= 0f) return p.slideRect(0)
+        val center = v.toArtboard(Vec2(viewW / 2f, viewH / 2f))
+        val slide = p.slideRect((center.x / p.slideSize.width).toInt().coerceIn(0, p.slides.lastIndex))
+        val visible = v.visibleRegion(viewW, viewH, slide) ?: return slide
+        return if (visible.width < slide.width * 0.2f || visible.height < slide.height * 0.2f) slide else visible
+    }
+
     /** Groups the selected objects (they must share a parent) and selects the new group. */
     fun groupSelection() {
         val st = store ?: return
@@ -194,8 +251,19 @@ class EditorViewModel(
 
     override fun onCleared() {
         val saver = autosaver ?: return
+        val closing = store
         appScope.launch {
             saver.flush()
+            // Drop photos the design no longer uses, from the project file and from disk.
+            closing?.project?.value?.let { last ->
+                withContext(Dispatchers.IO) {
+                    runCatching {
+                        val pruned = last.withUsedAssetsOnly()
+                        if (pruned !== last) saveWithThumbnail(pruned)
+                        storage.cleanUnusedAssetFiles(pruned)
+                    }
+                }
+            }
             withContext(Dispatchers.IO) { sessionLock.markClosed() }
         }
     }

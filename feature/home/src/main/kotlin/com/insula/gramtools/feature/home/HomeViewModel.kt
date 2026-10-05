@@ -59,7 +59,9 @@ class HomeViewModel(private val storage: ProjectStorage) : ViewModel() {
             withContext(Dispatchers.IO) {
                 val source = (storage.load(id) as? LoadResult.Loaded)?.project ?: return@withContext
                 val now = System.currentTimeMillis()
-                saveWithThumbnail(source.copy(id = newId(), name = "${source.name} copy", createdAt = now))
+                val copy = source.copy(id = newId(), name = "${source.name} copy", createdAt = now)
+                storage.copyAssets(source.id, copy.id)
+                saveWithThumbnail(copy)
             }
             refresh()
         }

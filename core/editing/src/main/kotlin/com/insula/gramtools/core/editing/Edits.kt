@@ -66,6 +66,28 @@ object Edits {
         else p.updateNode(parentId) { (it as? GroupNode)?.copy(children = it.children.inserted()) ?: it }
     }
 
+    /**
+     * Adds photos as image layers, each fitted into 60% of [area] (artboard pixels) keeping its
+     * proportions, centered and cascaded by 40 px so none hides another. [newIds] names the layers.
+     */
+    fun addImages(assets: List<com.insula.gramtools.core.model.Asset>, area: Rect, newIds: List<String>) = Command { p ->
+        require(assets.size == newIds.size) { "One id per image" }
+        if (assets.isEmpty()) return@Command p
+        val maxW = area.width * 0.6f
+        val maxH = area.height * 0.6f
+        val nodes = assets.mapIndexed { i, a ->
+            val k = minOf(maxW / a.width.coerceAtLeast(1), maxH / a.height.coerceAtLeast(1))
+            val offset = 40f * i
+            ImageNode(
+                id = newIds[i],
+                size = Size(a.width * k, a.height * k),
+                transform = Transform(position = Animatable(Vec2(area.centerX + offset, area.centerY + offset))),
+                assetId = a.id,
+            )
+        }
+        p.copy(layers = p.layers + nodes, assets = p.assets + assets.associateBy { it.id })
+    }
+
     fun delete(ids: Collection<String>) = Command { p -> p.removeNodes(ids.toSet()) }
 
     /**
