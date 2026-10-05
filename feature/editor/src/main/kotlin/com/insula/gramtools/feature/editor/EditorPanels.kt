@@ -138,7 +138,26 @@ fun OpacityPanel(project: Project, ids: List<String>, store: EditorStore) = Pane
     val live = LiveEdit(store, "Opacity")
     SliderRow("Opacity", first.opacity.value, 0f..1f, { "${(it * 100).roundToInt()}%" },
         { live.update(Edits.setOpacity(ids, it)) }, live::finish)
+    Text(
+        "Blend mode",
+        style = MaterialTheme.typography.labelMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(top = 6.dp),
+    )
+    Row(Modifier.horizontalScroll(rememberScrollState()).padding(vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        com.insula.gramtools.core.model.BlendMode.entries.forEach { mode ->
+            FilterChip(
+                selected = first.blend == mode,
+                onClick = { store.dispatch("Blend", Edits.setBlend(ids, mode)) },
+                label = { Text(mode.label()) },
+            )
+        }
+    }
 }
+
+/** Blend mode names as photo editors show them. */
+fun com.insula.gramtools.core.model.BlendMode.label(): String =
+    name.lowercase().split('_').joinToString(" ") { it.replaceFirstChar(Char::uppercase) }
 
 @Composable
 fun ArrangePanel(onArrange: (Arrange) -> Unit) = PanelSurface {

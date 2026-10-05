@@ -57,4 +57,23 @@ class TextEditsTest {
         assertClose(100f, scaled.style.size, 2f) // text doubled with the box
         assertSame(t, TextEdits.resizedText(t, Affine.Identity, Handle.BOTTOM, Vec2(500f, 900f), measure))
     }
+
+    @Test
+    fun shapeBecomesATextBoxKeepingItsLook() {
+        val shape = rect("s", 500f, 500f, 400f, 200f, rotation = 10f, corner = 30f)
+            .copy(fill = com.insula.gramtools.core.model.Fill.Solid(com.insula.gramtools.core.model.Color.fromHex("#FF1E3A8A")))
+        val q = TextEdits.shapeToText("s", measure).apply(project(listOf(shape)))
+        val t = q.findNode("s") as TextNode
+        assertEquals(TextEdits.DEFAULT_TEXT, t.text)
+        assertEquals(10f, t.transform.rotation.value)
+        assertClose(500f, t.transform.position.value.x) // same center
+        val bg = t.style.background!!
+        assertEquals(com.insula.gramtools.core.model.Color.fromHex("#FF1E3A8A"), bg.color)
+        assertClose(30f, bg.cornerRadius)
+        // The box (text + padding) matches the shape's size.
+        assertClose(400f, t.size.width + bg.left + bg.right, 0.5f)
+        assertClose(200f, t.size.height + bg.top + bg.bottom, 0.5f)
+        // White text on dark blue.
+        assertEquals(com.insula.gramtools.core.model.Fill.Solid(com.insula.gramtools.core.model.Color.White), t.style.fill)
+    }
 }

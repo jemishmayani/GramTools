@@ -306,6 +306,9 @@ private fun ReadyContent(
                                 GtToggleButton(UiR.drawable.gt_ink_highlighter, "Highlight", panel == Panel.TEXT_HIGHLIGHT, onCheckedChange = toggle(Panel.TEXT_HIGHLIGHT))
                                 GtToggleButton(UiR.drawable.gt_line_curve, "Curve", panel == Panel.TEXT_CURVE, onCheckedChange = toggle(Panel.TEXT_CURVE))
                             }
+                            if (kind == SelectionKind.SHAPE) {
+                                GtIconButton(UiR.drawable.gt_title, "To text box", vm::shapeToText)
+                            }
                             if (kind == SelectionKind.SHAPE || kind == SelectionKind.SHAPES) {
                                 GtToggleButton(UiR.drawable.gt_format_color_fill, "Fill", panel == Panel.FILL, onCheckedChange = toggle(Panel.FILL))
                             }

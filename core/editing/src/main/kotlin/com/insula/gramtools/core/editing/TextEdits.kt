@@ -2,6 +2,7 @@ package com.insula.gramtools.core.editing
 
 import com.insula.gramtools.core.editing.geometry.Affine
 import com.insula.gramtools.core.editing.geometry.Handle
+import com.insula.gramtools.core.editing.geometry.findNode
 import com.insula.gramtools.core.editing.geometry.resized
 import com.insula.gramtools.core.editing.geometry.shiftedBy
 import com.insula.gramtools.core.editing.geometry.updateNode
@@ -99,6 +100,65 @@ object TextEdits {
         } else {
             remeasured(box.copy(size = Size(box.size.width, start.size.height)), measure)
         }
+    }
+
+    /**
+     * Turns a shape into a text layer with the same id, place, rotation, opacity and blend. The
+     * shape's look becomes the text's background box (same color or gradient, same corners; an
+     * ellipse becomes a fully rounded box) and its shadow carries over. The padding makes the box
+     * match the shape's size; the text is centered and colored to contrast with the box.
+     */
+    fun shapeToText(id: String, measure: TextHeight, text: String = DEFAULT_TEXT) = Command { p ->
+        val shape = p.findNode(id) as? com.insula.gramtools.core.model.ShapeNode ?: return@Command p
+        val sc = shape.transform.scale.value
+        val w = shape.size.width * kotlin.math.abs(sc.x)
+        val h = shape.size.height * kotlin.math.abs(sc.y)
+        val padX = (kotlin.math.min(w, h) * 0.12f).coerceIn(8f, 80f)
+        val textW = (w - 2 * padX).coerceAtLeast(20f)
+        val size = kotlin.math.min(h * 0.32f, textW * 0.16f).coerceIn(12f, 300f)
+        val corner = if (shape.shape == com.insula.gramtools.core.model.ShapeType.ELLIPSE) kotlin.math.min(w, h) / 2f
+        else shape.cornerRadius * kotlin.math.min(kotlin.math.abs(sc.x), kotlin.math.abs(sc.y))
+        val base = when (val f = shape.fill) {
+            is com.insula.gramtools.core.model.Fill.Solid -> f.color
+            is com.insula.gramtools.core.model.Fill.LinearGradient -> f.stops.first().color
+            is com.insula.gramtools.core.model.Fill.RadialGradient -> f.stops.first().color
+            is com.insula.gramtools.core.model.Fill.SweepGradient -> f.stops.first().color
+            else -> com.insula.gramtools.core.model.Color.White
+        }
+        val gradient = shape.fill.takeIf { it !is com.insula.gramtools.core.model.Fill.Solid && it !is com.insula.gramtools.core.model.Fill.ImageFill }
+        val draft = TextNode(
+            id = shape.id,
+            name = "Text",
+            size = Size(textW, size * 1.2f),
+            transform = shape.transform.copy(scale = Animatable(Vec2.One)),
+            opacity = shape.opacity,
+            constraints = shape.constraints,
+            blend = shape.blend,
+            locked = shape.locked,
+            hidden = shape.hidden,
+            text = text,
+            style = TypeStyle(
+                size = size,
+                fill = com.insula.gramtools.core.model.Fill.Solid(contrastOn(base)),
+                align = com.insula.gramtools.core.model.TextAlign.CENTER,
+                shadow = shape.shadow,
+                background = com.insula.gramtools.core.model.TextBackground(color = base, padding = padX, cornerRadius = corner, fill = gradient),
+            ),
+        )
+        val textH = measure.of(draft)
+        val padY = ((h - textH) / 2f).coerceAtLeast(padX * 0.5f)
+        val finished = draft.copy(
+            size = Size(textW, textH),
+            style = draft.style.copy(background = draft.style.background!!.copy(paddingTop = padY, paddingBottom = padY)),
+        )
+        p.updateNode(id) { finished }
+    }
+
+    /** Black or white, whichever reads better on [c]. */
+    fun contrastOn(c: com.insula.gramtools.core.model.Color): com.insula.gramtools.core.model.Color {
+        val argb = c.argb
+        val lum = 0.299 * (argb shr 16 and 0xFF) + 0.587 * (argb shr 8 and 0xFF) + 0.114 * (argb and 0xFF)
+        return if (lum > 150) com.insula.gramtools.core.model.Color.Black else com.insula.gramtools.core.model.Color.White
     }
 
     /** Re-measures every top-level text layer (for example after fonts load). Unchanged layers stay identical. */

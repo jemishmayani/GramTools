@@ -140,6 +140,15 @@ class EditorViewModel(
         startTextEdit(text.id)
     }
 
+    /** Turns the selected shape into a text box with the shape's look, then opens typing. */
+    fun shapeToText() {
+        val st = store ?: return
+        val id = selected().singleOrNull() ?: return
+        if (st.project.value.findNode(id) !is com.insula.gramtools.core.model.ShapeNode) return
+        st.dispatch("Shape to text", com.insula.gramtools.core.editing.TextEdits.shapeToText(id, measure))
+        startTextEdit(id)
+    }
+
     // --- Text editing: one editing session = one undo step ---
 
     private val _editingText = MutableStateFlow<String?>(null)
