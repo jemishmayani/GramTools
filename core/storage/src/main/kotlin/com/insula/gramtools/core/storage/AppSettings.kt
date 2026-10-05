@@ -22,7 +22,7 @@ class AppSettings(private val dataStore: DataStore<Preferences>) {
     val themeMode: Flow<ThemeMode> = dataStore.data
         .catch { e -> if (e is IOException) emit(emptyPreferences()) else throw e }
         .map { prefs ->
-            prefs[THEME]?.let { runCatching { ThemeMode.valueOf(it) }.getOrNull() } ?: ThemeMode.SYSTEM
+            prefs[THEME]?.let { runCatching { ThemeMode.valueOf(it) }.getOrNull() } ?: ThemeMode.LIGHT
         }
 
     /** True once the editor's first-use hint has been dismissed. */

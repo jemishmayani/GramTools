@@ -12,6 +12,11 @@ import androidx.compose.material3.TooltipDefaults
 import androidx.compose.material3.rememberTooltipState
 import androidx.compose.runtime.Composable
 import androidx.compose.foundation.layout.Column
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.border
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.MaterialTheme
@@ -37,16 +42,52 @@ private fun Labeled(label: String, enabled: Boolean, button: @Composable () -> U
         button()
         return
     }
-    Column(Modifier.width(64.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+    Column(
+        Modifier.width(64.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(5.dp),
+    ) {
         button()
         Text(
             label,
-            style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, lineHeight = 12.sp),
+            style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp, lineHeight = 13.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Medium),
             color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = if (enabled) 1f else 0.38f),
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             textAlign = TextAlign.Center,
             modifier = Modifier.padding(horizontal = 2.dp),
+        )
+    }
+}
+
+/**
+ * A toolbar tile (direction B): white with a hairline border; near-black with a white icon when
+ * active. Used when tool labels are on (the editor's toolbar and panels).
+ */
+@Composable
+private fun ToolTile(
+    @DrawableRes icon: Int,
+    label: String,
+    selected: Boolean,
+    enabled: Boolean,
+    onClick: () -> Unit,
+) {
+    val colors = MaterialTheme.colorScheme
+    val shape = androidx.compose.foundation.shape.RoundedCornerShape(14.dp)
+    androidx.compose.foundation.layout.Box(
+        Modifier
+            .size(48.dp)
+            .clip(shape)
+            .background(if (selected) colors.primary else colors.surface)
+            .border(1.dp, if (selected) colors.primary else colors.outlineVariant, shape)
+            .clickable(enabled = enabled, role = androidx.compose.ui.semantics.Role.Button, onClickLabel = label, onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            painterResource(icon),
+            contentDescription = label,
+            tint = (if (selected) colors.onPrimary else colors.onSurface).copy(alpha = if (enabled) 1f else 0.35f),
+            modifier = Modifier.size(22.dp),
         )
     }
 }
@@ -68,14 +109,18 @@ fun GtIconButton(
             state = rememberTooltipState(),
             modifier = modifier,
         ) {
-            IconButton(onClick = onClick, enabled = enabled) {
-                Icon(painterResource(icon), contentDescription = label)
+            if (LocalToolLabels.current) {
+                ToolTile(icon, label, selected = false, enabled = enabled, onClick = onClick)
+            } else {
+                IconButton(onClick = onClick, enabled = enabled) {
+                    Icon(painterResource(icon), contentDescription = label)
+                }
             }
         }
     }
 }
 
-/** Icon button that shows an on/off state with a tinted background. */
+/** Icon button that shows an on/off state: a filled tile when on. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun GtToggleButton(
@@ -93,8 +138,12 @@ fun GtToggleButton(
             state = rememberTooltipState(),
             modifier = modifier,
         ) {
-            androidx.compose.material3.FilledTonalIconToggleButton(checked = checked, onCheckedChange = onCheckedChange, enabled = enabled) {
-                Icon(painterResource(icon), contentDescription = label)
+            if (LocalToolLabels.current) {
+                ToolTile(icon, label, selected = checked, enabled = enabled, onClick = { onCheckedChange(!checked) })
+            } else {
+                androidx.compose.material3.FilledTonalIconToggleButton(checked = checked, onCheckedChange = onCheckedChange, enabled = enabled) {
+                    Icon(painterResource(icon), contentDescription = label)
+                }
             }
         }
     }
