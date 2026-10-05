@@ -109,7 +109,7 @@ fun EditorScreen(
     val vm: EditorViewModel = viewModel(key = projectId) {
         EditorViewModel(projectId, storage, sessionLock, appScope, performance, createSavedStateHandle())
     }
-    if (performance != null) FrameMetricsRecorder(performance)
+    if (performance != null) FrameMetricsRecorder(performance) { vm.interacting.value }
     val state by vm.state.collectAsStateWithLifecycle()
     val notice by vm.notice.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
@@ -622,26 +622,39 @@ private fun FailedContent(message: String, onBack: () -> Unit) {
 
 /** Counts editor frames slower than one 60 Hz frame while the editor is on screen. */
 @Composable
-private fun FrameMetricsRecorder(performance: PerformanceLog) {
+private fun FrameMetricsRecorder(performance: PerformanceLog, isGesture: () -> Boolean) {
     val view = androidx.compose.ui.platform.LocalView.current
     androidx.compose.runtime.DisposableEffect(view) {
         val window = view.context.findActivity()?.window
         var total = 0L
         var slow = 0L
         val causes = HashMap<String, Long>()
+        var gestureTotal = 0L
+        var gestureSlow = 0L
+        val gestureCauses = HashMap<String, Long>()
         val listener = android.view.Window.OnFrameMetricsAvailableListener { _, metrics, _ ->
+            val gesture = isGesture()
             total++
+            if (gesture) gestureTotal++
             if (metrics.getMetric(android.view.FrameMetrics.TOTAL_DURATION) > PerformanceLog.SLOW_FRAME_NS) {
                 slow++
                 // Blame the stage that took longest, so the readout shows where time goes.
                 val stage = FrameStages.maxByOrNull { (metric, _) -> metrics.getMetric(metric) }?.second
                 if (stage != null) causes[stage] = (causes[stage] ?: 0L) + 1
+                if (gesture) {
+                    gestureSlow++
+                    if (stage != null) gestureCauses[stage] = (gestureCauses[stage] ?: 0L) + 1
+                }
             }
         }
         window?.addOnFrameMetricsAvailableListener(listener, android.os.Handler(android.os.Looper.getMainLooper()))
         onDispose {
             runCatching { window?.removeOnFrameMetricsAvailableListener(listener) }
-            if (total > 0) performance.recordFrames(total, slow, HashMap(causes))
+            if (total > 0) {
+                performance.recordFrames(
+                    PerformanceLog.FrameCounts(total, slow, HashMap(causes), gestureTotal, gestureSlow, HashMap(gestureCauses)),
+                )
+            }
         }
     }
 }

@@ -27,10 +27,27 @@ class PerformanceLog(private val file: File, private val scope: CoroutineScope) 
         val editorSlowFrames: Long = 0,
         /** For slow frames: which stage took longest, counted per stage. */
         val slowCauses: Map<String, Long> = emptyMap(),
+        /** Frames while a finger is dragging, zooming or panning the canvas: the spec's target. */
+        val gestureFrames: Long = 0,
+        val gestureSlowFrames: Long = 0,
+        val gestureSlowCauses: Map<String, Long> = emptyMap(),
     ) {
         val slowFramePercent: Double
             get() = if (editorFrames == 0L) 0.0 else editorSlowFrames * 100.0 / editorFrames
+
+        val gestureSlowPercent: Double
+            get() = if (gestureFrames == 0L) 0.0 else gestureSlowFrames * 100.0 / gestureFrames
     }
+
+    /** Frame counts from one editor session. */
+    data class FrameCounts(
+        val total: Long = 0,
+        val slow: Long = 0,
+        val causes: Map<String, Long> = emptyMap(),
+        val gestureTotal: Long = 0,
+        val gestureSlow: Long = 0,
+        val gestureCauses: Map<String, Long> = emptyMap(),
+    )
 
     private val io = Dispatchers.IO.limitedParallelism(1)
     private val json = Json { ignoreUnknownKeys = true }
@@ -48,11 +65,14 @@ class PerformanceLog(private val file: File, private val scope: CoroutineScope) 
 
     fun recordProjectOpen(ms: Long) = change { it.copy(projectOpensMs = (it.projectOpensMs + ms).takeLast(KEEP)) }
 
-    fun recordFrames(total: Long, slow: Long, causes: Map<String, Long> = emptyMap()) = change {
+    fun recordFrames(c: FrameCounts) = change {
         it.copy(
-            editorFrames = it.editorFrames + total,
-            editorSlowFrames = it.editorSlowFrames + slow,
-            slowCauses = addCounts(it.slowCauses, causes),
+            editorFrames = it.editorFrames + c.total,
+            editorSlowFrames = it.editorSlowFrames + c.slow,
+            slowCauses = addCounts(it.slowCauses, c.causes),
+            gestureFrames = it.gestureFrames + c.gestureTotal,
+            gestureSlowFrames = it.gestureSlowFrames + c.gestureSlow,
+            gestureSlowCauses = addCounts(it.gestureSlowCauses, c.gestureCauses),
         )
     }
 
@@ -72,6 +92,9 @@ class PerformanceLog(private val file: File, private val scope: CoroutineScope) 
         editorFrames = saved.editorFrames + fresh.editorFrames,
         editorSlowFrames = saved.editorSlowFrames + fresh.editorSlowFrames,
         slowCauses = addCounts(saved.slowCauses, fresh.slowCauses),
+        gestureFrames = saved.gestureFrames + fresh.gestureFrames,
+        gestureSlowFrames = saved.gestureSlowFrames + fresh.gestureSlowFrames,
+        gestureSlowCauses = addCounts(saved.gestureSlowCauses, fresh.gestureSlowCauses),
     )
 
     private fun addCounts(a: Map<String, Long>, b: Map<String, Long>): Map<String, Long> =

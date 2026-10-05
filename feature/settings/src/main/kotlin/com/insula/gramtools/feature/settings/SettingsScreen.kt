@@ -104,22 +104,23 @@ private fun PerformanceSection(performance: PerformanceLog, isDebugBuild: Boolea
         )
         MetricRow("Cold start", PerformanceLog.median(data.coldStartsMs), data.coldStartsMs.size, targetMs = 1500)
         MetricRow("Open project", PerformanceLog.median(data.projectOpensMs), data.projectOpensMs.size, targetMs = 500)
-        val pct = data.slowFramePercent
-        val framesOk = data.editorFrames > 0 && pct < 5.0
+        // The target (per the spec): smoothness while dragging, zooming and panning the canvas.
+        val gesturePct = data.gestureSlowPercent
+        val gestureOk = data.gestureFrames > 0 && gesturePct < 5.0
         Text(
-            if (data.editorFrames == 0L) "Slow editor frames: no data yet"
-            else "Slow editor frames: ${"%.1f".format(pct)}% of ${data.editorFrames} (target < 5%) ${if (framesOk) "✓" else "✗"}",
+            if (data.gestureFrames == 0L) "Slow frames while editing: no data yet"
+            else "Slow frames while editing: ${"%.1f".format(gesturePct)}% of ${data.gestureFrames} (target < 5%) ${if (gestureOk) "✓" else "✗"}",
             style = MaterialTheme.typography.bodyMedium,
             modifier = Modifier.padding(top = 8.dp),
         )
-        if (data.editorSlowFrames > 0 && data.slowCauses.isNotEmpty()) {
-            val totalCauses = data.slowCauses.values.sum().toDouble()
+        if (data.gestureSlowFrames > 0 && data.gestureSlowCauses.isNotEmpty()) CauseLine(data.gestureSlowCauses)
+        // For transparency: every editor frame, including panels, sheets, the keyboard and pickers.
+        if (data.editorFrames > 0L) {
             Text(
-                "Slow frames mostly: " + data.slowCauses.entries.sortedByDescending { it.value }.take(3)
-                    .joinToString(" · ") { "${it.key} ${(it.value * 100 / totalCauses).toInt()}%" },
+                "All editor frames (incl. panels and transitions): ${"%.1f".format(data.slowFramePercent)}% slow of ${data.editorFrames}",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(top = 4.dp),
+                modifier = Modifier.padding(top = 6.dp),
             )
         }
         TextButton(onClick = performance::reset, modifier = Modifier.padding(top = 4.dp)) { Text("Reset measurements") }
@@ -182,4 +183,16 @@ fun LicensesScreen(onBack: () -> Unit) {
             )
         }
     }
+}
+
+@Composable
+private fun CauseLine(causes: Map<String, Long>) {
+    val total = causes.values.sum().toDouble()
+    Text(
+        "Slow frames mostly: " + causes.entries.sortedByDescending { it.value }.take(3)
+            .joinToString(" · ") { "${it.key} ${(it.value * 100 / total).toInt()}%" },
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(top = 4.dp),
+    )
 }
