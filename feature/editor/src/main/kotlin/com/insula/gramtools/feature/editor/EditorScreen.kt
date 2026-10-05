@@ -155,7 +155,7 @@ private fun ReadyContent(
     }
     val takePhoto = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { saved ->
         val uri = cameraUri?.let(android.net.Uri::parse)
-        val file = cameraFile?.let(::java.io.File)
+        val file = cameraFile?.let { java.io.File(it) }
         if (saved && uri != null) vm.importImages(listOf(uri), context.contentResolver, deleteAfter = file) else file?.delete()
         cameraFile = null
         cameraUri = null
