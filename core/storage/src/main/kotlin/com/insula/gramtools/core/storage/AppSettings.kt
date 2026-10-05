@@ -16,6 +16,13 @@ import java.io.IOException
 
 enum class ThemeMode { SYSTEM, LIGHT, DARK }
 
+/**
+ * A text style the user saved. [slideWidth] is the slide width it was made on, so sizes can be
+ * scaled to fit projects of other sizes.
+ */
+@kotlinx.serialization.Serializable
+data class SavedTextStyle(val name: String, val style: com.insula.gramtools.core.model.TypeStyle, val slideWidth: Int)
+
 /** A named group of fonts. */
 @kotlinx.serialization.Serializable
 data class FontCollection(val name: String, val members: List<String>)
@@ -89,6 +96,29 @@ class AppSettings(private val dataStore: DataStore<Preferences>) {
         }
     }
 
+    /** Text styles the user saved, newest first. App-wide, so they work in every project. */
+    val savedTextStyles: Flow<List<SavedTextStyle>> = dataStore.data
+        .catch { e -> if (e is IOException) emit(emptyPreferences()) else throw e }
+        .map { decodeStyles(it[SAVED_STYLES]) }
+
+    suspend fun saveTextStyle(style: SavedTextStyle) {
+        dataStore.edit { prefs ->
+            val list = decodeStyles(prefs[SAVED_STYLES]).filter { !it.name.equals(style.name, ignoreCase = true) }
+            prefs[SAVED_STYLES] = encodeStyles((listOf(style) + list).take(50))
+        }
+    }
+
+    suspend fun deleteTextStyle(name: String) {
+        dataStore.edit { prefs -> prefs[SAVED_STYLES] = encodeStyles(decodeStyles(prefs[SAVED_STYLES]).filter { it.name != name }) }
+    }
+
+    private val stylesSerializer = kotlinx.serialization.builtins.ListSerializer(SavedTextStyle.serializer())
+
+    private fun decodeStyles(raw: String?): List<SavedTextStyle> =
+        raw?.let { runCatching { com.insula.gramtools.core.model.ProjectJson.json.decodeFromString(stylesSerializer, it) }.getOrNull() }.orEmpty()
+
+    private fun encodeStyles(list: List<SavedTextStyle>): String = com.insula.gramtools.core.model.ProjectJson.json.encodeToString(stylesSerializer, list)
+
     /** True once the user has seen the note about licenses for fonts they import. */
     val fontImportNoticeSeen: Flow<Boolean> = dataStore.data
         .catch { e -> if (e is IOException) emit(emptyPreferences()) else throw e }
@@ -127,6 +157,7 @@ class AppSettings(private val dataStore: DataStore<Preferences>) {
         private val FAVORITE_FONTS = stringPreferencesKey("favorite_fonts")
         private val RECENT_FONTS = stringPreferencesKey("recent_fonts")
         private val FONT_COLLECTIONS = stringPreferencesKey("font_collections")
+        private val SAVED_STYLES = stringPreferencesKey("saved_text_styles")
         private val FONT_IMPORT_NOTICE = booleanPreferencesKey("font_import_notice_seen")
         const val RECENT_LIMIT = 12
 

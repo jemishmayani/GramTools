@@ -1,0 +1,202 @@
+package com.insula.gramtools.feature.editor
+
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color as UiColor
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.insula.gramtools.core.editing.EditorStore
+import com.insula.gramtools.core.editing.TextEdits
+import com.insula.gramtools.core.editing.TextHeight
+import com.insula.gramtools.core.editing.geometry.findNode
+import com.insula.gramtools.core.fonts.FontLibrary
+import com.insula.gramtools.core.model.Border
+import com.insula.gramtools.core.model.BorderPosition
+import com.insula.gramtools.core.model.Color
+import com.insula.gramtools.core.model.Fill
+import com.insula.gramtools.core.model.FontRef
+import com.insula.gramtools.core.model.Project
+import com.insula.gramtools.core.model.TextAlign
+import com.insula.gramtools.core.model.TextBackground
+import com.insula.gramtools.core.model.TextNode
+import com.insula.gramtools.core.model.TypeStyle
+import com.insula.gramtools.core.storage.AppSettings
+import com.insula.gramtools.core.storage.SavedTextStyle
+import kotlinx.coroutines.launch
+
+/** Built-in text styles, designed on a 1080-px-wide slide. */
+val TextPresets: List<Pair<String, TypeStyle>> = listOf(
+    "Heading" to TypeStyle(font = FontRef(family = "anton"), size = 120f, lineHeight = 1.0f, letterSpacing = 0.01f, fill = Fill.Solid(Color.fromHex("#FF141418"))),
+    "Subheading" to TypeStyle(font = FontRef(family = "montserrat", weight = 600), size = 64f, lineHeight = 1.15f, fill = Fill.Solid(Color.fromHex("#FF141418"))),
+    "Body" to TypeStyle(font = FontRef(family = "inter"), size = 40f, lineHeight = 1.45f, align = TextAlign.START, fill = Fill.Solid(Color.fromHex("#FF2A2A31"))),
+    "Caption" to TypeStyle(font = FontRef(family = "inter", weight = 500), size = 28f, letterSpacing = 0.08f, fill = Fill.Solid(Color.fromHex("#FF5A5A64"))),
+    "Call to action" to TypeStyle(
+        font = FontRef(family = "poppins", weight = 700), size = 44f, fill = Fill.Solid(Color.White),
+        background = TextBackground(Color.fromHex("#FF141418"), padding = 28f, cornerRadius = 48f),
+    ),
+    "Quote" to TypeStyle(font = FontRef(family = "dmserifdisplay"), size = 72f, lineHeight = 1.1f, fill = Fill.Solid(Color.fromHex("#FF141418"))),
+    "Script" to TypeStyle(font = FontRef(family = "greatvibes"), size = 96f, fill = Fill.Solid(Color.fromHex("#FF141418"))),
+    "Outlined" to TypeStyle(
+        font = FontRef(family = "bebasneue"), size = 120f, fill = Fill.Solid(Color.White),
+        stroke = Border(6f, Color.fromHex("#FF141418"), BorderPosition.OUTSIDE),
+    ),
+)
+
+/** A style made on a [fromWidth]-px slide, resized for a [toWidth]-px slide (text, padding, outline, shadow). */
+fun TypeStyle.scaledFor(fromWidth: Int, toWidth: Int): TypeStyle {
+    val k = toWidth.toFloat() / fromWidth.coerceAtLeast(1)
+    if (kotlin.math.abs(k - 1f) < 0.001f) return this
+    return copy(
+        size = size * k,
+        stroke = stroke?.let { it.copy(width = it.width * k) },
+        shadow = shadow?.let { it.copy(blur = it.blur * k, offset = com.insula.gramtools.core.model.Vec2(it.offset.x * k, it.offset.y * k)) },
+        background = background?.let { b ->
+            b.copy(
+                padding = b.padding * k, cornerRadius = b.cornerRadius * k,
+                paddingLeft = b.paddingLeft?.times(k), paddingTop = b.paddingTop?.times(k),
+                paddingRight = b.paddingRight?.times(k), paddingBottom = b.paddingBottom?.times(k),
+            )
+        },
+        highlight = highlight?.let { it.copy(padding = it.padding * k) },
+    )
+}
+
+/**
+ * Text styles: built-in presets and the user's saved styles, shown in their own fonts.
+ * Applying one changes the selected text's look, never its words (one undo step).
+ */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+fun TextStylesPanel(
+    project: Project,
+    ids: List<String>,
+    store: EditorStore,
+    measure: TextHeight,
+    fonts: FontLibrary,
+    typeface: (FontRef) -> android.graphics.Typeface?,
+    settings: AppSettings,
+) = PanelSurface {
+    val scope = rememberCoroutineScope()
+    val saved by settings.savedTextStyles.collectAsStateWithLifecycle(initialValue = emptyList())
+    var saving by remember { mutableStateOf(false) }
+    var deleting by remember { mutableStateOf<SavedTextStyle?>(null) }
+    val current = ids.firstNotNullOfOrNull { project.findNode(it) as? TextNode }?.style ?: return@PanelSurface
+    val slideWidth = project.slideSize.width
+    fun apply(name: String, style: TypeStyle) = store.dispatch("Text style: $name", TextEdits.setStyle(ids, measure) { style })
+
+    Text("Presets", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    Row(Modifier.horizontalScroll(rememberScrollState()).padding(vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        TextPresets.forEach { (name, style) ->
+            StyleCard(name, style, typeface, onClick = { apply(name, style.scaledFor(1080, slideWidth)) })
+        }
+    }
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text("Your styles", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
+        TextButton(onClick = { saving = true }) { Text("Save current style") }
+    }
+    if (saved.isEmpty()) {
+        Text(
+            "Style some text the way you like, then tap Save current style to reuse it in any project. Long-press a saved style to delete it.",
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    } else {
+        Row(Modifier.horizontalScroll(rememberScrollState()).padding(vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            saved.forEach { s ->
+                StyleCard(s.name, s.style, typeface, onClick = { apply(s.name, s.style.scaledFor(s.slideWidth, slideWidth)) }, onLongClick = { deleting = s })
+            }
+        }
+    }
+
+    if (saving) {
+        var name by remember { mutableStateOf("") }
+        AlertDialog(
+            onDismissRequest = { saving = false },
+            title = { Text("Save text style") },
+            text = { OutlinedTextField(name, { name = it }, singleLine = true, placeholder = { Text("e.g. Brand headline") }) },
+            confirmButton = {
+                TextButton(enabled = name.isNotBlank(), onClick = {
+                    scope.launch { settings.saveTextStyle(SavedTextStyle(name.trim().take(40), current, slideWidth)) }
+                    saving = false
+                }) { Text("Save") }
+            },
+            dismissButton = { TextButton(onClick = { saving = false }) { Text("Cancel") } },
+        )
+    }
+    deleting?.let { s ->
+        AlertDialog(
+            onDismissRequest = { deleting = null },
+            title = { Text("Delete \\"${s.name}\\"?") },
+            text = { Text("Text already using it keeps its look.") },
+            confirmButton = { TextButton(onClick = { scope.launch { settings.deleteTextStyle(s.name) }; deleting = null }) { Text("Delete") } },
+            dismissButton = { TextButton(onClick = { deleting = null }) { Text("Cancel") } },
+        )
+    }
+}
+
+/** A small card showing a style's name in its own font, color and box. */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun StyleCard(
+    name: String,
+    style: TypeStyle,
+    typeface: (FontRef) -> android.graphics.Typeface?,
+    onClick: () -> Unit,
+    onLongClick: (() -> Unit)? = null,
+) {
+    val family = remember(style.font) { typeface(style.font)?.let { FontFamily(androidx.compose.ui.text.font.Typeface(it)) } }
+    val textColor = when (val f = style.fill) {
+        is Fill.Solid -> UiColor(f.color.argb)
+        is Fill.LinearGradient -> UiColor(f.stops.first().color.argb)
+        else -> UiColor(0xFF141418)
+    }
+    val bg = style.background?.color?.let { UiColor(it.argb) }
+    val shape = RoundedCornerShape(14.dp)
+    Column(
+        Modifier
+            .size(width = 120.dp, height = 88.dp)
+            .clip(shape)
+            .background(MaterialTheme.colorScheme.surfaceContainerLow)
+            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, shape)
+            .combinedClickable(onClick = onClick, onLongClick = onLongClick, onClickLabel = name)
+            .padding(8.dp),
+        verticalArrangement = Arrangement.SpaceBetween,
+    ) {
+        Box(
+            Modifier
+                .clip(RoundedCornerShape(8.dp))
+                .then(if (bg != null) Modifier.background(bg).padding(horizontal = 6.dp, vertical = 2.dp) else Modifier),
+        ) {
+            Text("Aa", fontFamily = family, fontSize = 28.sp, color = if (textColor == UiColor.White && bg == null) UiColor(0xFF141418) else textColor, maxLines = 1)
+        }
+        Text(name, style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
