@@ -1,6 +1,17 @@
 package com.insula.gramtools.feature.editor
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.offset
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.unit.IntOffset
+import com.insula.gramtools.core.editing.Arrange
+import com.insula.gramtools.core.storage.AppSettings
+import kotlinx.coroutines.launch
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -80,6 +91,7 @@ fun EditorScreen(
     sessionLock: SessionLock,
     appScope: CoroutineScope,
     performance: PerformanceLog?,
+    settings: AppSettings,
     onBack: () -> Unit,
 ) {
     val vm: EditorViewModel = viewModel(key = projectId) {
@@ -101,7 +113,7 @@ fun EditorScreen(
     when (val s = state) {
         EditorState.Loading -> Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background))
         is EditorState.Failed -> FailedContent(s.message, onBack)
-        is EditorState.Ready -> ReadyContent(vm, s.store, snackbar, onBack)
+        is EditorState.Ready -> ReadyContent(vm, s.store, settings, snackbar, onBack)
     }
 }
 
@@ -109,6 +121,7 @@ fun EditorScreen(
 private fun ReadyContent(
     vm: EditorViewModel,
     store: EditorStore,
+    settings: AppSettings,
     snackbar: SnackbarHostState,
     onBack: () -> Unit,
 ) {
@@ -120,9 +133,16 @@ private fun ReadyContent(
     val multiSelect by vm.multiSelect.collectAsStateWithLifecycle()
     val guides by vm.guides.collectAsStateWithLifecycle()
     val snapping by vm.snapping.collectAsStateWithLifecycle()
+    val hintSeen by settings.editorHintSeen.collectAsStateWithLifecycle(initialValue = true)
+    val scope = rememberCoroutineScope()
     val selection = project.liveSelection(rawSelection)
+    val ids = selection.toList()
+    val kind = selectionKind(project, selection)
     var panel by rememberSaveable { mutableStateOf(Panel.NONE) }
-    if (selection.size != 1 && panel == Panel.FRAME) panel = Panel.NONE
+    var menuAt by remember { mutableStateOf<Offset?>(null) }
+    // Close a panel that no longer fits the selection.
+    if (panel !in panelsFor(kind)) panel = Panel.NONE
+    fun toggle(p: Panel) = { on: Boolean -> panel = if (on) p else Panel.NONE }
 
     Scaffold(
         topBar = {
@@ -130,7 +150,6 @@ private fun ReadyContent(
                 title = project.name,
                 onBack = onBack,
                 actions = {
-                    GtIconButton(UiR.drawable.gt_palette, "Change background", vm::cycleBackground)
                     GtIconButton(UiR.drawable.gt_undo, "Undo", store::undo, enabled = canUndo)
                     GtIconButton(UiR.drawable.gt_redo, "Redo", store::redo, enabled = canRedo)
                 },
@@ -138,27 +157,52 @@ private fun ReadyContent(
         },
         bottomBar = {
             Column {
-                if (panel == Panel.FRAME && selection.size == 1) FramePanel(project, selection.single(), store)
-                if (panel == Panel.GUIDES) GuidesPanel(guides, snapping, vm::setGuides, vm::setSnapping)
+                when (panel) {
+                    Panel.ADD -> AddPanel { vm.addShape(it); panel = Panel.NONE }
+                    Panel.BACKGROUND -> BackgroundPanel(project, store)
+                    Panel.GUIDES -> GuidesPanel(guides, snapping, vm::setGuides, vm::setSnapping)
+                    Panel.FILL -> FillPanel(project, ids, store)
+                    Panel.CORNER -> CornerPanel(project, ids, store)
+                    Panel.OPACITY -> OpacityPanel(project, ids, store)
+                    Panel.ARRANGE -> ArrangePanel(vm::arrangeSelection)
+                    Panel.FRAME -> if (ids.size == 1) FramePanel(project, ids.single(), store)
+                    Panel.NONE -> Unit
+                }
                 EditorBottomBar {
-                    GtToggleButton(
-                        if (multiSelect) UiR.drawable.gt_check_box else UiR.drawable.gt_check_box_outline_blank,
-                        "Select multiple", multiSelect, onCheckedChange = vm::setMultiSelect,
-                    )
-                    if (selection.size == 1) {
-                        GtToggleButton(UiR.drawable.gt_transform, "Position and size", panel == Panel.FRAME) {
-                            panel = if (it) Panel.FRAME else Panel.NONE
+                    when (kind) {
+                        SelectionKind.NONE -> {
+                            GtToggleButton(UiR.drawable.gt_add, "Add shape", panel == Panel.ADD, onCheckedChange = toggle(Panel.ADD))
+                            GtToggleButton(UiR.drawable.gt_wallpaper, "Background", panel == Panel.BACKGROUND, onCheckedChange = toggle(Panel.BACKGROUND))
+                            GtToggleButton(UiR.drawable.gt_grid_on, "Grid and guides", panel == Panel.GUIDES, onCheckedChange = toggle(Panel.GUIDES))
+                            GtToggleButton(
+                                if (multiSelect) UiR.drawable.gt_check_box else UiR.drawable.gt_check_box_outline_blank,
+                                "Select multiple", multiSelect, onCheckedChange = vm::setMultiSelect,
+                            )
+                            GtIconButton(UiR.drawable.gt_fit_screen, "Fit to screen", vm::fit)
+                            TextButton(onClick = vm::actualSize) {
+                                Text(viewport?.let { "${(it.zoom * 100).roundToInt()}%" } ?: "", style = MaterialTheme.typography.labelLarge)
+                            }
                         }
-                    }
-                    if (selection.isNotEmpty()) {
-                        GtIconButton(UiR.drawable.gt_deselect, "Deselect", { store.setSelection(emptySet()) })
-                    }
-                    GtToggleButton(UiR.drawable.gt_grid_on, "Grid and guides", panel == Panel.GUIDES) {
-                        panel = if (it) Panel.GUIDES else Panel.NONE
-                    }
-                    GtIconButton(UiR.drawable.gt_fit_screen, "Fit to screen", vm::fit)
-                    TextButton(onClick = vm::actualSize) {
-                        Text(viewport?.let { "${(it.zoom * 100).roundToInt()}%" } ?: "", style = MaterialTheme.typography.labelLarge)
+                        else -> {
+                            GtIconButton(UiR.drawable.gt_deselect, "Deselect", { store.setSelection(emptySet()) })
+                            if (kind == SelectionKind.SHAPE || kind == SelectionKind.SHAPES) {
+                                GtToggleButton(UiR.drawable.gt_format_color_fill, "Fill", panel == Panel.FILL, onCheckedChange = toggle(Panel.FILL))
+                            }
+                            if (hasRectangle(project, selection)) {
+                                GtToggleButton(UiR.drawable.gt_rounded_corner, "Corner radius", panel == Panel.CORNER, onCheckedChange = toggle(Panel.CORNER))
+                            }
+                            GtToggleButton(UiR.drawable.gt_opacity, "Opacity", panel == Panel.OPACITY, onCheckedChange = toggle(Panel.OPACITY))
+                            GtToggleButton(UiR.drawable.gt_flip_to_front, "Arrange", panel == Panel.ARRANGE, onCheckedChange = toggle(Panel.ARRANGE))
+                            if (ids.size == 1) {
+                                GtToggleButton(UiR.drawable.gt_transform, "Position and size", panel == Panel.FRAME, onCheckedChange = toggle(Panel.FRAME))
+                            }
+                            GtIconButton(UiR.drawable.gt_content_copy, "Duplicate", vm::duplicateSelection)
+                            GtIconButton(UiR.drawable.gt_delete, "Delete", vm::deleteSelection)
+                            GtToggleButton(
+                                if (multiSelect) UiR.drawable.gt_check_box else UiR.drawable.gt_check_box_outline_blank,
+                                "Select multiple", multiSelect, onCheckedChange = vm::setMultiSelect,
+                            )
+                        }
                     }
                 }
             }
@@ -179,7 +223,94 @@ private fun ReadyContent(
             }
             Row(Modifier.fillMaxWidth().weight(1f)) {
                 if (guides.rulers) Ruler(false, viewport, textMeasurer, rulerLabel, tick, rulerBg, Modifier.width(RulerSize).fillMaxHeight())
-                EditorCanvas(project, viewport, selection, guides, vm, store, Modifier.weight(1f).fillMaxHeight())
+                Box(Modifier.weight(1f).fillMaxHeight()) {
+                    EditorCanvas(project, viewport, selection, guides, vm, store, { menuAt = it }, Modifier.fillMaxSize())
+                    menuAt?.let { at ->
+                        Box(Modifier.offset { IntOffset(at.x.roundToInt(), at.y.roundToInt()) }) {
+                            ObjectMenu(
+                                onDismiss = { menuAt = null },
+                                onDuplicate = vm::duplicateSelection,
+                                onDelete = vm::deleteSelection,
+                                onLock = vm::lockSelection,
+                                onHide = vm::hideSelection,
+                                onArrange = vm::arrangeSelection,
+                            )
+                        }
+                    }
+                    if (!hintSeen) {
+                        FirstUseHint(Modifier.align(Alignment.TopCenter).padding(12.dp)) {
+                            scope.launch { settings.markEditorHintSeen() }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+private enum class SelectionKind { NONE, SHAPE, SHAPES, GROUP, MIXED }
+
+private fun selectionKind(project: Project, selection: Set<String>): SelectionKind {
+    val nodes = selection.mapNotNull { project.findNode(it) }
+    return when {
+        nodes.isEmpty() -> SelectionKind.NONE
+        nodes.size == 1 && nodes[0] is com.insula.gramtools.core.model.GroupNode -> SelectionKind.GROUP
+        nodes.size == 1 -> SelectionKind.SHAPE
+        nodes.all { it is com.insula.gramtools.core.model.ShapeNode } -> SelectionKind.SHAPES
+        else -> SelectionKind.MIXED
+    }
+}
+
+private fun hasRectangle(project: Project, selection: Set<String>) = selection.any {
+    (project.findNode(it) as? com.insula.gramtools.core.model.ShapeNode)?.shape == com.insula.gramtools.core.model.ShapeType.RECT
+}
+
+private fun panelsFor(kind: SelectionKind): Set<Panel> = when (kind) {
+    SelectionKind.NONE -> setOf(Panel.NONE, Panel.ADD, Panel.BACKGROUND, Panel.GUIDES)
+    SelectionKind.SHAPE -> setOf(Panel.NONE, Panel.FILL, Panel.CORNER, Panel.OPACITY, Panel.ARRANGE, Panel.FRAME)
+    SelectionKind.SHAPES -> setOf(Panel.NONE, Panel.FILL, Panel.CORNER, Panel.OPACITY, Panel.ARRANGE)
+    SelectionKind.GROUP -> setOf(Panel.NONE, Panel.OPACITY, Panel.ARRANGE, Panel.FRAME)
+    SelectionKind.MIXED -> setOf(Panel.NONE, Panel.OPACITY, Panel.ARRANGE)
+}
+
+@Composable
+private fun ObjectMenu(
+    onDismiss: () -> Unit,
+    onDuplicate: () -> Unit,
+    onDelete: () -> Unit,
+    onLock: () -> Unit,
+    onHide: () -> Unit,
+    onArrange: (Arrange) -> Unit,
+) {
+    DropdownMenu(expanded = true, onDismissRequest = onDismiss) {
+        @Composable
+        fun item(text: String, icon: Int, action: () -> Unit) = DropdownMenuItem(
+            text = { Text(text) },
+            leadingIcon = { Icon(painterResource(icon), contentDescription = null) },
+            onClick = { onDismiss(); action() },
+        )
+        item("Duplicate", UiR.drawable.gt_content_copy, onDuplicate)
+        item("Bring forward", UiR.drawable.gt_arrow_upward) { onArrange(Arrange.FORWARD) }
+        item("Send backward", UiR.drawable.gt_arrow_downward) { onArrange(Arrange.BACKWARD) }
+        item("Lock", UiR.drawable.gt_lock, onLock)
+        item("Hide", UiR.drawable.gt_visibility_off, onHide)
+        item("Delete", UiR.drawable.gt_delete, onDelete)
+    }
+}
+
+/** Shown once: the gestures that aren't visible as buttons. */
+@Composable
+private fun FirstUseHint(modifier: Modifier, onDismiss: () -> Unit) {
+    Surface(modifier, shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.inverseSurface, tonalElevation = 4.dp) {
+        Row(Modifier.padding(start = 16.dp, end = 4.dp, top = 4.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                "Pinch to zoom · two fingers to pan\nLong-press an object for more · long-press icons for names",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.inverseOnSurface,
+                modifier = Modifier.weight(1f, fill = false),
+            )
+            IconButton(onClick = onDismiss) {
+                Icon(painterResource(UiR.drawable.gt_close), contentDescription = "Dismiss", tint = MaterialTheme.colorScheme.inverseOnSurface)
             }
         }
     }
@@ -187,7 +318,7 @@ private fun ReadyContent(
 
 private val RulerSize = 20.dp
 
-private enum class Panel { NONE, FRAME, GUIDES }
+private enum class Panel { NONE, ADD, BACKGROUND, GUIDES, FILL, CORNER, OPACITY, ARRANGE, FRAME }
 
 @Composable
 private fun GuidesPanel(
@@ -286,6 +417,7 @@ private fun EditorCanvas(
     guides: GuideSettings,
     vm: EditorViewModel,
     store: EditorStore,
+    onObjectMenu: (Offset) -> Unit,
     modifier: Modifier,
 ) {
     val renderer = remember { DocumentRenderer() }
@@ -321,7 +453,7 @@ private fun EditorCanvas(
                 rotationOffsetPx = 28.dp.toPx(),
                 extraSnapLines = { guideSnapLines(store.project.value, vm.guides.value) },
                 onSnapEngaged = { haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove) },
-                onLongPressObject = { },
+                onLongPressObject = { onObjectMenu(it) },
             )
         }
     }

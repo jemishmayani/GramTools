@@ -5,7 +5,6 @@ import androidx.lifecycle.ViewModel
 import com.insula.gramtools.core.model.Vec2
 import com.insula.gramtools.core.editing.geometry.findNode
 import androidx.lifecycle.viewModelScope
-import com.insula.gramtools.core.editing.Command
 import com.insula.gramtools.core.editing.EditorStore
 import com.insula.gramtools.core.model.Color
 import com.insula.gramtools.core.model.Fill
@@ -92,14 +91,62 @@ class EditorViewModel(
         _notice.value = null
     }
 
-    /** Phase 0 test action: proves commands, undo, autosave and rendering work end to end. */
-    fun cycleBackground() {
-        val store = (state.value as? EditorState.Ready)?.store ?: return
-        store.dispatch("Background", Command { p ->
-            val current = (p.background as? Fill.Solid)?.color
-            val next = TestColors[(TestColors.indexOf(current) + 1) % TestColors.size]
-            p.copy(background = Fill.Solid(next))
-        })
+    // --- Editing actions (each is one undo step) ---
+
+    private val store: com.insula.gramtools.core.editing.EditorStore?
+        get() = (state.value as? EditorState.Ready)?.store
+
+    private fun selected(): List<String> {
+        val st = store ?: return emptyList()
+        return st.project.value.liveSelection(st.selection.value).toList()
+    }
+
+    /** Adds a shape in the middle of the visible area, 30% of the slide width, and selects it. */
+    fun addShape(type: com.insula.gramtools.core.model.ShapeType) {
+        val st = store ?: return
+        val p = st.project.value
+        val v = _viewport.value
+        val center = if (v != null && viewW > 0f) v.toArtboard(Vec2(viewW / 2f, viewH / 2f)) else Vec2(p.slideSize.width / 2f, p.slideSize.height / 2f)
+        val clamped = Vec2(center.x.coerceIn(0f, p.artboardWidth.toFloat()), center.y.coerceIn(0f, p.artboardHeight.toFloat()))
+        val shape = com.insula.gramtools.core.editing.Edits.newShape(type, clamped, p.slideSize.width * 0.3f, Fill.Solid(NewShapeColor))
+        st.dispatch("Add shape", com.insula.gramtools.core.editing.Edits.add(shape))
+        st.setSelection(setOf(shape.id))
+    }
+
+    fun duplicateSelection() {
+        val st = store ?: return
+        val ids = selected().ifEmpty { return }
+        val newIds = ids.map { com.insula.gramtools.core.model.newId() }
+        st.dispatch("Duplicate", com.insula.gramtools.core.editing.Edits.duplicate(ids, newIds))
+        st.setSelection(newIds.toSet())
+    }
+
+    fun deleteSelection() {
+        val st = store ?: return
+        val ids = selected().ifEmpty { return }
+        st.dispatch("Delete", com.insula.gramtools.core.editing.Edits.delete(ids))
+        st.setSelection(emptySet())
+    }
+
+    /** Locking or hiding also deselects, since locked and hidden objects can't be picked on the canvas. */
+    fun lockSelection() {
+        val st = store ?: return
+        val ids = selected().ifEmpty { return }
+        st.dispatch("Lock", com.insula.gramtools.core.editing.Edits.setLocked(ids, true))
+        st.setSelection(emptySet())
+    }
+
+    fun hideSelection() {
+        val st = store ?: return
+        val ids = selected().ifEmpty { return }
+        st.dispatch("Hide", com.insula.gramtools.core.editing.Edits.setHidden(ids, true))
+        st.setSelection(emptySet())
+    }
+
+    fun arrangeSelection(action: com.insula.gramtools.core.editing.Arrange) {
+        val st = store ?: return
+        val ids = selected().ifEmpty { return }
+        st.dispatch("Arrange", com.insula.gramtools.core.editing.Edits.arrange(ids, action))
     }
 
     /** Saves pending changes now (app going to background). */
@@ -241,6 +288,7 @@ class EditorViewModel(
     }
 
     private companion object {
+        val NewShapeColor = Color.fromHex("#FF4F7CFF")
         const val KEY_VIEWPORT = "viewport"
         const val KEY_FITTED = "fitted"
         const val KEY_SELECTION = "selection"
@@ -248,8 +296,5 @@ class EditorViewModel(
         const val KEY_GRID = "grid"
         const val KEY_RULERS = "rulers"
         const val KEY_SAFE_ZONES = "safe_zones"
-        val TestColors = listOf(
-            "#FFFFFFFF", "#FF111111", "#FFF4E1D2", "#FF1E3A8A", "#FFE11D48", "#FF0F766E", "#FFFACC15",
-        ).map(Color::fromHex)
     }
 }

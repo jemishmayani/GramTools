@@ -34,6 +34,7 @@ fun AppNavigation(container: AppContainer) {
                 sessionLock = container.sessionLock,
                 appScope = container.appScope,
                 performance = container.performance,
+                settings = container.settings,
                 onBack = { nav.popBackStack() },
             )
         }
