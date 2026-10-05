@@ -154,7 +154,7 @@ fun TextStylesPanel(
     deleting?.let { s ->
         AlertDialog(
             onDismissRequest = { deleting = null },
-            title = { Text("Delete \\"${s.name}\\"?") },
+            title = { Text("Delete “${s.name}”?") },
             text = { Text("Text already using it keeps its look.") },
             confirmButton = { TextButton(onClick = { scope.launch { settings.deleteTextStyle(s.name) }; deleting = null }) { Text("Delete") } },
             dismissButton = { TextButton(onClick = { deleting = null }) { Text("Cancel") } },
