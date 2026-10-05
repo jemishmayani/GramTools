@@ -54,10 +54,13 @@ fun maskPath(
             val body = h * 0.8f
             val r = min(maxOf(cornerRadius, min(w, body) * 0.18f), min(w, body) / 2f)
             val bubble = Path().apply { addRoundRect(RectF(0f, 0f, w, body), r, r, Path.Direction.CW) }
+            // The tail's base sits just above where the bottom corners start curving, where the body
+            // is full width, so it stays joined however round the corners are.
+            val baseY = body - r
             val tail = Path().apply {
-                moveTo(w * 0.18f, body - 1f)
+                moveTo(w * 0.18f, baseY)
                 lineTo(w * 0.14f, h)
-                lineTo(w * 0.38f, body - 1f)
+                lineTo(w * 0.38f, baseY)
                 close()
             }
             bubble.op(tail, Path.Op.UNION)

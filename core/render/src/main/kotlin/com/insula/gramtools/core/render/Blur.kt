@@ -94,7 +94,10 @@ object Blur {
             com.insula.gramtools.core.model.BlurType.ZOOM -> streak(source, amount) { canvas, t, w, h ->
                 val cx = (crop.left + e.center.x * crop.width) * w
                 val cy = (crop.top + e.center.y * crop.height) * h
-                val k = 1f + (t + amount / 2f) / max(w, h)
+                // t runs −span/2..span/2 in working-copy pixels; copies grow from 1× outward
+                // (never shrink, which would leave see-through edges).
+                val span = amount * w / source.width
+                val k = 1f + (t + span / 2f) / max(w, h)
                 canvas.scale(k, k, cx, cy)
             }
             com.insula.gramtools.core.model.BlurType.TILT_SHIFT -> tiltShift(source, amount, e, crop)

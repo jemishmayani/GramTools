@@ -282,10 +282,12 @@ class DocumentRenderer {
     /** A soft text shadow: the letters' silhouette, blurred once (in the background in the editor). */
     private fun drawTextShadow(canvas: Canvas, node: TextNode, laid: LaidOutText, shadow: Shadow, opacity: Float, scale: Float) {
         val w = node.size.width
-        val h = maxOf(node.size.height, laid.height)
+        // The silhouette's size depends only on the laid-out text, never on the box height, so a
+        // box resized out of step with its text can't stretch the shadow.
+        val h = laid.height
         val pad = shadow.blur * 2f + 4f
         val px = quantize((pixelScale * scale).coerceIn(0.05f, 1f).let { k -> minOf(k, MAX_SHADOW_PX / maxOf(w, h)) })
-        val base = "tsh:${node.text.hashCode()}:${node.style.copy(fill = Fill.Solid(Color.Black)).hashCode()}:${w.roundToInt()}:${shadow.blur.roundToInt()}:${shadow.color.argb}"
+        val base = "tsh:${node.text.hashCode()}:${node.style.copy(fill = Fill.Solid(Color.Black)).hashCode()}:${w.roundToInt()}x${h.roundToInt()}:${shadow.blur.roundToInt()}:${shadow.color.argb}"
         val blurred = effect(base, "$base:$px") {
             val bw = maxOf(1, ((w + 2 * pad) * px).roundToInt())
             val bh = maxOf(1, ((h + 2 * pad) * px).roundToInt())

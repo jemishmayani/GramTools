@@ -33,9 +33,9 @@ import kotlin.test.assertTrue
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [35])
 class EffectsRenderTest {
-    private fun project(vararg layers: Node, assets: Map<String, Asset> = emptyMap()) = Project(
+    private fun project(vararg layers: Node, assets: Map<String, Asset> = emptyMap(), width: Int = 100, height: Int = 100) = Project(
         id = "p", name = "T", createdAt = 0, updatedAt = 0, kind = ProjectKind.POST,
-        slideSize = PixelSize(100, 100), slides = listOf(Slide("s")), background = Fill.Solid(Color.White),
+        slideSize = PixelSize(width, height), slides = listOf(Slide("s")), background = Fill.Solid(Color.White),
         layers = layers.toList(), assets = assets,
     )
 
@@ -112,5 +112,28 @@ class EffectsRenderTest {
         val seam = bmp.getPixel(50, 50)
         assertTrue(red(seam) in 40..215 && (seam and 0xFF) in 40..215, "seam should mix red and blue, was ${"#%08X".format(seam)}")
         assertTrue(red(bmp.getPixel(5, 50)) > 200, "far from the seam stays red")
+    }
+
+    @Test
+    fun zoomBlurDoesNotMagnifyLargePhotos() {
+        // A 4000-px-wide photo (bigger than the reduced working copy): left quarter red, rest blue.
+        val photo = Bitmap.createBitmap(4000, 400, Bitmap.Config.ARGB_8888).apply {
+            eraseColor(0xFF0000FF.toInt())
+            android.graphics.Canvas(this).drawRect(0f, 0f, 1000f, 400f, android.graphics.Paint().apply { color = 0xFFFF0000.toInt() })
+        }
+        val asset = Asset("a", AssetType.IMAGE, "a.png", "a", 4000, 400)
+        val source = object : ImageSource { override fun bitmap(asset: Asset, minWidth: Int, minHeight: Int) = photo }
+        val img = ImageNode(
+            id = "i", size = Size(400f, 40f), assetId = "a",
+            blur = com.insula.gramtools.core.model.BlurEffect(
+                type = com.insula.gramtools.core.model.BlurType.ZOOM, amount = 20f, center = Vec2(0f, 0.5f),
+            ),
+            transform = Transform(position = Animatable(Vec2(200f, 20f))),
+        )
+        val bmp = render(project(img, assets = mapOf("a" to asset), width = 400, height = 40), source)
+        // Streaks spread the red edge (at x = 100) a little; magnification would push it past x = 108.
+        val p = bmp.getPixel(108, 20)
+        assertTrue((p and 0xFF) > red(p), "pixel past the streaks should stay blue, was ${"#%08X".format(p)}")
+        assertTrue(red(bmp.getPixel(50, 20)) > 200, "deep in the red part stays red")
     }
 }
