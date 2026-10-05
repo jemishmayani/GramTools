@@ -37,7 +37,9 @@ class LaidOutText(val layout: StaticLayout, val paint: TextPaint, val text: Stri
             val sag = arcRadius * (1f - cos(arcSweep / 2f))
             sag + style.size * style.lineHeight
         } else {
-            layout.height.toFloat()
+            // Every line gets the same height, including the last. Android's layout adds the extra
+            // spacing between lines only, which would leave the last line short.
+            layout.lineCount * style.size * style.lineHeight
         }
 }
 
