@@ -35,7 +35,14 @@ private fun DrawScope.outline(points: List<Vec2>, color: Color, width: Float, ef
     drawPath(path, color, style = Stroke(width, pathEffect = effect))
 }
 
-fun DrawScope.drawSelection(project: Project, selection: Set<String>, v: Viewport, s: OverlayStyle, showHandles: Boolean = true) {
+fun DrawScope.drawSelection(
+    project: Project,
+    selection: Set<String>,
+    v: Viewport,
+    s: OverlayStyle,
+    showHandles: Boolean = true,
+    rotationHandle: Boolean = true,
+) {
     if (selection.isEmpty()) return
     // Each selected object's own outline.
     for (id in selection) {
@@ -48,8 +55,8 @@ fun DrawScope.drawSelection(project: Project, selection: Set<String>, v: Viewpor
     if (!showHandles) return
     if (selection.size == 1) {
         val layout = handleLayout(project, selection.single(), v, s.rotationOffsetPx) ?: return
-        drawLine(s.accent, layout.topMid.o(), layout.rotation.o(), s.strokePx)
-        (layout.handles.values + layout.rotation).forEach { p ->
+        if (rotationHandle) drawLine(s.accent, layout.topMid.o(), layout.rotation.o(), s.strokePx)
+        (if (rotationHandle) layout.handles.values + layout.rotation else layout.handles.values).forEach { p ->
             drawCircle(s.handleFill, s.handleRadiusPx, p.o())
             drawCircle(s.accent, s.handleRadiusPx, p.o(), style = Stroke(s.strokePx))
         }

@@ -118,7 +118,16 @@ class EditorGestures(
         vm.finishTextEdit() // any canvas gesture ends a typing session first
         vm.setInteracting(true)
         val v = viewport ?: return null
-        cropping?.let { return CropPanSession(it, position) }
+        cropping?.let { id ->
+            // Crop mode: a handle moves that crop edge; anywhere else moves the photo in its frame.
+            handleLayout(project, id, v, rotationOffsetPx)?.let { layout ->
+                val p = Vec2(position.x, position.y)
+                layout.handles.minByOrNull { distance(p, it.value) }
+                    ?.takeIf { distance(p, it.value) <= handleRadiusPx }
+                    ?.let { return CropEdgeSession(id, it.key, position) }
+            }
+            return CropPanSession(id, position)
+        }
         val selection = project.liveSelection(store.selection.value)
 
         if (selection.size == 1) {
@@ -262,6 +271,26 @@ class EditorGestures(
         }
 
         override fun onCancel() = vm.setVisuals(GestureVisuals.None)
+    }
+
+    /** Drags one crop edge or corner; the photo stays put. Runs inside crop mode's own transaction. */
+    private inner class CropEdgeSession(
+        private val id: String,
+        private val handle: com.insula.gramtools.core.editing.geometry.Handle,
+        private val start: Offset,
+    ) : DragSession {
+        private val startNode = project.findNode(id) as? ImageNode
+        private val toLocal = project.localToArtboard(id)?.invert()
+
+        override fun onDrag(position: Offset) {
+            val v = viewport ?: return
+            val node = startNode ?: return
+            val m = toLocal ?: return
+            val local = m.mapVector(Vec2((position.x - start.x) / v.zoom, (position.y - start.y) / v.zoom))
+            store.update(com.insula.gramtools.core.editing.Edits.replace(CropMath.cropEdge(node, handle.hx, handle.hy, local.x, local.y)))
+        }
+        override fun onEnd() = Unit
+        override fun onCancel() = Unit
     }
 
     /** Moves the photo inside its fixed frame. Runs inside crop mode's own transaction. */

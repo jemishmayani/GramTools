@@ -215,6 +215,14 @@ class EditorViewModel(
         _cropTarget.value = null
     }
 
+    /** Exact crop from the panel: percent trimmed from each side, as seen in the frame. */
+    fun cropTrim(left: Float, top: Float, right: Float, bottom: Float) {
+        val st = store ?: return
+        val id = _cropTarget.value ?: return
+        val node = st.project.value.findNode(id) as? com.insula.gramtools.core.model.ImageNode ?: return
+        st.update(com.insula.gramtools.core.editing.Edits.replace(com.insula.gramtools.core.editing.CropMath.trimPercent(node, left, top, right, bottom)))
+    }
+
     /** Reshapes the crop frame: null means the photo's own proportions. */
     fun cropAspect(aspect: Float?) {
         val st = store ?: return

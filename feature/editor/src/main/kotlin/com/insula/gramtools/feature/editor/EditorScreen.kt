@@ -39,6 +39,7 @@ import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.rememberTextMeasurer
 import com.insula.gramtools.core.editing.Edits
 import com.insula.gramtools.core.editing.geometry.findNode
+import com.insula.gramtools.core.editing.geometry.localToArtboard
 import com.insula.gramtools.core.ui.GtToggleButton
 import com.insula.gramtools.core.ui.NumberField
 import androidx.compose.foundation.horizontalScroll
@@ -252,7 +253,13 @@ private fun ReadyContent(
                     }
                 }
                 if (cropTarget != null) {
-                    CropPanel(onAspect = vm::cropAspect, onCancel = { vm.finishCrop(false) }, onDone = { vm.finishCrop(true) })
+                    CropPanel(
+                        node = projectState.value.findNode(cropTarget!!) as? com.insula.gramtools.core.model.ImageNode,
+                        onTrim = vm::cropTrim,
+                        onAspect = vm::cropAspect,
+                        onCancel = { vm.finishCrop(false) },
+                        onDone = { vm.finishCrop(true) },
+                    )
                 } else EditorBottomBar {
                     when (kind) {
                         SelectionKind.NONE -> {
@@ -664,7 +671,9 @@ private fun EditorCanvas(
         }
         drawGuides(project, guides, v, gridColor, zoneColor, cropColor, style, textMeasurer, cropLabelStyle)
         drawGestureVisuals(project, visuals, v, style)
-        drawSelection(project, selection, v, style, showHandles = vm.cropTarget.value == null)
+        vm.cropTarget.value?.let { id -> drawCropGhost(project, id, v, vm.images) }
+        // In crop mode the handles crop (no rotation handle); otherwise they resize and rotate.
+        drawSelection(project, selection, v, style, showHandles = true, rotationHandle = vm.cropTarget.value == null)
         visuals.angle?.let { angle ->
             val id = selection.singleOrNull() ?: return@let
             val layout = handleLayout(project, id, v, style.rotationOffsetPx) ?: return@let
@@ -799,5 +808,46 @@ private fun SlideNavigator(
             GtIconButton(UiR.drawable.gt_fit_screen, "Show all slides", vm::fit)
             if (hasSelection) GtIconButton(UiR.drawable.gt_center_focus_strong, "Zoom to selection", vm::zoomToSelection)
         }
+    }
+}
+
+/**
+ * Crop mode: the parts of the photo outside the frame, drawn faintly, so you can see what you're
+ * trimming or can reveal. Editor-only; never exported.
+ */
+@android.annotation.SuppressLint("UseKtx")
+private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawCropGhost(
+    project: Project,
+    id: String,
+    v: Viewport,
+    images: com.insula.gramtools.core.render.ImageSource,
+) {
+    val node = project.findNode(id) as? com.insula.gramtools.core.model.ImageNode ?: return
+    val asset = project.assets[node.assetId] ?: return
+    val m = project.localToArtboard(id) ?: return
+    val c = node.crop
+    val photoW = node.size.width / c.width
+    val photoH = node.size.height / c.height
+    val bitmap = images.bitmap(asset, (photoW * v.zoom).toInt().coerceAtLeast(1), (photoH * v.zoom).toInt().coerceAtLeast(1)) ?: return
+    val full = android.graphics.RectF(-c.left * photoW, -c.top * photoH, (1f - c.left) * photoW, (1f - c.top) * photoH)
+    drawIntoCanvas { canvas ->
+        val n = canvas.nativeCanvas
+        val count = n.save()
+        n.translate(v.panX, v.panY)
+        n.scale(v.zoom, v.zoom)
+        n.concat(android.graphics.Matrix().apply {
+            setValues(floatArrayOf(m.a.toFloat(), m.c.toFloat(), m.tx.toFloat(), m.b.toFloat(), m.d.toFloat(), m.ty.toFloat(), 0f, 0f, 1f))
+        })
+        n.clipOutRect(0f, 0f, node.size.width, node.size.height)
+        // Mirror like the renderer does for flipped photos.
+        n.scale(if (node.flipX) -1f else 1f, if (node.flipY) -1f else 1f, node.size.width / 2f, node.size.height / 2f)
+        val paint = android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG).apply { alpha = 90 }
+        n.drawBitmap(bitmap, null, full, paint)
+        paint.alpha = 160
+        paint.style = android.graphics.Paint.Style.STROKE
+        paint.strokeWidth = 1.5f / v.zoom
+        paint.color = android.graphics.Color.WHITE
+        n.drawRect(full, paint)
+        n.restoreToCount(count)
     }
 }

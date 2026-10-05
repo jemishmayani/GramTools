@@ -381,11 +381,36 @@ private fun RemoveButton(label: String, onClick: () -> Unit) {
 
 /** Crop mode: the frame stays put; drag to move the photo inside it, pinch to scale it. */
 @Composable
-fun CropPanel(onAspect: (Float?) -> Unit, onCancel: () -> Unit, onDone: () -> Unit) = PanelSurface {
-    Text("Drag to move the photo · pinch to zoom", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+fun CropPanel(
+    node: com.insula.gramtools.core.model.ImageNode?,
+    onTrim: (left: Float, top: Float, right: Float, bottom: Float) -> Unit,
+    onAspect: (Float?) -> Unit,
+    onCancel: () -> Unit,
+    onDone: () -> Unit,
+) = PanelSurface {
+    Text(
+        "Drag the corners or edges to crop · drag inside to move the photo · pinch to zoom",
+        style = MaterialTheme.typography.labelMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
     Row(Modifier.horizontalScroll(rememberScrollState()).padding(vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         listOf("Original" to null, "1:1" to 1f, "4:5" to 0.8f, "3:4" to 0.75f, "9:16" to 9f / 16f, "16:9" to 16f / 9f).forEach { (label, r) ->
             FilterChip(selected = false, onClick = { onAspect(r) }, label = { Text(label) })
+        }
+    }
+    if (node != null) {
+        // Exact trim, in percent of the photo, as seen in the frame.
+        val c = com.insula.gramtools.core.editing.CropMath.shown(node.crop, node.flipX, node.flipY)
+        val l = c.left * 100f
+        val t = c.top * 100f
+        val r = (1f - c.right) * 100f
+        val b = (1f - c.bottom) * 100f
+        Text("Trim (%)", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(bottom = 6.dp)) {
+            com.insula.gramtools.core.ui.NumberField("Left", l, { onTrim(it, t, r, b) }, Modifier.weight(1f), decimals = 1)
+            com.insula.gramtools.core.ui.NumberField("Top", t, { onTrim(l, it, r, b) }, Modifier.weight(1f), decimals = 1)
+            com.insula.gramtools.core.ui.NumberField("Right", r, { onTrim(l, t, it, b) }, Modifier.weight(1f), decimals = 1)
+            com.insula.gramtools.core.ui.NumberField("Bottom", b, { onTrim(l, t, r, it) }, Modifier.weight(1f), decimals = 1)
         }
     }
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

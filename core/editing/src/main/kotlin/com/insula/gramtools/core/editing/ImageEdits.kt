@@ -59,6 +59,90 @@ object CropMath {
         return ImageCrop(left, top, min(1f, left + w), min(1f, top + h))
     }
 
+    /** Smallest crop, as a fraction of the photo, so a frame never collapses. */
+    const val MIN_CROP = 0.02f
+
+    /**
+     * Applies [newCrop] while the photo stays exactly where it is on the canvas: the frame grows or
+     * shrinks to reveal or hide photo, and moves so untouched edges stay put. Rotation and scale
+     * are respected.
+     */
+    fun withCrop(node: ImageNode, newCrop: ImageCrop): ImageNode {
+        val c = node.crop
+        val photoW = node.size.width / c.width // layer pixels per whole photo
+        val photoH = node.size.height / c.height
+        val dL = (newCrop.left - c.left) * photoW
+        val dR = (newCrop.right - c.right) * photoW
+        val dT = (newCrop.top - c.top) * photoH
+        val dB = (newCrop.bottom - c.bottom) * photoH
+        val newW = node.size.width - dL + dR
+        val newH = node.size.height - dT + dB
+        val t = node.transform
+        // Where the pivot lands in the old box's coordinates, minus where it was.
+        val sx = dL + t.pivot.x * newW - t.pivot.x * node.size.width
+        val sy = dT + t.pivot.y * newH - t.pivot.y * node.size.height
+        val scale = t.scale.value
+        val shift = com.insula.gramtools.core.editing.geometry.Affine.rotateDegrees(t.rotation.value.toDouble())
+            .mapVector(com.insula.gramtools.core.model.Vec2(sx * scale.x, sy * scale.y))
+        return node.copy(
+            size = Size(newW, newH),
+            crop = newCrop,
+            transform = t.copy(position = t.position.copy(
+                value = com.insula.gramtools.core.model.Vec2(t.position.value.x + shift.x, t.position.value.y + shift.y),
+            )),
+        )
+    }
+
+    /**
+     * Drags one crop edge or corner by ([dx], [dy]) layer pixels (the frame's own axes). Moving an
+     * edge outward reveals more photo, inward trims it; it can't go past the photo or collapse.
+     */
+    fun cropEdge(node: ImageNode, hx: Int, hy: Int, dx: Float, dy: Float): ImageNode =
+        asShown(node) { rawCropEdge(it, hx, hy, dx, dy) }
+
+    /** The crop as it appears in the frame: mirrored when the photo is flipped. Applying it twice undoes it. */
+    fun shown(c: ImageCrop, flipX: Boolean, flipY: Boolean) = ImageCrop(
+        if (flipX) 1f - c.right else c.left,
+        if (flipY) 1f - c.bottom else c.top,
+        if (flipX) 1f - c.left else c.right,
+        if (flipY) 1f - c.top else c.bottom,
+    )
+
+    /** Runs [edit] on the crop as seen in the frame, then maps the result back to the photo's own crop. */
+    private inline fun asShown(node: ImageNode, edit: (ImageNode) -> ImageNode): ImageNode {
+        if (!node.flipX && !node.flipY) return edit(node)
+        val result = edit(node.copy(crop = shown(node.crop, node.flipX, node.flipY)))
+        return result.copy(crop = shown(result.crop, node.flipX, node.flipY))
+    }
+
+    private fun rawCropEdge(node: ImageNode, hx: Int, hy: Int, dx: Float, dy: Float): ImageNode {
+        val c = node.crop
+        val photoW = node.size.width / c.width
+        val photoH = node.size.height / c.height
+        var left = c.left
+        var right = c.right
+        var top = c.top
+        var bottom = c.bottom
+        if (hx < 0) left = (c.left + dx / photoW).coerceIn(0f, c.right - MIN_CROP)
+        if (hx > 0) right = (c.right + dx / photoW).coerceIn(c.left + MIN_CROP, 1f)
+        if (hy < 0) top = (c.top + dy / photoH).coerceIn(0f, c.bottom - MIN_CROP)
+        if (hy > 0) bottom = (c.bottom + dy / photoH).coerceIn(c.top + MIN_CROP, 1f)
+        return withCrop(node, ImageCrop(left, top, right, bottom))
+    }
+
+    /** Exact crop from the panel: how much of the photo is trimmed from each side, in percent. */
+    fun trimPercent(node: ImageNode, left: Float, top: Float, right: Float, bottom: Float): ImageNode = asShown(node) { shownNode ->
+        rawTrim(shownNode, left, top, right, bottom)
+    }
+
+    private fun rawTrim(node: ImageNode, left: Float, top: Float, right: Float, bottom: Float): ImageNode {
+        val l = (left / 100f).coerceIn(0f, 1f - MIN_CROP)
+        val t = (top / 100f).coerceIn(0f, 1f - MIN_CROP)
+        val r = (1f - right / 100f).coerceIn(l + MIN_CROP, 1f)
+        val b = (1f - bottom / 100f).coerceIn(t + MIN_CROP, 1f)
+        return withCrop(node, ImageCrop(l, t, r, b))
+    }
+
     /** Reshapes the frame to [aspect] (width/height) keeping its area-ish width, re-covering the photo. */
     fun reframe(node: ImageNode, asset: Asset, aspect: Float): ImageNode {
         val w = node.size.width
