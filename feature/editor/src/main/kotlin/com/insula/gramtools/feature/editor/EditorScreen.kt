@@ -206,7 +206,11 @@ private fun ReadyContent(
         bottomBar = {
             // Lift the panels and toolbar above the keyboard (the app draws edge to edge).
             Column(Modifier.imePadding()) {
-              CompositionLocalProvider(LocalToolLabels provides true) {
+              val suggestions by vm.suggestions.collectAsStateWithLifecycle()
+              CompositionLocalProvider(
+                  LocalToolLabels provides true,
+                  com.insula.gramtools.core.ui.LocalColorSuggestions provides suggestions,
+              ) {
                 // Own update scope: a slider drag redraws only the open panel, not the whole toolbar.
                 PanelHost {
                     val editingId = vm.editingText.collectAsStateWithLifecycle().value

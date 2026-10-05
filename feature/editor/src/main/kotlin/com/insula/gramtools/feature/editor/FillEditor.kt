@@ -101,7 +101,11 @@ fun FillEditor(fill: Fill, onDrag: (Fill) -> Unit, onDragEnd: () -> Unit, onSet:
         }
         // Ready-made gradients: one tap applies them (a solid fill becomes a linear gradient).
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            GradientPresets.forEach { (name, colors) ->
+            // From your design: neighbouring suggested colors paired into gradients.
+            val fromDesign = com.insula.gramtools.core.ui.LocalColorSuggestions.current.let { c ->
+                c.zipWithNext().take(5).map { (a, b) -> "From your design" to listOf("#%08X".format(a), "#%08X".format(b)) }
+            }
+            (fromDesign + GradientPresets).forEach { (name, colors) ->
                 val presetStops = colors.mapIndexed { i, c -> GradientStop(i / (colors.size - 1f), Color.fromHex(c)) }
                 Box(
                     Modifier.size(width = 44.dp, height = 28.dp).clip(RoundedCornerShape(8.dp))

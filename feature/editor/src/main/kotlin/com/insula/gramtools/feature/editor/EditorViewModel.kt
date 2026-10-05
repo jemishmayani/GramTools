@@ -24,6 +24,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -87,6 +88,7 @@ class EditorViewModel(
                 viewModelScope.launch { store.project.drop(1).collect { saver.onChanged(it) } }
                 _state.value = EditorState.Ready(store)
                 trackSelection(store)
+                trackSuggestions(store)
                 performance?.recordProjectOpen(android.os.SystemClock.elapsedRealtime() - openStartedAt)
                 if (result.recoveredFromPrevious || crashedHere) _notice.value = "Recovered your last edits"
             }
@@ -147,6 +149,56 @@ class EditorViewModel(
         if (st.project.value.findNode(id) !is com.insula.gramtools.core.model.ShapeNode) return
         st.dispatch("Shape to text", com.insula.gramtools.core.editing.TextEdits.shapeToText(id, measure))
         startTextEdit(id)
+    }
+
+    // --- Color suggestions from the design (photos and objects) ---
+
+    private val _suggestions = MutableStateFlow<List<Int>>(emptyList())
+    /** Colors from the current design, shown first in every color picker. */
+    val suggestions: StateFlow<List<Int>> = _suggestions.asStateFlow()
+    private val photoPalettes = java.util.concurrent.ConcurrentHashMap<String, List<Int>>()
+
+    @OptIn(kotlinx.coroutines.FlowPreview::class)
+    private fun trackSuggestions(st: com.insula.gramtools.core.editing.EditorStore) {
+        viewModelScope.launch(Dispatchers.Default) {
+            st.project.debounce(600).collect { p -> _suggestions.value = suggestionsFor(p) }
+        }
+    }
+
+    private fun suggestionsFor(p: Project): List<Int> {
+        fun Fill.colors(): List<Int> = when (this) {
+            is Fill.Solid -> listOf(color.argb)
+            is Fill.LinearGradient -> stops.map { it.color.argb }
+            is Fill.RadialGradient -> stops.map { it.color.argb }
+            is Fill.SweepGradient -> stops.map { it.color.argb }
+            else -> emptyList()
+        }
+        val objects = ArrayList<Int>()
+        objects += p.background.colors()
+        fun walk(nodes: List<com.insula.gramtools.core.model.Node>) {
+            for (n in nodes) when (n) {
+                is com.insula.gramtools.core.model.ShapeNode -> { objects += n.fill.colors(); n.border?.let { objects += it.color.argb } }
+                is com.insula.gramtools.core.model.TextNode -> {
+                    objects += n.style.fill.colors()
+                    n.style.background?.let { objects += it.color.argb }
+                    n.style.stroke?.let { objects += it.color.argb }
+                }
+                is com.insula.gramtools.core.model.ImageNode -> n.border?.let { objects += it.color.argb }
+                is com.insula.gramtools.core.model.GroupNode -> walk(n.children)
+            }
+        }
+        walk(p.layers)
+        val photos = p.assets.values.map { asset ->
+            photoPalettes.getOrPut(asset.fileName) {
+                val file = java.io.File(storage.assetsDir(p.id), asset.fileName)
+                val sample = com.insula.gramtools.core.render.ImageDecoding.sampleSize(asset.width, asset.height, 96, 96)
+                com.insula.gramtools.core.render.ImageDecoding.decode(file, sample)
+                    ?.let { com.insula.gramtools.core.render.Palette.dominant(it, 5) }
+                    .orEmpty()
+            }
+        }
+        // Photos first (their colors are the hardest to match by eye), then colors already used.
+        return com.insula.gramtools.core.render.Palette.merge(photos + listOf(objects))
     }
 
     // --- Text editing: one editing session = one undo step ---

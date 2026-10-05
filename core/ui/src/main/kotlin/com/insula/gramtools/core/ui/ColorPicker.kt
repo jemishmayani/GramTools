@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.MaterialTheme
@@ -39,6 +40,9 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
+
+/** Colors taken from the current design (photos and objects), shown first in every picker. */
+val LocalColorSuggestions = androidx.compose.runtime.compositionLocalOf<List<Int>> { emptyList() }
 
 /** Swatches offered in every color picker. */
 val DefaultSwatches: List<Int> = listOf(
@@ -63,7 +67,24 @@ fun ColorPicker(
     val alpha = argb ushr 24
     fun compose(h: Float, s: Float, v: Float) = android.graphics.Color.HSVToColor(alpha, floatArrayOf(h, s, v))
 
+    val suggestions = LocalColorSuggestions.current
     Column(modifier, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        if (suggestions.isNotEmpty()) {
+            Row(
+                Modifier.horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text("From your design", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                suggestions.forEach { c ->
+                    Box(
+                        Modifier.size(26.dp).clip(RoundedCornerShape(7.dp)).background(Color(c))
+                            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(7.dp))
+                            .clickable { onPick(if (alpha < 16) c else (alpha shl 24) or (c and 0xFFFFFF)) },
+                    )
+                }
+            }
+        }
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             DefaultSwatches.forEach { c ->
                 Box(
