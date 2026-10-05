@@ -28,6 +28,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
@@ -67,8 +68,8 @@ fun ColorPicker(
             DefaultSwatches.forEach { c ->
                 Box(
                     Modifier.size(30.dp).clip(CircleShape).background(Color(c))
-                        .border(if (c == argb) 2.dp else 1.dp, if (c == argb) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.outlineVariant, CircleShape)
-                        .clickable { onPick(c) },
+                        .border(if ((c and 0xFFFFFF) == (argb and 0xFFFFFF)) 2.dp else 1.dp, if ((c and 0xFFFFFF) == (argb and 0xFFFFFF)) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.outlineVariant, CircleShape)
+                        .clickable { onPick(if (alpha < 16) c else (alpha shl 24) or (c and 0xFFFFFF)) },
                 )
             }
         }
@@ -97,6 +98,39 @@ fun ColorPicker(
                 drawLine(Color.White, Offset(x, 0f), Offset(x, size.height), 3.dp.toPx())
             }
             HexField(argb, onPick, Modifier.width(118.dp))
+        }
+        // Opacity: transparent on the left to fully opaque on the right, over a checkerboard.
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Canvas(
+                Modifier.weight(1f).height(28.dp).clip(MaterialTheme.shapes.small)
+                    .dragInput(onChangeFinished) { p, w, _ ->
+                        val a = ((p.x / w).coerceIn(0f, 1f) * 255f).toInt()
+                        onChange((a shl 24) or (argb and 0xFFFFFF))
+                    },
+            ) {
+                val cell = 7.dp.toPx()
+                var y = 0f
+                var row = 0
+                while (y < size.height) {
+                    var x = if (row % 2 == 0) 0f else cell
+                    while (x < size.width) {
+                        drawRect(Color(0xFFDADADF), Offset(x, y), androidx.compose.ui.geometry.Size(cell, cell))
+                        x += 2 * cell
+                    }
+                    y += cell
+                    row++
+                }
+                val opaque = Color(argb or 0xFF000000.toInt())
+                drawRect(Brush.horizontalGradient(listOf(opaque.copy(alpha = 0f), opaque)))
+                val x = alpha / 255f * size.width
+                drawLine(Color.White, Offset(x, 0f), Offset(x, size.height), 3.dp.toPx())
+                drawLine(Color.Black.copy(alpha = 0.35f), Offset(x + 2.dp.toPx(), 0f), Offset(x + 2.dp.toPx(), size.height), 1.dp.toPx())
+            }
+            Text(
+                "${(alpha * 100 / 255)}%",
+                style = MaterialTheme.typography.labelLarge,
+                modifier = Modifier.width(118.dp),
+            )
         }
     }
 }

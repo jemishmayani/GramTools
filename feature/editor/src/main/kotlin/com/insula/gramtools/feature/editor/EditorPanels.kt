@@ -41,6 +41,7 @@ import com.insula.gramtools.core.model.ShapeNode
 import com.insula.gramtools.core.model.ShapeType
 import com.insula.gramtools.core.ui.ColorPicker
 import com.insula.gramtools.core.ui.GtIconButton
+import com.insula.gramtools.core.ui.GtToggleButton
 import kotlin.math.roundToInt
 import com.insula.gramtools.core.ui.R as UiR
 
@@ -221,14 +222,21 @@ fun MaskPanel(project: Project, ids: List<String>, store: EditorStore) = PanelSu
         store.dispatch("Mask", com.insula.gramtools.core.editing.ImageEdits.update(ids, change))
     fun drag(change: (com.insula.gramtools.core.model.ImageNode) -> com.insula.gramtools.core.model.ImageNode) =
         live.update(com.insula.gramtools.core.editing.ImageEdits.update(ids, change))
-    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    // Shape tiles with icons (labels underneath come from the panel's tool-label setting).
+    IconRow {
         listOf(
-            MaskShape.RECT to "Rectangle", MaskShape.ELLIPSE to "Ellipse", MaskShape.ARCH to "Arch", MaskShape.POLYGON to "Polygon",
-            MaskShape.STAR to "Star", MaskShape.HEART to "Heart", MaskShape.SPEECH to "Bubble", MaskShape.HEXAGON to "Hexagon",
-        ).forEach { (m, label) ->
-            FilterChip(selected = img.mask == m, onClick = {
+            Triple(MaskShape.RECT, UiR.drawable.gt_crop_square, "Rectangle"),
+            Triple(MaskShape.ELLIPSE, UiR.drawable.gt_circle, "Ellipse"),
+            Triple(MaskShape.ARCH, UiR.drawable.gt_arch, "Arch"),
+            Triple(MaskShape.POLYGON, UiR.drawable.gt_pentagon, "Polygon"),
+            Triple(MaskShape.HEXAGON, UiR.drawable.gt_hexagon, "Hexagon"),
+            Triple(MaskShape.STAR, UiR.drawable.gt_star, "Star"),
+            Triple(MaskShape.HEART, UiR.drawable.gt_favorite, "Heart"),
+            Triple(MaskShape.SPEECH, UiR.drawable.gt_chat_bubble, "Bubble"),
+        ).forEach { (m, icon, label) ->
+            GtToggleButton(icon, label, img.mask == m) {
                 set { it.copy(mask = m, maskSides = if (m == MaskShape.POLYGON && it.mask != MaskShape.POLYGON) 6 else it.maskSides) }
-            }, label = { Text(label) })
+            }
         }
     }
     when (img.mask) {
@@ -355,8 +363,13 @@ fun ShadowPanel(project: Project, ids: List<String>, store: EditorStore) = Panel
         if (existing != null) RemoveButton("Remove shadow") { store.dispatch("Shadow", set(null)) }
     }
     SliderRow("Softness", shadow.blur, 0f..80f, { "${it.roundToInt()}" }, { live.update(set(shadow.copy(blur = it))) }, live::finish)
-    SliderRow("Distance", shadow.offset.y, -60f..60f, { "${it.roundToInt()}" },
-        { live.update(set(shadow.copy(offset = com.insula.gramtools.core.model.Vec2(shadow.offset.x, it)))) }, live::finish)
+    // Direction and distance, stored as an x/y offset.
+    val dist = kotlin.math.hypot(shadow.offset.x, shadow.offset.y)
+    val angle = shadowAngle(shadow.offset)
+    SliderRow("Distance", dist, 0f..80f, { "${it.roundToInt()}" },
+        { live.update(set(shadow.copy(offset = shadowOffset(it, angle)))) }, live::finish)
+    SliderRow("Angle", angle, 0f..360f, { "${it.roundToInt()}°" },
+        { live.update(set(shadow.copy(offset = shadowOffset(maxOf(dist, 1f), it)))) }, live::finish)
     ColorPicker(
         argb = shadow.color.argb,
         onChange = { live.update(set(shadow.copy(color = Color(it)))) },
@@ -452,4 +465,14 @@ fun BlurPanel(project: Project, ids: List<String>, store: EditorStore) = PanelSu
         }
         BlurType.SOFT -> Unit
     }
+}
+
+/** Shadow direction in degrees: 0 = right, 90 = down (Android's y points down). Straight down when there's no offset. */
+fun shadowAngle(o: com.insula.gramtools.core.model.Vec2): Float =
+    if (o.x == 0f && o.y == 0f) 90f
+    else ((Math.toDegrees(kotlin.math.atan2(o.y.toDouble(), o.x.toDouble())).toFloat() + 360f) % 360f)
+
+fun shadowOffset(distance: Float, angleDegrees: Float): com.insula.gramtools.core.model.Vec2 {
+    val r = Math.toRadians(angleDegrees.toDouble())
+    return com.insula.gramtools.core.model.Vec2((kotlin.math.cos(r) * distance).toFloat(), (kotlin.math.sin(r) * distance).toFloat())
 }

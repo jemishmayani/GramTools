@@ -99,6 +99,20 @@ fun FillEditor(fill: Fill, onDrag: (Fill) -> Unit, onDragEnd: () -> Unit, onSet:
                 FilterChip(selected = kind == k, onClick = { if (k != kind) onSet(build(k, stops, fill)) }, label = { Text(k.label) })
             }
         }
+        // Ready-made gradients: one tap applies them (a solid fill becomes a linear gradient).
+        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            GradientPresets.forEach { (name, colors) ->
+                val presetStops = colors.mapIndexed { i, c -> GradientStop(i / (colors.size - 1f), Color.fromHex(c)) }
+                Box(
+                    Modifier.size(width = 44.dp, height = 28.dp).clip(RoundedCornerShape(8.dp))
+                        .background(Brush.horizontalGradient(presetStops.map { UiColor(it.color.argb) }))
+                        .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(8.dp))
+                        .clickable(onClickLabel = name) {
+                            onSet(if (kind == FillKind.SOLID) build(FillKind.LINEAR, presetStops, fill) else fill.withStops(presetStops))
+                        },
+                )
+            }
+        }
         if (kind != FillKind.SOLID) {
             // Preview of the gradient, then its color stops: tap one to edit it.
             Box(
@@ -124,6 +138,11 @@ fun FillEditor(fill: Fill, onDrag: (Fill) -> Unit, onDragEnd: () -> Unit, onSet:
                     onSet(fill.withStops(stops.filterIndexed { i, _ -> i != selected }))
                     selected = (selected - 1).coerceAtLeast(0)
                 }, enabled = stops.size > 2) { Text("Remove") }
+                TextButton(onClick = {
+                    // Reverse: the colors swap ends, each stop mirrored across the gradient.
+                    onSet(fill.withStops(stops.map { it.copy(offset = 1f - it.offset) }.reversed()))
+                    selected = stops.lastIndex - selected
+                }) { Text("Reverse") }
             }
             // Stop position, kept between its neighbors so stops stay in order.
             val lo = stops.getOrNull(selected - 1)?.offset ?: 0f
@@ -158,3 +177,19 @@ fun com.insula.gramtools.core.model.TextBackground.withPaint(f: Fill) =
 
 fun com.insula.gramtools.core.model.TextHighlight.withPaint(f: Fill) =
     if (f is Fill.Solid) copy(color = f.color, fill = null) else copy(fill = f)
+
+/** Gradient presets shown in every fill editor: name to colors (start → end). */
+val GradientPresets: List<Pair<String, List<String>>> = listOf(
+    "Sunset" to listOf("#FFFF5F6D", "#FFFFC371"),
+    "Ocean" to listOf("#FF2193B0", "#FF6DD5ED"),
+    "Violet" to listOf("#FF7F00FF", "#FFE100FF"),
+    "Mint" to listOf("#FF00B09B", "#FF96C93D"),
+    "Fire" to listOf("#FFF12711", "#FFF5AF19"),
+    "Sky" to listOf("#FF56CCF2", "#FF2F80ED"),
+    "Rose gold" to listOf("#FFB76E79", "#FFE8C1A0"),
+    "Insta" to listOf("#FFF58529", "#FFDD2A7B", "#FF8134AF", "#FF515BD4"),
+    "Night" to listOf("#FF0F2027", "#FF203A43", "#FF2C5364"),
+    "Peach" to listOf("#FFED4264", "#FFFFEDBC"),
+    "Lime" to listOf("#FF56AB2F", "#FFA8E063"),
+    "Mono" to listOf("#FF000000", "#FFFFFFFF"),
+)

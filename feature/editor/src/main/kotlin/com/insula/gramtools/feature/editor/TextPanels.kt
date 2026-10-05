@@ -172,8 +172,12 @@ fun TextShadowPanel(project: Project, ids: List<String>, store: EditorStore, mea
     val shadow = style.shadow ?: Shadow(Color.fromHex("#66000000"))
     RemoveRow("Shadow", style.shadow != null) { s.set { it.copy(shadow = null) } }
     SliderRow("Softness", shadow.blur, 0f..60f, { "${it.roundToInt()}" }, { v -> s.drag { it.copy(shadow = shadow.copy(blur = v)) } }, s::finish)
-    SliderRow("Distance", shadow.offset.y, -40f..40f, { "${it.roundToInt()}" },
-        { v -> s.drag { it.copy(shadow = shadow.copy(offset = Vec2(shadow.offset.x, v))) } }, s::finish)
+    val dist = kotlin.math.hypot(shadow.offset.x, shadow.offset.y)
+    val angle = shadowAngle(shadow.offset)
+    SliderRow("Distance", dist, 0f..60f, { "${it.roundToInt()}" },
+        { v -> s.drag { it.copy(shadow = shadow.copy(offset = shadowOffset(v, angle))) } }, s::finish)
+    SliderRow("Angle", angle, 0f..360f, { "${it.roundToInt()}°" },
+        { a -> s.drag { it.copy(shadow = shadow.copy(offset = shadowOffset(maxOf(dist, 1f), a))) } }, s::finish)
     ColorPicker(
         argb = shadow.color.argb,
         onChange = { c -> s.drag { it.copy(shadow = shadow.copy(color = Color(c))) } },

@@ -250,6 +250,8 @@ private fun ReadyContent(
                         Panel.ARRANGE -> ArrangePanel(vm::arrangeSelection)
                         Panel.ALIGN -> AlignPanel(ids.size, vm::alignSelection, vm::distributeSelection)
                         Panel.FRAME -> if (ids.size == 1) FramePanel(projectState.value, ids.single(), store)
+                        Panel.SIZE -> if (ids.size == 1) SizePanel(projectState.value, ids.single(), store, vm.measure)
+                        Panel.ROTATE -> if (ids.size == 1) RotatePanel(projectState.value, ids.single(), store)
                         Panel.MASK -> MaskPanel(projectState.value, ids, store)
                         Panel.FLIP -> FlipPanel(ids, store)
                         Panel.BLUR -> BlurPanel(projectState.value, ids, store)
@@ -324,7 +326,9 @@ private fun ReadyContent(
                             GtToggleButton(UiR.drawable.gt_align_horizontal_center, "Align", panel == Panel.ALIGN, onCheckedChange = toggle(Panel.ALIGN))
                             GtToggleButton(UiR.drawable.gt_flip_to_front, "Arrange", panel == Panel.ARRANGE, onCheckedChange = toggle(Panel.ARRANGE))
                             if (ids.size == 1) {
-                                GtToggleButton(UiR.drawable.gt_transform, "Position and size", panel == Panel.FRAME, onCheckedChange = toggle(Panel.FRAME))
+                                GtToggleButton(UiR.drawable.gt_open_with, "Position", panel == Panel.FRAME, onCheckedChange = toggle(Panel.FRAME))
+                                GtToggleButton(UiR.drawable.gt_aspect_ratio, "Size", panel == Panel.SIZE, onCheckedChange = toggle(Panel.SIZE))
+                                GtToggleButton(UiR.drawable.gt_rotate_right, "Rotate", panel == Panel.ROTATE, onCheckedChange = toggle(Panel.ROTATE))
                             }
                             if (ids.size >= 2) GtIconButton(UiR.drawable.gt_ad_group, "Group", vm::groupSelection)
                             if (kind == SelectionKind.GROUP) GtIconButton(UiR.drawable.gt_ad_group_off, "Ungroup", vm::ungroupSelection)
@@ -412,15 +416,15 @@ private fun hasRectangle(project: Project, selection: Set<String>) = selection.a
 
 private fun panelsFor(kind: SelectionKind): Set<Panel> = when (kind) {
     SelectionKind.NONE -> setOf(Panel.NONE, Panel.ADD, Panel.BACKGROUND, Panel.GUIDES)
-    SelectionKind.SHAPE -> setOf(Panel.NONE, Panel.FILL, Panel.CORNER, Panel.OPACITY, Panel.ARRANGE, Panel.ALIGN, Panel.FRAME, Panel.BORDER, Panel.SHADOW)
+    SelectionKind.SHAPE -> setOf(Panel.NONE, Panel.FILL, Panel.CORNER, Panel.OPACITY, Panel.ARRANGE, Panel.ALIGN, Panel.FRAME, Panel.SIZE, Panel.ROTATE, Panel.BORDER, Panel.SHADOW)
     SelectionKind.SHAPES -> setOf(Panel.NONE, Panel.FILL, Panel.CORNER, Panel.OPACITY, Panel.ARRANGE, Panel.ALIGN, Panel.BORDER, Panel.SHADOW)
-    SelectionKind.IMAGE -> setOf(Panel.NONE, Panel.MASK, Panel.FLIP, Panel.ADJUST, Panel.BLUR, Panel.BORDER, Panel.SHADOW, Panel.OPACITY, Panel.ARRANGE, Panel.ALIGN, Panel.FRAME)
+    SelectionKind.IMAGE -> setOf(Panel.NONE, Panel.MASK, Panel.FLIP, Panel.ADJUST, Panel.BLUR, Panel.BORDER, Panel.SHADOW, Panel.OPACITY, Panel.ARRANGE, Panel.ALIGN, Panel.FRAME, Panel.SIZE, Panel.ROTATE)
     SelectionKind.TEXT -> setOf(
         Panel.NONE, Panel.TEXT_FONT, Panel.TEXT_SIZE, Panel.TEXT_COLOR, Panel.TEXT_ALIGN, Panel.TEXT_SPACING, Panel.TEXT_OUTLINE,
         Panel.TEXT_SHADOW, Panel.TEXT_BACKGROUND, Panel.TEXT_HIGHLIGHT, Panel.TEXT_CURVE,
-        Panel.OPACITY, Panel.ARRANGE, Panel.ALIGN, Panel.FRAME,
+        Panel.OPACITY, Panel.ARRANGE, Panel.ALIGN, Panel.FRAME, Panel.SIZE, Panel.ROTATE,
     )
-    SelectionKind.GROUP -> setOf(Panel.NONE, Panel.OPACITY, Panel.ARRANGE, Panel.ALIGN, Panel.FRAME)
+    SelectionKind.GROUP -> setOf(Panel.NONE, Panel.OPACITY, Panel.ARRANGE, Panel.ALIGN, Panel.FRAME, Panel.SIZE, Panel.ROTATE)
     SelectionKind.MIXED -> setOf(Panel.NONE, Panel.OPACITY, Panel.ARRANGE, Panel.ALIGN)
 }
 
@@ -471,7 +475,7 @@ private val RulerSize = 20.dp
 private const val MAX_PICK = 20
 
 private enum class Panel {
-    NONE, ADD, BACKGROUND, GUIDES, FILL, CORNER, OPACITY, ARRANGE, ALIGN, FRAME, MASK, FLIP, ADJUST, BLUR, BORDER, SHADOW,
+    NONE, SIZE, ROTATE, ADD, BACKGROUND, GUIDES, FILL, CORNER, OPACITY, ARRANGE, ALIGN, FRAME, MASK, FLIP, ADJUST, BLUR, BORDER, SHADOW,
     TEXT_FONT, TEXT_SIZE, TEXT_COLOR, TEXT_ALIGN, TEXT_SPACING, TEXT_OUTLINE, TEXT_SHADOW, TEXT_BACKGROUND, TEXT_HIGHLIGHT, TEXT_CURVE,
 }
 
@@ -511,62 +515,122 @@ private fun FramePanel(project: Project, id: String, store: EditorStore) {
     val h = node.size.height * s.y
     val x = t.position.value.x - t.pivot.x * w
     val y = t.position.value.y - t.pivot.y * h
-    fun edit(c: com.insula.gramtools.core.editing.Command) = store.dispatch("Position", c)
-    var mode by rememberSaveable { mutableStateOf(NudgeMode.MOVE) }
     var step by rememberSaveable { mutableStateOf(1f) }
-    // Repeated taps on the same thing merge into one undo step (EditorStore's merge window).
-    fun nudge(dx: Int, dy: Int) {
-        val cur = store.project.value.findNode(id) ?: return
-        val ct = cur.transform
-        val cw = cur.size.width * ct.scale.value.x
-        val ch = cur.size.height * ct.scale.value.y
-        when (mode) {
-            NudgeMode.MOVE -> store.dispatch("Nudge", Edits.moveBy(listOf(id), Vec2(dx * step, dy * step)), id)
-            NudgeMode.SIZE -> store.dispatch(
-                "Nudge size",
-                Edits.setFrame(id, width = (cw + dx * step).coerceAtLeast(1f), height = (ch - dy * step).coerceAtLeast(1f)),
-                id,
-            )
-            NudgeMode.ROTATE -> store.dispatch("Nudge rotate", Edits.setFrame(id, rotation = ct.rotation.value + (dx - dy) * step), id)
-        }
-    }
     PanelSurface {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            NumberField("X", x, { edit(Edits.setFrame(id, x = it)) }, Modifier.weight(1f))
-            NumberField("Y", y, { edit(Edits.setFrame(id, y = it)) }, Modifier.weight(1f))
-            NumberField("W", w, { edit(Edits.setFrame(id, width = it)) }, Modifier.weight(1f))
-            NumberField("H", h, { edit(Edits.setFrame(id, height = it)) }, Modifier.weight(1f))
-            NumberField("°", t.rotation.value, { edit(Edits.setFrame(id, rotation = it)) }, Modifier.weight(1f), decimals = 1)
+            NumberField("X", x, { store.dispatch("Position", Edits.setFrame(id, x = it)) }, Modifier.weight(1f))
+            NumberField("Y", y, { store.dispatch("Position", Edits.setFrame(id, y = it)) }, Modifier.weight(1f))
         }
-        Row(Modifier.fillMaxWidth().padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    NudgeMode.entries.forEach { m ->
-                        androidx.compose.material3.FilterChip(selected = mode == m, onClick = { mode = m }, label = { Text(m.label) })
-                    }
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text(if (mode == NudgeMode.ROTATE) "Step °" else "Step px", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    listOf(1f, 5f, 10f, 50f).forEach { v ->
-                        androidx.compose.material3.FilterChip(selected = step == v, onClick = { step = v }, label = { Text("${v.toInt()}") })
-                    }
-                }
-            }
-            // Direction pad: tap to nudge, hold to repeat.
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                RepeatIconButton(UiR.drawable.gt_arrow_upward, if (mode == NudgeMode.SIZE) "Taller" else "Up") { nudge(0, -1) }
-                Row {
-                    RepeatIconButton(UiR.drawable.gt_chevron_left, if (mode == NudgeMode.SIZE) "Narrower" else "Left") { nudge(-1, 0) }
-                    Spacer(Modifier.size(44.dp))
-                    RepeatIconButton(UiR.drawable.gt_chevron_right, if (mode == NudgeMode.SIZE) "Wider" else "Right") { nudge(1, 0) }
-                }
-                RepeatIconButton(UiR.drawable.gt_arrow_downward, if (mode == NudgeMode.SIZE) "Shorter" else "Down") { nudge(0, 1) }
-            }
+        NudgeRow(step, listOf(1f, 5f, 10f, 50f), "Step px", { step = it }) { dx, dy ->
+            store.dispatch("Nudge", Edits.moveBy(listOf(id), Vec2(dx * step, dy * step)), id)
         }
     }
 }
 
-private enum class NudgeMode(val label: String) { MOVE("Move"), SIZE("Size"), ROTATE("Rotate") }
+/**
+ * Width and height. Text: the width sets where lines wrap and the height always follows the
+ * text. Others: W and H, with an optional proportion lock.
+ */
+@Composable
+private fun SizePanel(project: Project, id: String, store: EditorStore, measure: com.insula.gramtools.core.editing.TextHeight) {
+    val node = project.findNode(id) ?: return
+    val sc = node.transform.scale.value
+    val w = node.size.width * sc.x
+    val h = node.size.height * sc.y
+    var step by rememberSaveable { mutableStateOf(1f) }
+    var locked by rememberSaveable(id) { mutableStateOf((node as? com.insula.gramtools.core.model.ImageNode)?.aspectLocked ?: false) }
+    val isText = node is com.insula.gramtools.core.model.TextNode
+    fun setSize(newW: Float, newH: Float?) {
+        if (isText) {
+            store.dispatch("Size", com.insula.gramtools.core.editing.TextEdits.setWidth(id, newW, measure), id)
+            return
+        }
+        val ratio = if (w > 0f) h / w else 1f
+        val finalH = when {
+            locked && newH == null -> newW * ratio
+            locked && newH != null -> newH
+            else -> newH ?: h
+        }
+        val finalW = if (locked && newH != null) newH / ratio else newW
+        store.dispatch("Size", Edits.setFrame(id, width = finalW.coerceAtLeast(1f), height = finalH.coerceAtLeast(1f)), id)
+    }
+    PanelSurface {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            NumberField(if (isText) "Line width" else "W", w, { setSize(it, null) }, Modifier.weight(1f))
+            if (!isText) {
+                NumberField("H", h, { setSize(w, it) }, Modifier.weight(1f))
+                androidx.compose.material3.FilterChip(selected = locked, onClick = { locked = !locked }, label = { Text("Lock") })
+            }
+        }
+        if (isText) {
+            Text(
+                "The height follows the text. Change the text size with Size in the text tools.",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        NudgeRow(step, listOf(1f, 5f, 10f, 50f), "Step px", { step = it }) { dx, dy ->
+            val cur = store.project.value.findNode(id) ?: return@NudgeRow
+            val cs = cur.transform.scale.value
+            val cw = cur.size.width * cs.x
+            val ch = cur.size.height * cs.y
+            if (dx != 0) setSize(cw + dx * step, null) else if (!isText) setSize(cw, ch - dy * step)
+        }
+    }
+}
+
+/** Angle field and slider, quick turns, and fine steps. */
+@Composable
+private fun RotatePanel(project: Project, id: String, store: EditorStore) {
+    val node = project.findNode(id) ?: return
+    val angle = node.transform.rotation.value
+    var step by rememberSaveable { mutableStateOf(1f) }
+    fun set(a: Float) = store.dispatch("Rotate", Edits.setFrame(id, rotation = a), id)
+    val live = LiveEdit(store, "Rotate")
+    PanelSurface {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            NumberField("Angle °", angle, { set(it) }, Modifier.weight(1f), decimals = 1)
+            TextButton(onClick = { set(angle - 90f) }) { Text("−90°") }
+            TextButton(onClick = { set(0f) }) { Text("0°") }
+            TextButton(onClick = { set(angle + 90f) }) { Text("+90°") }
+        }
+        SliderRow("Angle", angle, -180f..180f, { "${it.roundToInt()}°" },
+            { a -> live.update(Edits.setFrame(id, rotation = a)) }, live::finish)
+        NudgeRow(step, listOf(1f, 5f, 15f, 45f), "Step °", { step = it }, horizontalOnly = true) { dx, _ ->
+            val cur = store.project.value.findNode(id) ?: return@NudgeRow
+            set(cur.transform.rotation.value + dx * step)
+        }
+    }
+}
+
+/** Step chips plus a direction pad (tap to nudge, hold to repeat). */
+@Composable
+private fun NudgeRow(
+    step: Float,
+    steps: List<Float>,
+    stepLabel: String,
+    onStep: (Float) -> Unit,
+    horizontalOnly: Boolean = false,
+    onNudge: (dx: Int, dy: Int) -> Unit,
+) {
+    Row(Modifier.fillMaxWidth().padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(stepLabel, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            steps.forEach { v ->
+                androidx.compose.material3.FilterChip(selected = step == v, onClick = { onStep(v) }, label = { Text("${v.toInt()}") })
+            }
+        }
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            if (!horizontalOnly) RepeatIconButton(UiR.drawable.gt_arrow_upward, "Up") { onNudge(0, -1) }
+            Row {
+                RepeatIconButton(UiR.drawable.gt_chevron_left, "Left") { onNudge(-1, 0) }
+                if (!horizontalOnly) Spacer(Modifier.size(44.dp))
+                RepeatIconButton(UiR.drawable.gt_chevron_right, "Right") { onNudge(1, 0) }
+            }
+            if (!horizontalOnly) RepeatIconButton(UiR.drawable.gt_arrow_downward, "Down") { onNudge(0, 1) }
+        }
+    }
+}
 
 /** Tap once to act; hold to repeat quickly (after a short pause), like PixelLab's arrows. */
 @Composable

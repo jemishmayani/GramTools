@@ -43,6 +43,21 @@ object TextEdits {
         p.updateNode(id) { n -> (n as? TextNode)?.let { remeasured(it.copy(text = text), measure) } ?: n }
     }
 
+    /** Sets a text layer's wrap width; the box height follows the text, keeping the top edge. */
+    fun setWidth(id: String, width: Float, measure: TextHeight) = Command { p ->
+        p.updateNode(id) { n ->
+            (n as? TextNode)?.let { t ->
+                val w = width.coerceAtLeast(8f)
+                val dx = (w - t.size.width) * t.transform.pivot.x * t.transform.scale.value.x
+                val shift = Affine.rotateDegrees(t.transform.rotation.value.toDouble()).mapVector(Vec2(dx, 0f))
+                remeasured(
+                    t.copy(size = Size(w, t.size.height), transform = t.transform.copy(position = t.transform.position.shiftedBy(shift))),
+                    measure,
+                )
+            } ?: n
+        }
+    }
+
     /** Applies [change] to the style of every selected text layer. */
     fun setStyle(ids: Collection<String>, measure: TextHeight, change: (TypeStyle) -> TypeStyle) = Command { p ->
         ids.fold(p) { acc, id ->
