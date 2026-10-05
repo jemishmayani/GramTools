@@ -130,6 +130,7 @@ class DocumentRenderer {
         interactive: Boolean = false,
     ) {
         this.project = project
+        images?.beginFrame()
         this.pixelScale = if (quality == RenderQuality.EXPORT) maxOf(pixelScale, 1f) else pixelScale
         this.interactive = interactive && quality != RenderQuality.EXPORT
         val count = canvas.save()
@@ -184,6 +185,13 @@ class DocumentRenderer {
         canvas.clipPath(maskPath(node.mask, w, h, node.cornerRadius, maskPath))
         val asset = project?.assets?.get(node.assetId)
         val px = pixelScale * scale
+        bounds.set(0f, 0f, w, h)
+        @Suppress("DEPRECATION") // the EdgeType overload is the one available on Android 8+
+        if (canvas.quickReject(bounds, Canvas.EdgeType.AA)) {
+            // Entirely off screen: don't load it or spend this frame's photo memory on it.
+            canvas.restoreToCount(count)
+            return
+        }
         val bitmap = asset?.let {
             images?.bitmap(it, (w * px / node.crop.width).toInt(), (h * px / node.crop.height).toInt())
         }

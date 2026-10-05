@@ -19,6 +19,9 @@ interface ImageSource {
      * while that loads, or null if nothing is available yet.
      */
     fun bitmap(asset: Asset, minWidth: Int, minHeight: Int): Bitmap?
+
+    /** Called once at the start of every rendered frame. */
+    fun beginFrame() {}
 }
 
 /** Memory cache keyed by file and reduction, measured in kilobytes. */
@@ -57,8 +60,24 @@ class AsyncImageCache(private val assetsDir: File, private val scope: CoroutineS
     private val _version = MutableStateFlow(0)
     val version: StateFlow<Int> = _version.asStateFlow()
 
+    /**
+     * Memory already promised to photos drawn earlier in the current frame (KB). Each frame shares
+     * one budget, smaller than the cache, so the photos on screen always fit together. Otherwise
+     * each finished decode would push another visible photo out, which reloads and pushes out the
+     * next: an endless loop that made photos flash between grey and sharp.
+     */
+    private var frameUsedKb = 0L
+    private val frameBudgetKb: Long get() = cache.maxSize() * 6L / 10L
+
+    override fun beginFrame() {
+        frameUsedKb = 0
+    }
+
     override fun bitmap(asset: Asset, minWidth: Int, minHeight: Int): Bitmap? {
-        val sample = ImageDecoding.sampleSize(asset.width, asset.height, minWidth, minHeight, ImageDecoding.PREVIEW_MAX_PIXELS)
+        var sample = ImageDecoding.sampleSize(asset.width, asset.height, minWidth, minHeight, ImageDecoding.PREVIEW_MAX_PIXELS)
+        // Too many large photos at once: show this one a little softer rather than thrash the cache.
+        while (frameUsedKb + kbAt(asset, sample) > frameBudgetKb && sample < 64) sample *= 2
+        frameUsedKb += kbAt(asset, sample)
         cache.get(key(asset.fileName, sample))?.let { return it }
         request(asset.fileName, sample)
         // Meanwhile, any other size of the same photo (sharper or blurrier) beats a placeholder.
@@ -69,6 +88,9 @@ class AsyncImageCache(private val assetsDir: File, private val scope: CoroutineS
         }
         return null
     }
+
+    private fun kbAt(asset: Asset, sample: Int): Long =
+        (asset.width / sample).toLong() * (asset.height / sample) * 4L / 1024L
 
     private fun request(fileName: String, sample: Int) {
         val k = key(fileName, sample)
