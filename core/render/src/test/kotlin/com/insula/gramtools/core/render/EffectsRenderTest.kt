@@ -105,7 +105,7 @@ class EffectsRenderTest {
         val asset = Asset("a", AssetType.IMAGE, "a.png", "a", 100, 100)
         val source = object : ImageSource { override fun bitmap(asset: Asset, minWidth: Int, minHeight: Int) = photo }
         val img = ImageNode(
-            id = "i", size = Size(100f, 100f), assetId = "a", adjust = Adjustments(blur = 10f),
+            id = "i", size = Size(100f, 100f), assetId = "a", blur = com.insula.gramtools.core.model.BlurEffect(amount = 10f),
             transform = Transform(position = Animatable(Vec2(50f, 50f))),
         )
         val bmp = render(project(img, assets = mapOf("a" to asset)), source)

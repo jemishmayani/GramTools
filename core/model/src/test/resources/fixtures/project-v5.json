@@ -287,8 +287,7 @@
         "brightness": 0.25,
         "contrast": -0.5,
         "saturation": 0.5,
-        "warmth": 0.25,
-        "blur": 8.0
+        "warmth": 0.25
       },
       "border": {
         "width": 6.0,
@@ -304,7 +303,16 @@
           "y": 12.0
         }
       },
-      "blur": null,
+      "blur": {
+        "type": "SOFT",
+        "amount": 8.0,
+        "angle": 0.0,
+        "center": {
+          "x": 0.5,
+          "y": 0.5
+        },
+        "focusSize": 0.3
+      },
       "maskSides": 5,
       "maskInner": 0.45,
       "aspectLocked": false

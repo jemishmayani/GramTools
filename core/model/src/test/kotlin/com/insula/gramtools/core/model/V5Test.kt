@@ -18,12 +18,13 @@ class V5Test {
         ) as JsonObject
         val v5 = moveImageBlur(v4).jsonObject
         val first = v5["layers"]!!.jsonArray[0].jsonObject
-        assertEquals(0f, first["adjust"]!!.jsonObject["blur"]!!.jsonPrimitive.float)
+        assertTrue("blur" !in first["adjust"]!!.jsonObject) // the old field is removed
         assertEquals(0.2f, first["adjust"]!!.jsonObject["brightness"]!!.jsonPrimitive.float)
         assertEquals("SOFT", first["blur"]!!.jsonObject["type"]!!.jsonPrimitive.content)
         assertEquals(12f, first["blur"]!!.jsonObject["amount"]!!.jsonPrimitive.float)
-        // No blur: nothing added.
+        // No blur: nothing added, and the old field is still removed.
         assertTrue("blur" !in v5["layers"]!!.jsonArray[1].jsonObject)
+        assertTrue("blur" !in v5["layers"]!!.jsonArray[1].jsonObject["adjust"]!!.jsonObject)
     }
 
     @Test

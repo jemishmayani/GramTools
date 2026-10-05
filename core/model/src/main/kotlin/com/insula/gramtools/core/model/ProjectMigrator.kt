@@ -60,22 +60,28 @@ class ProjectMigrator(
     }
 }
 
-/** v4 → v5: image layers' `adjust.blur` moves into a `blur` effect (SOFT, same amount). */
+/**
+ * v4 → v5: image layers' `adjust.blur` becomes the separate `blur` effect (SOFT, same amount).
+ * The old field is removed from every layer, so nothing is left that no longer draws.
+ */
 internal fun moveImageBlur(e: JsonElement): JsonElement = when (e) {
     is JsonArray -> JsonArray(e.map(::moveImageBlur))
     is JsonObject -> {
         val walked = JsonObject(e.mapValues { (_, v) -> moveImageBlur(v) })
         val adjust = walked["adjust"] as? JsonObject
-        val amount = (adjust?.get("blur") as? JsonPrimitive)?.content?.toFloatOrNull() ?: 0f
-        if ((walked["type"] as? JsonPrimitive)?.content == "image" && adjust != null && amount > 0f) {
-            JsonObject(
-                walked + mapOf(
-                    "adjust" to JsonObject(adjust + ("blur" to JsonPrimitive(0f))),
-                    "blur" to JsonObject(mapOf("type" to JsonPrimitive("SOFT"), "amount" to JsonPrimitive(amount))),
-                ),
-            )
-        } else {
+        if (adjust == null || "blur" !in adjust) {
             walked
+        } else {
+            val amount = (adjust["blur"] as? JsonPrimitive)?.content?.toFloatOrNull() ?: 0f
+            val withoutOld = walked + ("adjust" to JsonObject(adjust - "blur"))
+            val isImage = (walked["type"] as? JsonPrimitive)?.content == "image"
+            JsonObject(
+                if (isImage && amount > 0f) {
+                    withoutOld + ("blur" to JsonObject(mapOf("type" to JsonPrimitive("SOFT"), "amount" to JsonPrimitive(amount))))
+                } else {
+                    withoutOld
+                },
+            )
         }
     }
     else -> e

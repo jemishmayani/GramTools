@@ -45,15 +45,12 @@ data class Adjustments(
     val contrast: Float = 0f,
     val saturation: Float = 0f,
     val warmth: Float = 0f,
-    /** Blur radius in artboard pixels. */
-    val blur: Float = 0f,
 ) {
     init {
         listOf(brightness, contrast, saturation, warmth).forEach { require(it in -1f..1f) { "Adjustment out of range: $it" } }
-        require(blur >= 0f) { "Blur cannot be negative" }
     }
 
-    /** True when only blur (or nothing) is set, so no color matrix is needed. */
+    /** True when nothing is set, so no color matrix is needed. (Blur is its own effect since v5.) */
     val isNeutralColor: Boolean get() = brightness == 0f && contrast == 0f && saturation == 0f && warmth == 0f
 }
 
