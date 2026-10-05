@@ -58,8 +58,6 @@ class ProjectMigrator(
             ),
         )
     }
-
-    }
 }
 
 /** v4 → v5: image layers' `adjust.blur` moves into a `blur` effect (SOFT, same amount). */
