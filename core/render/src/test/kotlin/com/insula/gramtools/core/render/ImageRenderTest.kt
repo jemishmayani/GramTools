@@ -29,6 +29,7 @@ import java.io.File
 import kotlin.math.abs
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNull
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 
@@ -144,5 +145,26 @@ class ImageRenderTest {
         val small = assertNotNull(SyncImageSource(dir).bitmap(asset, 40, 40))
         assertEquals(50, small.width) // 100 / 2 still covers 40
         assertPixel(render(project(image()), SyncImageSource(dir)), 80, 50, blue)
+    }
+
+    @Test
+    fun previewsAreCappedForHugePhotos() {
+        // A 50 MP phone photo shown large must not be decoded at full size (about 200 MB).
+        val sample = ImageDecoding.sampleSize(8160, 6120, 8160, 6120, ImageDecoding.PREVIEW_MAX_PIXELS)
+        assertEquals(4, sample)
+        assertTrue((8160L / sample) * (6120L / sample) <= ImageDecoding.PREVIEW_MAX_PIXELS)
+        // Small requests are unaffected by the cap.
+        assertEquals(8, ImageDecoding.sampleSize(8160, 6120, 900, 700, ImageDecoding.PREVIEW_MAX_PIXELS))
+    }
+
+    @Test
+    fun unreadablePhotoIsNotRetriedForever() {
+        val dir = tmp.newFolder("empty")
+        val cache = AsyncImageCache(dir, kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob()))
+        repeat(3) {
+            assertNull(cache.bitmap(asset, 40, 40)) // file is missing
+            Thread.sleep(200)
+        }
+        assertEquals(0, cache.version.value) // no redraw loop
     }
 }

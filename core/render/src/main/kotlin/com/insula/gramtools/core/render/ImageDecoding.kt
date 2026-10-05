@@ -27,13 +27,22 @@ object ImageDecoding {
     private fun swapsAxes(o: Int) = o == ExifInterface.ORIENTATION_ROTATE_90 || o == ExifInterface.ORIENTATION_ROTATE_270 ||
         o == ExifInterface.ORIENTATION_TRANSPOSE || o == ExifInterface.ORIENTATION_TRANSVERSE
 
+    /** Editor previews never exceed about 4 megapixels (2048 × 2048), whatever the photo's size. */
+    const val PREVIEW_MAX_PIXELS = 2048L * 2048L
+
+    /** Thumbnails and export never exceed about 16.8 megapixels (4096 × 4096). */
+    const val FULL_MAX_PIXELS = 4096L * 4096L
+
     /**
      * Largest power-of-two reduction that still leaves the upright image at least
-     * [minWidth] × [minHeight]. 1 means full size.
+     * [minWidth] × [minHeight], then reduced further until it has at most [maxPixels].
+     * The cap keeps a 50-megapixel photo from ever being decoded at full size for a preview.
+     * 1 means full size.
      */
-    fun sampleSize(width: Int, height: Int, minWidth: Int, minHeight: Int): Int {
+    fun sampleSize(width: Int, height: Int, minWidth: Int, minHeight: Int, maxPixels: Long = Long.MAX_VALUE): Int {
         var sample = 1
         while (width / (sample * 2) >= minWidth.coerceAtLeast(1) && height / (sample * 2) >= minHeight.coerceAtLeast(1)) sample *= 2
+        while ((width / sample).toLong() * (height / sample) > maxPixels && sample < 1024) sample *= 2
         return sample
     }
 

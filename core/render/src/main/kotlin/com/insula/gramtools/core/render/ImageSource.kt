@@ -21,19 +21,22 @@ interface ImageSource {
     fun bitmap(asset: Asset, minWidth: Int, minHeight: Int): Bitmap?
 }
 
-/** Memory cache keyed by file and reduction, capped at one eighth of the app's memory. */
-private class BitmapLru : LruCache<String, Bitmap>((Runtime.getRuntime().maxMemory() / 8 / 1024).toInt()) {
+/** Memory cache keyed by file and reduction, measured in kilobytes. */
+private class BitmapLru(maxKb: Int) : LruCache<String, Bitmap>(maxKb) {
     override fun sizeOf(key: String, value: Bitmap) = value.byteCount / 1024
 }
+
+/** A share of the app's memory limit, in kilobytes. Bitmap pixels live outside the Java heap on Android 8+. */
+private fun memoryShareKb(divisor: Int) = (Runtime.getRuntime().maxMemory() / divisor / 1024).toInt()
 
 private fun key(fileName: String, sample: Int) = "$fileName@$sample"
 
 /** Decodes on the calling thread. For thumbnails and export, which run in the background. */
 class SyncImageSource(private val assetsDir: File) : ImageSource {
-    private val cache = BitmapLru()
+    private val cache = BitmapLru(memoryShareKb(8))
 
     override fun bitmap(asset: Asset, minWidth: Int, minHeight: Int): Bitmap? {
-        val sample = ImageDecoding.sampleSize(asset.width, asset.height, minWidth, minHeight)
+        val sample = ImageDecoding.sampleSize(asset.width, asset.height, minWidth, minHeight, ImageDecoding.FULL_MAX_PIXELS)
         val k = key(asset.fileName, sample)
         return cache.get(k) ?: ImageDecoding.decode(File(assetsDir, asset.fileName), sample)?.also { cache.put(k, it) }
     }
@@ -46,19 +49,21 @@ class SyncImageSource(private val assetsDir: File) : ImageSource {
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class AsyncImageCache(private val assetsDir: File, private val scope: CoroutineScope) : ImageSource {
-    private val cache = BitmapLru()
+    private val cache = BitmapLru(memoryShareKb(4))
     private val inFlight = mutableSetOf<String>()
+    /** Sizes that can't be decoded or kept. Never retried, so a bad photo can't cause endless decoding. */
+    private val failed = mutableSetOf<String>()
     private val decoder = Dispatchers.IO.limitedParallelism(2)
     private val _version = MutableStateFlow(0)
     val version: StateFlow<Int> = _version.asStateFlow()
 
     override fun bitmap(asset: Asset, minWidth: Int, minHeight: Int): Bitmap? {
-        val sample = ImageDecoding.sampleSize(asset.width, asset.height, minWidth, minHeight)
+        val sample = ImageDecoding.sampleSize(asset.width, asset.height, minWidth, minHeight, ImageDecoding.PREVIEW_MAX_PIXELS)
         cache.get(key(asset.fileName, sample))?.let { return it }
         request(asset.fileName, sample)
         // Meanwhile, any other size of the same photo (sharper or blurrier) beats a placeholder.
         var s = 1
-        while (s <= 256) {
+        while (s <= 1024) {
             cache.get(key(asset.fileName, s))?.let { return it }
             s *= 2
         }
@@ -67,15 +72,33 @@ class AsyncImageCache(private val assetsDir: File, private val scope: CoroutineS
 
     private fun request(fileName: String, sample: Int) {
         val k = key(fileName, sample)
-        synchronized(inFlight) { if (!inFlight.add(k)) return }
+        synchronized(inFlight) {
+            if (k in failed || !inFlight.add(k)) return
+        }
         scope.launch(decoder) {
+            var stored = false
             try {
-                ImageDecoding.decode(File(assetsDir, fileName), sample)?.let { cache.put(k, it) }
+                val bitmap = ImageDecoding.decode(File(assetsDir, fileName), sample)
+                when {
+                    bitmap == null -> synchronized(inFlight) { failed += k }
+                    // Too big to keep: an LruCache drops it immediately. Use a smaller size instead.
+                    bitmap.byteCount / 1024 > cache.maxSize() / 2 -> {
+                        synchronized(inFlight) { failed += k }
+                        if (sample < 1024) request(fileName, sample * 2)
+                    }
+                    else -> {
+                        cache.put(k, bitmap)
+                        stored = true
+                    }
+                }
             } catch (_: OutOfMemoryError) {
                 cache.evictAll()
+                synchronized(inFlight) { failed += k }
+                if (sample < 1024) request(fileName, sample * 2)
             } finally {
                 synchronized(inFlight) { inFlight.remove(k) }
-                _version.value++
+                // Redraw only when there is something new to show, so failures can't cause a redraw loop.
+                if (stored) _version.value++
             }
         }
     }
