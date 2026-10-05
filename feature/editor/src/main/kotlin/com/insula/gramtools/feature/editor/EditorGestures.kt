@@ -2,6 +2,10 @@ package com.insula.gramtools.feature.editor
 
 import androidx.compose.ui.geometry.Offset
 import com.insula.gramtools.core.editing.Command
+import com.insula.gramtools.core.editing.CropMath
+import com.insula.gramtools.core.editing.ImageEdits
+import com.insula.gramtools.core.editing.geometry.localToArtboard
+import com.insula.gramtools.core.model.ImageNode
 import com.insula.gramtools.core.editing.Edits
 import com.insula.gramtools.core.editing.EditorStore
 import com.insula.gramtools.core.editing.SnapLine
@@ -51,7 +55,10 @@ class EditorGestures(
 
     // --- Taps ---
 
+    private val cropping: String? get() = vm.cropTarget.value
+
     override fun onTap(position: Offset) {
+        if (cropping != null) return
         val path = hit(position)
         val selection = project.liveSelection(store.selection.value)
         if (vm.multiSelect.value) {
@@ -65,6 +72,7 @@ class EditorGestures(
     }
 
     override fun onDoubleTap(position: Offset) {
+        if (cropping != null) return
         val path = hit(position)
         when {
             path == null -> vm.toggleFitAndActualSize(Vec2(position.x, position.y))
@@ -74,19 +82,34 @@ class EditorGestures(
     }
 
     override fun onLongPress(position: Offset) {
+        if (cropping != null) return
         val path = hit(position) ?: return
         val selection = project.liveSelection(store.selection.value)
         if (path.none { it.id in selection }) store.setSelection(setOf(path.first().id))
         onLongPressObject(position)
     }
 
-    override fun onTransform(centroid: Offset, pan: Offset, zoom: Float) =
-        vm.transformViewport(Vec2(centroid.x, centroid.y), pan.x, pan.y, zoom)
+    override fun onTransform(centroid: Offset, pan: Offset, zoom: Float) {
+        val id = cropping
+        if (id == null) {
+            vm.transformViewport(Vec2(centroid.x, centroid.y), pan.x, pan.y, zoom)
+            return
+        }
+        // Crop mode: pinch scales the photo inside its frame, two-finger drag moves it.
+        val v = viewport ?: return
+        val node = project.findNode(id) as? ImageNode ?: return
+        val local = project.localToArtboard(id)?.invert()?.mapVector(Vec2(pan.x / v.zoom, pan.y / v.zoom)) ?: return
+        val dx = if (node.flipX) -local.x else local.x
+        val dy = if (node.flipY) -local.y else local.y
+        val crop = CropMath.zoom(CropMath.pan(node.crop, node.size.width, node.size.height, dx, dy), zoom)
+        store.update(ImageEdits.update(listOf(id)) { it.copy(crop = crop) })
+    }
 
     // --- Drags ---
 
     override fun onDragStart(position: Offset): DragSession? {
         val v = viewport ?: return null
+        cropping?.let { return CropPanSession(it, position) }
         val selection = project.liveSelection(store.selection.value)
 
         if (selection.size == 1) {
@@ -225,6 +248,25 @@ class EditorGestures(
         }
 
         override fun onCancel() = vm.setVisuals(GestureVisuals.None)
+    }
+
+    /** Moves the photo inside its fixed frame. Runs inside crop mode's own transaction. */
+    private inner class CropPanSession(private val id: String, private val start: Offset) : DragSession {
+        private val startNode = project.findNode(id) as? ImageNode
+        private val toLocal = project.localToArtboard(id)?.invert()
+
+        override fun onDrag(position: Offset) {
+            val v = viewport ?: return
+            val node = startNode ?: return
+            val m = toLocal ?: return
+            val local = m.mapVector(Vec2((position.x - start.x) / v.zoom, (position.y - start.y) / v.zoom))
+            val dx = if (node.flipX) -local.x else local.x
+            val dy = if (node.flipY) -local.y else local.y
+            val crop = CropMath.pan(node.crop, node.size.width, node.size.height, dx, dy)
+            store.update(ImageEdits.update(listOf(id)) { it.copy(crop = crop) })
+        }
+        override fun onEnd() = Unit
+        override fun onCancel() = Unit
     }
 
     private inner class PanSession(private var last: Offset) : DragSession {

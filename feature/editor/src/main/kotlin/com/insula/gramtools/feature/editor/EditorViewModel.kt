@@ -150,6 +150,86 @@ class EditorViewModel(
 
     // --- Photos ---
 
+    // --- Crop mode (one transaction: Done commits, Cancel restores) ---
+
+    private val _cropTarget = MutableStateFlow<String?>(null)
+    val cropTarget: StateFlow<String?> = _cropTarget.asStateFlow()
+
+    fun beginCrop(id: String) {
+        val st = store ?: return
+        if (_cropTarget.value != null || st.isInTransaction) return
+        st.beginTransaction("Crop", id)
+        _cropTarget.value = id
+    }
+
+    fun finishCrop(apply: Boolean) {
+        val st = store ?: return
+        _cropTarget.value ?: return
+        if (st.isInTransaction) { if (apply) st.commit() else st.cancel() }
+        _cropTarget.value = null
+    }
+
+    /** Reshapes the crop frame: null means the photo's own proportions. */
+    fun cropAspect(aspect: Float?) {
+        val st = store ?: return
+        val id = _cropTarget.value ?: return
+        val node = st.project.value.findNode(id) as? com.insula.gramtools.core.model.ImageNode ?: return
+        val asset = st.project.value.assets[node.assetId] ?: return
+        val r = aspect ?: (asset.width.toFloat() / asset.height)
+        st.update(com.insula.gramtools.core.editing.Command { p ->
+            com.insula.gramtools.core.editing.ImageEdits.update(listOf(id)) { com.insula.gramtools.core.editing.CropMath.reframe(it, asset, r) }.apply(p)
+        })
+    }
+
+    /** Replaces the selected image's photo, keeping frame, mask and effects. */
+    fun replaceImage(uri: android.net.Uri, resolver: android.content.ContentResolver) {
+        val st = store ?: return
+        val id = selected().singleOrNull() ?: return
+        viewModelScope.launch {
+            val asset = importAssets(listOf(uri), resolver).firstOrNull() ?: return@launch
+            st.dispatch("Replace image", com.insula.gramtools.core.editing.ImageEdits.replace(id, asset))
+        }
+    }
+
+    fun setBackgroundImage(uri: android.net.Uri, resolver: android.content.ContentResolver) {
+        val st = store ?: return
+        viewModelScope.launch {
+            val asset = importAssets(listOf(uri), resolver).firstOrNull() ?: return@launch
+            st.dispatch("Background", com.insula.gramtools.core.editing.ImageEdits.setBackgroundImage(asset))
+        }
+    }
+
+    fun useAsBackground() {
+        val st = store ?: return
+        val id = selected().singleOrNull() ?: return
+        st.dispatch("Background", com.insula.gramtools.core.editing.ImageEdits.useAsBackground(id))
+    }
+
+    /** Copies photos into the project; failures are skipped with a notice. */
+    private suspend fun importAssets(uris: List<android.net.Uri>, resolver: android.content.ContentResolver, deleteAfter: java.io.File? = null): List<com.insula.gramtools.core.model.Asset> {
+        val dir = storage.assetsDir(projectId)
+        val results = withContext(Dispatchers.IO) {
+            uris.map { uri ->
+                runCatching {
+                    val stored = resolver.openInputStream(uri)?.use { com.insula.gramtools.core.storage.AssetStore.import(it, dir) }
+                        ?: throw java.io.IOException("Can't open photo")
+                    if (stored.format == com.insula.gramtools.core.storage.ImageFormat.HEIF && android.os.Build.VERSION.SDK_INT < 28) {
+                        throw com.insula.gramtools.core.storage.UnsupportedImageException("HEIC needs Android 9")
+                    }
+                    val info = com.insula.gramtools.core.render.ImageDecoding.probe(java.io.File(dir, stored.fileName))
+                        ?: throw com.insula.gramtools.core.storage.UnsupportedImageException("Unreadable photo")
+                    com.insula.gramtools.core.model.Asset(
+                        id = stored.sha256, type = com.insula.gramtools.core.model.AssetType.IMAGE,
+                        fileName = stored.fileName, sha256 = stored.sha256, width = info.width, height = info.height,
+                    )
+                }
+            }.also { deleteAfter?.delete() }
+        }
+        val failed = results.count { it.isFailure }
+        if (failed > 0) _notice.value = if (failed == 1) "1 photo couldn't be added" else "$failed photos couldn't be added"
+        return results.mapNotNull { it.getOrNull() }
+    }
+
     /**
      * Copies picked photos into the project and adds them as image layers in the visible area.
      * Unsupported or unreadable files are skipped with a notice.
@@ -158,32 +238,12 @@ class EditorViewModel(
         val st = store ?: return
         if (uris.isEmpty()) return
         viewModelScope.launch {
-            val dir = storage.assetsDir(projectId)
-            val results = withContext(Dispatchers.IO) {
-                uris.map { uri ->
-                    runCatching {
-                        val stored = resolver.openInputStream(uri)?.use { com.insula.gramtools.core.storage.AssetStore.import(it, dir) }
-                            ?: throw java.io.IOException("Can't open photo")
-                        if (stored.format == com.insula.gramtools.core.storage.ImageFormat.HEIF && android.os.Build.VERSION.SDK_INT < 28) {
-                            throw com.insula.gramtools.core.storage.UnsupportedImageException("HEIC needs Android 9")
-                        }
-                        val info = com.insula.gramtools.core.render.ImageDecoding.probe(java.io.File(dir, stored.fileName))
-                            ?: throw com.insula.gramtools.core.storage.UnsupportedImageException("Unreadable photo")
-                        com.insula.gramtools.core.model.Asset(
-                            id = stored.sha256, type = com.insula.gramtools.core.model.AssetType.IMAGE,
-                            fileName = stored.fileName, sha256 = stored.sha256, width = info.width, height = info.height,
-                        )
-                    }
-                }.also { deleteAfter?.delete() }
-            }
-            val assets = results.mapNotNull { it.getOrNull() }
-            val failed = results.size - assets.size
+            val assets = importAssets(uris, resolver, deleteAfter)
             if (assets.isNotEmpty()) {
                 val ids = assets.map { com.insula.gramtools.core.model.newId() }
                 st.dispatch(if (assets.size == 1) "Add image" else "Add images", com.insula.gramtools.core.editing.Edits.addImages(assets, visibleSlideArea(st.project.value), ids))
                 st.setSelection(ids.toSet())
             }
-            if (failed > 0) _notice.value = if (failed == 1) "1 photo couldn't be added" else "$failed photos couldn't be added"
         }
     }
 

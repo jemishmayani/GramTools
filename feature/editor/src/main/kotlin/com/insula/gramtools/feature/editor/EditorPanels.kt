@@ -133,7 +133,7 @@ private enum class BgMode(val label: String) { SOLID("Solid"), LINEAR("Linear"),
 
 /** Canvas background: solid, linear or radial gradient (two colors). */
 @Composable
-fun BackgroundPanel(project: Project, store: EditorStore) = PanelSurface {
+fun BackgroundPanel(project: Project, store: EditorStore, onPickImage: () -> Unit) = PanelSurface {
     val bg = project.background
     val mode = when (bg) {
         is Fill.LinearGradient -> BgMode.LINEAR
@@ -162,8 +162,21 @@ fun BackgroundPanel(project: Project, store: EditorStore) = PanelSurface {
 
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
         BgMode.entries.forEach { m ->
-            FilterChip(selected = m == mode, onClick = { store.dispatch("Background", Edits.setBackground(build(m, colors, angle))) }, label = { Text(m.label) })
+            FilterChip(selected = m == mode && bg !is Fill.ImageFill, onClick = { store.dispatch("Background", Edits.setBackground(build(m, colors, angle))) }, label = { Text(m.label) })
         }
+        FilterChip(selected = bg is Fill.ImageFill, onClick = onPickImage, label = { Text("Photo") })
+    }
+    if (bg is Fill.ImageFill) {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FilterChip(selected = bg.fit == com.insula.gramtools.core.model.ImageFit.COVER, onClick = {
+                store.dispatch("Background", Edits.setBackground(bg.copy(fit = com.insula.gramtools.core.model.ImageFit.COVER)))
+            }, label = { Text("Fill") })
+            FilterChip(selected = bg.fit == com.insula.gramtools.core.model.ImageFit.CONTAIN, onClick = {
+                store.dispatch("Background", Edits.setBackground(bg.copy(fit = com.insula.gramtools.core.model.ImageFit.CONTAIN)))
+            }, label = { Text("Fit") })
+        }
+        SliderRow("Blur", bg.blurRadius, 0f..120f, { "${it.roundToInt()}" }, { live.update(Edits.setBackground(bg.copy(blurRadius = it))) }, live::finish)
+        return@PanelSurface
     }
     if (mode != BgMode.SOLID) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -209,5 +222,139 @@ fun AlignPanel(count: Int, onAlign: (com.insula.gramtools.core.editing.Alignment
             GtIconButton(UiR.drawable.gt_horizontal_distribute, "Distribute horizontally", { onDistribute(com.insula.gramtools.core.editing.Axis.HORIZONTAL) })
             GtIconButton(UiR.drawable.gt_vertical_distribute, "Distribute vertically", { onDistribute(com.insula.gramtools.core.editing.Axis.VERTICAL) })
         }
+    }
+}
+
+// --- Phase 2: image and effect panels ---
+
+private fun Project.image(ids: List<String>) = ids.firstNotNullOfOrNull { findNode(it) as? com.insula.gramtools.core.model.ImageNode }
+
+@Composable
+fun MaskPanel(project: Project, ids: List<String>, store: EditorStore) = PanelSurface {
+    val img = project.image(ids) ?: return@PanelSurface
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        listOf(
+            com.insula.gramtools.core.model.MaskShape.RECT to "Rectangle",
+            com.insula.gramtools.core.model.MaskShape.ELLIPSE to "Ellipse",
+            com.insula.gramtools.core.model.MaskShape.ARCH to "Arch",
+            com.insula.gramtools.core.model.MaskShape.HEXAGON to "Hexagon",
+        ).forEach { (m, label) ->
+            FilterChip(selected = img.mask == m, onClick = {
+                store.dispatch("Mask", com.insula.gramtools.core.editing.ImageEdits.update(ids) { it.copy(mask = m) })
+            }, label = { Text(label) })
+        }
+    }
+    if (img.mask == com.insula.gramtools.core.model.MaskShape.RECT) {
+        val max = minOf(img.size.width, img.size.height) / 2f
+        val live = LiveEdit(store, "Corner radius")
+        SliderRow("Corners", img.cornerRadius.coerceAtMost(max), 0f..max.coerceAtLeast(1f), { "${it.roundToInt()}" },
+            { r -> live.update(com.insula.gramtools.core.editing.ImageEdits.update(ids) { it.copy(cornerRadius = r) }) }, live::finish)
+    }
+}
+
+@Composable
+fun FlipPanel(ids: List<String>, store: EditorStore) = PanelSurface {
+    IconRow {
+        GtIconButton(UiR.drawable.gt_flip, "Flip horizontally", {
+            store.dispatch("Flip", com.insula.gramtools.core.editing.ImageEdits.update(ids) { it.copy(flipX = !it.flipX) })
+        })
+        GtIconButton(UiR.drawable.gt_swap_vert, "Flip vertically", {
+            store.dispatch("Flip", com.insula.gramtools.core.editing.ImageEdits.update(ids) { it.copy(flipY = !it.flipY) })
+        })
+    }
+}
+
+@Composable
+fun AdjustPanel(project: Project, ids: List<String>, store: EditorStore) = PanelSurface {
+    val img = project.image(ids) ?: return@PanelSurface
+    val a = img.adjust
+    val live = LiveEdit(store, "Adjust")
+    fun set(change: (com.insula.gramtools.core.model.Adjustments) -> com.insula.gramtools.core.model.Adjustments) =
+        live.update(com.insula.gramtools.core.editing.ImageEdits.update(ids) { it.copy(adjust = change(it.adjust)) })
+    fun pct(v: Float) = "${(v * 100).roundToInt()}"
+    SliderRow("Brightness", a.brightness, -1f..1f, ::pct, { v -> set { it.copy(brightness = v) } }, live::finish)
+    SliderRow("Contrast", a.contrast, -1f..1f, ::pct, { v -> set { it.copy(contrast = v) } }, live::finish)
+    SliderRow("Saturation", a.saturation, -1f..1f, ::pct, { v -> set { it.copy(saturation = v) } }, live::finish)
+    SliderRow("Warmth", a.warmth, -1f..1f, ::pct, { v -> set { it.copy(warmth = v) } }, live::finish)
+    SliderRow("Blur", a.blur, 0f..60f, { "${it.roundToInt()}" }, { v -> set { it.copy(blur = v) } }, live::finish)
+    androidx.compose.material3.TextButton(onClick = {
+        store.dispatch("Reset adjustments", com.insula.gramtools.core.editing.ImageEdits.update(ids) { it.copy(adjust = com.insula.gramtools.core.model.Adjustments()) })
+    }) { Text("Reset") }
+}
+
+private fun Project.borderOf(ids: List<String>) = ids.firstNotNullOfOrNull {
+    when (val n = findNode(it)) {
+        is com.insula.gramtools.core.model.ImageNode -> n.border ?: Unit
+        is ShapeNode -> n.border ?: Unit
+        else -> null
+    }
+} as? com.insula.gramtools.core.model.Border
+
+private fun Project.shadowOf(ids: List<String>) = ids.firstNotNullOfOrNull {
+    when (val n = findNode(it)) {
+        is com.insula.gramtools.core.model.ImageNode -> n.shadow ?: Unit
+        is ShapeNode -> n.shadow ?: Unit
+        else -> null
+    }
+} as? com.insula.gramtools.core.model.Shadow
+
+@Composable
+fun BorderPanel(project: Project, ids: List<String>, store: EditorStore) = PanelSurface {
+    val border = project.borderOf(ids)
+    val live = LiveEdit(store, "Border")
+    fun set(b: com.insula.gramtools.core.model.Border?) = com.insula.gramtools.core.editing.ImageEdits.setBorder(ids, b)
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        FilterChip(selected = border == null, onClick = { store.dispatch("Border", set(null)) }, label = { Text("Off") })
+        FilterChip(selected = border != null, onClick = {
+            if (border == null) store.dispatch("Border", set(com.insula.gramtools.core.model.Border(8f, Color.White)))
+        }, label = { Text("On") })
+    }
+    if (border != null) {
+        SliderRow("Width", border.width, 1f..60f, { "${it.roundToInt()}" }, { live.update(set(border.copy(width = it))) }, live::finish)
+        ColorPicker(
+            argb = border.color.argb,
+            onChange = { live.update(set(border.copy(color = Color(it)))) },
+            onChangeFinished = live::finish,
+            onPick = { store.dispatch("Border", set(border.copy(color = Color(it)))) },
+        )
+    }
+}
+
+@Composable
+fun ShadowPanel(project: Project, ids: List<String>, store: EditorStore) = PanelSurface {
+    val shadow = project.shadowOf(ids)
+    val live = LiveEdit(store, "Shadow")
+    fun set(s: com.insula.gramtools.core.model.Shadow?) = com.insula.gramtools.core.editing.ImageEdits.setShadow(ids, s)
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        FilterChip(selected = shadow == null, onClick = { store.dispatch("Shadow", set(null)) }, label = { Text("Off") })
+        FilterChip(selected = shadow != null, onClick = {
+            if (shadow == null) store.dispatch("Shadow", set(com.insula.gramtools.core.model.Shadow(Color.fromHex("#66000000"))))
+        }, label = { Text("On") })
+    }
+    if (shadow != null) {
+        SliderRow("Softness", shadow.blur, 0f..80f, { "${it.roundToInt()}" }, { live.update(set(shadow.copy(blur = it))) }, live::finish)
+        SliderRow("Distance", shadow.offset.y, -60f..60f, { "${it.roundToInt()}" },
+            { live.update(set(shadow.copy(offset = com.insula.gramtools.core.model.Vec2(shadow.offset.x, it)))) }, live::finish)
+        ColorPicker(
+            argb = shadow.color.argb,
+            onChange = { live.update(set(shadow.copy(color = Color(it)))) },
+            onChangeFinished = live::finish,
+            onPick = { store.dispatch("Shadow", set(shadow.copy(color = Color(it)))) },
+        )
+    }
+}
+
+/** Crop mode: the frame stays put; drag to move the photo inside it, pinch to scale it. */
+@Composable
+fun CropPanel(onAspect: (Float?) -> Unit, onCancel: () -> Unit, onDone: () -> Unit) = PanelSurface {
+    Text("Drag to move the photo · pinch to zoom", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    Row(Modifier.horizontalScroll(rememberScrollState()).padding(vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        listOf("Original" to null, "1:1" to 1f, "4:5" to 0.8f, "3:4" to 0.75f, "9:16" to 9f / 16f, "16:9" to 16f / 9f).forEach { (label, r) ->
+            FilterChip(selected = false, onClick = { onAspect(r) }, label = { Text(label) })
+        }
+    }
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        androidx.compose.material3.OutlinedButton(onClick = onCancel, modifier = Modifier.weight(1f)) { Text("Cancel") }
+        androidx.compose.material3.Button(onClick = onDone, modifier = Modifier.weight(1f)) { Text("Done") }
     }
 }

@@ -153,6 +153,13 @@ private fun ReadyContent(
     val pickPhotos = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(MAX_PICK)) { uris ->
         vm.importImages(uris, context.contentResolver)
     }
+    val cropTarget by vm.cropTarget.collectAsStateWithLifecycle()
+    val replacePhoto = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        if (uri != null) vm.replaceImage(uri, context.contentResolver)
+    }
+    val pickBackground = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        if (uri != null) vm.setBackgroundImage(uri, context.contentResolver)
+    }
     val takePhoto = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { saved ->
         val uri = cameraUri?.let(android.net.Uri::parse)
         val file = cameraFile?.let { java.io.File(it) }
@@ -191,7 +198,9 @@ private fun ReadyContent(
                             runCatching { takePhoto.launch(uri) }.onFailure { scope.launch { snackbar.showSnackbar("No camera app found") } }
                         },
                     )
-                    Panel.BACKGROUND -> BackgroundPanel(project, store)
+                    Panel.BACKGROUND -> BackgroundPanel(project, store) {
+                        pickBackground.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                    }
                     Panel.GUIDES -> GuidesPanel(guides, snapping, vm::setGuides, vm::setSnapping)
                     Panel.FILL -> FillPanel(project, ids, store)
                     Panel.CORNER -> CornerPanel(project, ids, store)
@@ -199,9 +208,16 @@ private fun ReadyContent(
                     Panel.ARRANGE -> ArrangePanel(vm::arrangeSelection)
                     Panel.ALIGN -> AlignPanel(ids.size, vm::alignSelection, vm::distributeSelection)
                     Panel.FRAME -> if (ids.size == 1) FramePanel(project, ids.single(), store)
+                    Panel.MASK -> MaskPanel(project, ids, store)
+                    Panel.FLIP -> FlipPanel(ids, store)
+                    Panel.ADJUST -> AdjustPanel(project, ids, store)
+                    Panel.BORDER -> BorderPanel(project, ids, store)
+                    Panel.SHADOW -> ShadowPanel(project, ids, store)
                     Panel.NONE -> Unit
                 }
-                EditorBottomBar {
+                if (cropTarget != null) {
+                    CropPanel(onAspect = vm::cropAspect, onCancel = { vm.finishCrop(false) }, onDone = { vm.finishCrop(true) })
+                } else EditorBottomBar {
                     when (kind) {
                         SelectionKind.NONE -> {
                             GtToggleButton(UiR.drawable.gt_add, "Add shape", panel == Panel.ADD, onCheckedChange = toggle(Panel.ADD))
@@ -218,8 +234,24 @@ private fun ReadyContent(
                         }
                         else -> {
                             GtIconButton(UiR.drawable.gt_deselect, "Deselect", { store.setSelection(emptySet()) })
+                            if (kind == SelectionKind.IMAGE) {
+                                GtIconButton(UiR.drawable.gt_crop, "Crop", { panel = Panel.NONE; vm.beginCrop(ids.single()) })
+                                GtToggleButton(UiR.drawable.gt_hexagon, "Mask", panel == Panel.MASK, onCheckedChange = toggle(Panel.MASK))
+                                GtToggleButton(UiR.drawable.gt_flip, "Flip", panel == Panel.FLIP, onCheckedChange = toggle(Panel.FLIP))
+                                GtToggleButton(UiR.drawable.gt_tune, "Adjust", panel == Panel.ADJUST, onCheckedChange = toggle(Panel.ADJUST))
+                            }
                             if (kind == SelectionKind.SHAPE || kind == SelectionKind.SHAPES) {
                                 GtToggleButton(UiR.drawable.gt_format_color_fill, "Fill", panel == Panel.FILL, onCheckedChange = toggle(Panel.FILL))
+                            }
+                            if (kind == SelectionKind.SHAPE || kind == SelectionKind.SHAPES || kind == SelectionKind.IMAGE) {
+                                GtToggleButton(UiR.drawable.gt_border_style, "Border", panel == Panel.BORDER, onCheckedChange = toggle(Panel.BORDER))
+                                GtToggleButton(UiR.drawable.gt_shadow, "Shadow", panel == Panel.SHADOW, onCheckedChange = toggle(Panel.SHADOW))
+                            }
+                            if (kind == SelectionKind.IMAGE) {
+                                GtIconButton(UiR.drawable.gt_find_replace, "Replace photo", {
+                                    replacePhoto.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                                })
+                                GtIconButton(UiR.drawable.gt_wallpaper, "Use as background", vm::useAsBackground)
                             }
                             if (hasRectangle(project, selection)) {
                                 GtToggleButton(UiR.drawable.gt_rounded_corner, "Corner radius", panel == Panel.CORNER, onCheckedChange = toggle(Panel.CORNER))
@@ -285,13 +317,14 @@ private fun ReadyContent(
     }
 }
 
-private enum class SelectionKind { NONE, SHAPE, SHAPES, GROUP, MIXED }
+private enum class SelectionKind { NONE, SHAPE, SHAPES, IMAGE, GROUP, MIXED }
 
 private fun selectionKind(project: Project, selection: Set<String>): SelectionKind {
     val nodes = selection.mapNotNull { project.findNode(it) }
     return when {
         nodes.isEmpty() -> SelectionKind.NONE
         nodes.size == 1 && nodes[0] is com.insula.gramtools.core.model.GroupNode -> SelectionKind.GROUP
+        nodes.size == 1 && nodes[0] is com.insula.gramtools.core.model.ImageNode -> SelectionKind.IMAGE
         nodes.size == 1 -> SelectionKind.SHAPE
         nodes.all { it is com.insula.gramtools.core.model.ShapeNode } -> SelectionKind.SHAPES
         else -> SelectionKind.MIXED
@@ -304,8 +337,9 @@ private fun hasRectangle(project: Project, selection: Set<String>) = selection.a
 
 private fun panelsFor(kind: SelectionKind): Set<Panel> = when (kind) {
     SelectionKind.NONE -> setOf(Panel.NONE, Panel.ADD, Panel.BACKGROUND, Panel.GUIDES)
-    SelectionKind.SHAPE -> setOf(Panel.NONE, Panel.FILL, Panel.CORNER, Panel.OPACITY, Panel.ARRANGE, Panel.ALIGN, Panel.FRAME)
-    SelectionKind.SHAPES -> setOf(Panel.NONE, Panel.FILL, Panel.CORNER, Panel.OPACITY, Panel.ARRANGE, Panel.ALIGN)
+    SelectionKind.SHAPE -> setOf(Panel.NONE, Panel.FILL, Panel.CORNER, Panel.OPACITY, Panel.ARRANGE, Panel.ALIGN, Panel.FRAME, Panel.BORDER, Panel.SHADOW)
+    SelectionKind.SHAPES -> setOf(Panel.NONE, Panel.FILL, Panel.CORNER, Panel.OPACITY, Panel.ARRANGE, Panel.ALIGN, Panel.BORDER, Panel.SHADOW)
+    SelectionKind.IMAGE -> setOf(Panel.NONE, Panel.MASK, Panel.FLIP, Panel.ADJUST, Panel.BORDER, Panel.SHADOW, Panel.OPACITY, Panel.ARRANGE, Panel.ALIGN, Panel.FRAME)
     SelectionKind.GROUP -> setOf(Panel.NONE, Panel.OPACITY, Panel.ARRANGE, Panel.ALIGN, Panel.FRAME)
     SelectionKind.MIXED -> setOf(Panel.NONE, Panel.OPACITY, Panel.ARRANGE, Panel.ALIGN)
 }
@@ -356,7 +390,7 @@ private fun FirstUseHint(modifier: Modifier, onDismiss: () -> Unit) {
 private val RulerSize = 20.dp
 private const val MAX_PICK = 20
 
-private enum class Panel { NONE, ADD, BACKGROUND, GUIDES, FILL, CORNER, OPACITY, ARRANGE, ALIGN, FRAME }
+private enum class Panel { NONE, ADD, BACKGROUND, GUIDES, FILL, CORNER, OPACITY, ARRANGE, ALIGN, FRAME, MASK, FLIP, ADJUST, BORDER, SHADOW }
 
 @Composable
 private fun GuidesPanel(
@@ -528,7 +562,7 @@ private fun EditorCanvas(
         }
         drawGuides(project, guides, v, gridColor, zoneColor, cropColor, style, textMeasurer, cropLabelStyle)
         drawGestureVisuals(project, visuals, v, style)
-        drawSelection(project, selection, v, style)
+        drawSelection(project, selection, v, style, showHandles = vm.cropTarget.value == null)
         visuals.angle?.let { angle ->
             val id = selection.singleOrNull() ?: return@let
             val layout = handleLayout(project, id, v, style.rotationOffsetPx) ?: return@let

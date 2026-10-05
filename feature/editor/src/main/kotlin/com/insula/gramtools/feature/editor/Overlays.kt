@@ -35,7 +35,7 @@ private fun DrawScope.outline(points: List<Vec2>, color: Color, width: Float, ef
     drawPath(path, color, style = Stroke(width, pathEffect = effect))
 }
 
-fun DrawScope.drawSelection(project: Project, selection: Set<String>, v: Viewport, s: OverlayStyle) {
+fun DrawScope.drawSelection(project: Project, selection: Set<String>, v: Viewport, s: OverlayStyle, showHandles: Boolean = true) {
     if (selection.isEmpty()) return
     // Each selected object's own outline.
     for (id in selection) {
@@ -45,6 +45,7 @@ fun DrawScope.drawSelection(project: Project, selection: Set<String>, v: Viewpor
         val h = node.size.height
         outline(listOf(Vec2(0f, 0f), Vec2(w, 0f), Vec2(w, h), Vec2(0f, h)).map { v.toScreen(m.map(it)) }, s.accent, s.strokePx)
     }
+    if (!showHandles) return
     if (selection.size == 1) {
         val layout = handleLayout(project, selection.single(), v, s.rotationOffsetPx) ?: return
         drawLine(s.accent, layout.topMid.o(), layout.rotation.o(), s.strokePx)
