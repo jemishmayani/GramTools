@@ -182,7 +182,12 @@ class DocumentRenderer {
         val h = node.size.height
         node.shadow?.let { drawShadow(canvas, it, node.mask, w, h, node.cornerRadius, opacity, scale) }
         val count = canvas.save()
-        canvas.clipPath(maskPath(node.mask, w, h, node.cornerRadius, maskPath))
+        if (node.mask == MaskShape.RECT && node.cornerRadius <= 0f) {
+            // Plain rectangle: a rectangle clip is almost free on the GPU; a shape clip is not.
+            canvas.clipRect(0f, 0f, w, h)
+        } else {
+            canvas.clipPath(maskPath(node.mask, w, h, node.cornerRadius, maskPath))
+        }
         val asset = project?.assets?.get(node.assetId)
         val px = pixelScale * scale
         bounds.set(0f, 0f, w, h)

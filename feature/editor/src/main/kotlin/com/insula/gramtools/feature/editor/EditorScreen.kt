@@ -198,34 +198,37 @@ private fun ReadyContent(
             // Lift the panels and toolbar above the keyboard (the app draws edge to edge).
             Column(Modifier.imePadding()) {
               CompositionLocalProvider(LocalToolLabels provides true) {
-                when (panel) {
-                    Panel.ADD -> AddPanel(
-                        onAdd = { vm.addShape(it); panel = Panel.NONE },
-                        onGallery = { panel = Panel.NONE; pickPhotos.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
-                        onCamera = {
-                            panel = Panel.NONE
-                            val (file, uri) = vm.newCameraTarget(context)
-                            cameraFile = file.path
-                            cameraUri = uri.toString()
-                            runCatching { takePhoto.launch(uri) }.onFailure { scope.launch { snackbar.showSnackbar("No camera app found") } }
-                        },
-                    )
-                    Panel.BACKGROUND -> BackgroundPanel(projectState.value, store) {
-                        pickBackground.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                // Own update scope: a slider drag redraws only the open panel, not the whole toolbar.
+                PanelHost {
+                    when (panel) {
+                        Panel.ADD -> AddPanel(
+                            onAdd = { vm.addShape(it); panel = Panel.NONE },
+                            onGallery = { panel = Panel.NONE; pickPhotos.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
+                            onCamera = {
+                                panel = Panel.NONE
+                                val (file, uri) = vm.newCameraTarget(context)
+                                cameraFile = file.path
+                                cameraUri = uri.toString()
+                                runCatching { takePhoto.launch(uri) }.onFailure { scope.launch { snackbar.showSnackbar("No camera app found") } }
+                            },
+                        )
+                        Panel.BACKGROUND -> BackgroundPanel(projectState.value, store) {
+                            pickBackground.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                        }
+                        Panel.GUIDES -> GuidesPanel(guides, snapping, vm::setGuides, vm::setSnapping)
+                        Panel.FILL -> FillPanel(projectState.value, ids, store)
+                        Panel.CORNER -> CornerPanel(projectState.value, ids, store)
+                        Panel.OPACITY -> OpacityPanel(projectState.value, ids, store)
+                        Panel.ARRANGE -> ArrangePanel(vm::arrangeSelection)
+                        Panel.ALIGN -> AlignPanel(ids.size, vm::alignSelection, vm::distributeSelection)
+                        Panel.FRAME -> if (ids.size == 1) FramePanel(projectState.value, ids.single(), store)
+                        Panel.MASK -> MaskPanel(projectState.value, ids, store)
+                        Panel.FLIP -> FlipPanel(ids, store)
+                        Panel.ADJUST -> AdjustPanel(projectState.value, ids, store)
+                        Panel.BORDER -> BorderPanel(projectState.value, ids, store)
+                        Panel.SHADOW -> ShadowPanel(projectState.value, ids, store)
+                        Panel.NONE -> Unit
                     }
-                    Panel.GUIDES -> GuidesPanel(guides, snapping, vm::setGuides, vm::setSnapping)
-                    Panel.FILL -> FillPanel(projectState.value, ids, store)
-                    Panel.CORNER -> CornerPanel(projectState.value, ids, store)
-                    Panel.OPACITY -> OpacityPanel(projectState.value, ids, store)
-                    Panel.ARRANGE -> ArrangePanel(vm::arrangeSelection)
-                    Panel.ALIGN -> AlignPanel(ids.size, vm::alignSelection, vm::distributeSelection)
-                    Panel.FRAME -> if (ids.size == 1) FramePanel(projectState.value, ids.single(), store)
-                    Panel.MASK -> MaskPanel(projectState.value, ids, store)
-                    Panel.FLIP -> FlipPanel(ids, store)
-                    Panel.ADJUST -> AdjustPanel(projectState.value, ids, store)
-                    Panel.BORDER -> BorderPanel(projectState.value, ids, store)
-                    Panel.SHADOW -> ShadowPanel(projectState.value, ids, store)
-                    Panel.NONE -> Unit
                 }
                 if (cropTarget != null) {
                     CropPanel(onAspect = vm::cropAspect, onCancel = { vm.finishCrop(false) }, onDone = { vm.finishCrop(true) })
@@ -667,3 +670,7 @@ private val FrameStages: List<Pair<Int, String>> = buildList {
     add(android.view.FrameMetrics.SWAP_BUFFERS_DURATION to "Display swap")
     if (android.os.Build.VERSION.SDK_INT >= 31) add(android.view.FrameMetrics.GPU_DURATION to "GPU")
 }
+
+/** A separate recomposition scope for the open panel, so its per-frame updates stay inside it. */
+@Composable
+private fun PanelHost(content: @Composable () -> Unit) = content()
