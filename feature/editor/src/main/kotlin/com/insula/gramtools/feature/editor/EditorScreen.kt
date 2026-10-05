@@ -140,6 +140,7 @@ private fun ReadyContent(
     val kind = selectionKind(project, selection)
     var panel by rememberSaveable { mutableStateOf(Panel.NONE) }
     var menuAt by remember { mutableStateOf<Offset?>(null) }
+    var showLayers by rememberSaveable { mutableStateOf(false) }
     // Close a panel that no longer fits the selection.
     if (panel !in panelsFor(kind)) panel = Panel.NONE
     fun toggle(p: Panel) = { on: Boolean -> panel = if (on) p else Panel.NONE }
@@ -150,6 +151,7 @@ private fun ReadyContent(
                 title = project.name,
                 onBack = onBack,
                 actions = {
+                    GtIconButton(UiR.drawable.gt_layers, "Layers", { showLayers = true })
                     GtIconButton(UiR.drawable.gt_undo, "Undo", store::undo, enabled = canUndo)
                     GtIconButton(UiR.drawable.gt_redo, "Redo", store::redo, enabled = canRedo)
                 },
@@ -196,6 +198,8 @@ private fun ReadyContent(
                             if (ids.size == 1) {
                                 GtToggleButton(UiR.drawable.gt_transform, "Position and size", panel == Panel.FRAME, onCheckedChange = toggle(Panel.FRAME))
                             }
+                            if (ids.size >= 2) GtIconButton(UiR.drawable.gt_ad_group, "Group", vm::groupSelection)
+                            if (kind == SelectionKind.GROUP) GtIconButton(UiR.drawable.gt_ad_group_off, "Ungroup", vm::ungroupSelection)
                             GtIconButton(UiR.drawable.gt_content_copy, "Duplicate", vm::duplicateSelection)
                             GtIconButton(UiR.drawable.gt_delete, "Delete", vm::deleteSelection)
                             GtToggleButton(
@@ -237,6 +241,7 @@ private fun ReadyContent(
                             )
                         }
                     }
+                    if (showLayers) LayersSheet(project, selection, store, vm) { showLayers = false }
                     if (!hintSeen) {
                         FirstUseHint(Modifier.align(Alignment.TopCenter).padding(12.dp)) {
                             scope.launch { settings.markEditorHintSeen() }

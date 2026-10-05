@@ -143,6 +143,29 @@ class EditorViewModel(
         st.setSelection(emptySet())
     }
 
+    /** Groups the selected objects (they must share a parent) and selects the new group. */
+    fun groupSelection() {
+        val st = store ?: return
+        val ids = selected()
+        if (ids.size < 2) return
+        val groupId = com.insula.gramtools.core.model.newId()
+        val before = st.project.value
+        st.dispatch("Group", com.insula.gramtools.core.editing.Edits.group(ids, groupId))
+        if (st.project.value !== before) st.setSelection(setOf(groupId))
+    }
+
+    /** Ungroups the selected group and selects its former children. */
+    fun ungroupSelection() {
+        val st = store ?: return
+        val group = selected().singleOrNull()?.let { st.project.value.findNode(it) } as? com.insula.gramtools.core.model.GroupNode ?: return
+        st.dispatch("Ungroup", com.insula.gramtools.core.editing.Edits.ungroup(group.id))
+        st.setSelection(group.children.map { it.id }.toSet())
+    }
+
+    fun select(ids: Set<String>) {
+        store?.setSelection(ids)
+    }
+
     fun arrangeSelection(action: com.insula.gramtools.core.editing.Arrange) {
         val st = store ?: return
         val ids = selected().ifEmpty { return }
