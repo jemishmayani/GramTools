@@ -9,7 +9,15 @@ import com.insula.gramtools.core.model.MaskShape
 import kotlin.math.min
 
 /** Outline of a mask in a layer's local box. Matches the hit testing in core:editing. */
-fun maskPath(mask: MaskShape, w: Float, h: Float, cornerRadius: Float, into: Path = Path()): Path {
+fun maskPath(
+    mask: MaskShape,
+    w: Float,
+    h: Float,
+    cornerRadius: Float,
+    into: Path = Path(),
+    sides: Int = 5,
+    inner: Float = 0.45f,
+): Path {
     into.reset()
     when (mask) {
         MaskShape.RECT -> {
@@ -26,11 +34,34 @@ fun maskPath(mask: MaskShape, w: Float, h: Float, cornerRadius: Float, into: Pat
             into.lineTo(w, h)
             into.close()
         }
-        MaskShape.HEXAGON -> {
-            val pts = MaskGeometry.hexagon(w, h)
-            into.moveTo(pts[0].x, pts[0].y)
-            pts.drop(1).forEach { into.lineTo(it.x, it.y) }
+        MaskShape.HEXAGON -> into.addPoints(MaskGeometry.hexagon(w, h))
+        MaskShape.POLYGON -> into.addPoints(MaskGeometry.polygon(w, h, sides))
+        MaskShape.STAR -> into.addPoints(MaskGeometry.star(w, h, sides, inner))
+        MaskShape.HEART -> {
+            fun x(f: Float) = f * w
+            fun y(f: Float) = f * h
+            into.moveTo(x(0.5f), y(0.28f))
+            into.cubicTo(x(0.5f), y(0.1f), x(0.3f), y(0f), x(0.17f), y(0f))
+            into.cubicTo(x(0.05f), y(0f), x(0f), y(0.12f), x(0f), y(0.27f))
+            into.cubicTo(x(0f), y(0.55f), x(0.3f), y(0.72f), x(0.5f), y(1f))
+            into.cubicTo(x(0.7f), y(0.72f), x(1f), y(0.55f), x(1f), y(0.27f))
+            into.cubicTo(x(1f), y(0.12f), x(0.95f), y(0f), x(0.83f), y(0f))
+            into.cubicTo(x(0.7f), y(0f), x(0.5f), y(0.1f), x(0.5f), y(0.28f))
             into.close()
+        }
+        MaskShape.SPEECH -> {
+            // A rounded bubble with a tail at the lower left, merged into one outline.
+            val body = h * 0.8f
+            val r = min(maxOf(cornerRadius, min(w, body) * 0.18f), min(w, body) / 2f)
+            val bubble = Path().apply { addRoundRect(RectF(0f, 0f, w, body), r, r, Path.Direction.CW) }
+            val tail = Path().apply {
+                moveTo(w * 0.18f, body - 1f)
+                lineTo(w * 0.14f, h)
+                lineTo(w * 0.38f, body - 1f)
+                close()
+            }
+            bubble.op(tail, Path.Op.UNION)
+            into.addPath(bubble)
         }
     }
     return into
@@ -48,4 +79,10 @@ fun colorMatrixFor(a: Adjustments): ColorMatrix {
     val warm = a.warmth * 24f
     m.postConcat(ColorMatrix(floatArrayOf(1f, 0f, 0f, 0f, warm, 0f, 1f, 0f, 0f, 0f, 0f, 0f, 1f, 0f, -warm, 0f, 0f, 0f, 1f, 0f)))
     return m
+}
+
+private fun Path.addPoints(points: List<com.insula.gramtools.core.model.Vec2>) {
+    moveTo(points[0].x, points[0].y)
+    points.drop(1).forEach { lineTo(it.x, it.y) }
+    close()
 }

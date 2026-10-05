@@ -27,11 +27,35 @@ enum class TextAlign { START, CENTER, END, JUSTIFY }
 
 /** A box behind the whole text. Padding and radius are in artboard pixels. */
 @Serializable
-data class TextBackground(val color: Color, val padding: Float = 24f, val cornerRadius: Float = 12f)
+data class TextBackground(
+    val color: Color,
+    val padding: Float = 24f,
+    val cornerRadius: Float = 12f,
+    /** v5: per-side padding; null uses [padding]. */
+    val paddingLeft: Float? = null,
+    val paddingTop: Float? = null,
+    val paddingRight: Float? = null,
+    val paddingBottom: Float? = null,
+    /** v5: a gradient instead of [color] when set. */
+    val fill: Fill? = null,
+) {
+    val left: Float get() = paddingLeft ?: padding
+    val top: Float get() = paddingTop ?: padding
+    val right: Float get() = paddingRight ?: padding
+    val bottom: Float get() = paddingBottom ?: padding
+    val paint: Fill get() = fill ?: Fill.Solid(color)
+}
 
 /** A marker behind each line of text. Padding is in artboard pixels. */
 @Serializable
-data class TextHighlight(val color: Color, val padding: Float = 8f)
+data class TextHighlight(
+    val color: Color,
+    val padding: Float = 8f,
+    /** v5: a gradient instead of [color] when set. */
+    val fill: Fill? = null,
+) {
+    val paint: Fill get() = fill ?: Fill.Solid(color)
+}
 
 /** How a text layer looks. One style per layer (see Phase 3 decisions). */
 @Serializable

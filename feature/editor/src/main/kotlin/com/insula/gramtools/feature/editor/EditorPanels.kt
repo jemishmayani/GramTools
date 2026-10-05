@@ -1,6 +1,8 @@
 package com.insula.gramtools.feature.editor
 
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -56,12 +58,21 @@ class LiveEdit(private val store: EditorStore, private val label: String) {
 
 @Composable
 fun PanelSurface(content: @Composable () -> Unit) {
+    val maxHeight = with(androidx.compose.ui.platform.LocalDensity.current) {
+        (androidx.compose.ui.platform.LocalWindowInfo.current.containerSize.height * 0.5f).toDp()
+    }
     Surface(
         color = MaterialTheme.colorScheme.surface,
         shape = androidx.compose.foundation.shape.RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp),
         shadowElevation = 8.dp,
     ) {
-        Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp)) { content() }
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .heightIn(max = maxHeight)
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+        ) { content() }
     }
 }
 
@@ -89,13 +100,12 @@ fun AddPanel(onAdd: (ShapeType) -> Unit, onGallery: () -> Unit, onCamera: () -> 
 @Composable
 fun FillPanel(project: Project, ids: List<String>, store: EditorStore) = PanelSurface {
     val first = ids.firstNotNullOfOrNull { project.findNode(it) as? ShapeNode } ?: return@PanelSurface
-    val current = (first.fill as? Fill.Solid)?.color?.argb ?: Color.Black.argb
     val live = LiveEdit(store, "Fill")
-    ColorPicker(
-        argb = current,
-        onChange = { live.update(Edits.setFill(ids, Fill.Solid(Color(it)))) },
-        onChangeFinished = live::finish,
-        onPick = { store.dispatch("Fill", Edits.setFill(ids, Fill.Solid(Color(it)))) },
+    FillEditor(
+        fill = first.fill,
+        onDrag = { live.update(Edits.setFill(ids, it)) },
+        onDragEnd = live::finish,
+        onSet = { store.dispatch("Fill", Edits.setFill(ids, it)) },
     )
 }
 
@@ -142,35 +152,11 @@ private enum class BgMode(val label: String) { SOLID("Solid"), LINEAR("Linear"),
 @Composable
 fun BackgroundPanel(project: Project, store: EditorStore, onPickImage: () -> Unit) = PanelSurface {
     val bg = project.background
-    val mode = when (bg) {
-        is Fill.LinearGradient -> BgMode.LINEAR
-        is Fill.RadialGradient -> BgMode.RADIAL
-        else -> BgMode.SOLID
-    }
-    val colors = when (bg) {
-        is Fill.Solid -> listOf(bg.color, contrastFor(bg.color))
-        is Fill.LinearGradient -> listOf(bg.stops.first().color, bg.stops.last().color)
-        is Fill.RadialGradient -> listOf(bg.stops.first().color, bg.stops.last().color)
-        is Fill.ImageFill -> listOf(Color.White, Color.Black)
-    }
-    val angle = (bg as? Fill.LinearGradient)?.angleDegrees ?: 90f
-    var stop by rememberSaveable { mutableIntStateOf(0) }
-    if (mode == BgMode.SOLID) stop = 0
-
-    fun build(m: BgMode, c: List<Color>, a: Float): Fill {
-        val stops = listOf(GradientStop(0f, c[0]), GradientStop(1f, c[1]))
-        return when (m) {
-            BgMode.SOLID -> Fill.Solid(c[0])
-            BgMode.LINEAR -> Fill.LinearGradient(stops, a)
-            BgMode.RADIAL -> Fill.RadialGradient(stops)
-        }
-    }
     val live = LiveEdit(store, "Background")
-
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-        BgMode.entries.forEach { m ->
-            FilterChip(selected = m == mode && bg !is Fill.ImageFill, onClick = { store.dispatch("Background", Edits.setBackground(build(m, colors, angle))) }, label = { Text(m.label) })
-        }
+        FilterChip(selected = bg !is Fill.ImageFill, onClick = {
+            if (bg is Fill.ImageFill) store.dispatch("Background", Edits.setBackground(Fill.Solid(Color.White)))
+        }, label = { Text("Color") })
         FilterChip(selected = bg is Fill.ImageFill, onClick = onPickImage, label = { Text("Photo") })
     }
     if (bg is Fill.ImageFill) {
@@ -185,25 +171,13 @@ fun BackgroundPanel(project: Project, store: EditorStore, onPickImage: () -> Uni
         SliderRow("Blur", bg.blurRadius, 0f..120f, { "${it.roundToInt()}" }, { live.update(Edits.setBackground(bg.copy(blurRadius = it))) }, live::finish)
         return@PanelSurface
     }
-    if (mode != BgMode.SOLID) {
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            listOf("Start", "End").forEachIndexed { i, label ->
-                FilterChip(selected = stop == i, onClick = { stop = i }, label = { Text(label) })
-            }
-        }
-    }
-    fun withColor(argb: Int) = colors.toMutableList().also { it[stop] = Color(argb) }
-    ColorPicker(
-        argb = colors[stop].argb,
-        onChange = { live.update(Edits.setBackground(build(mode, withColor(it), angle))) },
-        onChangeFinished = live::finish,
-        onPick = { store.dispatch("Background", Edits.setBackground(build(mode, withColor(it), angle))) },
-        modifier = Modifier.padding(top = 8.dp),
+    androidx.compose.foundation.layout.Spacer(Modifier.height(8.dp))
+    FillEditor(
+        fill = bg,
+        onDrag = { live.update(Edits.setBackground(it)) },
+        onDragEnd = live::finish,
+        onSet = { store.dispatch("Background", Edits.setBackground(it)) },
     )
-    if (mode == BgMode.LINEAR) {
-        SliderRow("Angle", angle, 0f..360f, { "${it.roundToInt()}°" },
-            { live.update(Edits.setBackground(build(mode, colors, it))) }, live::finish)
-    }
 }
 
 private fun contrastFor(c: Color): Color =
@@ -239,23 +213,48 @@ private fun Project.image(ids: List<String>) = ids.firstNotNullOfOrNull { findNo
 @Composable
 fun MaskPanel(project: Project, ids: List<String>, store: EditorStore) = PanelSurface {
     val img = project.image(ids) ?: return@PanelSurface
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    val live = LiveEdit(store, "Mask")
+    fun set(change: (com.insula.gramtools.core.model.ImageNode) -> com.insula.gramtools.core.model.ImageNode) =
+        store.dispatch("Mask", com.insula.gramtools.core.editing.ImageEdits.update(ids, change))
+    fun drag(change: (com.insula.gramtools.core.model.ImageNode) -> com.insula.gramtools.core.model.ImageNode) =
+        live.update(com.insula.gramtools.core.editing.ImageEdits.update(ids, change))
+    val M = com.insula.gramtools.core.model.MaskShape
+    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         listOf(
-            com.insula.gramtools.core.model.MaskShape.RECT to "Rectangle",
-            com.insula.gramtools.core.model.MaskShape.ELLIPSE to "Ellipse",
-            com.insula.gramtools.core.model.MaskShape.ARCH to "Arch",
-            com.insula.gramtools.core.model.MaskShape.HEXAGON to "Hexagon",
+            M.RECT to "Rectangle", M.ELLIPSE to "Ellipse", M.ARCH to "Arch", M.POLYGON to "Polygon",
+            M.STAR to "Star", M.HEART to "Heart", M.SPEECH to "Bubble", M.HEXAGON to "Hexagon",
         ).forEach { (m, label) ->
             FilterChip(selected = img.mask == m, onClick = {
-                store.dispatch("Mask", com.insula.gramtools.core.editing.ImageEdits.update(ids) { it.copy(mask = m) })
+                set { it.copy(mask = m, maskSides = if (m == M.POLYGON && it.mask != M.POLYGON) 6 else it.maskSides) }
             }, label = { Text(label) })
         }
     }
-    if (img.mask == com.insula.gramtools.core.model.MaskShape.RECT) {
-        val max = minOf(img.size.width, img.size.height) / 2f
-        val live = LiveEdit(store, "Corner radius")
-        SliderRow("Corners", img.cornerRadius.coerceAtMost(max), 0f..max.coerceAtLeast(1f), { "${it.roundToInt()}" },
-            { r -> live.update(com.insula.gramtools.core.editing.ImageEdits.update(ids) { it.copy(cornerRadius = r) }) }, live::finish)
+    when (img.mask) {
+        M.RECT, M.SPEECH -> {
+            val max = minOf(img.size.width, img.size.height) / 2f
+            SliderRow("Corners", img.cornerRadius.coerceAtMost(max), 0f..max.coerceAtLeast(1f), { "${it.roundToInt()}" },
+                { r -> drag { it.copy(cornerRadius = r) } }, live::finish)
+        }
+        M.POLYGON -> SliderRow("Sides", img.maskSides.toFloat(), 3f..12f, { "${it.roundToInt()}" },
+            { v -> drag { it.copy(maskSides = v.roundToInt()) } }, live::finish)
+        M.STAR -> {
+            SliderRow("Points", img.maskSides.toFloat(), 3f..12f, { "${it.roundToInt()}" },
+                { v -> drag { it.copy(maskSides = v.roundToInt()) } }, live::finish)
+            SliderRow("Depth", img.maskInner, 0.1f..0.95f, { "${(it * 100).roundToInt()}%" },
+                { v -> drag { it.copy(maskInner = v) } }, live::finish)
+        }
+        else -> Unit
+    }
+    // Proportions: reshape the frame to a ratio (the photo re-covers it), and lock it while resizing.
+    Text("Proportions", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 6.dp))
+    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+        FilterChip(selected = img.aspectLocked, onClick = { set { it.copy(aspectLocked = !it.aspectLocked) } }, label = { Text(if (img.aspectLocked) "Locked" else "Lock") })
+        val asset = project.assets[img.assetId]
+        listOf("Original" to null, "1:1" to 1f, "4:5" to 0.8f, "3:4" to 0.75f, "9:16" to 9f / 16f, "16:9" to 16f / 9f).forEach { (label, r) ->
+            FilterChip(selected = false, onClick = {
+                if (asset != null) set { com.insula.gramtools.core.editing.CropMath.reframe(it, asset, r ?: (asset.width.toFloat() / asset.height)) }
+            }, label = { Text(label) })
+        }
     }
 }
 
@@ -283,7 +282,6 @@ fun AdjustPanel(project: Project, ids: List<String>, store: EditorStore) = Panel
     SliderRow("Contrast", a.contrast, -1f..1f, ::pct, { v -> set { it.copy(contrast = v) } }, live::finish)
     SliderRow("Saturation", a.saturation, -1f..1f, ::pct, { v -> set { it.copy(saturation = v) } }, live::finish)
     SliderRow("Warmth", a.warmth, -1f..1f, ::pct, { v -> set { it.copy(warmth = v) } }, live::finish)
-    SliderRow("Blur", a.blur, 0f..60f, { "${it.roundToInt()}" }, { v -> set { it.copy(blur = v) } }, live::finish)
     androidx.compose.material3.TextButton(onClick = {
         store.dispatch("Reset adjustments", com.insula.gramtools.core.editing.ImageEdits.update(ids) { it.copy(adjust = com.insula.gramtools.core.model.Adjustments()) })
     }) { Text("Reset") }
@@ -330,11 +328,11 @@ fun BorderPanel(project: Project, ids: List<String>, store: EditorStore) = Panel
         if (existing != null) RemoveButton("Remove border") { store.dispatch("Border", set(null)) }
     }
     SliderRow("Width", border.width, 1f..60f, { "${it.roundToInt()}" }, { live.update(set(border.copy(width = it))) }, live::finish)
-    ColorPicker(
-        argb = border.color.argb,
-        onChange = { live.update(set(border.copy(color = Color(it)))) },
-        onChangeFinished = live::finish,
-        onPick = { store.dispatch("Border", set(border.copy(color = Color(it)))) },
+    FillEditor(
+        fill = border.paint,
+        onDrag = { live.update(set(border.withPaint(it))) },
+        onDragEnd = live::finish,
+        onSet = { store.dispatch("Border", set(border.withPaint(it))) },
     )
 }
 
@@ -416,5 +414,41 @@ fun CropPanel(
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         androidx.compose.material3.OutlinedButton(onClick = onCancel, modifier = Modifier.weight(1f)) { Text("Cancel") }
         androidx.compose.material3.Button(onClick = onDone, modifier = Modifier.weight(1f)) { Text("Done") }
+    }
+}
+
+/** Blur as its own tool: soft, motion (with direction), zoom (from a point) or tilt-shift (sharp band). */
+@Composable
+fun BlurPanel(project: Project, ids: List<String>, store: EditorStore) = PanelSurface {
+    val img = project.image(ids) ?: return@PanelSurface
+    val B = com.insula.gramtools.core.model.BlurType
+    val blur = img.blur ?: com.insula.gramtools.core.model.BlurEffect(amount = 0f)
+    val live = LiveEdit(store, "Blur")
+    fun set(b: com.insula.gramtools.core.model.BlurEffect?) =
+        store.dispatch("Blur", com.insula.gramtools.core.editing.ImageEdits.update(ids) { it.copy(blur = b) })
+    fun drag(b: com.insula.gramtools.core.model.BlurEffect) =
+        live.update(com.insula.gramtools.core.editing.ImageEdits.update(ids) { it.copy(blur = b) })
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf(B.SOFT to "Soft", B.MOTION to "Motion", B.ZOOM to "Zoom", B.TILT_SHIFT to "Tilt-shift").forEach { (t, label) ->
+                FilterChip(selected = img.blur != null && blur.type == t, onClick = {
+                    set(blur.copy(type = t, amount = if (blur.amount < 1f) 16f else blur.amount))
+                }, label = { Text(label) })
+            }
+        }
+        if (img.blur != null) RemoveButton("Remove blur") { set(null) }
+    }
+    SliderRow("Amount", blur.amount, 0f..120f, { "${it.roundToInt()}" }, { v -> drag(blur.copy(amount = v)) }, live::finish)
+    when (blur.type) {
+        B.MOTION -> SliderRow("Direction", blur.angle, 0f..180f, { "${it.roundToInt()}°" }, { v -> drag(blur.copy(angle = v)) }, live::finish)
+        B.ZOOM -> {
+            SliderRow("Center X", blur.center.x, 0f..1f, { "${(it * 100).roundToInt()}%" }, { v -> drag(blur.copy(center = com.insula.gramtools.core.model.Vec2(v, blur.center.y))) }, live::finish)
+            SliderRow("Center Y", blur.center.y, 0f..1f, { "${(it * 100).roundToInt()}%" }, { v -> drag(blur.copy(center = com.insula.gramtools.core.model.Vec2(blur.center.x, v))) }, live::finish)
+        }
+        B.TILT_SHIFT -> {
+            SliderRow("Focus at", blur.center.y, 0f..1f, { "${(it * 100).roundToInt()}%" }, { v -> drag(blur.copy(center = com.insula.gramtools.core.model.Vec2(blur.center.x, v))) }, live::finish)
+            SliderRow("Focus size", blur.focusSize, 0f..1f, { "${(it * 100).roundToInt()}%" }, { v -> drag(blur.copy(focusSize = v)) }, live::finish)
+        }
+        B.SOFT -> Unit
     }
 }

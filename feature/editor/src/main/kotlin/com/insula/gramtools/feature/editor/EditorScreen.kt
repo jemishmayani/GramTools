@@ -252,6 +252,7 @@ private fun ReadyContent(
                         Panel.FRAME -> if (ids.size == 1) FramePanel(projectState.value, ids.single(), store)
                         Panel.MASK -> MaskPanel(projectState.value, ids, store)
                         Panel.FLIP -> FlipPanel(ids, store)
+                        Panel.BLUR -> BlurPanel(projectState.value, ids, store)
                         Panel.ADJUST -> AdjustPanel(projectState.value, ids, store)
                         Panel.BORDER -> BorderPanel(projectState.value, ids, store)
                         Panel.SHADOW -> ShadowPanel(projectState.value, ids, store)
@@ -288,6 +289,7 @@ private fun ReadyContent(
                                 GtToggleButton(UiR.drawable.gt_hexagon, "Mask", panel == Panel.MASK, onCheckedChange = toggle(Panel.MASK))
                                 GtToggleButton(UiR.drawable.gt_flip, "Flip", panel == Panel.FLIP, onCheckedChange = toggle(Panel.FLIP))
                                 GtToggleButton(UiR.drawable.gt_tune, "Adjust", panel == Panel.ADJUST, onCheckedChange = toggle(Panel.ADJUST))
+                                GtToggleButton(UiR.drawable.gt_blur_circular, "Blur", panel == Panel.BLUR, onCheckedChange = toggle(Panel.BLUR))
                             }
                             if (kind == SelectionKind.TEXT) {
                                 GtIconButton(UiR.drawable.gt_edit, "Edit text", { vm.startTextEdit(ids.first()) })
@@ -412,7 +414,7 @@ private fun panelsFor(kind: SelectionKind): Set<Panel> = when (kind) {
     SelectionKind.NONE -> setOf(Panel.NONE, Panel.ADD, Panel.BACKGROUND, Panel.GUIDES)
     SelectionKind.SHAPE -> setOf(Panel.NONE, Panel.FILL, Panel.CORNER, Panel.OPACITY, Panel.ARRANGE, Panel.ALIGN, Panel.FRAME, Panel.BORDER, Panel.SHADOW)
     SelectionKind.SHAPES -> setOf(Panel.NONE, Panel.FILL, Panel.CORNER, Panel.OPACITY, Panel.ARRANGE, Panel.ALIGN, Panel.BORDER, Panel.SHADOW)
-    SelectionKind.IMAGE -> setOf(Panel.NONE, Panel.MASK, Panel.FLIP, Panel.ADJUST, Panel.BORDER, Panel.SHADOW, Panel.OPACITY, Panel.ARRANGE, Panel.ALIGN, Panel.FRAME)
+    SelectionKind.IMAGE -> setOf(Panel.NONE, Panel.MASK, Panel.FLIP, Panel.ADJUST, Panel.BLUR, Panel.BORDER, Panel.SHADOW, Panel.OPACITY, Panel.ARRANGE, Panel.ALIGN, Panel.FRAME)
     SelectionKind.TEXT -> setOf(
         Panel.NONE, Panel.TEXT_FONT, Panel.TEXT_SIZE, Panel.TEXT_COLOR, Panel.TEXT_ALIGN, Panel.TEXT_SPACING, Panel.TEXT_OUTLINE,
         Panel.TEXT_SHADOW, Panel.TEXT_BACKGROUND, Panel.TEXT_HIGHLIGHT, Panel.TEXT_CURVE,
@@ -469,7 +471,7 @@ private val RulerSize = 20.dp
 private const val MAX_PICK = 20
 
 private enum class Panel {
-    NONE, ADD, BACKGROUND, GUIDES, FILL, CORNER, OPACITY, ARRANGE, ALIGN, FRAME, MASK, FLIP, ADJUST, BORDER, SHADOW,
+    NONE, ADD, BACKGROUND, GUIDES, FILL, CORNER, OPACITY, ARRANGE, ALIGN, FRAME, MASK, FLIP, ADJUST, BLUR, BORDER, SHADOW,
     TEXT_FONT, TEXT_SIZE, TEXT_COLOR, TEXT_ALIGN, TEXT_SPACING, TEXT_OUTLINE, TEXT_SHADOW, TEXT_BACKGROUND, TEXT_HIGHLIGHT, TEXT_CURVE,
 }
 

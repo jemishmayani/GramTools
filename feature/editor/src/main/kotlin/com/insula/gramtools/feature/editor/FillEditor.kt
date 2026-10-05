@@ -1,0 +1,160 @@
+package com.insula.gramtools.feature.editor
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.unit.dp
+import com.insula.gramtools.core.model.Color
+import com.insula.gramtools.core.model.Fill
+import com.insula.gramtools.core.model.GradientStop
+import com.insula.gramtools.core.model.Vec2
+import com.insula.gramtools.core.ui.ColorPicker
+import kotlin.math.roundToInt
+import androidx.compose.ui.graphics.Color as UiColor
+
+/** The kinds of paint offered wherever a color is picked. */
+enum class FillKind(val label: String) {
+    SOLID("Solid"), LINEAR("Linear"), REFLECTED("Reflected"), RADIAL("Radial"), ANGULAR("Angular"),
+}
+
+fun Fill.kind(): FillKind = when (this) {
+    is Fill.LinearGradient -> if (reflect) FillKind.REFLECTED else FillKind.LINEAR
+    is Fill.RadialGradient -> FillKind.RADIAL
+    is Fill.SweepGradient -> FillKind.ANGULAR
+    else -> FillKind.SOLID
+}
+
+private fun Fill.stops(): List<GradientStop> = when (this) {
+    is Fill.LinearGradient -> stops
+    is Fill.RadialGradient -> stops
+    is Fill.SweepGradient -> stops
+    is Fill.Solid -> listOf(GradientStop(0f, color), GradientStop(1f, if (color == Color.White) Color.fromHex("#FF2F6BFF") else Color.White))
+    else -> listOf(GradientStop(0f, Color.White), GradientStop(1f, Color.Black))
+}
+
+/** Builds a fill of [kind] from [stops], keeping the other settings of [from] where they apply. */
+private fun build(kind: FillKind, stops: List<GradientStop>, from: Fill): Fill {
+    val angle = when (from) {
+        is Fill.LinearGradient -> from.angleDegrees
+        is Fill.SweepGradient -> from.angleDegrees
+        else -> 90f
+    }
+    return when (kind) {
+        FillKind.SOLID -> Fill.Solid(stops.first().color)
+        FillKind.LINEAR -> Fill.LinearGradient(stops, angle, reflect = false)
+        FillKind.REFLECTED -> Fill.LinearGradient(stops, angle, reflect = true)
+        FillKind.RADIAL -> Fill.RadialGradient(stops, (from as? Fill.RadialGradient)?.center ?: Vec2.Center, (from as? Fill.RadialGradient)?.radius ?: 0.6f)
+        FillKind.ANGULAR -> Fill.SweepGradient(stops, (from as? Fill.SweepGradient)?.center ?: Vec2.Center, angle)
+    }
+}
+
+private fun Fill.withStops(stops: List<GradientStop>): Fill = when (this) {
+    is Fill.LinearGradient -> copy(stops = stops)
+    is Fill.RadialGradient -> copy(stops = stops)
+    is Fill.SweepGradient -> copy(stops = stops)
+    else -> Fill.Solid(stops.first().color)
+}
+
+/**
+ * Solid color or gradient (linear, reflected, radial, angular) with any number of color stops.
+ * [onDrag] fires during slider and color drags (one undo step, ended by [onDragEnd]); [onSet]
+ * applies a complete change (taps, swatches, hex).
+ */
+@Composable
+fun FillEditor(fill: Fill, onDrag: (Fill) -> Unit, onDragEnd: () -> Unit, onSet: (Fill) -> Unit) {
+    val kind = fill.kind()
+    val stops = fill.stops()
+    var selected by rememberSaveable { mutableIntStateOf(0) }
+    if (kind == FillKind.SOLID) selected = 0
+    selected = selected.coerceIn(0, stops.lastIndex)
+
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FillKind.entries.forEach { k ->
+                FilterChip(selected = kind == k, onClick = { if (k != kind) onSet(build(k, stops, fill)) }, label = { Text(k.label) })
+            }
+        }
+        if (kind != FillKind.SOLID) {
+            // Preview of the gradient, then its color stops: tap one to edit it.
+            Box(
+                Modifier.fillMaxWidth().height(14.dp).clip(RoundedCornerShape(7.dp))
+                    .background(Brush.horizontalGradient(stops.map { it.offset to UiColor(it.color.argb) }.toTypedArray())),
+            )
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                stops.forEachIndexed { i, st ->
+                    Box(
+                        Modifier.size(30.dp).clip(CircleShape).background(UiColor(st.color.argb))
+                            .border(if (i == selected) 3.dp else 1.dp, if (i == selected) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.outlineVariant, CircleShape)
+                            .clickable { selected = i },
+                    )
+                }
+                TextButton(onClick = {
+                    // New stop halfway to the next one, same color as the selected stop.
+                    val a = stops[selected]
+                    val b = stops.getOrNull(selected + 1) ?: stops[selected - 1]
+                    val list = (stops + GradientStop((a.offset + b.offset) / 2f, a.color)).sortedBy { it.offset }
+                    onSet(fill.withStops(list))
+                }, enabled = stops.size < 8) { Text("+ Stop") }
+                TextButton(onClick = {
+                    onSet(fill.withStops(stops.filterIndexed { i, _ -> i != selected }))
+                    selected = (selected - 1).coerceAtLeast(0)
+                }, enabled = stops.size > 2) { Text("Remove") }
+            }
+            // Stop position, kept between its neighbors so stops stay in order.
+            val lo = stops.getOrNull(selected - 1)?.offset ?: 0f
+            val hi = stops.getOrNull(selected + 1)?.offset ?: 1f
+            SliderRow("Position", stops[selected].offset.coerceIn(lo, hi), lo..maxOf(hi, lo + 0.001f), { "${(it * 100).roundToInt()}%" },
+                { v -> onDrag(fill.withStops(stops.toMutableList().also { it[selected] = it[selected].copy(offset = v) })) }, onDragEnd)
+            when (fill) {
+                is Fill.LinearGradient -> SliderRow("Angle", fill.angleDegrees, 0f..360f, { "${it.roundToInt()}°" }, { a -> onDrag(fill.copy(angleDegrees = a)) }, onDragEnd)
+                is Fill.SweepGradient -> SliderRow("Rotate", fill.angleDegrees, 0f..360f, { "${it.roundToInt()}°" }, { a -> onDrag(fill.copy(angleDegrees = a)) }, onDragEnd)
+                is Fill.RadialGradient -> SliderRow("Size", fill.radius, 0.1f..1.5f, { "${(it * 100).roundToInt()}%" }, { r -> onDrag(fill.copy(radius = r)) }, onDragEnd)
+                else -> Unit
+            }
+        }
+        fun withColor(argb: Int): Fill =
+            if (kind == FillKind.SOLID) Fill.Solid(Color(argb))
+            else fill.withStops(stops.toMutableList().also { it[selected] = it[selected].copy(color = Color(argb)) })
+        ColorPicker(
+            argb = stops[selected].color.argb,
+            onChange = { onDrag(withColor(it)) },
+            onChangeFinished = onDragEnd,
+            onPick = { onSet(withColor(it)) },
+        )
+    }
+}
+
+/** Paint helpers: a solid pick stores the plain color, a gradient goes in the optional fill. */
+fun com.insula.gramtools.core.model.Border.withPaint(f: Fill) =
+    if (f is Fill.Solid) copy(color = f.color, fill = null) else copy(fill = f)
+
+fun com.insula.gramtools.core.model.TextBackground.withPaint(f: Fill) =
+    if (f is Fill.Solid) copy(color = f.color, fill = null) else copy(fill = f)
+
+fun com.insula.gramtools.core.model.TextHighlight.withPaint(f: Fill) =
+    if (f is Fill.Solid) copy(color = f.color, fill = null) else copy(fill = f)

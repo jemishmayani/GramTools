@@ -16,6 +16,8 @@ sealed interface Fill {
     data class LinearGradient(
         val stops: List<GradientStop>,
         val angleDegrees: Float = 0f,
+        /** v5: mirror the gradient from the middle out (a "reflected" gradient). */
+        val reflect: Boolean = false,
     ) : Fill {
         init { requireValidStops(stops) }
     }
@@ -35,6 +37,17 @@ sealed interface Fill {
     }
 
     /** Used from Phase 2 for image and blurred-image backgrounds. */
+    /** v5: an angular (conic) gradient sweeping around [center], starting at [angleDegrees]. */
+    @Serializable
+    @SerialName("sweep")
+    data class SweepGradient(
+        val stops: List<GradientStop>,
+        val center: Vec2 = Vec2.Center,
+        val angleDegrees: Float = 0f,
+    ) : Fill {
+        init { requireValidStops(stops) }
+    }
+
     @Serializable
     @SerialName("image")
     data class ImageFill(

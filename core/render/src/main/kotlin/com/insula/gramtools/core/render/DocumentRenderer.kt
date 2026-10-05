@@ -211,19 +211,15 @@ class DocumentRenderer {
                     right = maxOf(right, laid.layout.getLineRight(i))
                 }
                 if (right > left) {
-                    paint.reset()
-                    paint.isAntiAlias = true
-                    paint.color = bg.color.argb
-                    paint.alpha = (android.graphics.Color.alpha(bg.color.argb) * opacity).roundToInt()
-                    textRect.set(left - bg.padding, -bg.padding, right + bg.padding, laid.layout.height + bg.padding)
-                    canvas.drawRoundRect(textRect, bg.cornerRadius, bg.cornerRadius, paint)
+                    textRect.set(left - bg.left, -bg.top, right + bg.right, laid.layout.height + bg.bottom)
+                    if (configurePaint(bg.paint, RectF(textRect), opacity)) {
+                        canvas.drawRoundRect(textRect, bg.cornerRadius, bg.cornerRadius, paint)
+                    }
                 }
             }
             style.highlight?.let { hl ->
-                paint.reset()
-                paint.isAntiAlias = true
-                paint.color = hl.color.argb
-                paint.alpha = (android.graphics.Color.alpha(hl.color.argb) * opacity).roundToInt()
+                // One gradient across the whole text box, shared by every line's marker.
+                if (!configurePaint(hl.paint, RectF(0f, 0f, w, laid.layout.height.toFloat()), opacity)) return@let
                 for (i in 0 until laid.layout.lineCount) {
                     val l = laid.layout.getLineLeft(i)
                     val r = laid.layout.getLineRight(i)
@@ -236,12 +232,14 @@ class DocumentRenderer {
 
         // Outline under the fill: OUTSIDE shows only outside the letters; CENTER straddles them.
         style.stroke?.takeIf { it.width > 0f }?.let { stroke ->
-            tp.shader = null
+            bounds.set(0f, 0f, w, h)
+            if (!configurePaint(stroke.paint, bounds, opacity)) return@let
+            tp.shader = paint.shader
+            tp.color = paint.color
+            tp.alpha = paint.alpha
             tp.style = Paint.Style.STROKE
             tp.strokeJoin = Paint.Join.ROUND
             tp.strokeWidth = if (stroke.position == com.insula.gramtools.core.model.BorderPosition.OUTSIDE) stroke.width * 2f else stroke.width
-            tp.color = stroke.color.argb
-            tp.alpha = (android.graphics.Color.alpha(stroke.color.argb) * opacity).roundToInt()
             drawLaidOut(canvas, laid, w)
         }
 
@@ -321,13 +319,13 @@ class DocumentRenderer {
     private fun drawImage(canvas: Canvas, node: ImageNode, opacity: Float, scale: Float) {
         val w = node.size.width
         val h = node.size.height
-        node.shadow?.let { drawShadow(canvas, it, node.mask, w, h, node.cornerRadius, opacity, scale) }
+        node.shadow?.let { drawShadow(canvas, it, node.mask, w, h, node.cornerRadius, opacity, scale, node.maskSides, node.maskInner) }
         val count = canvas.save()
         if (node.mask == MaskShape.RECT && node.cornerRadius <= 0f) {
             // Plain rectangle: a rectangle clip is almost free on the GPU; a shape clip is not.
             canvas.clipRect(0f, 0f, w, h)
         } else {
-            canvas.clipPath(maskPath(node.mask, w, h, node.cornerRadius, maskPath))
+            canvas.clipPath(maskPath(node.mask, w, h, node.cornerRadius, maskPath, node.maskSides, node.maskInner))
         }
         val asset = project?.assets?.get(node.assetId)
         val px = pixelScale * scale
@@ -350,7 +348,12 @@ class DocumentRenderer {
             if (node.flipX || node.flipY) canvas.scale(if (node.flipX) -1f else 1f, if (node.flipY) -1f else 1f, w / 2f, h / 2f)
             // Blur radius converted from artboard pixels into this bitmap's pixels.
             val bitmapPerArtboard = bitmap.width * node.crop.width / w
-            val (drawn, _) = blurredOrSelf(bitmap, node.adjust.blur * bitmapPerArtboard, "${node.assetId}:${node.adjust.blur.roundToInt()}")
+            val effectBlur = node.blur?.takeIf { it.amount > 0.5f }
+            val drawn = if (effectBlur == null) bitmap else {
+                val base = "blur:${node.assetId}:$effectBlur"
+                effect(base, "$base:${bitmap.width}x${bitmap.height}") { Blur.apply(bitmap, effectBlur, bitmapPerArtboard, node.crop) }
+                    ?.bitmap ?: bitmap // not ready yet: sharp for a moment
+            }
             src.set(
                 (node.crop.left * drawn.width).roundToInt(), (node.crop.top * drawn.height).roundToInt(),
                 (node.crop.right * drawn.width).roundToInt(), (node.crop.bottom * drawn.height).roundToInt(),
@@ -364,7 +367,7 @@ class DocumentRenderer {
             canvas.drawBitmap(drawn, src, bounds, paint)
         }
         canvas.restoreToCount(count)
-        node.border?.let { drawBorder(canvas, it, node.mask, w, h, node.cornerRadius, opacity) }
+        node.border?.let { drawBorder(canvas, it, node.mask, w, h, node.cornerRadius, opacity, node.maskSides, node.maskInner) }
     }
 
     /** [bitmap] blurred by [radius] (its own pixels), cached; or the bitmap itself when no blur. */
@@ -380,21 +383,24 @@ class DocumentRenderer {
      * A border of exactly [Border.width], placed by [Border.position]: inside the outline (stroke
      * twice as wide, clipped to the shape), outside it (same, clipped away from the shape), or centered.
      */
-    private fun drawBorder(canvas: Canvas, border: Border, mask: MaskShape, w: Float, h: Float, corner: Float, opacity: Float) {
+    private fun drawBorder(
+        canvas: Canvas, border: Border, mask: MaskShape, w: Float, h: Float, corner: Float, opacity: Float,
+        sides: Int = 5, inner: Float = 0.45f,
+    ) {
         if (border.width <= 0f) return
-        val path = maskPath(mask, w, h, corner, strokePath)
+        val path = maskPath(mask, w, h, corner, strokePath, sides, inner)
         val count = canvas.save()
         when (border.position) {
             BorderPosition.INSIDE -> canvas.clipPath(path)
             BorderPosition.OUTSIDE -> canvas.clipOutPath(path)
             BorderPosition.CENTER -> Unit
         }
-        paint.reset()
-        paint.isAntiAlias = true
+        if (!configurePaint(border.paint, RectF(0f, 0f, w, h), opacity)) {
+            canvas.restoreToCount(count)
+            return
+        }
         paint.style = Paint.Style.STROKE
         paint.strokeWidth = if (border.position == BorderPosition.CENTER) border.width else border.width * 2f
-        paint.color = border.color.argb
-        paint.alpha = (android.graphics.Color.alpha(border.color.argb) * opacity).roundToInt()
         canvas.drawPath(path, paint)
         canvas.restoreToCount(count)
     }
@@ -403,12 +409,15 @@ class DocumentRenderer {
      * A soft shadow: the outline filled with the shadow color, blurred once at roughly on-screen
      * resolution, cached, and drawn offset under the layer.
      */
-    private fun drawShadow(canvas: Canvas, shadow: Shadow, mask: MaskShape, w: Float, h: Float, corner: Float, opacity: Float, scale: Float) {
+    private fun drawShadow(
+        canvas: Canvas, shadow: Shadow, mask: MaskShape, w: Float, h: Float, corner: Float, opacity: Float, scale: Float,
+        sides: Int = 5, inner: Float = 0.45f,
+    ) {
         if (w <= 0f || h <= 0f) return
         // Work resolution: on-screen size, capped so huge layers stay cheap.
         val px = quantize((pixelScale * scale).coerceIn(0.05f, 1f).let { k -> minOf(k, MAX_SHADOW_PX / maxOf(w, h)) })
         val pad = shadow.blur * 2f
-        val base = "sh:$mask:${w.roundToInt()}:${h.roundToInt()}:${corner.roundToInt()}:${shadow.blur.roundToInt()}:${shadow.color.argb}"
+        val base = "sh:$mask:$sides:$inner:${w.roundToInt()}:${h.roundToInt()}:${corner.roundToInt()}:${shadow.blur.roundToInt()}:${shadow.color.argb}"
         val blurred = effect(base, "$base:$px") {
             val bw = maxOf(1, ((w + 2 * pad) * px).roundToInt())
             val bh = maxOf(1, ((h + 2 * pad) * px).roundToInt())
@@ -417,7 +426,7 @@ class DocumentRenderer {
             c.scale(px, px)
             c.translate(pad, pad)
             val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = shadow.color.argb }
-            c.drawPath(maskPath(mask, w, h, corner, Path()), p)
+            c.drawPath(maskPath(mask, w, h, corner, Path(), sides, inner), p)
             Blur.blurred(silhouette, shadow.blur * px)
         }
             ?: return // not ready yet: appears as soon as it is computed
@@ -520,12 +529,22 @@ class DocumentRenderer {
                 val half = abs(area.width() / 2f * dx) + abs(area.height() / 2f * dy)
                 val cx = area.centerX()
                 val cy = area.centerY()
-                paint.shader = LinearGradient(
-                    cx - dx * half, cy - dy * half, cx + dx * half, cy + dy * half,
-                    fill.stops.map { it.color.argb }.toIntArray(),
-                    fill.stops.map { it.offset }.toFloatArray(),
-                    Shader.TileMode.CLAMP,
-                )
+                paint.shader = if (fill.reflect) {
+                    // Reflected: the gradient runs from the middle to each edge, mirrored.
+                    LinearGradient(
+                        cx, cy, cx + dx * half, cy + dy * half,
+                        fill.stops.map { it.color.argb }.toIntArray(),
+                        fill.stops.map { it.offset }.toFloatArray(),
+                        Shader.TileMode.MIRROR,
+                    )
+                } else {
+                    LinearGradient(
+                        cx - dx * half, cy - dy * half, cx + dx * half, cy + dy * half,
+                        fill.stops.map { it.color.argb }.toIntArray(),
+                        fill.stops.map { it.offset }.toFloatArray(),
+                        Shader.TileMode.CLAMP,
+                    )
+                }
             }
             is Fill.RadialGradient -> {
                 paint.shader = RadialGradient(
@@ -536,6 +555,15 @@ class DocumentRenderer {
                     fill.stops.map { it.offset }.toFloatArray(),
                     Shader.TileMode.CLAMP,
                 )
+            }
+            is Fill.SweepGradient -> {
+                val cx = area.left + fill.center.x * area.width()
+                val cy = area.top + fill.center.y * area.height()
+                paint.shader = android.graphics.SweepGradient(
+                    cx, cy,
+                    fill.stops.map { it.color.argb }.toIntArray(),
+                    fill.stops.map { it.offset }.toFloatArray(),
+                ).apply { setLocalMatrix(android.graphics.Matrix().apply { setRotate(fill.angleDegrees, cx, cy) }) }
             }
             is Fill.ImageFill -> return false // Image fills are rendered from Phase 2.
         }

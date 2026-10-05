@@ -1,5 +1,9 @@
 package com.insula.gramtools.core.model
 
+import kotlinx.serialization.json.JsonElement
+
+import kotlinx.serialization.json.JsonArray
+
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 
@@ -47,7 +51,34 @@ class ProjectMigrator(
                 2 to Migration { it },
                 // v4 adds text layers. Nothing in v3 data changes.
                 3 to Migration { it },
+                // v5 adds gradients on borders, outlines and text boxes, per-side text-box padding,
+                // more mask shapes, aspect lock and Blur as its own effect. Only the blur moves:
+                // a photo's Adjustments.blur becomes a SOFT BlurEffect of the same amount.
+                4 to Migration { moveImageBlur(it) as JsonObject },
             ),
         )
     }
+
+    }
+}
+
+/** v4 → v5: image layers' `adjust.blur` moves into a `blur` effect (SOFT, same amount). */
+internal fun moveImageBlur(e: JsonElement): JsonElement = when (e) {
+    is JsonArray -> JsonArray(e.map(::moveImageBlur))
+    is JsonObject -> {
+        val walked = JsonObject(e.mapValues { (_, v) -> moveImageBlur(v) })
+        val adjust = walked["adjust"] as? JsonObject
+        val amount = (adjust?.get("blur") as? JsonPrimitive)?.content?.toFloatOrNull() ?: 0f
+        if ((walked["type"] as? JsonPrimitive)?.content == "image" && adjust != null && amount > 0f) {
+            JsonObject(
+                walked + mapOf(
+                    "adjust" to JsonObject(adjust + ("blur" to JsonPrimitive(0f))),
+                    "blur" to JsonObject(mapOf("type" to JsonPrimitive("SOFT"), "amount" to JsonPrimitive(amount))),
+                ),
+            )
+        } else {
+            walked
+        }
+    }
+    else -> e
 }

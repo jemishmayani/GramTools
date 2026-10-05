@@ -229,7 +229,9 @@ class EditorGestures(
                 // Text never distorts: sides change wrap width, corners scale the text size.
                 com.insula.gramtools.core.editing.TextEdits.resizedText(startNode, toArtboard, handle, p, vm.measure)
             } else {
-                resized(startNode, toArtboard, handle, p, keepAspect = handle.isCorner)
+                // Corners keep proportions; with "Lock", every handle does.
+                val locked = (startNode as? ImageNode)?.aspectLocked == true
+                resized(startNode, toArtboard, handle, p, keepAspect = handle.isCorner || locked)
             }
             store.update(Edits.replace(node))
             show(visuals)

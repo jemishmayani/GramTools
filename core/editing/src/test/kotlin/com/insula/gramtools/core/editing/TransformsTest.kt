@@ -74,4 +74,13 @@ class TransformsTest {
         assertEquals(-90f, normalizeDegrees(270f))
         assertEquals(180f, normalizeDegrees(-180f))
     }
+
+    @Test
+    fun lockedProportionsApplyToEdgeHandles() {
+        // 100×50 box at (100,100); dragging the right edge to 250 makes it 200 wide, so 100 tall.
+        val r = resized(rect("a", 100f, 100f, 100f, 50f), none, Handle.RIGHT, Vec2(250f, 100f), keepAspect = true)
+        assertClose(200f, r.size.width)
+        assertClose(100f, r.size.height)
+        assertClose(Vec2(150f, 100f), r.transform.position.value) // left edge fixed, vertically centered
+    }
 }

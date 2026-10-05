@@ -100,4 +100,12 @@ data class ImageNode(
     val adjust: Adjustments = Adjustments(),
     val border: Border? = null,
     val shadow: Shadow? = null,
+    /** v5: blur as its own effect (replaces Adjustments.blur, which v5 files leave at 0). */
+    val blur: BlurEffect? = null,
+    /** v5: POLYGON sides or STAR points. */
+    val maskSides: Int = 5,
+    /** v5: STAR inner depth, 0.1..0.95 of the outer radius. */
+    val maskInner: Float = 0.45f,
+    /** v5: resizing from any handle keeps the layer's proportions. */
+    val aspectLocked: Boolean = false,
 ) : Node

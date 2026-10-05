@@ -129,9 +129,20 @@ fun ImageNode.containsLocal(p: Vec2, tolerance: Float = 0f): Boolean {
                 sqrt(dx * dx + dy * dy) <= r + tolerance
             }
         }
-        MaskShape.HEXAGON -> polygonContains(MaskGeometry.hexagon(w, h), p) ||
-            (tolerance > 0f && polygonContains(MaskGeometry.hexagon(w + 2 * tolerance, h + 2 * tolerance), Vec2(p.x + tolerance, p.y + tolerance)))
+        MaskShape.HEXAGON -> polyHit(p, tolerance) { ww, hh -> MaskGeometry.hexagon(ww, hh) }
+        MaskShape.POLYGON -> polyHit(p, tolerance) { ww, hh -> MaskGeometry.polygon(ww, hh, maskSides) }
+        MaskShape.STAR -> polyHit(p, tolerance) { ww, hh -> MaskGeometry.star(ww, hh, maskSides, maskInner) }
+        // Curved outlines: the layer box is close enough to pick them up.
+        MaskShape.HEART, MaskShape.SPEECH -> true
     }
+}
+
+/** Inside the polygon, or inside a copy grown by [tolerance] on every side. */
+private inline fun ImageNode.polyHit(p: Vec2, tolerance: Float, shape: (Float, Float) -> List<Vec2>): Boolean {
+    val w = size.width
+    val h = size.height
+    return polygonContains(shape(w, h), p) ||
+        (tolerance > 0f && polygonContains(shape(w + 2 * tolerance, h + 2 * tolerance), Vec2(p.x + tolerance, p.y + tolerance)))
 }
 
 private fun ellipseContains(p: Vec2, w: Float, h: Float, tolerance: Float): Boolean {

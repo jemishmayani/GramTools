@@ -67,7 +67,10 @@ fun resized(
     val d = Affine.rotateDegrees(-rotation).mapVector(toParent.map(pointer) - anchor)
     var newEw = if (handle.hx != 0) max(minSize, d.x * handle.hx) else ew
     var newEh = if (handle.hy != 0) max(minSize, d.y * handle.hy) else eh
-    if (keepAspect && handle.isCorner) {
+    if (keepAspect && !handle.isCorner) {
+        // An edge with proportions locked: the other side follows, centered.
+        if (handle.hx != 0) newEh = eh * newEw / ew else newEw = ew * newEh / eh
+    } else if (keepAspect && handle.isCorner) {
         val k = max(max(newEw / ew, newEh / eh), max(minSize / ew, minSize / eh))
         newEw = ew * k
         newEh = eh * k

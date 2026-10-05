@@ -95,34 +95,12 @@ fun TextSizePanel(project: Project, ids: List<String>, store: EditorStore, measu
 fun TextColorPanel(project: Project, ids: List<String>, store: EditorStore, measure: TextHeight) = PanelSurface {
     val style = project.textStyleOf(ids) ?: return@PanelSurface
     val s = TextStyler(store, ids, measure, "Text color")
-    val gradient = style.fill as? Fill.LinearGradient
-    val colors = gradient?.let { listOf(it.stops.first().color, it.stops.last().color) }
-        ?: listOf((style.fill as? Fill.Solid)?.color ?: Color.Black, Color.fromHex("#FF4F7CFF"))
-    var stop by rememberSaveable { mutableIntStateOf(0) }
-    if (gradient == null) stop = 0
-    fun fillWith(c: List<Color>, angle: Float = gradient?.angleDegrees ?: 0f): Fill =
-        if (gradient == null) Fill.Solid(c[0]) else Fill.LinearGradient(listOf(GradientStop(0f, c[0]), GradientStop(1f, c[1])), angle)
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        FilterChip(selected = gradient == null, onClick = { s.set { it.copy(fill = Fill.Solid(colors[0])) } }, label = { Text("Solid") })
-        FilterChip(selected = gradient != null, onClick = {
-            s.set { it.copy(fill = Fill.LinearGradient(listOf(GradientStop(0f, colors[0]), GradientStop(1f, colors[1])), 0f)) }
-        }, label = { Text("Gradient") })
-        if (gradient != null) {
-            listOf("Start", "End").forEachIndexed { i, l -> FilterChip(selected = stop == i, onClick = { stop = i }, label = { Text(l) }) }
-        }
-    }
-    fun with(argb: Int) = colors.toMutableList().also { it[stop] = Color(argb) }
-    ColorPicker(
-        argb = colors[stop].argb,
-        onChange = { c -> s.drag { it.copy(fill = fillWith(with(c))) } },
-        onChangeFinished = s::finish,
-        onPick = { c -> s.set { it.copy(fill = fillWith(with(c))) } },
-        modifier = Modifier.padding(top = 8.dp),
+    FillEditor(
+        fill = style.fill,
+        onDrag = { f -> s.drag { it.copy(fill = f) } },
+        onDragEnd = s::finish,
+        onSet = { f -> s.set { it.copy(fill = f) } },
     )
-    if (gradient != null) {
-        SliderRow("Angle", gradient.angleDegrees, 0f..360f, { "${it.roundToInt()}°" },
-            { a -> s.drag { it.copy(fill = fillWith(colors, a)) } }, s::finish)
-    }
 }
 
 @Composable
@@ -179,11 +157,11 @@ fun TextOutlinePanel(project: Project, ids: List<String>, store: EditorStore, me
         }
     }
     SliderRow("Width", stroke.width, 1f..30f, { "${it.roundToInt()}" }, { v -> s.drag { it.copy(stroke = stroke.copy(width = v)) } }, s::finish)
-    ColorPicker(
-        argb = stroke.color.argb,
-        onChange = { c -> s.drag { it.copy(stroke = stroke.copy(color = Color(c))) } },
-        onChangeFinished = s::finish,
-        onPick = { c -> s.set { it.copy(stroke = stroke.copy(color = Color(c))) } },
+    FillEditor(
+        fill = stroke.paint,
+        onDrag = { f -> s.drag { it.copy(stroke = stroke.withPaint(f)) } },
+        onDragEnd = s::finish,
+        onSet = { f -> s.set { it.copy(stroke = stroke.withPaint(f)) } },
     )
 }
 
@@ -209,14 +187,32 @@ fun TextBackgroundPanel(project: Project, ids: List<String>, store: EditorStore,
     val style = project.textStyleOf(ids) ?: return@PanelSurface
     val s = TextStyler(store, ids, measure, "Text background")
     val bg = style.background ?: TextBackground(Color.White)
+    var eachSide by rememberSaveable { mutableStateOf(bg.paddingLeft != null) }
     RemoveRow("Background box", style.background != null) { s.set { it.copy(background = null) } }
-    SliderRow("Padding", bg.padding, 0f..120f, { "${it.roundToInt()}" }, { v -> s.drag { it.copy(background = bg.copy(padding = v)) } }, s::finish)
-    SliderRow("Corners", bg.cornerRadius, 0f..100f, { "${it.roundToInt()}" }, { v -> s.drag { it.copy(background = bg.copy(cornerRadius = v)) } }, s::finish)
-    ColorPicker(
-        argb = bg.color.argb,
-        onChange = { c -> s.drag { it.copy(background = bg.copy(color = Color(c))) } },
-        onChangeFinished = s::finish,
-        onPick = { c -> s.set { it.copy(background = bg.copy(color = Color(c))) } },
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        FilterChip(selected = !eachSide, onClick = {
+            eachSide = false
+            s.set { it.copy(background = bg.copy(paddingLeft = null, paddingTop = null, paddingRight = null, paddingBottom = null)) }
+        }, label = { Text("All sides") })
+        FilterChip(selected = eachSide, onClick = {
+            eachSide = true
+            s.set { it.copy(background = bg.copy(paddingLeft = bg.left, paddingTop = bg.top, paddingRight = bg.right, paddingBottom = bg.bottom)) }
+        }, label = { Text("Each side") })
+    }
+    if (eachSide) {
+        SliderRow("Left", bg.left, 0f..200f, { "${it.roundToInt()}" }, { v -> s.drag { it.copy(background = bg.copy(paddingLeft = v)) } }, s::finish)
+        SliderRow("Right", bg.right, 0f..200f, { "${it.roundToInt()}" }, { v -> s.drag { it.copy(background = bg.copy(paddingRight = v)) } }, s::finish)
+        SliderRow("Top", bg.top, 0f..200f, { "${it.roundToInt()}" }, { v -> s.drag { it.copy(background = bg.copy(paddingTop = v)) } }, s::finish)
+        SliderRow("Bottom", bg.bottom, 0f..200f, { "${it.roundToInt()}" }, { v -> s.drag { it.copy(background = bg.copy(paddingBottom = v)) } }, s::finish)
+    } else {
+        SliderRow("Padding", bg.padding, 0f..200f, { "${it.roundToInt()}" }, { v -> s.drag { it.copy(background = bg.copy(padding = v)) } }, s::finish)
+    }
+    SliderRow("Corners", bg.cornerRadius, 0f..150f, { "${it.roundToInt()}" }, { v -> s.drag { it.copy(background = bg.copy(cornerRadius = v)) } }, s::finish)
+    FillEditor(
+        fill = bg.paint,
+        onDrag = { f -> s.drag { it.copy(background = bg.withPaint(f)) } },
+        onDragEnd = s::finish,
+        onSet = { f -> s.set { it.copy(background = bg.withPaint(f)) } },
     )
 }
 
@@ -227,11 +223,11 @@ fun TextHighlightPanel(project: Project, ids: List<String>, store: EditorStore, 
     val hl = style.highlight ?: TextHighlight(Color.fromHex("#FFFACC15"))
     RemoveRow("Line highlight", style.highlight != null) { s.set { it.copy(highlight = null) } }
     SliderRow("Padding", hl.padding, 0f..40f, { "${it.roundToInt()}" }, { v -> s.drag { it.copy(highlight = hl.copy(padding = v)) } }, s::finish)
-    ColorPicker(
-        argb = hl.color.argb,
-        onChange = { c -> s.drag { it.copy(highlight = hl.copy(color = Color(c))) } },
-        onChangeFinished = s::finish,
-        onPick = { c -> s.set { it.copy(highlight = hl.copy(color = Color(c))) } },
+    FillEditor(
+        fill = hl.paint,
+        onDrag = { f -> s.drag { it.copy(highlight = hl.withPaint(f)) } },
+        onDragEnd = s::finish,
+        onSet = { f -> s.set { it.copy(highlight = hl.withPaint(f)) } },
     )
 }
 
