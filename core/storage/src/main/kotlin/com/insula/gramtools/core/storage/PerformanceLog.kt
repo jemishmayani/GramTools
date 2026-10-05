@@ -25,6 +25,8 @@ class PerformanceLog(private val file: File, private val scope: CoroutineScope) 
         val projectOpensMs: List<Long> = emptyList(),
         val editorFrames: Long = 0,
         val editorSlowFrames: Long = 0,
+        /** For slow frames: which stage took longest, counted per stage. */
+        val slowCauses: Map<String, Long> = emptyMap(),
     ) {
         val slowFramePercent: Double
             get() = if (editorFrames == 0L) 0.0 else editorSlowFrames * 100.0 / editorFrames
@@ -46,8 +48,12 @@ class PerformanceLog(private val file: File, private val scope: CoroutineScope) 
 
     fun recordProjectOpen(ms: Long) = change { it.copy(projectOpensMs = (it.projectOpensMs + ms).takeLast(KEEP)) }
 
-    fun recordFrames(total: Long, slow: Long) = change {
-        it.copy(editorFrames = it.editorFrames + total, editorSlowFrames = it.editorSlowFrames + slow)
+    fun recordFrames(total: Long, slow: Long, causes: Map<String, Long> = emptyMap()) = change {
+        it.copy(
+            editorFrames = it.editorFrames + total,
+            editorSlowFrames = it.editorSlowFrames + slow,
+            slowCauses = addCounts(it.slowCauses, causes),
+        )
     }
 
     fun reset() = change { Data() }
@@ -65,7 +71,11 @@ class PerformanceLog(private val file: File, private val scope: CoroutineScope) 
         projectOpensMs = (saved.projectOpensMs + fresh.projectOpensMs).takeLast(KEEP),
         editorFrames = saved.editorFrames + fresh.editorFrames,
         editorSlowFrames = saved.editorSlowFrames + fresh.editorSlowFrames,
+        slowCauses = addCounts(saved.slowCauses, fresh.slowCauses),
     )
+
+    private fun addCounts(a: Map<String, Long>, b: Map<String, Long>): Map<String, Long> =
+        (a.keys + b.keys).associateWith { (a[it] ?: 0L) + (b[it] ?: 0L) }
 
     companion object {
         const val KEEP = 10

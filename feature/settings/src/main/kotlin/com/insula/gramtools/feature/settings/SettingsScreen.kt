@@ -112,6 +112,16 @@ private fun PerformanceSection(performance: PerformanceLog, isDebugBuild: Boolea
             style = MaterialTheme.typography.bodyMedium,
             modifier = Modifier.padding(top = 8.dp),
         )
+        if (data.editorSlowFrames > 0 && data.slowCauses.isNotEmpty()) {
+            val totalCauses = data.slowCauses.values.sum().toDouble()
+            Text(
+                "Slow frames mostly: " + data.slowCauses.entries.sortedByDescending { it.value }.take(3)
+                    .joinToString(" · ") { "${it.key} ${(it.value * 100 / totalCauses).toInt()}%" },
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(top = 4.dp),
+            )
+        }
         TextButton(onClick = performance::reset, modifier = Modifier.padding(top = 4.dp)) { Text("Reset measurements") }
         onCreateTestProject?.let { create ->
             TextButton(onClick = create) { Text("Create 50-shape test project") }

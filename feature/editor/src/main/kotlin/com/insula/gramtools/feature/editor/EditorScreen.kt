@@ -1,6 +1,8 @@
 package com.insula.gramtools.feature.editor
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.runtime.State
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.runtime.CompositionLocalProvider
 import com.insula.gramtools.core.ui.LocalToolLabels
@@ -133,19 +135,23 @@ private fun ReadyContent(
     snackbar: SnackbarHostState,
     onBack: () -> Unit,
 ) {
-    val project by store.project.collectAsStateWithLifecycle()
+    // Per-frame values (the document during a drag, the viewport during a pinch) are passed down as
+    // State and read where they're drawn, so a drag redraws the canvas without rebuilding the screen.
+    val projectState = store.project.collectAsStateWithLifecycle()
+    val rawSelectionState = store.selection.collectAsStateWithLifecycle()
+    val viewportState = vm.viewport.collectAsStateWithLifecycle()
+    val title by remember { derivedStateOf { projectState.value.name } }
+    val selection by remember { derivedStateOf { projectState.value.liveSelection(rawSelectionState.value) } }
+    val kind by remember { derivedStateOf { selectionKind(projectState.value, selection) } }
+    val hasRect by remember { derivedStateOf { hasRectangle(projectState.value, selection) } }
     val canUndo by store.canUndo.collectAsStateWithLifecycle()
     val canRedo by store.canRedo.collectAsStateWithLifecycle()
-    val viewport by vm.viewport.collectAsStateWithLifecycle()
-    val rawSelection by store.selection.collectAsStateWithLifecycle()
     val multiSelect by vm.multiSelect.collectAsStateWithLifecycle()
     val guides by vm.guides.collectAsStateWithLifecycle()
     val snapping by vm.snapping.collectAsStateWithLifecycle()
     val hintSeen by settings.editorHintSeen.collectAsStateWithLifecycle(initialValue = true)
     val scope = rememberCoroutineScope()
-    val selection = project.liveSelection(rawSelection)
     val ids = selection.toList()
-    val kind = selectionKind(project, selection)
     var panel by rememberSaveable { mutableStateOf(Panel.NONE) }
     var menuAt by remember { mutableStateOf<Offset?>(null) }
     var showLayers by rememberSaveable { mutableStateOf(false) }
@@ -177,7 +183,7 @@ private fun ReadyContent(
     Scaffold(
         topBar = {
             EditorTopBar(
-                title = project.name,
+                title = title,
                 onBack = onBack,
                 actions = {
                     GtIconButton(UiR.drawable.gt_layers, "Layers", { showLayers = true })
@@ -202,21 +208,21 @@ private fun ReadyContent(
                             runCatching { takePhoto.launch(uri) }.onFailure { scope.launch { snackbar.showSnackbar("No camera app found") } }
                         },
                     )
-                    Panel.BACKGROUND -> BackgroundPanel(project, store) {
+                    Panel.BACKGROUND -> BackgroundPanel(projectState.value, store) {
                         pickBackground.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
                     }
                     Panel.GUIDES -> GuidesPanel(guides, snapping, vm::setGuides, vm::setSnapping)
-                    Panel.FILL -> FillPanel(project, ids, store)
-                    Panel.CORNER -> CornerPanel(project, ids, store)
-                    Panel.OPACITY -> OpacityPanel(project, ids, store)
+                    Panel.FILL -> FillPanel(projectState.value, ids, store)
+                    Panel.CORNER -> CornerPanel(projectState.value, ids, store)
+                    Panel.OPACITY -> OpacityPanel(projectState.value, ids, store)
                     Panel.ARRANGE -> ArrangePanel(vm::arrangeSelection)
                     Panel.ALIGN -> AlignPanel(ids.size, vm::alignSelection, vm::distributeSelection)
-                    Panel.FRAME -> if (ids.size == 1) FramePanel(project, ids.single(), store)
-                    Panel.MASK -> MaskPanel(project, ids, store)
+                    Panel.FRAME -> if (ids.size == 1) FramePanel(projectState.value, ids.single(), store)
+                    Panel.MASK -> MaskPanel(projectState.value, ids, store)
                     Panel.FLIP -> FlipPanel(ids, store)
-                    Panel.ADJUST -> AdjustPanel(project, ids, store)
-                    Panel.BORDER -> BorderPanel(project, ids, store)
-                    Panel.SHADOW -> ShadowPanel(project, ids, store)
+                    Panel.ADJUST -> AdjustPanel(projectState.value, ids, store)
+                    Panel.BORDER -> BorderPanel(projectState.value, ids, store)
+                    Panel.SHADOW -> ShadowPanel(projectState.value, ids, store)
                     Panel.NONE -> Unit
                 }
                 if (cropTarget != null) {
@@ -233,7 +239,7 @@ private fun ReadyContent(
                             )
                             GtIconButton(UiR.drawable.gt_fit_screen, "Fit to screen", vm::fit)
                             TextButton(onClick = vm::actualSize) {
-                                Text(viewport?.let { "${(it.zoom * 100).roundToInt()}%" } ?: "", style = MaterialTheme.typography.labelLarge)
+                                ZoomLabel(viewportState)
                             }
                         }
                         else -> {
@@ -257,7 +263,7 @@ private fun ReadyContent(
                                 })
                                 GtIconButton(UiR.drawable.gt_wallpaper, "Use as background", vm::useAsBackground)
                             }
-                            if (hasRectangle(project, selection)) {
+                            if (hasRect) {
                                 GtToggleButton(UiR.drawable.gt_rounded_corner, "Corner radius", panel == Panel.CORNER, onCheckedChange = toggle(Panel.CORNER))
                             }
                             GtToggleButton(UiR.drawable.gt_opacity, "Opacity", panel == Panel.OPACITY, onCheckedChange = toggle(Panel.OPACITY))
@@ -291,13 +297,13 @@ private fun ReadyContent(
             if (guides.rulers) {
                 Row(Modifier.fillMaxWidth().height(RulerSize)) {
                     Box(Modifier.size(RulerSize).background(rulerBg))
-                    Ruler(true, viewport, textMeasurer, rulerLabel, tick, rulerBg, Modifier.weight(1f).fillMaxHeight())
+                    Ruler(true, viewportState, textMeasurer, rulerLabel, tick, rulerBg, Modifier.weight(1f).fillMaxHeight())
                 }
             }
             Row(Modifier.fillMaxWidth().weight(1f)) {
-                if (guides.rulers) Ruler(false, viewport, textMeasurer, rulerLabel, tick, rulerBg, Modifier.width(RulerSize).fillMaxHeight())
+                if (guides.rulers) Ruler(false, viewportState, textMeasurer, rulerLabel, tick, rulerBg, Modifier.width(RulerSize).fillMaxHeight())
                 Box(Modifier.weight(1f).fillMaxHeight()) {
-                    EditorCanvas(project, viewport, selection, guides, vm, store, { menuAt = it }, Modifier.fillMaxSize())
+                    EditorCanvas(projectState, viewportState, selection, guides, vm, store, { menuAt = it }, Modifier.fillMaxSize())
                     menuAt?.let { at ->
                         Box(Modifier.offset { IntOffset(at.x.roundToInt(), at.y.roundToInt()) }) {
                             ObjectMenu(
@@ -310,7 +316,7 @@ private fun ReadyContent(
                             )
                         }
                     }
-                    if (showLayers) LayersSheet(project, selection, store, vm) { showLayers = false }
+                    if (showLayers) LayersSheet(projectState.value, selection, store, vm) { showLayers = false }
                     if (!hintSeen) {
                         FirstUseHint(Modifier.align(Alignment.TopCenter).padding(12.dp)) {
                             scope.launch { settings.markEditorHintSeen() }
@@ -488,8 +494,8 @@ private fun EditorBottomBar(content: @Composable RowScope.() -> Unit) {
 @android.annotation.SuppressLint("UseKtx") // plain save/restore avoids a core-ktx dependency
 @Composable
 private fun EditorCanvas(
-    project: Project,
-    viewport: Viewport?,
+    projectState: State<Project>,
+    viewportState: State<Viewport?>,
     selection: Set<String>,
     guides: GuideSettings,
     vm: EditorViewModel,
@@ -502,8 +508,8 @@ private fun EditorCanvas(
     val density = LocalDensity.current
     val haptics = LocalHapticFeedback.current
     val textMeasurer = rememberTextMeasurer()
-    val visuals by vm.visuals.collectAsStateWithLifecycle()
-    val interacting by vm.interacting.collectAsStateWithLifecycle()
+    val visualsState = vm.visuals.collectAsStateWithLifecycle()
+    val interactingState = vm.interacting.collectAsStateWithLifecycle()
     val margin = with(density) { 24.dp.toPx() }
     val artboardEdge = MaterialTheme.colorScheme.outlineVariant
     val slideLine = MaterialTheme.colorScheme.secondary
@@ -544,7 +550,11 @@ private fun EditorCanvas(
             .onSizeChanged { vm.onViewSize(it.width.toFloat(), it.height.toFloat(), margin) }
             .canvasGestures(handler),
     ) {
-        val v = viewport ?: return@Canvas
+        // Read per-frame state here, in the draw phase: changes redraw without recomposing.
+        val project = projectState.value
+        val visuals = visualsState.value
+        val interacting = interactingState.value
+        val v = viewportState.value ?: return@Canvas
         val art = project.artboardRect()
         val tl = v.toScreen(Vec2(art.left, art.top))
         val artSize = Size(art.width * v.zoom, art.height * v.zoom)
@@ -606,14 +616,20 @@ private fun FrameMetricsRecorder(performance: PerformanceLog) {
         val window = view.context.findActivity()?.window
         var total = 0L
         var slow = 0L
+        val causes = HashMap<String, Long>()
         val listener = android.view.Window.OnFrameMetricsAvailableListener { _, metrics, _ ->
             total++
-            if (metrics.getMetric(android.view.FrameMetrics.TOTAL_DURATION) > PerformanceLog.SLOW_FRAME_NS) slow++
+            if (metrics.getMetric(android.view.FrameMetrics.TOTAL_DURATION) > PerformanceLog.SLOW_FRAME_NS) {
+                slow++
+                // Blame the stage that took longest, so the readout shows where time goes.
+                val stage = FrameStages.maxByOrNull { (metric, _) -> metrics.getMetric(metric) }?.second
+                if (stage != null) causes[stage] = (causes[stage] ?: 0L) + 1
+            }
         }
         window?.addOnFrameMetricsAvailableListener(listener, android.os.Handler(android.os.Looper.getMainLooper()))
         onDispose {
             runCatching { window?.removeOnFrameMetricsAvailableListener(listener) }
-            if (total > 0) performance.recordFrames(total, slow)
+            if (total > 0) performance.recordFrames(total, slow, HashMap(causes))
         }
     }
 }
@@ -622,4 +638,23 @@ private tailrec fun android.content.Context.findActivity(): android.app.Activity
     is android.app.Activity -> this
     is android.content.ContextWrapper -> baseContext.findActivity()
     else -> null
+}
+
+/** Current zoom as a percentage; tapping it goes to 100%. Recomposes on its own during a pinch. */
+@Composable
+private fun ZoomLabel(viewport: State<Viewport?>) {
+    Text(viewport.value?.let { "${(it.zoom * 100).roundToInt()}%" } ?: "", style = MaterialTheme.typography.labelLarge)
+}
+
+/** FrameMetrics stages and the plain names shown in Settings → Performance. */
+private val FrameStages: List<Pair<Int, String>> = buildList {
+    add(android.view.FrameMetrics.UNKNOWN_DELAY_DURATION to "Waiting")
+    add(android.view.FrameMetrics.INPUT_HANDLING_DURATION to "Touch handling")
+    add(android.view.FrameMetrics.ANIMATION_DURATION to "Screen rebuild")
+    add(android.view.FrameMetrics.LAYOUT_MEASURE_DURATION to "Layout")
+    add(android.view.FrameMetrics.DRAW_DURATION to "Drawing")
+    add(android.view.FrameMetrics.SYNC_DURATION to "Photo upload")
+    add(android.view.FrameMetrics.COMMAND_ISSUE_DURATION to "GPU commands")
+    add(android.view.FrameMetrics.SWAP_BUFFERS_DURATION to "Display swap")
+    if (android.os.Build.VERSION.SDK_INT >= 31) add(android.view.FrameMetrics.GPU_DURATION to "GPU")
 }

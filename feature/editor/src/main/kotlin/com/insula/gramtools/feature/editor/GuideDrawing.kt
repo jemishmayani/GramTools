@@ -70,7 +70,7 @@ fun DrawScope.drawGuides(
 @Composable
 fun Ruler(
     horizontal: Boolean,
-    viewport: Viewport?,
+    viewport: androidx.compose.runtime.State<Viewport?>,
     textMeasurer: TextMeasurer,
     labelStyle: TextStyle,
     tickColor: Color,
@@ -79,7 +79,7 @@ fun Ruler(
 ) {
     Canvas(modifier) {
         drawRect(background)
-        val v = viewport ?: return@Canvas
+        val v = viewport.value ?: return@Canvas // read while drawing: a pinch redraws without recomposing
         val step = rulerStep(v.zoom, 64.dp.toPx())
         val minor = step / 5f
         val length = if (horizontal) size.width else size.height
