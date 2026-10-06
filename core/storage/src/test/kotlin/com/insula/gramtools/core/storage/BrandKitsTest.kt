@@ -48,4 +48,26 @@ class BrandKitsTest {
         assertEquals(6, kit.allColors.size)
         assertEquals(BrandKit.DefaultColors[ColorRole.PRIMARY], kit.allColors.first())
     }
+
+    @Test
+    fun olderKitsBecomeNamedColorsAndPaletteRolesWin() {
+        val old = BrandKit(name = "K", swatches = listOf(Color.fromHex("#FFE11D48")))
+        assertEquals(6, old.namedColors.size)
+        assertEquals("Primary", old.namedColors.first().name)
+        val void = BrandColor(name = "VOID", paint = com.insula.gramtools.core.model.Fill.Solid(Color.fromHex("#FF0D1114")), note = "Every slide background", role = ColorRole.BACKGROUND)
+        val kit = old.copy(palette = listOf(void))
+        assertEquals(Color.fromHex("#FF0D1114"), kit.roleColor(ColorRole.BACKGROUND))
+        assertEquals(listOf(void), kit.namedColors)
+    }
+
+    @Test
+    fun paletteWithGradientsSurvivesSaving() {
+        val store = BrandKits(tmp.root)
+        val g = com.insula.gramtools.core.model.Fill.LinearGradient(
+            listOf(com.insula.gramtools.core.model.GradientStop(0f, Color.fromHex("#FF7E9BFF")), com.insula.gramtools.core.model.GradientStop(1f, Color.fromHex("#FFC49BE8"))), 0f,
+        )
+        val kit = BrandKit(name = "Neuro", palette = listOf(BrandColor(name = "DUOTONE", paint = g, note = "Shadows to highlights")))
+        store.save(kit)
+        assertEquals(g, BrandKits(tmp.root).kits.value.single().palette.single().paint)
+    }
 }

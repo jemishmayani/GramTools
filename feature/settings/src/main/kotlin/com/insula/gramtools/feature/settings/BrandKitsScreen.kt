@@ -61,6 +61,7 @@ import com.insula.gramtools.core.fonts.FontLibrary
 import com.insula.gramtools.core.model.Color
 import com.insula.gramtools.core.model.ColorRole
 import com.insula.gramtools.core.model.FontRef
+import com.insula.gramtools.core.storage.BrandColor
 import com.insula.gramtools.core.storage.BrandKit
 import com.insula.gramtools.core.storage.BrandKits
 import com.insula.gramtools.core.ui.ColorPicker
@@ -193,8 +194,6 @@ private fun KitEditor(kit: BrandKit, kits: BrandKits, fonts: FontLibrary, onSave
     // Local copy while dragging color pickers; saved when a change finishes.
     var draft by remember(kit.id) { mutableStateOf(kit) }
     LaunchedEffect(kit) { if (kit != draft && kit.logos != draft.logos) draft = draft.copy(logos = kit.logos) }
-    var openRole by rememberSaveable { mutableStateOf<String?>(null) }
-    var openSwatch by rememberSaveable { mutableStateOf(-1) }
     fun commit(k: BrandKit) { draft = k; onSave(k) }
 
     val pickLogo = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
@@ -224,37 +223,27 @@ private fun KitEditor(kit: BrandKit, kits: BrandKits, fonts: FontLibrary, onSave
         )
 
         Section("Colors")
-        ColorRole.entries.forEach { role ->
-            val c = draft.colors[role] ?: Color.White
-            ColorLine(RoleNames.getValue(role), c, open = openRole == role.name, onToggle = { openRole = if (openRole == role.name) null else role.name })
-            if (openRole == role.name) {
-                ColorPicker(
-                    argb = c.argb,
-                    onChange = { draft = draft.copy(colors = draft.colors + (role to Color(it))) },
-                    onChangeFinished = { onSave(draft) },
-                    onPick = { commit(draft.copy(colors = draft.colors + (role to Color(it)))) },
+        // Named brand colors (like a brand book): swatch, hex, NAME, and how it's used.
+        var openColor by rememberSaveable { mutableStateOf<String?>(null) }
+        val named = draft.namedColors
+        fun savePalette(list: List<BrandColor>) = commit(draft.copy(palette = list))
+        named.forEach { bc ->
+            BrandColorRow(bc, fonts, open = openColor == bc.id, onToggle = { openColor = if (openColor == bc.id) null else bc.id })
+            if (openColor == bc.id) {
+                BrandColorEditor(
+                    color = bc,
+                    onDraft = { updated -> draft = draft.copy(palette = named.map { if (it.id == bc.id) updated else it }) },
+                    onCommit = { updated -> savePalette(named.map { if (it.id == bc.id) updated else it }) },
+                    onDelete = { savePalette(named.filter { it.id != bc.id }); openColor = null },
+                    onFinish = { onSave(draft) },
                 )
             }
         }
-        Text("Extra swatches", style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(top = 4.dp))
-        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            draft.swatches.forEachIndexed { i, c ->
-                Box(Modifier.clickable { openSwatch = if (openSwatch == i) -1 else i }) { Swatch(c, 34.dp, selected = openSwatch == i) }
-            }
-            TextButton(onClick = { commit(draft.copy(swatches = draft.swatches + (draft.colors[ColorRole.ACCENT] ?: Color.White))); openSwatch = draft.swatches.size - 1 }) { Text("+ Add") }
-            if (openSwatch in draft.swatches.indices) {
-                TextButton(onClick = { commit(draft.copy(swatches = draft.swatches.filterIndexed { i, _ -> i != openSwatch })); openSwatch = -1 }) { Text("Remove") }
-            }
-        }
-        if (openSwatch in draft.swatches.indices) {
-            val c = draft.swatches[openSwatch]
-            ColorPicker(
-                argb = c.argb,
-                onChange = { draft = draft.copy(swatches = draft.swatches.toMutableList().also { l -> l[openSwatch] = Color(it) }) },
-                onChangeFinished = { onSave(draft) },
-                onPick = { commit(draft.copy(swatches = draft.swatches.toMutableList().also { l -> l[openSwatch] = Color(it) })) },
-            )
-        }
+        OutlinedButton(onClick = {
+            val added = BrandColor(name = "Color ${named.size + 1}", paint = com.insula.gramtools.core.model.Fill.Solid(Color.fromHex("#FF8B959C")))
+            savePalette(named + added)
+            openColor = added.id
+        }, modifier = Modifier.fillMaxWidth()) { Text("+ Add color") }
 
         Section("Fonts")
         FontPicker("Heading", draft.headingFont, fonts, 22.sp) { commit(draft.copy(headingFont = it)) }
@@ -307,14 +296,6 @@ private fun Swatch(c: Color, size: androidx.compose.ui.unit.Dp, selected: Boolea
     )
 }
 
-@Composable
-private fun ColorLine(label: String, c: Color, open: Boolean, onToggle: () -> Unit) {
-    Row(Modifier.fillMaxWidth().clickable(onClick = onToggle).padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-        Swatch(c, 30.dp, selected = open)
-        Text(label, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(start = 12.dp).weight(1f))
-        Text("#%06X".format(c.argb and 0xFFFFFF), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-    }
-}
 
 @Composable
 private fun FontLine(ref: FontRef, fonts: FontLibrary, sample: String, size: androidx.compose.ui.unit.TextUnit) {
@@ -354,4 +335,85 @@ private fun FontPicker(label: String, ref: FontRef, fonts: FontLibrary, size: an
             weights.forEach { w -> FilterChip(selected = ref.weight == w, onClick = { onPick(ref.copy(weight = w)) }, label = { Text("$w") }) }
         }
     }
+}
+
+/** One brand color, brand-book style: swatch, hex (or "Gradient"), NAME, usage note and role. */
+@Composable
+private fun BrandColorRow(bc: BrandColor, fonts: FontLibrary, open: Boolean, onToggle: () -> Unit) {
+    val display = remember { fonts.typeface("anton", 400)?.let { FontFamily(androidx.compose.ui.text.font.Typeface(it)) } }
+    val mono = remember { fonts.typeface("dmmono", 400)?.let { FontFamily(androidx.compose.ui.text.font.Typeface(it)) } }
+    val shape = RoundedCornerShape(12.dp)
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp))
+            .background(if (open) MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.5f) else UiColor.Transparent)
+            .clickable(onClick = onToggle).padding(vertical = 8.dp, horizontal = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(Modifier.size(width = 56.dp, height = 38.dp).clip(shape).background(brushOf(bc.paint)).border(1.5.dp, MaterialTheme.colorScheme.outline, shape))
+        Column(Modifier.padding(start = 12.dp).weight(1f)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(bc.name.uppercase(), fontFamily = display, fontSize = 20.sp, maxLines = 1, modifier = Modifier.weight(1f, fill = false))
+                Text(
+                    if (bc.paint is com.insula.gramtools.core.model.Fill.Solid) "  %06X".format(bc.mainColor.argb and 0xFFFFFF) else "  Gradient",
+                    fontFamily = mono, fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1,
+                )
+            }
+            if (bc.note.isNotBlank()) Text(bc.note, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 3)
+        }
+        bc.role?.let { r ->
+            Text(
+                RoleNames.getValue(r),
+                style = MaterialTheme.typography.labelSmall,
+                modifier = Modifier.padding(start = 6.dp).clip(RoundedCornerShape(50)).background(MaterialTheme.colorScheme.surfaceContainerHigh).padding(horizontal = 8.dp, vertical = 3.dp),
+            )
+        }
+    }
+}
+
+/** Editing one brand color: name, usage note, role, and its Solid or Gradient paint. */
+@Composable
+private fun BrandColorEditor(
+    color: BrandColor,
+    onDraft: (BrandColor) -> Unit,
+    onCommit: (BrandColor) -> Unit,
+    onDelete: () -> Unit,
+    onFinish: () -> Unit,
+) {
+    var roleMenu by remember { mutableStateOf(false) }
+    Column(Modifier.padding(start = 8.dp, end = 8.dp, bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedTextField(color.name, { onCommit(color.copy(name = it.take(24))) }, label = { Text("Name") }, singleLine = true, modifier = Modifier.weight(1f))
+            Box {
+                OutlinedButton(onClick = { roleMenu = true }) { Text(color.role?.let { RoleNames.getValue(it) } ?: "No role") }
+                DropdownMenu(expanded = roleMenu, onDismissRequest = { roleMenu = false }) {
+                    DropdownMenuItem(text = { Text("No role") }, onClick = { roleMenu = false; onCommit(color.copy(role = null)) })
+                    ColorRole.entries.forEach { r ->
+                        DropdownMenuItem(text = { Text(RoleNames.getValue(r)) }, onClick = { roleMenu = false; onCommit(color.copy(role = r)) })
+                    }
+                }
+            }
+        }
+        OutlinedTextField(
+            color.note, { onCommit(color.copy(note = it.take(200))) },
+            label = { Text("How it's used") },
+            placeholder = { Text("e.g. Every slide background. Never pure black.") },
+            minLines = 2, maxLines = 4, modifier = Modifier.fillMaxWidth(),
+        )
+        com.insula.gramtools.core.ui.FillEditor(
+            fill = color.paint,
+            onDrag = { f -> onDraft(color.copy(paint = f)) },
+            onDragEnd = onFinish,
+            onSet = { f -> onCommit(color.copy(paint = f)) },
+        )
+        TextButton(onClick = onDelete) { Text("Delete this color") }
+    }
+}
+
+/** Previews any paint (solid or gradient) in a swatch. */
+private fun brushOf(f: com.insula.gramtools.core.model.Fill): androidx.compose.ui.graphics.Brush = when (f) {
+    is com.insula.gramtools.core.model.Fill.Solid -> androidx.compose.ui.graphics.SolidColor(UiColor(f.color.argb))
+    is com.insula.gramtools.core.model.Fill.LinearGradient -> androidx.compose.ui.graphics.Brush.horizontalGradient(f.stops.map { UiColor(it.color.argb) })
+    is com.insula.gramtools.core.model.Fill.RadialGradient -> androidx.compose.ui.graphics.Brush.radialGradient(f.stops.map { UiColor(it.color.argb) })
+    is com.insula.gramtools.core.model.Fill.SweepGradient -> androidx.compose.ui.graphics.Brush.sweepGradient(f.stops.map { UiColor(it.color.argb) })
+    else -> androidx.compose.ui.graphics.SolidColor(UiColor(0xFFCCCCCC))
 }

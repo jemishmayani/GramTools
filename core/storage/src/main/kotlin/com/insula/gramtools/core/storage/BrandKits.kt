@@ -26,9 +26,27 @@ data class BrandKit(
     val bodyFont: FontRef = FontRef(family = "inter"),
     val logos: List<BrandLogo> = emptyList(),
     val textStyles: List<SavedTextStyle> = emptyList(),
+    /**
+     * Named brand colors (solid or gradient), each with a usage note and an optional role. When
+     * empty (kits made before), [namedColors] builds the list from [colors] and [swatches].
+     */
+    val palette: List<BrandColor> = emptyList(),
 ) {
-    /** Every brand color, role colors first: what pickers show first. */
-    val allColors: List<Color> get() = (ColorRole.entries.mapNotNull { colors[it] } + swatches).distinct()
+    /** The kit's colors as named entries: the saved palette, or one built from the older fields. */
+    val namedColors: List<BrandColor>
+        get() = palette.ifEmpty {
+            ColorRole.entries.mapNotNull { role ->
+                colors[role]?.let { BrandColor(id = "role-${role.name}", name = role.name.lowercase().replaceFirstChar { it.uppercase() }, paint = com.insula.gramtools.core.model.Fill.Solid(it), role = role) }
+            } + swatches.mapIndexed { i, c -> BrandColor(id = "swatch-$i", name = "Swatch ${i + 1}", paint = com.insula.gramtools.core.model.Fill.Solid(c)) }
+        }
+
+    /** The color playing [role]: from the palette when it has one, else the older role map. */
+    fun roleColor(role: ColorRole): Color? =
+        namedColors.firstOrNull { it.role == role }?.mainColor ?: colors[role]
+
+    /** Every brand color, role colors first: what pickers show first (a gradient gives its first color). */
+    val allColors: List<Color>
+        get() = (ColorRole.entries.mapNotNull { roleColor(it) } + namedColors.map { it.mainColor }).distinct()
 
     companion object {
         val DefaultColors: Map<ColorRole, Color> = mapOf(
@@ -39,6 +57,26 @@ data class BrandKit(
             ColorRole.TEXT to Color.fromHex("#FF141418"),
         )
     }
+}
+
+/** One named brand color: e.g. "VOID", #0D1114, "Every slide background", role BACKGROUND. */
+@Serializable
+data class BrandColor(
+    val id: String = newId(),
+    val name: String,
+    val paint: com.insula.gramtools.core.model.Fill,
+    val note: String = "",
+    val role: ColorRole? = null,
+) {
+    /** A single color standing for this entry (a gradient's first stop). */
+    val mainColor: Color
+        get() = when (val f = paint) {
+            is com.insula.gramtools.core.model.Fill.Solid -> f.color
+            is com.insula.gramtools.core.model.Fill.LinearGradient -> f.stops.first().color
+            is com.insula.gramtools.core.model.Fill.RadialGradient -> f.stops.first().color
+            is com.insula.gramtools.core.model.Fill.SweepGradient -> f.stops.first().color
+            else -> Color.White
+        }
 }
 
 @Serializable
