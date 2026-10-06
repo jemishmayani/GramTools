@@ -59,6 +59,44 @@ object CropMath {
         return ImageCrop(left, top, min(1f, left + w), min(1f, top + h))
     }
 
+    /**
+     * Photo frames behave like windows, never stretching the photo. After the frame changes from
+     * [start]'s size to [resized]'s, the photo keeps its scale (more or less of it shows); when there
+     * isn't enough photo to fill the new shape, it scales up evenly to cover. [anchorX]/[anchorY]:
+     * -1 = the frame's left/top edge keeps showing the same part of the photo (dragging the
+     * opposite side), 1 = the right/bottom edge, 0 = stay centered.
+     */
+    fun keepPhotoScale(start: ImageNode, resized: ImageNode, anchorX: Int, anchorY: Int): ImageNode {
+        // Work on the crop as seen in the frame, so flipped photos follow the edge you drag.
+        val c = shown(start.crop, start.flipX, start.flipY)
+        val photoW = start.size.width / c.width
+        val photoH = start.size.height / c.height
+        var cw = resized.size.width / photoW
+        var ch = resized.size.height / photoH
+        val over = maxOf(cw, ch)
+        if (over > 1f) { cw /= over; ch /= over } // not enough photo: scale it up evenly to cover
+        fun place(from: Float, to: Float, size: Float, anchor: Int): Pair<Float, Float> {
+            val startAt = when {
+                anchor < 0 -> from
+                anchor > 0 -> to - size
+                else -> (from + to) / 2f - size / 2f
+            }
+            val clamped = startAt.coerceIn(0f, 1f - size)
+            return clamped to clamped + size
+        }
+        val (l, r) = place(c.left, c.right, cw.coerceIn(MIN_CROP, 1f), anchorX)
+        val (t, b) = place(c.top, c.bottom, ch.coerceIn(MIN_CROP, 1f), anchorY)
+        return resized.copy(crop = shown(ImageCrop(l, t, r, b), start.flipX, start.flipY))
+    }
+
+    /** Resizes a photo's frame to [width] × [height] without stretching the photo (see [keepPhotoScale]). */
+    fun resizeFrame(id: String, width: Float, height: Float) = Command { p ->
+        val start = p.findNode(id) as? ImageNode ?: return@Command p
+        val sized = Edits.setFrame(id, width = width, height = height).apply(p)
+        val after = sized.findNode(id) as? ImageNode ?: return@Command sized
+        sized.updateNode(id) { keepPhotoScale(start, after, 0, 0) }
+    }
+
     /** Smallest crop, as a fraction of the photo, so a frame never collapses. */
     const val MIN_CROP = 0.02f
 

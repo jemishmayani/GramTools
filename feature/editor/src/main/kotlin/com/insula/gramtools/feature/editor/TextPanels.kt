@@ -408,6 +408,14 @@ fun FormatPanel(project: Project, id: String, store: EditorStore) = PanelSurface
             GtToggleButton(icon, label, on) { store.dispatch(label, TextEdits.toggleFormat(id, ranges, kind)) }
         }
     }
+    // Reset: bold, italic, underline and strike (and their line settings) off for the picked words or the whole text.
+    androidx.compose.material3.OutlinedButton(
+        enabled = chars.any { formatAt(it)?.isPlain == false },
+        onClick = {
+            store.dispatch("Clear formatting", TextEdits.restyleFormat(id, ranges) { com.insula.gramtools.core.model.TextFormat(id = "", start = 0, end = 0) })
+        },
+        modifier = Modifier.padding(top = 4.dp),
+    ) { Text(if (picked.isEmpty()) "Clear all formatting" else "Clear formatting of picked words") }
     val sample = chars.mapNotNull { formatAt(it) }
     sample.firstOrNull { it.underline }?.let { u ->
         LineSettings(

@@ -263,7 +263,11 @@ class EditorGestures(
             } else {
                 // Corners keep proportions; with "Lock", every handle does.
                 val locked = (startNode as? ImageNode)?.aspectLocked == true
-                resized(startNode, toArtboard, handle, p, keepAspect = handle.isCorner || locked)
+                val proportional = handle.isCorner || locked
+                val sized = resized(startNode, toArtboard, handle, p, keepAspect = proportional)
+                // A photo frame is a window: changing its shape shows more or less photo, never stretches it.
+                if (startNode is ImageNode && !proportional) CropMath.keepPhotoScale(startNode, sized as ImageNode, -handle.hx, -handle.hy)
+                else sized
             }
             store.update(Edits.replace(node))
             show(visuals)

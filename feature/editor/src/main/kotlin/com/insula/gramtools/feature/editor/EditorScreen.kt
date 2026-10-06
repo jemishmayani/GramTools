@@ -758,6 +758,8 @@ private fun SizePanel(project: Project, id: String, store: EditorStore, measure:
         if (isText) return com.insula.gramtools.core.editing.TextEdits.setWidth(id, newW ?: w, measure)
         val fw = (newW ?: if (locked && newH != null) newH / ratio else w).coerceAtLeast(1f)
         val fh = (newH ?: if (locked && newW != null) newW * ratio else h).coerceAtLeast(1f)
+        // Photos: changing the frame's proportions shows more or less photo instead of stretching it.
+        if (node is com.insula.gramtools.core.model.ImageNode && !locked) return com.insula.gramtools.core.editing.ImageEdits.resizeFrame(id, fw, fh)
         return Edits.setFrame(id, width = fw, height = fh)
     }
     val maxW = maxOf(project.slideSize.width * 2f, w * 1.5f)
