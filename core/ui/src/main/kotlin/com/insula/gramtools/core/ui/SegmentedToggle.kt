@@ -54,7 +54,7 @@ fun SegmentedToggle(
         if (selected >= 0) {
             Box(
                 Modifier
-                    .offset(x = offset)
+                    .offset { androidx.compose.ui.unit.IntOffset(offset.roundToPx(), 0) }
                     .width(segment)
                     .fillMaxHeight()
                     .clip(RoundedCornerShape(9.dp))
