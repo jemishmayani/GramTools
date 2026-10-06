@@ -41,7 +41,13 @@ object TextEdits {
     }
 
     fun setText(id: String, text: String, measure: TextHeight) = Command { p ->
-        p.updateNode(id) { n -> (n as? TextNode)?.let { remeasured(it.copy(text = text), measure) } ?: n }
+        // Typing real words replaces sample (placeholder) text.
+        p.updateNode(id) { n -> (n as? TextNode)?.let { remeasured(it.copy(text = text, placeholder = false), measure) } ?: n }
+    }
+
+    /** Marks text as sample text (shown faintly until replaced), or back to normal text. */
+    fun setPlaceholder(ids: Collection<String>, placeholder: Boolean) = Command { p ->
+        ids.fold(p) { acc, id -> acc.updateNode(id) { n -> (n as? TextNode)?.copy(placeholder = placeholder) ?: n } }
     }
 
     /** Sets a text layer's wrap width; the box height follows the text, keeping the top edge. */

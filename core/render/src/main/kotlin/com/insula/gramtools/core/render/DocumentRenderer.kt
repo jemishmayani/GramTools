@@ -130,6 +130,40 @@ class DocumentRenderer {
     }
     private val strokePath = Path()
 
+    /**
+     * Whether template placeholders look like placeholders (empty photo spots show a photo symbol,
+     * sample text is faint). On in the editor and thumbnails; exports turn it off.
+     */
+    var showPlaceholders: Boolean = true
+
+    /** A simple photo symbol (frame, mountains and sun) in the middle of an empty photo spot. */
+    private fun drawPhotoSymbol(canvas: Canvas, w: Float, h: Float, opacity: Float) {
+        val size = minOf(w, h) * 0.28f
+        if (size < 4f) return
+        val cx = w / 2f
+        val cy = h / 2f
+        val half = size / 2f
+        paint.reset()
+        paint.isAntiAlias = true
+        paint.color = PLACEHOLDER_SYMBOL
+        paint.alpha = (opacity * 255).roundToInt()
+        paint.style = Paint.Style.STROKE
+        paint.strokeWidth = size * 0.07f
+        paint.strokeJoin = Paint.Join.ROUND
+        textRect.set(cx - half, cy - half * 0.8f, cx + half, cy + half * 0.8f)
+        canvas.drawRoundRect(textRect, size * 0.12f, size * 0.12f, paint)
+        paint.style = Paint.Style.FILL
+        arcPath.reset()
+        arcPath.moveTo(cx - half * 0.75f, cy + half * 0.55f)
+        arcPath.lineTo(cx - half * 0.2f, cy - half * 0.05f)
+        arcPath.lineTo(cx + half * 0.15f, cy + half * 0.3f)
+        arcPath.lineTo(cx + half * 0.4f, cy + half * 0.1f)
+        arcPath.lineTo(cx + half * 0.75f, cy + half * 0.55f)
+        arcPath.close()
+        canvas.drawPath(arcPath, paint)
+        canvas.drawCircle(cx + half * 0.4f, cy - half * 0.35f, size * 0.09f, paint)
+    }
+
     /** Where photos come from. Without one, image layers draw as neutral placeholders. */
     var images: ImageSource? = null
 
@@ -247,7 +281,9 @@ class DocumentRenderer {
      * Text, in this order: shadow, background box, line highlights, outline, fill. Drawn in the
      * layer's box with lines starting at its top.
      */
-    private fun drawText(canvas: Canvas, node: TextNode, opacity: Float, scale: Float) {
+    private fun drawText(canvas: Canvas, node: TextNode, opacityIn: Float, scale: Float) {
+        // Placeholder text (sample words in a template) shows faintly until it's replaced.
+        val opacity = if (node.placeholder && showPlaceholders) opacityIn * PLACEHOLDER_TEXT_ALPHA else opacityIn
         val style = node.style
         val typeface = fonts?.typeface(style.font) ?: Typeface.DEFAULT
         val fixedBox = style.background?.takeIf { it.keepSize && style.curve == 0f }
@@ -423,6 +459,7 @@ class DocumentRenderer {
             paint.color = PLACEHOLDER
             paint.alpha = (opacity * 255).roundToInt()
             canvas.drawRect(0f, 0f, w, h, paint)
+            if (node.placeholder && asset == null && showPlaceholders) drawPhotoSymbol(canvas, w, h, opacity)
         } else {
             if (node.flipX || node.flipY) canvas.scale(if (node.flipX) -1f else 1f, if (node.flipY) -1f else 1f, w / 2f, h / 2f)
             // Blur radius converted from artboard pixels into this bitmap's pixels.
@@ -675,6 +712,10 @@ class DocumentRenderer {
     private companion object {
         /** Neutral gray shown while a photo loads or if it's missing. */
         const val PLACEHOLDER = 0xFFD9DADF.toInt()
+        /** The photo symbol on an empty photo spot. */
+        const val PLACEHOLDER_SYMBOL = 0xFF9A9AA5.toInt()
+        /** How strongly sample (placeholder) text shows. */
+        const val PLACEHOLDER_TEXT_ALPHA = 0.45f
         const val EFFECT_CACHE_KB = 24 * 1024
         /** Longest side of a shadow silhouette, in pixels. */
         const val MAX_SHADOW_PX = 512f

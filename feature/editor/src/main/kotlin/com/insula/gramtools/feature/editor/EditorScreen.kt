@@ -212,6 +212,10 @@ private fun ReadyContent(
     val replacePhoto = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         if (uri != null) vm.replaceImage(uri, context.contentResolver)
     }
+    // Tapping an empty photo spot opens the picker; the chosen photo fills it.
+    LaunchedEffect(vm) {
+        vm.photoFill.collect { replacePhoto.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
+    }
     val pickBackground = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         if (uri != null) vm.setBackgroundImage(uri, context.contentResolver)
     }
@@ -321,6 +325,7 @@ private fun ReadyContent(
                                 runCatching { takePhoto.launch(uri) }.onFailure { scope.launch { snackbar.showSnackbar("No camera app found") } }
                             },
                             onLogo = if (kit?.logos.isNullOrEmpty()) null else ({ panel = Panel.NONE; pickLogo = true }),
+                            onPhotoSpot = { panel = Panel.NONE; vm.addPhotoSpot() },
                                 onText = { panel = Panel.NONE; vm.addText() },
                         )
                         Panel.BACKGROUND -> BackgroundPanel(projectState.value, store) {
@@ -379,6 +384,11 @@ private fun ReadyContent(
                             }
                             if (kind == SelectionKind.TEXT) {
                                 GtIconButton(UiR.drawable.gt_edit, "Edit text", { vm.startTextEdit(ids.first()) })
+                                // Placeholder: sample text, shown faintly until someone types their own.
+                                GtToggleButton(
+                                    UiR.drawable.gt_title, "Sample text",
+                                    (projectState.value.findNode(ids.first()) as? com.insula.gramtools.core.model.TextNode)?.placeholder == true,
+                                ) { on -> store.dispatch("Placeholder", com.insula.gramtools.core.editing.TextEdits.setPlaceholder(ids, on)) }
                                 GtToggleButton(UiR.drawable.gt_font_download, "Font", panel == Panel.TEXT_FONT, onCheckedChange = toggle(Panel.TEXT_FONT))
                                 GtToggleButton(UiR.drawable.gt_style, "Styles", panel == Panel.TEXT_STYLES, onCheckedChange = toggle(Panel.TEXT_STYLES))
                                 GtToggleButton(UiR.drawable.gt_format_size, "Size", panel == Panel.TEXT_SIZE, onCheckedChange = toggle(Panel.TEXT_SIZE))
@@ -405,6 +415,11 @@ private fun ReadyContent(
                                 GtIconButton(UiR.drawable.gt_find_replace, "Replace photo", {
                                     replacePhoto.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
                                 })
+                                // Placeholder: in templates, a photo to be replaced (empty spots open the picker on tap).
+                                GtToggleButton(
+                                    UiR.drawable.gt_add_photo_alternate, "Placeholder",
+                                    (projectState.value.findNode(ids.first()) as? com.insula.gramtools.core.model.ImageNode)?.placeholder == true,
+                                ) { on -> store.dispatch("Placeholder", com.insula.gramtools.core.editing.ImageEdits.setPlaceholder(ids, on)) }
                                 GtToggleButton(UiR.drawable.gt_wallpaper, "Use as background", panel == Panel.PHOTO_BACKGROUND, onCheckedChange = toggle(Panel.PHOTO_BACKGROUND))
                             }
                             if (hasRect) {
@@ -959,6 +974,7 @@ private fun EditorCanvas(
         vm.cropTarget.value?.let { id -> drawCropGhost(project, id, v, vm.images) }
         // In crop mode the handles crop (no rotation handle); otherwise they resize and rotate.
         drawSelection(project, selection, v, style, showHandles = true, rotationHandle = vm.cropTarget.value == null)
+        drawPlaceholderOutlines(project, v, style)
         vm.blurTarget.value?.let { id -> drawBlurGuides(project, id, v, style) }
         vm.gradientTarget.value?.let { t -> drawGradientHandles(project, t, v, style) }
         visuals.angle?.let { angle ->
@@ -1277,4 +1293,22 @@ private fun brandTextStyles(kit: com.insula.gramtools.core.storage.BrandKit): Li
             background = com.insula.gramtools.core.model.TextBackground(roles[com.insula.gramtools.core.model.ColorRole.PRIMARY] ?: black, padding = 28f, cornerRadius = 48f),
         ),
     )
+}
+
+/** Dashed outlines on photo placeholders that already show a sample photo: "this one is replaceable". */
+private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawPlaceholderOutlines(project: Project, v: Viewport, style: OverlayStyle) {
+    fun visit(nodes: List<com.insula.gramtools.core.model.Node>) {
+        nodes.forEach { n ->
+            if (n is com.insula.gramtools.core.model.GroupNode) visit(n.children)
+            if (n is com.insula.gramtools.core.model.ImageNode && n.placeholder && project.assets[n.assetId] != null && !n.hidden) {
+                val m = project.localToArtboard(n.id) ?: return@forEach
+                fun sp(x: Float, y: Float) = v.toScreen(m.map(Vec2(x, y))).let { Offset(it.x, it.y) }
+                val corners = listOf(sp(0f, 0f), sp(n.size.width, 0f), sp(n.size.width, n.size.height), sp(0f, n.size.height))
+                corners.forEachIndexed { i, a ->
+                    drawLine(style.accent, a, corners[(i + 1) % 4], style.strokePx * 1.5f, pathEffect = style.dash)
+                }
+            }
+        }
+    }
+    visit(project.layers)
 }

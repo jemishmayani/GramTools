@@ -135,10 +135,11 @@ fun IconRow(content: @Composable () -> Unit) {
 }
 
 @Composable
-fun AddPanel(onAdd: (ShapeType) -> Unit, onGallery: () -> Unit, onCamera: () -> Unit, onText: () -> Unit, onLogo: (() -> Unit)? = null) = PanelSurface {
+fun AddPanel(onAdd: (ShapeType) -> Unit, onGallery: () -> Unit, onCamera: () -> Unit, onText: () -> Unit, onLogo: (() -> Unit)? = null, onPhotoSpot: (() -> Unit)? = null) = PanelSurface {
     IconRow {
         GtIconButton(UiR.drawable.gt_title, "Text", onText)
         onLogo?.let { GtIconButton(UiR.drawable.gt_palette, "Logo", it) }
+        onPhotoSpot?.let { GtIconButton(UiR.drawable.gt_add_photo_alternate, "Photo spot", it) }
         GtIconButton(UiR.drawable.gt_add_photo_alternate, "Photos", onGallery)
         GtIconButton(UiR.drawable.gt_photo_camera, "Camera", onCamera)
         GtIconButton(UiR.drawable.gt_rectangle, "Rectangle", { onAdd(ShapeType.RECT) })

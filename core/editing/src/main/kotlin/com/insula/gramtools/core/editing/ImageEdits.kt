@@ -187,9 +187,23 @@ object ImageEdits {
     fun replace(id: String, asset: Asset) = Command { p ->
         val node = p.findNode(id) as? ImageNode ?: return@Command p
         p.copy(assets = p.assets + (asset.id to asset)).updateNode(id) {
-            node.copy(assetId = asset.id, crop = CropMath.cover(asset.width, asset.height, node.size.width, node.size.height))
+            // Filling a placeholder makes it a normal photo.
+            node.copy(assetId = asset.id, crop = CropMath.cover(asset.width, asset.height, node.size.width, node.size.height), placeholder = false)
         }
     }
+
+    /** Marks photos as placeholders (tap to fill, in templates) or back to normal photos. */
+    fun setPlaceholder(ids: Collection<String>, placeholder: Boolean) = update(ids) { it.copy(placeholder = placeholder) }
+
+    /** An empty photo spot: a square placeholder in the middle of [center], [size] wide. */
+    fun photoSpot(center: com.insula.gramtools.core.model.Vec2, size: Float, id: String = com.insula.gramtools.core.model.newId()) = ImageNode(
+        id = id,
+        name = "Photo spot",
+        assetId = "",
+        size = com.insula.gramtools.core.model.Size(size, size),
+        transform = com.insula.gramtools.core.model.Transform(position = com.insula.gramtools.core.model.Animatable(center)),
+        placeholder = true,
+    )
 
     /** Uses a layer's photo as a soft, blurred canvas background. The layer stays. */
     fun useAsBackground(id: String, blur: Float = 40f) = Command { p ->

@@ -74,6 +74,12 @@ class EditorGestures(
             // Keep a child selected if the tap lands on it again; otherwise pick the top-level object.
             val keepChild = path?.firstOrNull { it.id in selection && it != path.first() }
             store.setSelection(setOfNotNull((keepChild ?: path?.first())?.id))
+            // Tapping an empty photo spot opens the photo picker to fill it.
+            val spot = path?.lastOrNull() as? ImageNode
+            if (spot != null && spot.placeholder && project.assets[spot.assetId] == null) {
+                store.setSelection(setOf(spot.id))
+                vm.requestPhotoFill()
+            }
         }
     }
 
