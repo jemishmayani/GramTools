@@ -219,18 +219,25 @@ class DocumentRendererTest {
     }
 
     @Test
-    fun thumbnailIsFirstSlideAt360Wide() {
+    fun thumbnailIsFirstSlideAt360WideWithAPeekOfSlide2() {
         val p = project(listOf(shape(1620f, 675f, 400f, 400f)), background = Fill.Solid(red), slides = 2, size = PixelSize(1080, 1350))
         val thumb = Thumbnails.render(p)
-        assertEquals(360, thumb.width)
+        // Slide 1 at 360 px wide plus 22% of slide 2 (a swipe hint).
+        assertEquals(439, thumb.width)
         assertEquals(450, thumb.height)
-        assertPixel(thumb, 180, 225, red) // the shape is on slide 2, not in the thumbnail
+        assertPixel(thumb, 180, 225, red) // slide 1: the shape (centered on slide 2) isn't here
 
         val file = File(tmp.root, "thumb.webp")
         Thumbnails.write(thumb, file)
         val decoded = BitmapFactory.decodeFile(file.path)
-        assertEquals(360, decoded.width)
+        assertEquals(439, decoded.width)
         assertEquals(450, decoded.height)
+    }
+
+    @Test
+    fun singleSlideThumbnailHasNoPeek() {
+        val p = project(emptyList(), background = Fill.Solid(red), slides = 1, size = PixelSize(1080, 1350))
+        assertEquals(360, Thumbnails.render(p).width)
     }
 
     /** Renders a sample carousel to build/test-renders for visual review in CI logs. */
