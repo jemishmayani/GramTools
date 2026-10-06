@@ -5,6 +5,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import java.io.IOException
@@ -81,5 +82,21 @@ class AutosaverTest {
         a.flush()
         assertEquals(listOf(p), saved)
         assertFalse(a.isDirty)
+    }
+
+    @Test
+    fun editDuringSaveIsNotReportedAsAFailure() = runTest {
+        val p1 = testProject(color = 1)
+        val p2 = testProject(color = 2)
+        lateinit var a: Autosaver
+        // While p1 is being written, the user edits again: that cancels the timer mid-save.
+        a = Autosaver(scope = backgroundScope, ioDispatcher = StandardTestDispatcher(testScheduler), onError = { errors += it }) { project ->
+            saved += project
+            if (project === p1) a.onChanged(p2)
+        }
+        a.onChanged(p1)
+        advanceUntilIdle()
+        assertTrue(errors.isEmpty(), "no false 'couldn't save': $errors")
+        assertEquals(listOf(p1, p2), saved) // both versions written, newest last
     }
 }

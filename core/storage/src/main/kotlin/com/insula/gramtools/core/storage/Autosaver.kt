@@ -48,17 +48,26 @@ class Autosaver(
         saveNow()
     }
 
-    private suspend fun saveNow() = mutex.withLock {
-        val project = pending ?: return@withLock
-        pending = null
-        if (project === lastSaved) return@withLock
-        try {
-            // A save that has started always finishes, even if a newer change cancels the timer.
-            withContext(ioDispatcher + NonCancellable) { save(project) }
-            lastSaved = project
-        } catch (e: Exception) {
-            if (pending == null) pending = project // keep it for the next attempt
-            onError(e)
+    /**
+     * The whole save, including coming back from the background thread, is protected from
+     * cancellation: a newer edit cancelling the timer must neither abandon a save half-way nor
+     * report a save that actually succeeded as failed.
+     */
+    private suspend fun saveNow() = withContext(NonCancellable) {
+        mutex.withLock {
+            val project = pending ?: return@withLock
+            pending = null
+            if (project === lastSaved) return@withLock
+            try {
+                withContext(ioDispatcher) { save(project) }
+                lastSaved = project
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                if (pending == null) pending = project // not a failure: try again with the next save
+                throw e
+            } catch (e: Exception) {
+                if (pending == null) pending = project // keep it for the next attempt
+                onError(e)
+            }
         }
     }
 
