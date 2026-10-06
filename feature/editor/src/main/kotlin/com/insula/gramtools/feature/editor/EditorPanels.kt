@@ -616,10 +616,9 @@ fun shadowOffset(distance: Float, angleDegrees: Float): com.insula.gramtools.cor
 @Composable
 fun PhotoBackgroundPanel(project: Project, ids: List<String>, store: EditorStore, onSwitch: (Boolean) -> Unit) = PanelSurface {
     val img = project.image(ids) ?: return@PanelSurface
-    val bg = project.background as? Fill.ImageFill
-    val on = bg?.assetId == img.assetId
-    com.insula.gramtools.core.ui.SegmentedToggle(listOf("Off", "On"), selected = if (on) 1 else 0, onSelect = { onSwitch(it == 1) })
-    if (!on || bg == null) {
+    val bg = (project.background as? Fill.ImageFill)?.takeIf { it.assetId == img.assetId } // this photo is the background
+    com.insula.gramtools.core.ui.SegmentedToggle(listOf("Off", "On"), selected = if (bg != null) 1 else 0, onSelect = { onSwitch(it == 1) })
+    if (bg == null) {
         Text(
             "Turn on to fill the whole canvas with this photo, behind everything.",
             style = MaterialTheme.typography.labelSmall,
