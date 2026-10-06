@@ -1,0 +1,9 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
+  <!-- Flip horizontally: a solid shape and its outlined mirror image across a dashed vertical line. -->
+  <path android:fillColor="@android:color/white" android:pathData="M10,5L3,19h7z"/>
+  <path android:fillColor="@android:color/white" android:fillType="evenOdd"
+      android:pathData="M14,5l7,14h-7z M15.5,11.2v6.3h3.2z"/>
+  <path android:fillColor="@android:color/white"
+      android:pathData="M11.25,2h1.5v3h-1.5z M11.25,7h1.5v3h-1.5z M11.25,12h1.5v3h-1.5z M11.25,17h1.5v3h-1.5z"/>
+</vector>

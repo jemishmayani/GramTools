@@ -94,26 +94,23 @@ fun FillEditor(fill: Fill, onDrag: (Fill) -> Unit, onDragEnd: () -> Unit, onSet:
     selected = selected.coerceIn(0, stops.lastIndex)
 
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        // First choice: Solid or Gradient. Gradient options appear only once Gradient is chosen.
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            FilterChip(
-                selected = kind == FillKind.SOLID,
-                onClick = { if (kind != FillKind.SOLID) onSet(build(FillKind.SOLID, listOf(stops[selected]) + stops, fill)) },
-                label = { Text("Solid") },
-            )
-            FilterChip(
-                selected = kind != FillKind.SOLID,
-                onClick = { if (kind == FillKind.SOLID) onSet(build(FillKind.LINEAR, stops, fill)) },
-                label = { Text("Gradient") },
-            )
-        }
+        // First choice: Solid or Gradient (a sliding switch). Gradient options appear only once Gradient is chosen.
+        com.insula.gramtools.core.ui.SegmentedToggle(
+            listOf("Solid", "Gradient"),
+            selected = if (kind == FillKind.SOLID) 0 else 1,
+            onSelect = { i ->
+                if (i == 0 && kind != FillKind.SOLID) onSet(build(FillKind.SOLID, listOf(stops[selected]) + stops, fill))
+                if (i == 1 && kind == FillKind.SOLID) onSet(build(FillKind.LINEAR, stops, fill))
+            },
+        )
         if (kind != FillKind.SOLID) {
             // Gradient type.
-            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FillKind.entries.filter { it != FillKind.SOLID }.forEach { k ->
-                    FilterChip(selected = kind == k, onClick = { if (k != kind) onSet(build(k, stops, fill)) }, label = { Text(k.label) })
-                }
-            }
+            val types = FillKind.entries.filter { it != FillKind.SOLID }
+            com.insula.gramtools.core.ui.SegmentedToggle(
+                types.map { it.label },
+                selected = types.indexOf(kind),
+                onSelect = { i -> if (types[i] != kind) onSet(build(types[i], stops, fill)) },
+            )
             // Ready-made gradients, including pairs of colors from your design.
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 val fromDesign = com.insula.gramtools.core.ui.LocalColorSuggestions.current.let { c ->
@@ -209,4 +206,22 @@ val GradientPresets: List<Pair<String, List<String>>> = listOf(
     "Peach" to listOf("#FFED4264", "#FFFFEDBC"),
     "Lime" to listOf("#FF56AB2F", "#FFA8E063"),
     "Mono" to listOf("#FF000000", "#FFFFFFFF"),
+    "Aurora" to listOf("#FF00C9FF", "#FF92FE9D"),
+    "Candy" to listOf("#FFFC5C7D", "#FF6A82FB"),
+    "Lagoon" to listOf("#FF43CEA2", "#FF185A9D"),
+    "Mango" to listOf("#FFFFE259", "#FFFFA751"),
+    "Berry" to listOf("#FF8E2DE2", "#FF4A00E0"),
+    "Coral" to listOf("#FFFF9966", "#FFFF5E62"),
+    "Steel" to listOf("#FF757F9A", "#FFD7DDE8"),
+    "Forest" to listOf("#FF134E5E", "#FF71B280"),
+    "Blush" to listOf("#FFFFDDE1", "#FFEE9CA7"),
+    "Cosmic" to listOf("#FF0F0C29", "#FF302B63", "#FF24243E"),
+    "Rainbow" to listOf("#FFFF0000", "#FFFFA500", "#FFFFFF00", "#FF00C853", "#FF2962FF", "#FFAA00FF"),
+    "Gold" to listOf("#FFBF953F", "#FFFCF6BA", "#FFB38728", "#FFFBF5B7"),
+    "Silver" to listOf("#FF8E9EAB", "#FFEEF2F3"),
+    "Ember" to listOf("#FF200122", "#FF6F0000"),
+    "Seafoam" to listOf("#FFA8FF78", "#FF78FFD6"),
+    "Lavender" to listOf("#FFE0C3FC", "#FF8EC5FC"),
+    "Duotone" to listOf("#FF141418", "#FF2F6BFF"),
+    "Fade out" to listOf("#00000000", "#CC000000"),
 )

@@ -571,7 +571,7 @@ private fun SizePanel(project: Project, id: String, store: EditorStore, measure:
     val sc = node.transform.scale.value
     val w = node.size.width * sc.x
     val h = node.size.height * sc.y
-    var locked by rememberSaveable(id) { mutableStateOf((node as? com.insula.gramtools.core.model.ImageNode)?.aspectLocked ?: true) }
+    var locked by rememberSaveable(id) { mutableStateOf(true) } // ratio lock is the default
     val isText = node is com.insula.gramtools.core.model.TextNode
     val ratio = if (w > 0f) h / w else 1f
     val live = LiveEdit(store, "Size")

@@ -151,11 +151,12 @@ fun TextOutlinePanel(project: Project, ids: List<String>, store: EditorStore, me
     val s = TextStyler(store, ids, measure, "Text outline")
     val stroke = style.stroke ?: Border(4f, Color.White, BorderPosition.OUTSIDE)
     RemoveRow("Outline", style.stroke != null) { s.set { it.copy(stroke = null) } }
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        listOf(BorderPosition.CENTER to "Center", BorderPosition.OUTSIDE to "Outside").forEach { (pos, l) ->
-            FilterChip(selected = style.stroke?.position == pos, onClick = { s.set { it.copy(stroke = stroke.copy(position = pos)) } }, label = { Text(l) })
-        }
-    }
+    val outlinePositions = listOf(BorderPosition.CENTER, BorderPosition.OUTSIDE)
+    com.insula.gramtools.core.ui.SegmentedToggle(
+        listOf("Center", "Outside"),
+        selected = style.stroke?.let { outlinePositions.indexOf(it.position) } ?: -1,
+        onSelect = { i -> s.set { it.copy(stroke = stroke.copy(position = outlinePositions[i])) } },
+    )
     SliderRow("Width", stroke.width, 1f..30f, { "${it.roundToInt()}" }, { v -> s.drag { it.copy(stroke = stroke.copy(width = v)) } }, s::finish)
     FillEditor(
         fill = stroke.paint,

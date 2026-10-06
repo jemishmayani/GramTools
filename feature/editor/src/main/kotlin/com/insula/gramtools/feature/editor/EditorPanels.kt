@@ -25,6 +25,11 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.gestures.draggable
+import androidx.compose.foundation.background
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -69,21 +74,51 @@ class LiveEdit(private val store: EditorStore, private val label: String) {
 
 @Composable
 fun PanelSurface(content: @Composable () -> Unit) {
-    val maxHeight = with(androidx.compose.ui.platform.LocalDensity.current) {
-        (androidx.compose.ui.platform.LocalWindowInfo.current.containerSize.height * 0.5f).toDp()
-    }
+    val windowPx = androidx.compose.ui.platform.LocalWindowInfo.current.containerSize.height.toFloat()
+    val fraction = LocalPanelHeight.current
+    val maxHeight = with(androidx.compose.ui.platform.LocalDensity.current) { (windowPx * fraction.floatValue).toDp() }
     Surface(
         color = MaterialTheme.colorScheme.surface,
         shape = androidx.compose.foundation.shape.RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp),
         shadowElevation = 8.dp,
     ) {
-        Column(
-            Modifier
-                .fillMaxWidth()
-                .heightIn(max = maxHeight)
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp, vertical = 12.dp),
-        ) { content() }
+        Column(Modifier.fillMaxWidth()) {
+            PanelGrabber(windowPx)
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = maxHeight)
+                    .verticalScroll(rememberScrollState())
+                    .padding(start = 16.dp, end = 16.dp, bottom = 12.dp),
+            ) { content() }
+        }
+    }
+}
+
+/** Share of the screen a tool panel may take; dragged with the grabber, shared by all panels. */
+val LocalPanelHeight = androidx.compose.runtime.staticCompositionLocalOf<androidx.compose.runtime.MutableFloatState> {
+    androidx.compose.runtime.mutableFloatStateOf(0.42f)
+}
+
+/** The bar at the top of a panel: drag up to give the panel more room, down for more canvas. */
+@Composable
+fun PanelGrabber(windowPx: Float) {
+    val fraction = LocalPanelHeight.current
+    val state = androidx.compose.foundation.gestures.rememberDraggableState { delta ->
+        if (windowPx > 0f) fraction.floatValue = (fraction.floatValue - delta / windowPx).coerceIn(0.15f, 0.8f)
+    }
+    androidx.compose.foundation.layout.Box(
+        Modifier
+            .fillMaxWidth()
+            .height(22.dp)
+            .draggable(state, androidx.compose.foundation.gestures.Orientation.Vertical)
+            .semantics { contentDescription = "Resize panel" },
+        contentAlignment = Alignment.Center,
+    ) {
+        androidx.compose.foundation.layout.Box(
+            Modifier.size(width = 36.dp, height = 4.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(2.dp))
+                .background(MaterialTheme.colorScheme.outline),
+        )
     }
 }
 
@@ -364,26 +399,15 @@ fun MaskPanel(project: Project, ids: List<String>, store: EditorStore) = PanelSu
         }
         else -> Unit
     }
-    // Proportions: reshape the frame to a ratio (the photo re-covers it), and lock it while resizing.
-    Text("Proportions", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 6.dp))
-    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-        FilterChip(selected = img.aspectLocked, onClick = { set { it.copy(aspectLocked = !it.aspectLocked) } }, label = { Text(if (img.aspectLocked) "Locked" else "Lock") })
-        val asset = project.assets[img.assetId]
-        listOf("Original" to null, "1:1" to 1f, "4:5" to 0.8f, "3:4" to 0.75f, "9:16" to 9f / 16f, "16:9" to 16f / 9f).forEach { (label, r) ->
-            FilterChip(selected = false, onClick = {
-                if (asset != null) set { com.insula.gramtools.core.editing.CropMath.reframe(it, asset, r ?: (asset.width.toFloat() / asset.height)) }
-            }, label = { Text(label) })
-        }
-    }
 }
 
 @Composable
 fun FlipPanel(ids: List<String>, store: EditorStore) = PanelSurface {
     IconRow {
-        GtIconButton(UiR.drawable.gt_flip, "Flip horizontally", {
+        GtIconButton(UiR.drawable.gt_flip_h, "Flip horizontally", {
             store.dispatch("Flip", com.insula.gramtools.core.editing.ImageEdits.update(ids) { it.copy(flipX = !it.flipX) })
         })
-        GtIconButton(UiR.drawable.gt_swap_vert, "Flip vertically", {
+        GtIconButton(UiR.drawable.gt_flip_v, "Flip vertically", {
             store.dispatch("Flip", com.insula.gramtools.core.editing.ImageEdits.update(ids) { it.copy(flipY = !it.flipY) })
         })
     }
@@ -431,18 +455,18 @@ fun BorderPanel(project: Project, ids: List<String>, store: EditorStore) = Panel
     val border = existing ?: DefaultBorder
     val live = LiveEdit(store, "Border")
     fun set(b: com.insula.gramtools.core.model.Border?) = com.insula.gramtools.core.editing.ImageEdits.setBorder(ids, b)
+    val positions = listOf(
+        com.insula.gramtools.core.model.BorderPosition.INSIDE,
+        com.insula.gramtools.core.model.BorderPosition.CENTER,
+        com.insula.gramtools.core.model.BorderPosition.OUTSIDE,
+    )
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-        listOf(
-            com.insula.gramtools.core.model.BorderPosition.INSIDE to "Inside",
-            com.insula.gramtools.core.model.BorderPosition.CENTER to "Center",
-            com.insula.gramtools.core.model.BorderPosition.OUTSIDE to "Outside",
-        ).forEach { (position, label) ->
-            FilterChip(
-                selected = existing != null && border.position == position,
-                onClick = { store.dispatch("Border", set(border.copy(position = position))) },
-                label = { Text(label) },
-            )
-        }
+        com.insula.gramtools.core.ui.SegmentedToggle(
+            listOf("Inside", "Center", "Outside"),
+            selected = if (existing == null) -1 else positions.indexOf(border.position),
+            onSelect = { i -> store.dispatch("Border", set(border.copy(position = positions[i]))) },
+            modifier = Modifier.weight(1f),
+        )
         Spacer(Modifier.weight(1f))
         if (existing != null) RemoveButton("Remove border") { store.dispatch("Border", set(null)) }
     }
