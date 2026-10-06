@@ -623,8 +623,7 @@ private fun RotatePanel(project: Project, id: String, store: EditorStore) {
             TextButton(onClick = { set(0f) }) { Text("0°") }
             TextButton(onClick = { set(angle + 90f) }) { Text("+90°") }
         }
-        SliderRow("Angle", angle, -180f..180f, { "${it.roundToInt()}°" },
-            { a -> live.update(Edits.setFrame(id, rotation = a)) }, live::finish)
+        AngleRow("Angle", angle, { a -> live.update(Edits.setFrame(id, rotation = a)) }, live::finish, range = -180f..180f)
         NudgeRow(step, listOf(1f, 5f, 15f, 45f), "Step °", { step = it }, horizontalOnly = true) { dx, _ ->
             val cur = store.project.value.findNode(id) ?: return@NudgeRow
             set(cur.transform.rotation.value + dx * step)

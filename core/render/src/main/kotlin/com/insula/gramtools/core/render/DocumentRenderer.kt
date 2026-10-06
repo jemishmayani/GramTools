@@ -70,20 +70,29 @@ class DocumentRenderer {
      * Cached effect for [key]. On a miss: while interactive, the latest version of [baseKey] at any
      * resolution is reused (no work during a gesture); otherwise it is computed and remembered.
      */
-    private fun effect(baseKey: String, key: String, compute: () -> Blur.Blurred): Blur.Blurred? {
+    /**
+     * A cached effect. [slot] names the thing being drawn (one photo's blur, one text's shadow) and
+     * stays the same while its settings change; [key] is one exact version. While a new version is
+     * computed in the background, the slot's previous version stays on screen, and requests that
+     * a newer one has replaced are skipped, so slider drags preview live without a backlog.
+     */
+    private fun effect(slot: String, key: String, compute: () -> Blur.Blurred): Blur.Blurred? {
         effectCache.get(key)?.let { return it }
         val ready = onEffectReady
         if (ready == null) {
             // Thumbnails and export: compute right here, so the output is always complete.
-            if (interactive) latestEffect[baseKey]?.let { return it }
-            return compute().also { remember(baseKey, key, it) }
+            if (interactive) latestEffect[slot]?.let { return it }
+            return compute().also { remember(slot, key, it) }
         }
-        // Editor: never block a frame. Show the latest version (if any) and compute in the background.
-        if (!interactive || latestEffect[baseKey] == null) {
+        // Editor: never block a frame.
+        if (!interactive || latestEffect[slot] == null) {
+            latestRequest[slot] = key
             if (pendingEffects.add(key)) {
                 effectWorker.execute {
                     try {
-                        remember(baseKey, key, compute())
+                        // A newer version was asked for since: skip this one.
+                        if (latestRequest[slot] != key) return@execute
+                        remember(slot, key, compute())
                         ready()
                     } catch (_: OutOfMemoryError) {
                         effectCache.evictAll()
@@ -93,8 +102,11 @@ class DocumentRenderer {
                 }
             }
         }
-        return latestEffect[baseKey]
+        return latestEffect[slot]
     }
+
+    /** The newest version requested per slot. */
+    private val latestRequest = java.util.concurrent.ConcurrentHashMap<String, String>()
 
     private fun remember(baseKey: String, key: String, made: Blur.Blurred) {
         effectCache.put(key, made)
@@ -331,7 +343,7 @@ class DocumentRenderer {
         val pad = shadow.blur * 2f + 4f
         val px = quantize((pixelScale * scale).coerceIn(0.05f, 1f).let { k -> minOf(k, MAX_SHADOW_PX / maxOf(w, h)) })
         val base = "tsh:${node.text.hashCode()}:${node.style.copy(fill = Fill.Solid(Color.Black)).hashCode()}:${w.roundToInt()}x${h.roundToInt()}:${shadow.blur.roundToInt()}:${shadow.color.argb}"
-        val blurred = effect(base, "$base:$px") {
+        val blurred = effect("tsh:${node.id}", "$base:$px") {
             val bw = maxOf(1, ((w + 2 * pad) * px).roundToInt())
             val bh = maxOf(1, ((h + 2 * pad) * px).roundToInt())
             val silhouette = android.graphics.Bitmap.createBitmap(bw, bh, android.graphics.Bitmap.Config.ARGB_8888)
@@ -395,8 +407,9 @@ class DocumentRenderer {
             val bitmapPerArtboard = bitmap.width * node.crop.width / w
             val effectBlur = node.blur?.takeIf { it.amount > 0.5f }
             val drawn = if (effectBlur == null) bitmap else {
-                val base = "blur:${node.assetId}:$effectBlur"
-                effect(base, "$base:${bitmap.width}x${bitmap.height}") { Blur.apply(bitmap, effectBlur, bitmapPerArtboard, node.crop) }
+                effect("blur:${node.id}", "blur:${node.assetId}:$effectBlur:${bitmap.width}x${bitmap.height}") {
+                    Blur.apply(bitmap, effectBlur, bitmapPerArtboard, node.crop)
+                }
                     ?.bitmap ?: bitmap // not ready yet: sharp for a moment
             }
             src.set(
@@ -463,7 +476,7 @@ class DocumentRenderer {
         val px = quantize((pixelScale * scale).coerceIn(0.05f, 1f).let { k -> minOf(k, MAX_SHADOW_PX / maxOf(w, h)) })
         val pad = shadow.blur * 2f
         val base = "sh:$mask:$sides:$inner:${w.roundToInt()}:${h.roundToInt()}:${corner.roundToInt()}:${shadow.blur.roundToInt()}:${shadow.color.argb}"
-        val blurred = effect(base, "$base:$px") {
+        val blurred = effect("sh:$mask:$sides:$inner:${w.roundToInt()}x${h.roundToInt()}", "$base:$px") {
             val bw = maxOf(1, ((w + 2 * pad) * px).roundToInt())
             val bh = maxOf(1, ((h + 2 * pad) * px).roundToInt())
             val silhouette = android.graphics.Bitmap.createBitmap(bw, bh, android.graphics.Bitmap.Config.ARGB_8888)
@@ -567,6 +580,25 @@ class DocumentRenderer {
                 return true
             }
             is Fill.LinearGradient -> {
+                val st = fill.start
+                val en = fill.end
+                if (st != null && en != null) {
+                    // Explicit ends (may lie outside the area); reflected mirrors from the start point.
+                    val x0 = area.left + st.x * area.width()
+                    val y0 = area.top + st.y * area.height()
+                    val x1 = area.left + en.x * area.width()
+                    val y1 = area.top + en.y * area.height()
+                    if (x0 != x1 || y0 != y1) {
+                        paint.shader = LinearGradient(
+                            x0, y0, x1, y1,
+                            fill.stops.map { it.color.argb }.toIntArray(),
+                            fill.stops.map { it.offset }.toFloatArray(),
+                            if (fill.reflect) Shader.TileMode.MIRROR else Shader.TileMode.CLAMP,
+                        )
+                        paint.alpha = (opacity * 255).roundToInt()
+                        return true
+                    }
+                }
                 val rad = Math.toRadians(fill.angleDegrees.toDouble())
                 val dx = cos(rad).toFloat()
                 val dy = sin(rad).toFloat()

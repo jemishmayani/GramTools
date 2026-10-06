@@ -63,16 +63,8 @@ object GradientHandles {
         val c = Vec2(w / 2f, h / 2f)
         return when (fill) {
             is Fill.LinearGradient -> {
-                // The same endpoints the renderer uses: the gradient spans the box along its direction.
-                val r = Math.toRadians(fill.angleDegrees.toDouble())
-                val dx = cos(r).toFloat()
-                val dy = sin(r).toFloat()
-                val half = abs(w / 2f * dx) + abs(h / 2f * dy)
-                val start = if (fill.reflect) c else Vec2(c.x - dx * half, c.y - dy * half)
-                listOf(
-                    GradientHandle(GradientHandleKind.START, start),
-                    GradientHandle(GradientHandleKind.END, Vec2(c.x + dx * half, c.y + dy * half)),
-                )
+                val (a, b) = linearEnds(fill, w, h)
+                listOf(GradientHandle(GradientHandleKind.START, a), GradientHandle(GradientHandleKind.END, b))
             }
             is Fill.RadialGradient -> {
                 val center = Vec2(fill.center.x * w, fill.center.y * h)
@@ -99,13 +91,20 @@ object GradientHandles {
         fun angleFrom(o: Vec2, to: Vec2) = ((Math.toDegrees(atan2((to.y - o.y).toDouble(), (to.x - o.x).toDouble())).toFloat() + 360f) % 360f)
         val c = Vec2(w / 2f, h / 2f)
         return when (fill) {
-            is Fill.LinearGradient -> when (kind) {
-                GradientHandleKind.END -> fill.copy(angleDegrees = angleFrom(c, p))
-                GradientHandleKind.START -> fill.copy(angleDegrees = (angleFrom(p, c)))
-                else -> fill
+            is Fill.LinearGradient -> {
+                // The dragged end goes exactly under the finger (inside or outside the object).
+                val (a, b) = linearEnds(fill, w, h)
+                val start = if (kind == GradientHandleKind.START) p else a
+                val end = if (kind == GradientHandleKind.END) p else b
+                if (start == end) fill
+                else fill.copy(
+                    start = Vec2(start.x / w, start.y / h),
+                    end = Vec2(end.x / w, end.y / h),
+                    angleDegrees = angleFrom(start, end),
+                )
             }
             is Fill.RadialGradient -> when (kind) {
-                GradientHandleKind.CENTER -> fill.copy(center = Vec2((p.x / w).coerceIn(0f, 1f), (p.y / h).coerceIn(0f, 1f)))
+                GradientHandleKind.CENTER -> fill.copy(center = Vec2((p.x / w).coerceIn(-1f, 2f), (p.y / h).coerceIn(-1f, 2f)))
                 GradientHandleKind.RADIUS -> {
                     val center = Vec2(fill.center.x * w, fill.center.y * h)
                     fill.copy(radius = (hypot(p.x - center.x, p.y - center.y) / max(w, h)).coerceIn(0.05f, 2f))
@@ -113,11 +112,42 @@ object GradientHandles {
                 else -> fill
             }
             is Fill.SweepGradient -> when (kind) {
-                GradientHandleKind.CENTER -> fill.copy(center = Vec2((p.x / w).coerceIn(0f, 1f), (p.y / h).coerceIn(0f, 1f)))
+                GradientHandleKind.CENTER -> fill.copy(center = Vec2((p.x / w).coerceIn(-1f, 2f), (p.y / h).coerceIn(-1f, 2f)))
                 GradientHandleKind.ANGLE -> fill.copy(angleDegrees = angleFrom(Vec2(fill.center.x * w, fill.center.y * h), p))
                 else -> fill
             }
             else -> fill
         }
+    }
+
+    /**
+     * A linear gradient's two ends in box coordinates: its own points when set, otherwise the same
+     * automatic ends the renderer uses (spanning the box along the angle; reflected starts mid-box).
+     */
+    fun linearEnds(fill: Fill.LinearGradient, w: Float, h: Float): Pair<Vec2, Vec2> {
+        val st = fill.start
+        val en = fill.end
+        if (st != null && en != null) return Vec2(st.x * w, st.y * h) to Vec2(en.x * w, en.y * h)
+        val c = Vec2(w / 2f, h / 2f)
+        val r = Math.toRadians(fill.angleDegrees.toDouble())
+        val dx = cos(r).toFloat()
+        val dy = sin(r).toFloat()
+        val half = abs(w / 2f * dx) + abs(h / 2f * dy)
+        val start = if (fill.reflect) c else Vec2(c.x - dx * half, c.y - dy * half)
+        return start to Vec2(c.x + dx * half, c.y + dy * half)
+    }
+
+    /** Turns a linear gradient to [degrees] around the middle of its current ends, keeping its length. */
+    fun rotated(fill: Fill.LinearGradient, degrees: Float): Fill.LinearGradient {
+        val st = fill.start
+        val en = fill.end
+        if (st == null || en == null) return fill.copy(angleDegrees = degrees)
+        val mx = (st.x + en.x) / 2f
+        val my = (st.y + en.y) / 2f
+        val half = hypot(en.x - st.x, en.y - st.y) / 2f
+        val r = Math.toRadians(degrees.toDouble())
+        val dx = (cos(r) * half).toFloat()
+        val dy = (sin(r) * half).toFloat()
+        return fill.copy(angleDegrees = degrees, start = Vec2(mx - dx, my - dy), end = Vec2(mx + dx, my + dy))
     }
 }

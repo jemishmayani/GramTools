@@ -18,6 +18,12 @@ sealed interface Fill {
         val angleDegrees: Float = 0f,
         /** v5: mirror the gradient from the middle out (a "reflected" gradient). */
         val reflect: Boolean = false,
+        /**
+         * v7: where the gradient starts and ends, as fractions of the area (may lie outside 0..1, so
+         * a transition can run past the object's edges). Null: span the area along [angleDegrees].
+         */
+        val start: Vec2? = null,
+        val end: Vec2? = null,
     ) : Fill {
         init { requireValidStops(stops) }
     }

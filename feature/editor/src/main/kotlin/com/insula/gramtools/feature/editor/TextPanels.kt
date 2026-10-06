@@ -123,7 +123,7 @@ fun TextAlignPanel(project: Project, ids: List<String>, store: EditorStore, meas
 fun TextSpacingPanel(project: Project, ids: List<String>, store: EditorStore, measure: TextHeight) = PanelSurface {
     val style = project.textStyleOf(ids) ?: return@PanelSurface
     val s = TextStyler(store, ids, measure, "Text spacing")
-    SliderRow("Lines", style.lineHeight, 0.6f..3f, { "%.2f".format(it) }, { v -> s.drag { it.copy(lineHeight = v) } }, s::finish)
+    SliderRow("Lines", style.lineHeight, 0.6f..3f, { "%.2f".format(it) }, { v -> s.drag { it.copy(lineHeight = v) } }, s::finish, default = 1.2f)
     SliderRow("Letters", style.letterSpacing, -0.1f..0.5f, { "%.2f".format(it) }, { v -> s.drag { it.copy(letterSpacing = v) } }, s::finish)
 }
 
@@ -176,8 +176,7 @@ fun TextShadowPanel(project: Project, ids: List<String>, store: EditorStore, mea
     val angle = shadowAngle(shadow.offset)
     SliderRow("Distance", dist, 0f..60f, { "${it.roundToInt()}" },
         { v -> s.drag { it.copy(shadow = shadow.copy(offset = shadowOffset(v, angle))) } }, s::finish)
-    SliderRow("Angle", angle, 0f..360f, { "${it.roundToInt()}°" },
-        { a -> s.drag { it.copy(shadow = shadow.copy(offset = shadowOffset(maxOf(dist, 1f), a))) } }, s::finish)
+    AngleRow("Angle", angle, { a -> s.drag { it.copy(shadow = shadow.copy(offset = shadowOffset(maxOf(dist, 1f), a))) } }, s::finish, default = 90f)
     ColorPicker(
         argb = shadow.color.argb,
         onChange = { c -> s.drag { it.copy(shadow = shadow.copy(color = Color(c))) } },

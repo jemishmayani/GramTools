@@ -12,7 +12,7 @@ object ProjectJson {
      * Bump on ANY change to the file format, add a migration to [ProjectMigrator.Default]
      * and add a frozen fixture file for the new version.
      */
-    const val CURRENT_SCHEMA_VERSION = 6
+    const val CURRENT_SCHEMA_VERSION = 7
 
     const val VERSION_KEY = "schemaVersion"
 

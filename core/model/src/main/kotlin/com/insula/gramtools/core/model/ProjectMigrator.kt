@@ -57,6 +57,8 @@ class ProjectMigrator(
                 4 to Migration { moveImageBlur(it) as JsonObject },
                 // v6 adds a blend mode to every layer; existing layers are NORMAL, as they drew before.
                 5 to Migration { it },
+                // v7 adds optional start/end points to linear gradients; existing ones keep spanning the area.
+                6 to Migration { it },
             ),
         )
     }

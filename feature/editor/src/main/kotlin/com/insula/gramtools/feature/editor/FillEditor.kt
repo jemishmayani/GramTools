@@ -167,8 +167,8 @@ fun FillEditor(fill: Fill, onDrag: (Fill) -> Unit, onDragEnd: () -> Unit, onSet:
             SliderRow("Position", stops[selected].offset.coerceIn(lo, hi), lo..maxOf(hi, lo + 0.001f), { "${(it * 100).roundToInt()}%" },
                 { v -> onDrag(fill.withStops(stops.toMutableList().also { it[selected] = it[selected].copy(offset = v) })) }, onDragEnd)
             when (fill) {
-                is Fill.LinearGradient -> SliderRow("Angle", fill.angleDegrees, 0f..360f, { "${it.roundToInt()}°" }, { a -> onDrag(fill.copy(angleDegrees = a)) }, onDragEnd)
-                is Fill.SweepGradient -> SliderRow("Rotate", fill.angleDegrees, 0f..360f, { "${it.roundToInt()}°" }, { a -> onDrag(fill.copy(angleDegrees = a)) }, onDragEnd)
+                is Fill.LinearGradient -> AngleRow("Angle", fill.angleDegrees, { a -> onDrag(GradientHandles.rotated(fill, a)) }, onDragEnd, default = 90f)
+                is Fill.SweepGradient -> AngleRow("Rotate", fill.angleDegrees, { a -> onDrag(fill.copy(angleDegrees = a)) }, onDragEnd)
                 is Fill.RadialGradient -> SliderRow("Size", fill.radius, 0.1f..1.5f, { "${(it * 100).roundToInt()}%" }, { r -> onDrag(fill.copy(radius = r)) }, onDragEnd)
                 else -> Unit
             }

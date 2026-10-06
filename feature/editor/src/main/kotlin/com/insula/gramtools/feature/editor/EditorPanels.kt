@@ -25,6 +25,9 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.runtime.remember
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.composed
 import androidx.compose.ui.unit.dp
 import com.insula.gramtools.core.editing.Arrange
 import com.insula.gramtools.core.editing.Command
@@ -113,12 +116,95 @@ fun FillPanel(project: Project, ids: List<String>, store: EditorStore) = PanelSu
     )
 }
 
+/**
+ * A labeled slider. Double-tap it to reset to [default] (or 0 / the range start when not given).
+ * Every drag is one undo step via [onFinished].
+ */
 @Composable
-fun SliderRow(label: String, value: Float, range: ClosedFloatingPointRange<Float>, display: (Float) -> String, onChange: (Float) -> Unit, onFinished: () -> Unit) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
+fun SliderRow(
+    label: String,
+    value: Float,
+    range: ClosedFloatingPointRange<Float>,
+    display: (Float) -> String,
+    onChange: (Float) -> Unit,
+    onFinished: () -> Unit,
+    default: Float? = null,
+) {
+    val reset = default ?: if (0f in range) 0f else range.start
+    Row(
+        Modifier.doubleTapToReset { onChange(reset); onFinished() },
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
         Text(label, style = MaterialTheme.typography.labelLarge, modifier = Modifier.width(72.dp))
         Slider(value, onChange, Modifier.weight(1f), valueRange = range, onValueChangeFinished = onFinished)
         Text(display(value), style = MaterialTheme.typography.labelLarge, modifier = Modifier.width(52.dp).padding(start = 8.dp))
+    }
+}
+
+/**
+ * An angle: a dial (circle with a pointer, drag it round) next to a slider, the same everywhere
+ * an angle is set. 0° points right, 90° down. Double-tap to reset.
+ */
+@Composable
+fun AngleRow(
+    label: String,
+    degrees: Float,
+    onChange: (Float) -> Unit,
+    onFinished: () -> Unit,
+    range: ClosedFloatingPointRange<Float> = 0f..360f,
+    default: Float = 0f,
+) {
+    val accent = MaterialTheme.colorScheme.primary
+    val ring = MaterialTheme.colorScheme.outlineVariant
+    val change by androidx.compose.runtime.rememberUpdatedState(onChange)
+    val finish by androidx.compose.runtime.rememberUpdatedState(onFinished)
+    Row(Modifier.doubleTapToReset { onChange(default); onFinished() }, verticalAlignment = Alignment.CenterVertically) {
+        Text(label, style = MaterialTheme.typography.labelLarge, modifier = Modifier.width(72.dp))
+        androidx.compose.foundation.Canvas(
+            Modifier.size(40.dp).pointerInput(range) {
+                fun angleAt(p: androidx.compose.ui.geometry.Offset): Float {
+                    var a = Math.toDegrees(kotlin.math.atan2((p.y - size.height / 2f).toDouble(), (p.x - size.width / 2f).toDouble())).toFloat()
+                    if (range.start >= 0f) a = (a + 360f) % 360f
+                    return a.coerceIn(range.start, range.endInclusive)
+                }
+                androidx.compose.foundation.gestures.detectDragGestures(
+                    onDragStart = { change(angleAt(it)) },
+                    onDragEnd = { finish() },
+                    onDragCancel = { finish() },
+                ) { c, _ -> c.consume(); change(angleAt(c.position)) }
+            },
+        ) {
+            val r = size.minDimension / 2f - 3.dp.toPx()
+            val c = center
+            drawCircle(ring, r, c, style = androidx.compose.ui.graphics.drawscope.Stroke(2.dp.toPx()))
+            val rad = Math.toRadians(degrees.toDouble())
+            val tip = androidx.compose.ui.geometry.Offset(c.x + (kotlin.math.cos(rad) * r).toFloat(), c.y + (kotlin.math.sin(rad) * r).toFloat())
+            drawLine(accent, c, tip, 2.dp.toPx())
+            drawCircle(accent, 4.dp.toPx(), tip)
+            drawCircle(accent, 2.dp.toPx(), c)
+        }
+        Slider(degrees.coerceIn(range.start, range.endInclusive), onChange, Modifier.weight(1f).padding(start = 8.dp), valueRange = range, onValueChangeFinished = onFinished)
+        Text("${degrees.roundToInt()}°", style = MaterialTheme.typography.labelLarge, modifier = Modifier.width(52.dp).padding(start = 8.dp))
+    }
+}
+
+/** Calls [onReset] on a double tap anywhere in the element, without stealing its normal touches. */
+fun Modifier.doubleTapToReset(onReset: () -> Unit): Modifier = composed {
+    val reset by androidx.compose.runtime.rememberUpdatedState(onReset)
+    val timeout = androidx.compose.ui.platform.LocalViewConfiguration.current.doubleTapTimeoutMillis
+    var lastUp by remember { androidx.compose.runtime.mutableLongStateOf(0L) }
+    pointerInput(Unit) {
+        androidx.compose.foundation.gestures.awaitEachGesture {
+            val down = androidx.compose.foundation.gestures.awaitFirstDown(requireUnconsumed = false, pass = androidx.compose.ui.input.pointer.PointerEventPass.Initial)
+            val up = androidx.compose.foundation.gestures.waitForUpOrCancellation(androidx.compose.ui.input.pointer.PointerEventPass.Initial) ?: return@awaitEachGesture
+            val still = (up.position - down.position).getDistance() < viewConfiguration.touchSlop
+            if (still && up.uptimeMillis - lastUp < timeout) {
+                lastUp = 0L
+                reset()
+            } else if (still) {
+                lastUp = up.uptimeMillis
+            }
+        }
     }
 }
 
@@ -387,8 +473,7 @@ fun ShadowPanel(project: Project, ids: List<String>, store: EditorStore) = Panel
     val angle = shadowAngle(shadow.offset)
     SliderRow("Distance", dist, 0f..80f, { "${it.roundToInt()}" },
         { live.update(set(shadow.copy(offset = shadowOffset(it, angle)))) }, live::finish)
-    SliderRow("Angle", angle, 0f..360f, { "${it.roundToInt()}°" },
-        { live.update(set(shadow.copy(offset = shadowOffset(maxOf(dist, 1f), it)))) }, live::finish)
+    AngleRow("Angle", angle, { live.update(set(shadow.copy(offset = shadowOffset(maxOf(dist, 1f), it)))) }, live::finish, default = 90f)
     ColorPicker(
         argb = shadow.color.argb,
         onChange = { live.update(set(shadow.copy(color = Color(it)))) },
@@ -473,14 +558,14 @@ fun BlurPanel(project: Project, ids: List<String>, store: EditorStore) = PanelSu
     }
     SliderRow("Amount", blur.amount, 0f..120f, { "${it.roundToInt()}" }, { v -> drag(blur.copy(amount = v)) }, live::finish)
     when (blur.type) {
-        BlurType.MOTION -> SliderRow("Direction", blur.angle, 0f..180f, { "${it.roundToInt()}°" }, { v -> drag(blur.copy(angle = v)) }, live::finish)
+        BlurType.MOTION -> AngleRow("Direction", blur.angle, { v -> drag(blur.copy(angle = v)) }, live::finish)
         BlurType.ZOOM -> {
-            SliderRow("Center X", blur.center.x, 0f..1f, { "${(it * 100).roundToInt()}%" }, { v -> drag(blur.copy(center = com.insula.gramtools.core.model.Vec2(v, blur.center.y))) }, live::finish)
-            SliderRow("Center Y", blur.center.y, 0f..1f, { "${(it * 100).roundToInt()}%" }, { v -> drag(blur.copy(center = com.insula.gramtools.core.model.Vec2(blur.center.x, v))) }, live::finish)
+            SliderRow("Center X", blur.center.x, 0f..1f, { "${(it * 100).roundToInt()}%" }, { v -> drag(blur.copy(center = com.insula.gramtools.core.model.Vec2(v, blur.center.y))) }, live::finish, default = 0.5f)
+            SliderRow("Center Y", blur.center.y, 0f..1f, { "${(it * 100).roundToInt()}%" }, { v -> drag(blur.copy(center = com.insula.gramtools.core.model.Vec2(blur.center.x, v))) }, live::finish, default = 0.5f)
         }
         BlurType.TILT_SHIFT -> {
-            SliderRow("Focus at", blur.center.y, 0f..1f, { "${(it * 100).roundToInt()}%" }, { v -> drag(blur.copy(center = com.insula.gramtools.core.model.Vec2(blur.center.x, v))) }, live::finish)
-            SliderRow("Focus size", blur.focusSize, 0f..1f, { "${(it * 100).roundToInt()}%" }, { v -> drag(blur.copy(focusSize = v)) }, live::finish)
+            SliderRow("Focus at", blur.center.y, 0f..1f, { "${(it * 100).roundToInt()}%" }, { v -> drag(blur.copy(center = com.insula.gramtools.core.model.Vec2(blur.center.x, v))) }, live::finish, default = 0.5f)
+            SliderRow("Focus size", blur.focusSize, 0f..1f, { "${(it * 100).roundToInt()}%" }, { v -> drag(blur.copy(focusSize = v)) }, live::finish, default = 0.3f)
         }
         BlurType.SOFT -> Unit
     }
