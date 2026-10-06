@@ -322,6 +322,7 @@ private fun ReadyContent(
                             onEditOutline = { panel = Panel.TEXT_OUTLINE },
                             onEditFont = { panel = Panel.TEXT_FONT },
                         )
+                        Panel.TEXT_MARKER -> if (ids.size == 1) MarkerPanel(projectState.value, ids.single(), store)
                         Panel.TEXT_SIZE -> TextSizePanel(projectState.value, ids, store, vm.measure)
                         Panel.TEXT_COLOR -> TextColorPanel(projectState.value, ids, store, vm.measure)
                         Panel.TEXT_ALIGN -> TextAlignPanel(projectState.value, ids, store, vm.measure)
@@ -418,7 +419,8 @@ private fun ReadyContent(
                                 GtToggleButton(UiR.drawable.gt_border_color, "Outline", panel == Panel.TEXT_OUTLINE, onCheckedChange = toggle(Panel.TEXT_OUTLINE))
                                 GtToggleButton(UiR.drawable.gt_shadow, "Shadow", panel == Panel.TEXT_SHADOW, onCheckedChange = toggle(Panel.TEXT_SHADOW))
                                 GtToggleButton(UiR.drawable.gt_format_color_fill, "Background", panel == Panel.TEXT_BACKGROUND, onCheckedChange = toggle(Panel.TEXT_BACKGROUND))
-                                GtToggleButton(UiR.drawable.gt_ink_highlighter, "Highlight", panel == Panel.TEXT_HIGHLIGHT, onCheckedChange = toggle(Panel.TEXT_HIGHLIGHT))
+                                GtToggleButton(UiR.drawable.gt_ink_marker, "Marker", panel == Panel.TEXT_MARKER, onCheckedChange = toggle(Panel.TEXT_MARKER))
+                                GtToggleButton(UiR.drawable.gt_ink_highlighter, "Line highlight", panel == Panel.TEXT_HIGHLIGHT, onCheckedChange = toggle(Panel.TEXT_HIGHLIGHT))
                                 GtToggleButton(UiR.drawable.gt_line_curve, "Curve", panel == Panel.TEXT_CURVE, onCheckedChange = toggle(Panel.TEXT_CURVE))
                             }
                             if (kind == SelectionKind.SHAPE) {
@@ -630,7 +632,7 @@ private fun panelsFor(kind: SelectionKind): Set<Panel> = when (kind) {
     SelectionKind.SHAPES -> setOf(Panel.NONE, Panel.FILL, Panel.CORNER, Panel.OPACITY, Panel.ARRANGE, Panel.ALIGN, Panel.BORDER, Panel.SHADOW)
     SelectionKind.IMAGE -> setOf(Panel.NONE, Panel.PHOTO_BACKGROUND, Panel.MASK, Panel.FLIP, Panel.ADJUST, Panel.BLUR, Panel.BORDER, Panel.SHADOW, Panel.OPACITY, Panel.ARRANGE, Panel.ALIGN, Panel.FRAME, Panel.SIZE, Panel.ROTATE)
     SelectionKind.TEXT -> setOf(
-        Panel.NONE, Panel.TEXT_FONT, Panel.TEXT_STYLES, Panel.TEXT_SIZE, Panel.TEXT_COLOR, Panel.TEXT_ALIGN, Panel.TEXT_SPACING, Panel.TEXT_OUTLINE,
+        Panel.NONE, Panel.TEXT_FONT, Panel.TEXT_MARKER, Panel.TEXT_STYLES, Panel.TEXT_SIZE, Panel.TEXT_COLOR, Panel.TEXT_ALIGN, Panel.TEXT_SPACING, Panel.TEXT_OUTLINE,
         Panel.TEXT_SHADOW, Panel.TEXT_BACKGROUND, Panel.TEXT_HIGHLIGHT, Panel.TEXT_CURVE,
         Panel.OPACITY, Panel.ARRANGE, Panel.ALIGN, Panel.FRAME, Panel.SIZE, Panel.ROTATE,
     )
@@ -686,7 +688,7 @@ private const val MAX_PICK = 20
 
 private enum class Panel {
     NONE, SIZE, ROTATE, PHOTO_BACKGROUND, ADD, BACKGROUND, GUIDES, FILL, CORNER, OPACITY, ARRANGE, ALIGN, FRAME, MASK, FLIP, ADJUST, BLUR, BORDER, SHADOW,
-    TEXT_FONT, TEXT_STYLES, TEXT_SIZE, TEXT_COLOR, TEXT_ALIGN, TEXT_SPACING, TEXT_OUTLINE, TEXT_SHADOW, TEXT_BACKGROUND, TEXT_HIGHLIGHT, TEXT_CURVE,
+    TEXT_FONT, TEXT_MARKER, TEXT_STYLES, TEXT_SIZE, TEXT_COLOR, TEXT_ALIGN, TEXT_SPACING, TEXT_OUTLINE, TEXT_SHADOW, TEXT_BACKGROUND, TEXT_HIGHLIGHT, TEXT_CURVE,
 }
 
 @Composable

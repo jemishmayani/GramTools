@@ -42,7 +42,46 @@ object TextEdits {
 
     fun setText(id: String, text: String, measure: TextHeight) = Command { p ->
         // Typing real words replaces sample (placeholder) text.
-        p.updateNode(id) { n -> (n as? TextNode)?.let { remeasured(it.copy(text = text, placeholder = false), measure) } ?: n }
+        p.updateNode(id) { n ->
+            (n as? TextNode)?.let { remeasured(it.copy(text = text, placeholder = false, marks = marksAfterEdit(it.marks, it.text, text)), measure) } ?: n
+        }
+    }
+
+    /**
+     * Keeps marks on their words when the text changes: positions before the edit stay, positions
+     * after it shift by the change, and a mark left with no characters is dropped.
+     */
+    fun marksAfterEdit(marks: List<com.insula.gramtools.core.model.TextMark>, old: String, new: String): List<com.insula.gramtools.core.model.TextMark> {
+        if (marks.isEmpty() || old == new) return marks
+        var prefix = 0
+        val maxPrefix = minOf(old.length, new.length)
+        while (prefix < maxPrefix && old[prefix] == new[prefix]) prefix++
+        var suffix = 0
+        while (suffix < old.length - prefix && suffix < new.length - prefix && old[old.length - 1 - suffix] == new[new.length - 1 - suffix]) suffix++
+        val delta = new.length - old.length
+        val editEnd = new.length - suffix
+        fun map(i: Int): Int = when {
+            i <= prefix -> i
+            i >= old.length - suffix -> i + delta
+            else -> editEnd // inside the changed part: to its end
+        }
+        return marks.mapNotNull { m ->
+            val s = map(m.start).coerceIn(0, new.length)
+            val e = map(m.end).coerceIn(0, new.length)
+            if (e > s) m.copy(start = s, end = e) else null
+        }
+    }
+
+    fun addMark(id: String, mark: com.insula.gramtools.core.model.TextMark) = Command { p ->
+        p.updateNode(id) { n -> (n as? TextNode)?.copy(marks = n.marks + mark) ?: n }
+    }
+
+    fun updateMark(id: String, markId: String, change: (com.insula.gramtools.core.model.TextMark) -> com.insula.gramtools.core.model.TextMark) = Command { p ->
+        p.updateNode(id) { n -> (n as? TextNode)?.copy(marks = n.marks.map { if (it.id == markId) change(it) else it }) ?: n }
+    }
+
+    fun removeMark(id: String, markId: String) = Command { p ->
+        p.updateNode(id) { n -> (n as? TextNode)?.copy(marks = n.marks.filter { it.id != markId }) ?: n }
     }
 
     /** Marks text as sample text (shown faintly until replaced), or back to normal text. */

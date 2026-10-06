@@ -109,4 +109,35 @@ data class TextNode(
     val autoHeight: Boolean = true,
     /** v9: a template spot whose sample text shows faintly until edited. */
     val placeholder: Boolean = false,
+    /** v11: markers on parts of the text (highlight, underline, strike, box). */
+    val marks: List<TextMark> = emptyList(),
 ) : Node
+
+/** How a mark shows its words. */
+@Serializable
+enum class MarkStyle { HIGHLIGHT, UNDERLINE, STRIKE, BOX }
+
+/**
+ * v11: a marker on part of a text layer: characters [start] until [end] of its text. Any number
+ * of marks; they move with their words when the text is edited.
+ */
+@Serializable
+data class TextMark(
+    val id: String = newId(),
+    val start: Int,
+    val end: Int,
+    val style: MarkStyle = MarkStyle.HIGHLIGHT,
+    val fill: Fill = Fill.Solid(Color.fromHex("#FFFACC15")),
+    /** Highlight/Box: share of the line's height. Underline/Strike: line thickness (1 = normal). */
+    val size: Float = 1f,
+    val padX: Float = 6f,
+    val padY: Float = 0f,
+    val offsetX: Float = 0f,
+    val offsetY: Float = 0f,
+    val cornerRadius: Float = 6f,
+    /** Tilt in degrees, for a hand-drawn look. */
+    val angle: Float = 0f,
+    val opacity: Float = 1f,
+    /** Drawn over the words instead of behind them. */
+    val onTop: Boolean = false,
+)

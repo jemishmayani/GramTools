@@ -26,6 +26,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.res.painterResource
@@ -258,4 +260,66 @@ fun TextCurvePanel(project: Project, ids: List<String>, store: EditorStore, meas
         color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
     Spacer(Modifier.padding(2.dp))
+}
+
+/**
+ * Marker: highlight, underline, strike or box exactly the words you choose, as many marks as you
+ * like, each with its own color, size, padding, offset, corners, tilt and opacity.
+ */
+@Composable
+fun MarkerPanel(project: Project, id: String, store: EditorStore) = PanelSurface {
+    val node = project.findNode(id) as? TextNode ?: return@PanelSurface
+    var field by remember(id) { mutableStateOf(TextFieldValue(node.text)) }
+    if (field.text != node.text) field = TextFieldValue(node.text)
+    var openId by rememberSaveable(id) { mutableStateOf(node.marks.lastOrNull()?.id) }
+    val live = LiveEdit(store, "Marker")
+    val sel = field.selection
+    val hasSelection = sel.min < sel.max
+    fun update(markId: String, change: (com.insula.gramtools.core.model.TextMark) -> com.insula.gramtools.core.model.TextMark) =
+        live.update(TextEdits.updateMark(id, markId, change))
+    fun set(markId: String, change: (com.insula.gramtools.core.model.TextMark) -> com.insula.gramtools.core.model.TextMark) =
+        store.dispatch("Marker", TextEdits.updateMark(id, markId, change))
+
+    Text("Select the words to mark", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    OutlinedTextField(value = field, onValueChange = { field = it.copy(text = node.text) }, readOnly = true, maxLines = 4, modifier = Modifier.fillMaxWidth())
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        androidx.compose.material3.Button(enabled = hasSelection, onClick = {
+            val mark = com.insula.gramtools.core.model.TextMark(start = sel.min, end = sel.max)
+            store.dispatch("Marker", TextEdits.addMark(id, mark))
+            openId = mark.id
+        }) { Text("Mark selected words") }
+        if (!hasSelection) Text("Long-press a word to select", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+    if (node.marks.isNotEmpty()) {
+        Row(Modifier.horizontalScroll(rememberScrollState()).padding(vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            node.marks.forEach { m ->
+                val words = node.text.substring(m.start.coerceIn(0, node.text.length), m.end.coerceIn(0, node.text.length))
+                FilterChip(selected = openId == m.id, onClick = { openId = m.id }, label = { Text("\u201c${words.take(18)}\u201d", maxLines = 1) })
+            }
+        }
+    }
+    val mark = node.marks.firstOrNull { it.id == openId } ?: return@PanelSurface
+    val styles = com.insula.gramtools.core.model.MarkStyle.entries
+    com.insula.gramtools.core.ui.SegmentedToggle(
+        listOf("Highlight", "Underline", "Strike", "Box"),
+        selected = styles.indexOf(mark.style),
+        onSelect = { i -> set(mark.id) { it.copy(style = styles[i]) } },
+    )
+    FillEditor(mark.fill, onDrag = { f -> update(mark.id) { it.copy(fill = f) } }, onDragEnd = live::finish, onSet = { f -> set(mark.id) { it.copy(fill = f) } })
+    SliderRow("Size", mark.size, 0.1f..2f, { "${(it * 100).roundToInt()}%" }, { v -> update(mark.id) { it.copy(size = v) } }, live::finish, default = 1f)
+    SliderRow("Pad L/R", mark.padX, 0f..80f, { "${it.roundToInt()}" }, { v -> update(mark.id) { it.copy(padX = v) } }, live::finish, default = 6f)
+    SliderRow("Pad T/B", mark.padY, 0f..60f, { "${it.roundToInt()}" }, { v -> update(mark.id) { it.copy(padY = v) } }, live::finish)
+    SliderRow("Shift X", mark.offsetX, -80f..80f, { "${it.roundToInt()}" }, { v -> update(mark.id) { it.copy(offsetX = v) } }, live::finish)
+    SliderRow("Shift Y", mark.offsetY, -80f..80f, { "${it.roundToInt()}" }, { v -> update(mark.id) { it.copy(offsetY = v) } }, live::finish)
+    SliderRow("Corners", mark.cornerRadius, 0f..60f, { "${it.roundToInt()}" }, { v -> update(mark.id) { it.copy(cornerRadius = v) } }, live::finish, default = 6f)
+    AngleRow("Tilt", mark.angle, { v -> update(mark.id) { it.copy(angle = v) } }, live::finish, range = -30f..30f)
+    SliderRow("Opacity", mark.opacity, 0f..1f, { "${(it * 100).roundToInt()}%" }, { v -> update(mark.id) { it.copy(opacity = v) } }, live::finish, default = 1f)
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Text("On top of the words", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+        androidx.compose.material3.Switch(checked = mark.onTop, onCheckedChange = { on -> set(mark.id) { it.copy(onTop = on) } })
+    }
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        TextButton(enabled = hasSelection, onClick = { set(mark.id) { it.copy(start = sel.min, end = sel.max) } }) { Text("Move to selection") }
+        TextButton(onClick = { store.dispatch("Marker", TextEdits.removeMark(id, mark.id)); openId = node.marks.firstOrNull { it.id != mark.id }?.id }) { Text("Remove mark") }
+    }
 }

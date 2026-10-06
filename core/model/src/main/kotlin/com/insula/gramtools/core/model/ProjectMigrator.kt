@@ -65,6 +65,8 @@ class ProjectMigrator(
                 8 to Migration { it },
                 // v10 lets shadows be gradients (optional fill); existing shadows stay solid.
                 9 to Migration { it },
+                // v11 adds markers on parts of text; existing text has none.
+                10 to Migration { it },
             ),
         )
     }

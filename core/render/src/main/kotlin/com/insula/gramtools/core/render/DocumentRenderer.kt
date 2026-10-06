@@ -339,6 +339,8 @@ class DocumentRenderer {
             }
         }
 
+        if (!laid.curved) drawMarks(canvas, node, laid, opacity, onTop = false)
+
         // Outline under the fill: OUTSIDE shows only outside the letters; CENTER straddles them.
         style.stroke?.takeIf { it.width > 0f }?.let { stroke ->
             bounds.set(0f, 0f, w, h)
@@ -360,6 +362,67 @@ class DocumentRenderer {
             tp.alpha = paint.alpha
             drawLaidOut(canvas, laid, w)
             tp.shader = null
+        }
+        if (!laid.curved) drawMarks(canvas, node, laid, opacity, onTop = true)
+    }
+
+    /**
+     * Markers on parts of the text: for each line a mark covers, a highlight band, underline,
+     * strike line or outline box around exactly those characters, padded, offset and tilted.
+     */
+    private fun drawMarks(canvas: Canvas, node: TextNode, laid: LaidOutText, opacity: Float, onTop: Boolean) {
+        val layout = laid.layout
+        val len = node.text.length
+        val size = node.style.size
+        for (mark in node.marks) {
+            if (mark.onTop != onTop) continue
+            val start = mark.start.coerceIn(0, len)
+            val end = mark.end.coerceIn(0, len)
+            if (end <= start) continue
+            val firstLine = layout.getLineForOffset(start)
+            val lastLine = layout.getLineForOffset(end - 1)
+            for (line in firstLine..lastLine) {
+                val ls = maxOf(start, layout.getLineStart(line))
+                val le = minOf(end, layout.getLineEnd(line))
+                if (le <= ls) continue
+                val a = layout.getPrimaryHorizontal(ls)
+                val b = if (le >= layout.getLineEnd(line)) layout.getLineRight(line) else layout.getPrimaryHorizontal(le)
+                val left = minOf(a, b) - mark.padX + mark.offsetX
+                val right = maxOf(a, b) + mark.padX + mark.offsetX
+                if (right - left <= 0f) continue
+                val top = layout.getLineTop(line).toFloat()
+                val bottom = layout.getLineBottom(line).toFloat()
+                val baseline = layout.getLineBaseline(line).toFloat()
+                val lineH = bottom - top
+                val thin = maxOf(1f, size * 0.07f * mark.size)
+                textRect.set(left, 0f, right, 0f)
+                when (mark.style) {
+                    com.insula.gramtools.core.model.MarkStyle.HIGHLIGHT, com.insula.gramtools.core.model.MarkStyle.BOX -> {
+                        // Sits on the bottom of the line, [size] of its height (a marker swipe at < 1).
+                        val hgt = lineH * mark.size.coerceIn(0.05f, 2f)
+                        textRect.top = bottom - hgt - mark.padY
+                        textRect.bottom = bottom + mark.padY
+                    }
+                    com.insula.gramtools.core.model.MarkStyle.UNDERLINE -> {
+                        textRect.top = baseline + size * 0.1f - mark.padY
+                        textRect.bottom = textRect.top + thin + 2 * mark.padY
+                    }
+                    com.insula.gramtools.core.model.MarkStyle.STRIKE -> {
+                        textRect.top = baseline - size * 0.3f - thin / 2f - mark.padY
+                        textRect.bottom = textRect.top + thin + 2 * mark.padY
+                    }
+                }
+                textRect.offset(0f, mark.offsetY)
+                if (!configurePaint(mark.fill, RectF(textRect), opacity * mark.opacity.coerceIn(0f, 1f))) continue
+                if (mark.style == com.insula.gramtools.core.model.MarkStyle.BOX) {
+                    paint.style = Paint.Style.STROKE
+                    paint.strokeWidth = thin
+                }
+                val count = canvas.save()
+                if (mark.angle != 0f) canvas.rotate(mark.angle, textRect.centerX(), textRect.centerY())
+                canvas.drawRoundRect(textRect, mark.cornerRadius, mark.cornerRadius, paint)
+                canvas.restoreToCount(count)
+            }
         }
     }
 
