@@ -31,6 +31,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color as UiColor
 import androidx.compose.ui.text.font.FontFamily
@@ -412,7 +413,15 @@ private fun ColorRow(
                 )
             }
         }
-        TextButton(onClick = { open = !open }) { Text(if (open) "Less" else "More") }
+        // Dropdown arrow: opens the full Solid/Gradient editor in place, turns over when open.
+        val turn by androidx.compose.animation.core.animateFloatAsState(if (open) 180f else 0f, label = "arrow")
+        androidx.compose.material3.IconButton(onClick = { open = !open }) {
+            androidx.compose.material3.Icon(
+                androidx.compose.ui.res.painterResource(com.insula.gramtools.core.ui.R.drawable.gt_expand_more),
+                contentDescription = if (open) "Hide $label color options" else "Show $label color options",
+                modifier = Modifier.graphicsLayer { rotationZ = turn },
+            )
+        }
     }
     androidx.compose.animation.AnimatedVisibility(open) {
         Column {
