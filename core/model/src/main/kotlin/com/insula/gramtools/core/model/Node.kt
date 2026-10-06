@@ -122,4 +122,6 @@ data class ImageNode(
     val aspectLocked: Boolean = false,
     /** v9: a template spot showing "Add photo" until a photo is chosen. */
     val placeholder: Boolean = false,
+    /** v13: draw the mask shape at 1:1 (largest square in the frame, centered); frame and crop are untouched. */
+    val maskSquare: Boolean = false,
 ) : Node

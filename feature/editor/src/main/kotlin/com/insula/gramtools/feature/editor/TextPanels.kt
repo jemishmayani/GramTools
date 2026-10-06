@@ -251,39 +251,88 @@ fun TextCurvePanel(project: Project, ids: List<String>, store: EditorStore, meas
     Spacer(Modifier.padding(2.dp))
 }
 
+/** Words of a text: each word's character range. */
+private fun wordsOf(text: String): List<IntRange> = Regex("\\S+").findAll(text).map { it.range }.toList()
+
+/** The picked words as character ranges; neighbouring picked words join into one range (with the space). */
+private fun pickedRanges(words: List<IntRange>, picked: Set<Int>): List<Pair<Int, Int>> {
+    val out = mutableListOf<Pair<Int, Int>>()
+    var runStart = -1
+    var runEnd = -1
+    for (i in words.indices) {
+        if (i in picked) {
+            if (runStart < 0) runStart = words[i].first
+            runEnd = words[i].last + 1
+        } else if (runStart >= 0) {
+            out += runStart to runEnd
+            runStart = -1
+        }
+    }
+    if (runStart >= 0) out += runStart to runEnd
+    return out
+}
+
+/** The text's words as chips: tap any words (next to each other or not) to pick them. */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@Composable
+private fun WordPicker(words: List<IntRange>, text: String, picked: Set<Int>, onChange: (Set<Int>) -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text("Tap words to pick them", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
+        TextButton(onClick = { onChange(words.indices.toSet()) }) { Text("All") }
+        TextButton(enabled = picked.isNotEmpty(), onClick = { onChange(emptySet()) }) { Text("Clear") }
+    }
+    androidx.compose.foundation.layout.FlowRow(
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalArrangement = Arrangement.spacedBy(0.dp),
+    ) {
+        words.forEachIndexed { i, r ->
+            FilterChip(
+                selected = i in picked,
+                onClick = { onChange(if (i in picked) picked - i else picked + i) },
+                label = { Text(text.substring(r.first, r.last + 1).take(24), maxLines = 1) },
+            )
+        }
+    }
+}
+
 /**
- * Highlight: as many highlights as you like, each on exactly the words you choose (or the whole
- * text), with color, size, padding, shift, rounded corners, tilt, opacity and in front/behind.
+ * Highlight: as many highlights as you like, each on the words you pick (or the whole text),
+ * with color, height, rounded corners, padding, shift, tilt, opacity and in front/behind.
  */
 @Composable
 fun HighlightPanel(project: Project, id: String, store: EditorStore) = PanelSurface {
     val node = project.findNode(id) as? TextNode ?: return@PanelSurface
-    var field by remember(id) { mutableStateOf(TextFieldValue(node.text)) }
-    if (field.text != node.text) field = TextFieldValue(node.text)
+    val words = remember(node.text) { wordsOf(node.text) }
+    var picked by remember(id, node.text) { mutableStateOf(emptySet<Int>()) }
     var openId by rememberSaveable(id) { mutableStateOf(node.marks.lastOrNull()?.id) }
     val live = LiveEdit(store, "Highlight")
-    val sel = field.selection
-    val hasSelection = sel.min < sel.max
+    val ranges = pickedRanges(words, picked)
     fun update(markId: String, change: (com.insula.gramtools.core.model.TextMark) -> com.insula.gramtools.core.model.TextMark) =
         live.update(TextEdits.updateMark(id, markId, change))
     fun set(markId: String, change: (com.insula.gramtools.core.model.TextMark) -> com.insula.gramtools.core.model.TextMark) =
         store.dispatch("Highlight", TextEdits.updateMark(id, markId, change))
-    fun add(start: Int, end: Int) {
-        val mark = com.insula.gramtools.core.model.TextMark(start = start, end = end)
-        store.dispatch("Highlight", TextEdits.addMark(id, mark))
-        openId = mark.id
-    }
 
-    SelectableText(field) { field = it.copy(text = node.text) }
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        androidx.compose.material3.Button(enabled = hasSelection, onClick = { add(sel.min, sel.max) }) { Text("Highlight selection") }
-        androidx.compose.material3.OutlinedButton(onClick = { add(0, node.text.length) }) { Text("Whole text") }
+    WordPicker(words, node.text, picked) { picked = it }
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 4.dp)) {
+        androidx.compose.material3.Button(enabled = ranges.isNotEmpty(), onClick = {
+            // One highlight per run of picked words.
+            val made = ranges.map { (a, b) -> com.insula.gramtools.core.model.TextMark(start = a, end = b) }
+            made.forEach { store.dispatch("Highlight", TextEdits.addMark(id, it)) }
+            openId = made.lastOrNull()?.id
+            picked = emptySet()
+        }) { Text("Highlight picked words") }
+        androidx.compose.material3.OutlinedButton(onClick = {
+            val mark = com.insula.gramtools.core.model.TextMark(start = 0, end = node.text.length)
+            store.dispatch("Highlight", TextEdits.addMark(id, mark))
+            openId = mark.id
+        }) { Text("Whole text") }
     }
     if (node.marks.isNotEmpty()) {
-        Row(Modifier.horizontalScroll(rememberScrollState()).padding(vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text("Highlights", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp))
+        Row(Modifier.horizontalScroll(rememberScrollState()).padding(vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             node.marks.forEach { m ->
-                val words = node.text.substring(m.start.coerceIn(0, node.text.length), m.end.coerceIn(0, node.text.length))
-                FilterChip(selected = openId == m.id, onClick = { openId = m.id }, label = { Text("\u201c${words.take(18)}\u201d", maxLines = 1) })
+                val w = node.text.substring(m.start.coerceIn(0, node.text.length), m.end.coerceIn(0, node.text.length))
+                FilterChip(selected = openId == m.id, onClick = { openId = m.id }, label = { Text("\u201c${w.take(18)}\u201d", maxLines = 1) })
             }
         }
     }
@@ -302,63 +351,112 @@ fun HighlightPanel(project: Project, id: String, store: EditorStore) = PanelSurf
         androidx.compose.material3.Switch(checked = mark.onTop, onCheckedChange = { on -> set(mark.id) { it.copy(onTop = on) } })
     }
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        TextButton(enabled = hasSelection, onClick = { set(mark.id) { it.copy(start = sel.min, end = sel.max) } }) { Text("Move to selection") }
+        TextButton(enabled = ranges.isNotEmpty(), onClick = {
+            set(mark.id) { it.copy(start = ranges.first().first, end = ranges.last().second) }
+            picked = emptySet()
+        }) { Text("Move to picked words") }
         TextButton(onClick = { store.dispatch("Highlight", TextEdits.removeMark(id, mark.id)); openId = node.marks.firstOrNull { it.id != mark.id }?.id }) { Text("Remove") }
     }
 }
 
 /**
- * Format: bold, italic, underline and strikethrough, in any combination, on the selected words
- * (or the whole text when nothing is selected). Underline and strike can get their own color and thickness.
+ * Format: bold, italic, underline and strikethrough, in any combination, on the words you pick
+ * (or the whole text when none are picked). Underline and strike each have their own color,
+ * thickness and position.
  */
 @Composable
 fun FormatPanel(project: Project, id: String, store: EditorStore) = PanelSurface {
     val node = project.findNode(id) as? TextNode ?: return@PanelSurface
-    var field by remember(id) { mutableStateOf(TextFieldValue(node.text)) }
-    if (field.text != node.text) field = TextFieldValue(node.text)
-    val sel = field.selection
-    val (a, b) = if (sel.min < sel.max) sel.min to sel.max else 0 to node.text.length
-    fun covered(test: (com.insula.gramtools.core.model.TextFormat) -> Boolean): Boolean =
-        b > a && (a until b).all { i -> node.formats.any { f -> i >= f.start && i < f.end && test(f) } }
-    SelectableText(field) { field = it.copy(text = node.text) }
+    val words = remember(node.text) { wordsOf(node.text) }
+    var picked by remember(id, node.text) { mutableStateOf(emptySet<Int>()) }
+    val ranges = pickedRanges(words, picked).ifEmpty { listOf(0 to node.text.length) }
+    val chars = ranges.flatMap { (a, b) -> (a until b).toList() }.filter { !node.text[it].isWhitespace() }
+    fun formatAt(i: Int) = node.formats.lastOrNull { i >= it.start && i < it.end }
+    fun all(test: (com.insula.gramtools.core.model.TextFormat) -> Boolean) = chars.isNotEmpty() && chars.all { formatAt(it)?.let(test) == true }
+    val live = LiveEdit(store, "Format")
+
+    WordPicker(words, node.text, picked) { picked = it }
+    // What's already formatted: tap to pick those words again.
+    val parts = node.formats.filter { !it.isPlain }
+    if (parts.isNotEmpty()) {
+        Text("Formatted parts", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 6.dp))
+        Row(Modifier.horizontalScroll(rememberScrollState()).padding(vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            parts.forEach { f ->
+                val w = node.text.substring(f.start.coerceIn(0, node.text.length), f.end.coerceIn(0, node.text.length)).trim()
+                val tags = listOfNotNull("B".takeIf { f.bold }, "I".takeIf { f.italic }, "U".takeIf { f.underline }, "S".takeIf { f.strike }).joinToString(" ")
+                androidx.compose.material3.AssistChip(
+                    onClick = { picked = words.indices.filter { words[it].first < f.end && words[it].last + 1 > f.start }.toSet() },
+                    label = { Text("\u201c${w.take(14)}\u201d \u00b7 $tags", maxLines = 1) },
+                )
+            }
+        }
+    }
     Text(
-        if (sel.min < sel.max) "Applies to the selected words" else "Applies to the whole text (select words to format just them)",
+        if (picked.isEmpty()) "Applies to the whole text" else "Applies to the picked words",
         style = MaterialTheme.typography.labelSmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(top = 6.dp),
     )
     IconRow {
         listOf(
-            Triple(TextEdits.FormatKind.BOLD, UiR.drawable.gt_format_bold, "Bold") to covered { it.bold },
-            Triple(TextEdits.FormatKind.ITALIC, UiR.drawable.gt_format_italic, "Italic") to covered { it.italic },
-            Triple(TextEdits.FormatKind.UNDERLINE, UiR.drawable.gt_format_underlined, "Underline") to covered { it.underline },
-            Triple(TextEdits.FormatKind.STRIKE, UiR.drawable.gt_format_strikethrough, "Strike") to covered { it.strike },
+            Triple(TextEdits.FormatKind.BOLD, UiR.drawable.gt_format_bold, "Bold") to all { it.bold },
+            Triple(TextEdits.FormatKind.ITALIC, UiR.drawable.gt_format_italic, "Italic") to all { it.italic },
+            Triple(TextEdits.FormatKind.UNDERLINE, UiR.drawable.gt_format_underlined, "Underline") to all { it.underline },
+            Triple(TextEdits.FormatKind.STRIKE, UiR.drawable.gt_format_strikethrough, "Strike") to all { it.strike },
         ).forEach { (spec, on) ->
             val (kind, icon, label) = spec
-            GtToggleButton(icon, label, on) { store.dispatch(label, TextEdits.toggleFormat(id, a, b, kind)) }
+            GtToggleButton(icon, label, on) { store.dispatch(label, TextEdits.toggleFormat(id, ranges, kind)) }
         }
     }
-    // Line color and thickness when the words are underlined or struck through.
-    val lined = node.formats.firstOrNull { (it.underline || it.strike) && it.start < b && it.end > a } ?: return@PanelSurface
-    val live = LiveEdit(store, "Line")
-    Text("Line", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 6.dp))
+    val sample = chars.mapNotNull { formatAt(it) }
+    sample.firstOrNull { it.underline }?.let { u ->
+        LineSettings(
+            title = "Underline",
+            color = u.underlineColor, thickness = u.underlineThickness, position = u.underlineOffset, positionRange = 0f..4f, positionDefault = 1f,
+            onColor = { c -> store.dispatch("Underline", TextEdits.restyleFormat(id, ranges) { it.copy(underlineColor = c) }) },
+            onThickness = { v -> live.update(TextEdits.restyleFormat(id, ranges) { it.copy(underlineThickness = v) }) },
+            onPosition = { v -> live.update(TextEdits.restyleFormat(id, ranges) { it.copy(underlineOffset = v) }) },
+            onFinished = live::finish,
+        )
+    }
+    sample.firstOrNull { it.strike }?.let { st ->
+        LineSettings(
+            title = "Strike",
+            color = st.strikeColor, thickness = st.strikeThickness, position = st.strikeOffset, positionRange = -1f..1f, positionDefault = 0f,
+            onColor = { c -> store.dispatch("Strike", TextEdits.restyleFormat(id, ranges) { it.copy(strikeColor = c) }) },
+            onThickness = { v -> live.update(TextEdits.restyleFormat(id, ranges) { it.copy(strikeThickness = v) }) },
+            onPosition = { v -> live.update(TextEdits.restyleFormat(id, ranges) { it.copy(strikeOffset = v) }) },
+            onFinished = live::finish,
+        )
+    }
+}
+
+/** Color, thickness and position of an underline or strike line. */
+@Composable
+private fun LineSettings(
+    title: String,
+    color: Color?,
+    thickness: Float,
+    position: Float,
+    positionRange: ClosedFloatingPointRange<Float>,
+    positionDefault: Float,
+    onColor: (Color?) -> Unit,
+    onThickness: (Float) -> Unit,
+    onPosition: (Float) -> Unit,
+    onFinished: () -> Unit,
+) {
+    Text(title, style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 10.dp))
     Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-        FilterChip(selected = lined.lineColor == null, onClick = { store.dispatch("Line", TextEdits.setFormatLine(id, a, b, null, lined.lineThickness)) }, label = { Text("Text color") })
-        (com.insula.gramtools.core.ui.LocalBrandSwatches.current.map { (it.fill as? com.insula.gramtools.core.model.Fill.Solid)?.color }.filterNotNull() +
+        FilterChip(selected = color == null, onClick = { onColor(null) }, label = { Text("Text color") })
+        (com.insula.gramtools.core.ui.LocalBrandSwatches.current.mapNotNull { (it.fill as? com.insula.gramtools.core.model.Fill.Solid)?.color } +
             listOf("#FF141418", "#FFFFFFFF", "#FFE11D48", "#FF2F6BFF", "#FFFACC15", "#FF22C55E").map { Color.fromHex(it) }).distinct().forEach { c ->
             androidx.compose.foundation.layout.Box(
                 Modifier.size(28.dp).clip(androidx.compose.foundation.shape.CircleShape).background(androidx.compose.ui.graphics.Color(c.argb))
-                    .border(if (lined.lineColor == c) 3.dp else 1.dp, if (lined.lineColor == c) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.outlineVariant, androidx.compose.foundation.shape.CircleShape)
-                    .clickable { store.dispatch("Line", TextEdits.setFormatLine(id, a, b, c, lined.lineThickness)) },
+                    .border(if (color == c) 3.dp else 1.dp, if (color == c) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.outlineVariant, androidx.compose.foundation.shape.CircleShape)
+                    .clickable { onColor(c) },
             )
         }
     }
-    SliderRow("Thickness", lined.lineThickness, 0.3f..4f, { "%.1f×".format(it) },
-        { v -> live.update(TextEdits.setFormatLine(id, a, b, lined.lineColor, v)) }, live::finish, default = 1f)
-}
-
-/** The layer's words, read-only, for picking which ones a tool applies to (long-press to select). */
-@Composable
-private fun SelectableText(value: TextFieldValue, onChange: (TextFieldValue) -> Unit) {
-    Text("Long-press to select words", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-    OutlinedTextField(value = value, onValueChange = onChange, readOnly = true, maxLines = 4, modifier = Modifier.fillMaxWidth())
+    SliderRow("Thickness", thickness, 0.3f..4f, { "%.1f\u00d7".format(it) }, onThickness, onFinished, default = 1f)
+    SliderRow("Position", position, positionRange, { "%.1f".format(it) }, onPosition, onFinished, default = positionDefault)
 }

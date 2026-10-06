@@ -28,4 +28,14 @@ class V12Test {
         assertEquals("\"#FFFF0000\"", format["lineColor"].toString())
         assertEquals("null", text["style"]!!.jsonObject["highlight"].toString())
     }
+
+    @Test
+    fun sharedLineSettingsSplitIntoUnderlineAndStrike() {
+        val v12 = Json.parseToJsonElement("""{"formats":[{"id":"f","start":0,"end":3,"underline":true,"lineColor":"#FFFF0000","lineThickness":2.0}]}""").jsonObject
+        val f = (splitFormatLines(v12) as JsonObject)["formats"]!!.jsonArray[0].jsonObject
+        assertEquals("\"#FFFF0000\"", f["underlineColor"].toString())
+        assertEquals("\"#FFFF0000\"", f["strikeColor"].toString())
+        assertEquals("2.0", f["underlineThickness"].toString())
+        assertTrue("lineColor" !in f && "lineThickness" !in f)
+    }
 }

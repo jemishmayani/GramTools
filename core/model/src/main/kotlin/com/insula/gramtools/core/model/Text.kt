@@ -156,10 +156,14 @@ data class TextFormat(
     val italic: Boolean = false,
     val underline: Boolean = false,
     val strike: Boolean = false,
-    /** Underline/strike color; null = the text's own color. */
-    val lineColor: Color? = null,
-    /** Underline/strike thickness, 1 = normal. */
-    val lineThickness: Float = 1f,
+    /** v13: underline color (null = the text's own), thickness (1 = normal) and distance below the baseline (1 = normal). */
+    val underlineColor: Color? = null,
+    val underlineThickness: Float = 1f,
+    val underlineOffset: Float = 1f,
+    /** v13: strike color (null = the text's own), thickness (1 = normal) and height (0 = middle of lowercase letters). */
+    val strikeColor: Color? = null,
+    val strikeThickness: Float = 1f,
+    val strikeOffset: Float = 0f,
 ) {
     val isPlain: Boolean get() = !bold && !italic && !underline && !strike
 }

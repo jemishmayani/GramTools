@@ -505,7 +505,7 @@ private fun ReadyContent(
                             )
                         }
                     }
-                    if (slideCount > 1) {
+                    run {
                         SlideNavigator(
                             slideCount = slideCount,
                             viewport = viewportState,
@@ -1180,13 +1180,16 @@ private fun SlideNavigator(
         shadowElevation = 6.dp,
     ) {
         Row(Modifier.padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            GtIconButton(UiR.drawable.gt_chevron_left, "Previous slide", vm::previousSlide, enabled = current > 0)
-            TextButton(onClick = { vm.fitSlide(current) }) {
-                Text("${current + 1} / $slideCount", style = MaterialTheme.typography.labelLarge)
+            // Slide arrows only when there are slides to move between; fit and zoom on every design.
+            if (slideCount > 1) {
+                GtIconButton(UiR.drawable.gt_chevron_left, "Previous slide", vm::previousSlide, enabled = current > 0)
+                TextButton(onClick = { vm.fitSlide(current) }) {
+                    Text("${current + 1} / $slideCount", style = MaterialTheme.typography.labelLarge)
+                }
+                GtIconButton(UiR.drawable.gt_chevron_right, "Next slide", vm::nextSlide, enabled = current < slideCount - 1)
             }
-            GtIconButton(UiR.drawable.gt_chevron_right, "Next slide", vm::nextSlide, enabled = current < slideCount - 1)
             GtIconButton(UiR.drawable.gt_fit_page, "Fit this slide", { vm.fitSlide(current) })
-            GtIconButton(UiR.drawable.gt_fit_screen, "Show all slides", vm::fit)
+            if (slideCount > 1) GtIconButton(UiR.drawable.gt_fit_screen, "Show all slides", vm::fit)
             if (hasSelection) GtIconButton(UiR.drawable.gt_center_focus_strong, "Zoom to selection", vm::zoomToSelection)
         }
     }

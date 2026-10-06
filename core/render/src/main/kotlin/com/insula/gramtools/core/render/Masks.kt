@@ -17,7 +17,15 @@ fun maskPath(
     into: Path = Path(),
     sides: Int = 5,
     inner: Float = 0.45f,
+    /** Draw the shape at 1:1: the largest square inside w × h, centered. */
+    square: Boolean = false,
 ): Path {
+    if (square && w != h) {
+        val side = min(w, h)
+        maskPath(mask, side, side, cornerRadius, into, sides, inner, square = false)
+        into.offset((w - side) / 2f, (h - side) / 2f)
+        return into
+    }
     into.reset()
     when (mask) {
         MaskShape.RECT -> {

@@ -70,6 +70,8 @@ class ProjectMigrator(
                 10 to Migration { it },
                 // v12: highlights only in marks (Line highlight and Box become highlights; Underline/Strike become formats).
                 11 to Migration { splitMarksAndFormats(it) as JsonObject },
+                // v13: underline and strike get their own color/thickness; masks can keep 1:1 (off for existing photos).
+                12 to Migration { splitFormatLines(it) as JsonObject },
             ),
         )
     }
@@ -151,6 +153,25 @@ internal fun splitMarksAndFormats(e: JsonElement): JsonElement = when (e) {
                 put("formats", JsonArray(formats))
             })
         }
+    }
+    else -> e
+}
+
+/** v12 → v13: a format's shared line color and thickness become separate underline and strike settings. */
+internal fun splitFormatLines(e: JsonElement): JsonElement = when (e) {
+    is JsonArray -> JsonArray(e.map(::splitFormatLines))
+    is JsonObject -> {
+        val walked = JsonObject(e.mapValues { (_, v) -> splitFormatLines(v) })
+        val formats = walked["formats"] as? JsonArray
+        if (formats == null) walked else JsonObject(walked + ("formats" to JsonArray(formats.map { f ->
+            val fo = f as? JsonObject ?: return@map f
+            val color = fo["lineColor"]
+            val thick = fo["lineThickness"]
+            JsonObject(fo - "lineColor" - "lineThickness" + buildMap {
+                if (color != null) { put("underlineColor", color); put("strikeColor", color) }
+                if (thick != null) { put("underlineThickness", thick); put("strikeThickness", thick) }
+            })
+        })))
     }
     else -> e
 }

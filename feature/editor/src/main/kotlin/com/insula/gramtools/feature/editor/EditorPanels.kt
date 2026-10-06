@@ -297,17 +297,12 @@ fun MaskPanel(project: Project, ids: List<String>, store: EditorStore) = PanelSu
             }
         }
     }
-    // Proportions: 1:1 squares the frame (the photo re-covers it) and locks it, so the shape is
-    // perfect (a true circle, an even star); Custom lets the frame take any proportions.
-    val asset = project.assets[img.assetId]
-    val square = img.aspectLocked && kotlin.math.abs(img.size.width / img.size.height - 1f) < 0.01f
+    // 1:1 draws the shape perfectly proportioned (largest square in the frame, centered) for a true
+    // circle or an even star. It never changes the frame, the crop or where the photo sits.
     com.insula.gramtools.core.ui.SegmentedToggle(
-        listOf("Custom", "1:1"),
-        selected = if (square) 1 else 0,
-        onSelect = { i ->
-            if (i == 1 && asset != null) set { com.insula.gramtools.core.editing.CropMath.reframe(it, asset, 1f).copy(aspectLocked = true) }
-            if (i == 0) set { it.copy(aspectLocked = false) }
-        },
+        listOf("Fit the frame", "1:1 shape"),
+        selected = if (img.maskSquare) 1 else 0,
+        onSelect = { i -> set { it.copy(maskSquare = i == 1) } },
         modifier = Modifier.padding(vertical = 6.dp),
     )
     when (img.mask) {

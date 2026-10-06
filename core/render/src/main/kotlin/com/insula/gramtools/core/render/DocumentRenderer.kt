@@ -401,16 +401,28 @@ class DocumentRenderer {
         }
         for (f in node.formats) {
             if (!f.underline && !f.strike) continue
-            val thick = maxOf(1f, size * 0.06f * f.lineThickness)
-            paint.reset()
-            paint.isAntiAlias = true
-            paint.color = (f.lineColor ?: textColor).argb
-            paint.alpha = ((android.graphics.Color.alpha(paint.color)) * opacity).roundToInt()
             forEachLineSpan(laid, node.text.length, f.start, f.end) { l, r, _, _, baseline ->
-                if (f.underline) canvas.drawRect(l, baseline + size * 0.1f, r, baseline + size * 0.1f + thick, paint)
-                if (f.strike) canvas.drawRect(l, baseline - size * 0.3f - thick / 2f, r, baseline - size * 0.3f + thick / 2f, paint)
+                if (f.underline) {
+                    val thick = maxOf(1f, size * 0.06f * f.underlineThickness)
+                    linePaint((f.underlineColor ?: textColor).argb, opacity)
+                    val y = baseline + size * 0.1f * f.underlineOffset
+                    canvas.drawRect(l, y, r, y + thick, paint)
+                }
+                if (f.strike) {
+                    val thick = maxOf(1f, size * 0.06f * f.strikeThickness)
+                    linePaint((f.strikeColor ?: textColor).argb, opacity)
+                    val y = baseline - size * (0.3f + 0.25f * f.strikeOffset)
+                    canvas.drawRect(l, y - thick / 2f, r, y + thick / 2f, paint)
+                }
             }
         }
+    }
+
+    private fun linePaint(argb: Int, opacity: Float) {
+        paint.reset()
+        paint.isAntiAlias = true
+        paint.color = argb
+        paint.alpha = (android.graphics.Color.alpha(argb) * opacity).roundToInt()
     }
 
     /** For each line that characters [start, end) touch: their left and right edges, line top, bottom and baseline. */
@@ -501,13 +513,13 @@ class DocumentRenderer {
     private fun drawImage(canvas: Canvas, node: ImageNode, opacity: Float, scale: Float) {
         val w = node.size.width
         val h = node.size.height
-        node.shadow?.let { drawShadow(canvas, it, node.mask, w, h, node.cornerRadius, opacity, scale, node.maskSides, node.maskInner) }
+        node.shadow?.let { drawShadow(canvas, it, node.mask, w, h, node.cornerRadius, opacity, scale, node.maskSides, node.maskInner, node.maskSquare) }
         val count = canvas.save()
-        if (node.mask == MaskShape.RECT && node.cornerRadius <= 0f) {
+        if (node.mask == MaskShape.RECT && node.cornerRadius <= 0f && !node.maskSquare) {
             // Plain rectangle: a rectangle clip is almost free on the GPU; a shape clip is not.
             canvas.clipRect(0f, 0f, w, h)
         } else {
-            canvas.clipPath(maskPath(node.mask, w, h, node.cornerRadius, maskPath, node.maskSides, node.maskInner))
+            canvas.clipPath(maskPath(node.mask, w, h, node.cornerRadius, maskPath, node.maskSides, node.maskInner, node.maskSquare))
         }
         val asset = project?.assets?.get(node.assetId)
         val px = pixelScale * scale
@@ -551,7 +563,7 @@ class DocumentRenderer {
             canvas.drawBitmap(drawn, src, bounds, paint)
         }
         canvas.restoreToCount(count)
-        node.border?.let { drawBorder(canvas, it, node.mask, w, h, node.cornerRadius, opacity, node.maskSides, node.maskInner) }
+        node.border?.let { drawBorder(canvas, it, node.mask, w, h, node.cornerRadius, opacity, node.maskSides, node.maskInner, node.maskSquare) }
     }
 
     /** [bitmap] blurred by [radius] (its own pixels), cached; or the bitmap itself when no blur. */
@@ -569,10 +581,10 @@ class DocumentRenderer {
      */
     private fun drawBorder(
         canvas: Canvas, border: Border, mask: MaskShape, w: Float, h: Float, corner: Float, opacity: Float,
-        sides: Int = 5, inner: Float = 0.45f,
+        sides: Int = 5, inner: Float = 0.45f, square: Boolean = false,
     ) {
         if (border.width <= 0f) return
-        val path = maskPath(mask, w, h, corner, strokePath, sides, inner)
+        val path = maskPath(mask, w, h, corner, strokePath, sides, inner, square)
         val count = canvas.save()
         when (border.position) {
             BorderPosition.INSIDE -> canvas.clipPath(path)
@@ -595,13 +607,13 @@ class DocumentRenderer {
      */
     private fun drawShadow(
         canvas: Canvas, shadow: Shadow, mask: MaskShape, w: Float, h: Float, corner: Float, opacity: Float, scale: Float,
-        sides: Int = 5, inner: Float = 0.45f,
+        sides: Int = 5, inner: Float = 0.45f, square: Boolean = false,
     ) {
         if (w <= 0f || h <= 0f) return
         // Work resolution: on-screen size, capped so huge layers stay cheap.
         val px = quantize((pixelScale * scale).coerceIn(0.05f, 1f).let { k -> minOf(k, MAX_SHADOW_PX / maxOf(w, h)) })
         val pad = shadow.blur * 2f
-        val base = "sh:$mask:$sides:$inner:${w.roundToInt()}:${h.roundToInt()}:${corner.roundToInt()}:${shadow.blur.roundToInt()}:${shadow.paint.hashCode()}"
+        val base = "sh:$mask:$sides:$inner:$square:${w.roundToInt()}:${h.roundToInt()}:${corner.roundToInt()}:${shadow.blur.roundToInt()}:${shadow.paint.hashCode()}"
         val blurred = effect("sh:$mask:$sides:$inner:${w.roundToInt()}x${h.roundToInt()}", "$base:$px") {
             val bw = maxOf(1, ((w + 2 * pad) * px).roundToInt())
             val bh = maxOf(1, ((h + 2 * pad) * px).roundToInt())
@@ -612,7 +624,7 @@ class DocumentRenderer {
             // Solid or gradient: the gradient spans the shape's own box inside the silhouette.
             val p = Paint(Paint.ANTI_ALIAS_FLAG)
             configurePaint(shadow.paint, RectF(0f, 0f, w, h), 1f, p)
-            c.drawPath(maskPath(mask, w, h, corner, Path(), sides, inner), p)
+            c.drawPath(maskPath(mask, w, h, corner, Path(), sides, inner, square), p)
             Blur.blurred(silhouette, shadow.blur * px)
         }
             ?: return // not ready yet: appears as soon as it is computed

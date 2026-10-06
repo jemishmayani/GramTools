@@ -88,25 +88,27 @@ object TextEdits {
 
     enum class FormatKind { BOLD, ITALIC, UNDERLINE, STRIKE }
 
+    /** [toggleFormat] for one range. */
+    fun toggleFormat(id: String, start: Int, end: Int, kind: FormatKind) = toggleFormat(id, listOf(start to end), kind)
+
     /**
-     * Turns [kind] on for characters [start, end), or off if all of them already have it. Other
-     * formatting is kept; the result is merged back into as few ranges as possible.
+     * Turns [kind] on for every character in [ranges] (separate words can be picked), or off if all
+     * of them already have it. Other formatting is kept; ranges are merged back as few as possible.
      */
-    fun toggleFormat(id: String, start: Int, end: Int, kind: FormatKind) = Command { p ->
+    fun toggleFormat(id: String, ranges: List<Pair<Int, Int>>, kind: FormatKind) = Command { p ->
         p.updateNode(id) { n ->
             val t = n as? TextNode ?: return@updateNode n
             val chars = perChar(t)
-            val a = start.coerceIn(0, chars.size)
-            val b = end.coerceIn(0, chars.size)
-            if (b <= a) return@updateNode n
+            val picked = ranges.flatMap { (s, e) -> (s.coerceIn(0, chars.size) until e.coerceIn(0, chars.size)).toList() }.distinct()
+            if (picked.isEmpty()) return@updateNode n
             fun has(f: com.insula.gramtools.core.model.TextFormat) = when (kind) {
                 FormatKind.BOLD -> f.bold
                 FormatKind.ITALIC -> f.italic
                 FormatKind.UNDERLINE -> f.underline
                 FormatKind.STRIKE -> f.strike
             }
-            val on = !(a until b).all { has(chars[it]) }
-            for (i in a until b) {
+            val on = !picked.all { has(chars[it]) }
+            picked.forEach { i ->
                 chars[i] = when (kind) {
                     FormatKind.BOLD -> chars[i].copy(bold = on)
                     FormatKind.ITALIC -> chars[i].copy(italic = on)
@@ -118,12 +120,12 @@ object TextEdits {
         }
     }
 
-    /** Underline/strike color (null = the text's color) and thickness for characters [start, end). */
-    fun setFormatLine(id: String, start: Int, end: Int, color: com.insula.gramtools.core.model.Color?, thickness: Float) = Command { p ->
+    /** Changes formatting details (underline/strike color, thickness, position) for every character in [ranges]. */
+    fun restyleFormat(id: String, ranges: List<Pair<Int, Int>>, change: (com.insula.gramtools.core.model.TextFormat) -> com.insula.gramtools.core.model.TextFormat) = Command { p ->
         p.updateNode(id) { n ->
             val t = n as? TextNode ?: return@updateNode n
             val chars = perChar(t)
-            for (i in start.coerceIn(0, chars.size) until end.coerceIn(0, chars.size)) chars[i] = chars[i].copy(lineColor = color, lineThickness = thickness)
+            ranges.forEach { (s, e) -> for (i in s.coerceIn(0, chars.size) until e.coerceIn(0, chars.size)) chars[i] = change(chars[i]) }
             t.copy(formats = merged(chars, t.formats))
         }
     }
