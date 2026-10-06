@@ -284,7 +284,8 @@ class DocumentRenderer {
                 }
                 if (right > left) {
                     textRect.set(left - bg.left, -bg.top, right + bg.right, laid.layout.height + bg.bottom)
-                    if (configurePaint(bg.paint, RectF(textRect), opacity)) {
+                    // The gradient spans the whole padded box (not just the lines), matching its on-canvas handles.
+                    if (configurePaint(bg.paint, RectF(-bg.left, -bg.top, w + bg.right, laid.layout.height + bg.bottom), opacity)) {
                         canvas.drawRoundRect(textRect, bg.cornerRadius, bg.cornerRadius, paint)
                     }
                 }

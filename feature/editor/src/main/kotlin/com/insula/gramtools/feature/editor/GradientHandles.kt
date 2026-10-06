@@ -7,6 +7,7 @@ import com.insula.gramtools.core.editing.TextHeight
 import com.insula.gramtools.core.editing.geometry.Affine
 import com.insula.gramtools.core.editing.geometry.findNode
 import com.insula.gramtools.core.editing.geometry.localToArtboard
+import com.insula.gramtools.core.editing.geometry.updateNode
 import com.insula.gramtools.core.model.Fill
 import com.insula.gramtools.core.model.Project
 import com.insula.gramtools.core.model.ShapeNode
@@ -25,6 +26,12 @@ sealed interface GradientTarget {
     data class ShapeFill(val id: String) : GradientTarget
     data class TextFill(val id: String) : GradientTarget
     data object Background : GradientTarget
+    /** A text's background box (its padded box, or the layer itself when it keeps its size). */
+    data class TextBox(val id: String) : GradientTarget
+    data class TextOutline(val id: String) : GradientTarget
+    data class TextHighlight(val id: String) : GradientTarget
+    /** A shape's or photo's border. */
+    data class Border(val id: String) : GradientTarget
 }
 
 enum class GradientHandleKind { START, END, CENTER, RADIUS, ANGLE }
@@ -41,6 +48,14 @@ object GradientHandles {
         is GradientTarget.ShapeFill -> (p.findNode(t.id) as? ShapeNode)?.fill
         is GradientTarget.TextFill -> (p.findNode(t.id) as? TextNode)?.style?.fill
         GradientTarget.Background -> p.background
+        is GradientTarget.TextBox -> (p.findNode(t.id) as? TextNode)?.style?.background?.paint
+        is GradientTarget.TextOutline -> (p.findNode(t.id) as? TextNode)?.style?.stroke?.paint
+        is GradientTarget.TextHighlight -> (p.findNode(t.id) as? TextNode)?.style?.highlight?.paint
+        is GradientTarget.Border -> when (val n = p.findNode(t.id)) {
+            is ShapeNode -> n.border?.paint
+            is com.insula.gramtools.core.model.ImageNode -> n.border?.paint
+            else -> null
+        }
     }
 
     fun areaOf(p: Project, t: GradientTarget): GradientArea? = when (t) {
@@ -50,12 +65,45 @@ object GradientHandles {
             p.localToArtboard(id)?.let { GradientArea(it, n.size.width, n.size.height) }
         }
         GradientTarget.Background -> GradientArea(Affine.Identity, p.artboardWidth.toFloat(), p.artboardHeight.toFloat())
+        is GradientTarget.TextBox -> {
+            // Same area the renderer paints the box gradient across: the text box plus its padding.
+            val n = p.findNode(t.id) as? TextNode
+            val bg = n?.style?.background
+            val m = p.localToArtboard(t.id)
+            if (n == null || bg == null || m == null) null
+            else if (bg.keepSize) GradientArea(m, n.size.width, n.size.height)
+            else GradientArea(
+                m * Affine.translate(-bg.left.toDouble(), -bg.top.toDouble()),
+                n.size.width + bg.left + bg.right,
+                n.size.height + bg.top + bg.bottom,
+            )
+        }
+        is GradientTarget.TextOutline -> layerArea(p, t.id)
+        is GradientTarget.TextHighlight -> layerArea(p, t.id)
+        is GradientTarget.Border -> layerArea(p, t.id)
+    }
+
+    private fun layerArea(p: Project, id: String): GradientArea? {
+        val n = p.findNode(id) ?: return null
+        return p.localToArtboard(id)?.let { GradientArea(it, n.size.width, n.size.height) }
     }
 
     fun setFill(t: GradientTarget, fill: Fill, measure: TextHeight): Command = when (t) {
         is GradientTarget.ShapeFill -> Edits.setFill(listOf(t.id), fill)
         is GradientTarget.TextFill -> TextEdits.setStyle(listOf(t.id), measure) { it.copy(fill = fill) }
         GradientTarget.Background -> Edits.setBackground(fill)
+        is GradientTarget.TextBox -> TextEdits.setStyle(listOf(t.id), measure) { it.copy(background = it.background?.withPaint(fill)) }
+        is GradientTarget.TextOutline -> TextEdits.setStyle(listOf(t.id), measure) { it.copy(stroke = it.stroke?.withPaint(fill)) }
+        is GradientTarget.TextHighlight -> TextEdits.setStyle(listOf(t.id), measure) { it.copy(highlight = it.highlight?.withPaint(fill)) }
+        is GradientTarget.Border -> Command { p ->
+            p.updateNode(t.id) { n ->
+                when (n) {
+                    is ShapeNode -> n.copy(border = n.border?.withPaint(fill))
+                    is com.insula.gramtools.core.model.ImageNode -> n.copy(border = n.border?.withPaint(fill))
+                    else -> n
+                }
+            }
+        }
     }
 
     /** Handles for [fill] in a w × h box; empty for solid colors and photos. */

@@ -206,6 +206,10 @@ private fun ReadyContent(
                 panel == Panel.BACKGROUND -> GradientTarget.Background
                 panel == Panel.FILL && ids.size == 1 -> GradientTarget.ShapeFill(ids.single())
                 panel == Panel.TEXT_COLOR && ids.size == 1 -> GradientTarget.TextFill(ids.single())
+                panel == Panel.TEXT_BACKGROUND && ids.size == 1 -> GradientTarget.TextBox(ids.single())
+                panel == Panel.TEXT_OUTLINE && ids.size == 1 -> GradientTarget.TextOutline(ids.single())
+                panel == Panel.TEXT_HIGHLIGHT && ids.size == 1 -> GradientTarget.TextHighlight(ids.single())
+                panel == Panel.BORDER && ids.size == 1 -> GradientTarget.Border(ids.single())
                 else -> null
             },
         )
