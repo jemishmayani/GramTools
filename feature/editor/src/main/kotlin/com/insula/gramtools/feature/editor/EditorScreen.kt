@@ -976,6 +976,11 @@ private fun EditorCanvas(
     val movingState = remember(selection) { derivedStateOf { split?.moving(projectState.value) } }
     val aboveState = remember(selection) { derivedStateOf { split?.above(projectState.value) } }
 
+    // Panning and zooming: the whole design is drawn once into a snapshot when the view starts to
+    // move, then only the snapshot is slid and scaled each frame (big gradients and blurred photos
+    // aren't redrawn 120 times a second). On release the design is drawn sharp again.
+    val snapshot = remember { ViewSnapshot() }
+
     @Composable
     fun DesignLayer(slice: State<Project?>, cached: Boolean) {
         Canvas(
@@ -986,6 +991,7 @@ private fun EditorCanvas(
             },
         ) {
             val project = slice.value ?: return@Canvas
+            if (snapshot.active) return@Canvas // panning/zooming: the snapshot below is shown instead
             if (project.layers.isEmpty() && project.background == LayerSplit.Clear) return@Canvas
             val v = viewportState.value ?: return@Canvas
             // Reading these redraws when a photo finishes decoding or an effect is ready.
@@ -1008,6 +1014,15 @@ private fun EditorCanvas(
             .onSizeChanged { vm.onViewSize(it.width.toFloat(), it.height.toFloat(), margin) }
             .canvasGestures(handler),
     ) {
+        Canvas(Modifier.fillMaxSize()) {
+            val v = viewportState.value ?: return@Canvas
+            if (!interactingState.value) {
+                snapshot.reset()
+                return@Canvas
+            }
+            if (imagesVersion.value < 0 || effectsVersion.intValue < 0) return@Canvas
+            snapshot.draw(this, projectState.value, v, renderer)
+        }
         DesignLayer(belowState, cached = true)
         DesignLayer(movingState, cached = false)
         DesignLayer(aboveState, cached = true)
@@ -1374,4 +1389,72 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawPlaceholderOutl
         }
     }
     visit(project.layers)
+}
+
+/**
+ * The pan/zoom snapshot: at the first frame the view moves during a gesture, the design is drawn
+ * once into a bitmap (the whole artboard when it fits within [MAX_PX], else the visible area plus
+ * a screen of margin around it); afterwards each frame only draws that bitmap, moved and scaled.
+ * Plain fields, not Compose state: it's private to the draw phase.
+ */
+class ViewSnapshot {
+    private var startView: Viewport? = null
+    private var bitmap: android.graphics.Bitmap? = null
+    private var region: com.insula.gramtools.core.model.Rect? = null
+    private val dst = android.graphics.RectF()
+    private val paint = android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG)
+
+    /** True while the snapshot covers the screen and live layers should not draw. */
+    var active = false
+        private set
+
+    fun reset() {
+        startView = null
+        bitmap = null
+        region = null
+        active = false
+    }
+
+    fun draw(scope: androidx.compose.ui.graphics.drawscope.DrawScope, project: Project, v: Viewport, renderer: DocumentRenderer) {
+        val start = startView ?: v.also { startView = it }
+        if (v == start && bitmap == null) { active = false; return } // the view hasn't moved: an object drag, not a pan/zoom
+        val w = scope.size.width
+        val h = scope.size.height
+        if (bitmap == null) create(project, v, w, h, renderer)
+        val bmp = bitmap ?: run { active = false; return }
+        val r = region ?: run { active = false; return }
+        // Use it only while it covers everything on screen; otherwise draw live.
+        val visible = v.visibleRegion(w, h, project.artboardRect())
+        active = visible != null && visible.left >= r.left - 1f && visible.top >= r.top - 1f &&
+            visible.right <= r.right + 1f && visible.bottom <= r.bottom + 1f
+        if (!active) return
+        dst.set(v.panX + r.left * v.zoom, v.panY + r.top * v.zoom, v.panX + r.right * v.zoom, v.panY + r.bottom * v.zoom)
+        scope.drawIntoCanvas { it.nativeCanvas.drawBitmap(bmp, null, dst, paint) }
+    }
+
+    private fun create(project: Project, v: Viewport, w: Float, h: Float, renderer: DocumentRenderer) {
+        val art = project.artboardRect()
+        val whole = maxOf(art.width, art.height) * v.zoom <= MAX_PX
+        val r = if (whole) art else {
+            // The visible area plus one screen of margin on every side, within the artboard.
+            val vis = v.visibleRegion(w, h, art) ?: return
+            com.insula.gramtools.core.model.Rect(
+                maxOf(art.left, vis.left - vis.width), maxOf(art.top, vis.top - vis.height),
+                minOf(art.right, vis.right + vis.width), minOf(art.bottom, vis.bottom + vis.height),
+            )
+        }
+        val scale = minOf(v.zoom, MAX_PX / maxOf(r.width, r.height))
+        val bw = (r.width * scale).toInt().coerceAtLeast(1)
+        val bh = (r.height * scale).toInt().coerceAtLeast(1)
+        val bmp = runCatching { android.graphics.Bitmap.createBitmap(bw, bh, android.graphics.Bitmap.Config.ARGB_8888) }.getOrNull() ?: return
+        val c = android.graphics.Canvas(bmp)
+        c.scale(scale, scale)
+        renderer.render(c, project, r, pixelScale = scale, interactive = true)
+        bitmap = bmp
+        region = r
+    }
+
+    private companion object {
+        const val MAX_PX = 2560f
+    }
 }
