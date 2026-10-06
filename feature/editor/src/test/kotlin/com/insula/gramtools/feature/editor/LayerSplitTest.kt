@@ -46,4 +46,14 @@ class LayerSplitTest {
     fun unknownSelectionMeansNoSplit() {
         assertNull(LayerSplit.of(project, setOf("missing")))
     }
+
+    @Test
+    fun blendModesAboveOrMovingKeepTheDesignTogether() {
+        // An Overlay layer above the moving one needs what's behind it, so no split.
+        val overlayAbove = project.copy(layers = project.layers.map { if (it.id == "d") (it as ShapeNode).copy(blend = com.insula.gramtools.core.model.BlendMode.OVERLAY) else it })
+        assertNull(LayerSplit.of(overlayAbove, setOf("b")))
+        // A blend mode below the moving layers is fine: it's drawn with what's behind it.
+        val overlayBelow = project.copy(layers = project.layers.map { if (it.id == "a") (it as ShapeNode).copy(blend = com.insula.gramtools.core.model.BlendMode.OVERLAY) else it })
+        assertEquals(listOf("a"), LayerSplit.of(overlayBelow, setOf("b"))!!.below(overlayBelow).layers.map { it.id })
+    }
 }

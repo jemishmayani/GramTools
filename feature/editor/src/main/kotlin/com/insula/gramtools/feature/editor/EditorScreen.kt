@@ -990,12 +990,15 @@ private fun EditorCanvas(
                 else androidx.compose.ui.graphics.CompositingStrategy.Auto
             },
         ) {
+            // Read everything this layer depends on first: Compose redraws a layer only when state it
+            // actually read changes, so stepping aside before these reads would leave it blank later.
             val project = slice.value ?: return@Canvas
-            if (snapshot.active) return@Canvas // panning/zooming: the snapshot below is shown instead
-            if (project.layers.isEmpty() && project.background == LayerSplit.Clear) return@Canvas
             val v = viewportState.value ?: return@Canvas
+            val gesture = interactingState.value
             // Reading these redraws when a photo finishes decoding or an effect is ready.
             if (imagesVersion.value < 0 || effectsVersion.intValue < 0) return@Canvas
+            if (gesture && snapshot.active) return@Canvas // panning/zooming: the snapshot below is shown instead
+            if (project.layers.isEmpty() && project.background == LayerSplit.Clear) return@Canvas
             val region = v.visibleRegion(size.width, size.height, project.artboardRect()) ?: return@Canvas
             drawIntoCanvas { canvas ->
                 val native = canvas.nativeCanvas
@@ -1318,6 +1321,11 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawBlurGuides(proj
     }
 }
 
+/** True when this layer, or anything inside it, mixes with what's behind it. */
+private fun com.insula.gramtools.core.model.Node.usesBlend(): Boolean =
+    blend != com.insula.gramtools.core.model.BlendMode.NORMAL ||
+        (this is com.insula.gramtools.core.model.GroupNode && children.any { it.usesBlend() })
+
 /**
  * How the design is split while objects are dragged: top-level layers [lo]..[hi] hold every moving
  * object (and anything stacked between them); the rest is still.
@@ -1337,7 +1345,11 @@ data class LayerSplit(val lo: Int, val hi: Int) {
                 p.layers.indexOfFirst { it.id == top }.takeIf { it >= 0 }
             }
             if (indices.isEmpty()) return null
-            return LayerSplit(indices.min(), indices.max())
+            val lo = indices.min()
+            // A layer with a blend mode (Overlay, Multiply...) mixes with what's behind it, so it can't
+            // be drawn on its own: keep the whole design together when one moves or sits above.
+            if (p.layers.subList(lo, p.layers.size).any { it.usesBlend() }) return null
+            return LayerSplit(lo, indices.max())
         }
     }
 }
