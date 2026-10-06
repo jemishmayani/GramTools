@@ -142,8 +142,8 @@ fun TextStylesPanel(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text("Editing \u201c$name\u201d", style = MaterialTheme.typography.labelLarge, modifier = Modifier.weight(1f))
-            TextButton(onClick = { editing = null }) { Text("Cancel") }
-            TextButton(onClick = {
+            androidx.compose.material3.OutlinedButton(onClick = { editing = null }) { Text("Cancel") }
+            androidx.compose.material3.OutlinedButton(onClick = {
                 scope.launch { settings.saveTextStyle(SavedTextStyle(name, current, slideWidth)) }
                 editing = null
             }) { Text("Save changes") }
@@ -184,7 +184,7 @@ fun TextStylesPanel(
     }
     Row(verticalAlignment = Alignment.CenterVertically) {
         Text("Your styles", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
-        TextButton(onClick = { saving = true }) { Text("Save current style") }
+        androidx.compose.material3.OutlinedButton(onClick = { saving = true }) { Text("Save current style") }
     }
     if (saved.isEmpty()) {
         Text(
@@ -351,7 +351,7 @@ private fun StyleCustomizer(
         val family = fonts.manifest.families.firstOrNull { it.id == style.font.family }
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(family?.name ?: "Imported font", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
-            TextButton(onClick = onEditFont) { Text("Font \u203a") }
+            androidx.compose.material3.OutlinedButton(onClick = onEditFont) { Text("Font \u203a") }
         }
         family?.weights?.takeIf { it.size > 1 }?.let { weights ->
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -386,10 +386,10 @@ private fun StyleCustomizer(
         }
         // Add or remove the optional parts.
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            if (box == null) TextButton(onClick = { set { it.copy(background = TextBackground(Color.fromHex("#FF141418"), padding = 24f, cornerRadius = 24f)) } }) { Text("+ Box") }
-            else TextButton(onClick = { set { it.copy(background = null) } }) { Text("Remove box") }
-            if (outline == null) TextButton(onClick = { set { it.copy(stroke = Border(4f, Color.White, BorderPosition.OUTSIDE)) } }) { Text("+ Outline") }
-            else TextButton(onClick = { set { it.copy(stroke = null) } }) { Text("Remove outline") }
+            if (box == null) androidx.compose.material3.OutlinedButton(onClick = { set { it.copy(background = TextBackground(Color.fromHex("#FF141418"), padding = 24f, cornerRadius = 24f)) } }) { Text("+ Box") }
+            else androidx.compose.material3.OutlinedButton(onClick = { set { it.copy(background = null) } }) { Text("Remove box") }
+            if (outline == null) androidx.compose.material3.OutlinedButton(onClick = { set { it.copy(stroke = Border(4f, Color.White, BorderPosition.OUTSIDE)) } }) { Text("+ Outline") }
+            else androidx.compose.material3.OutlinedButton(onClick = { set { it.copy(stroke = null) } }) { Text("Remove outline") }
         }
     }
 }
@@ -407,40 +407,11 @@ private fun ColorRow(
     onSet: (Fill) -> Unit,
     more: (() -> Unit)? = null,
 ) {
-    var open by rememberSaveable(label) { mutableStateOf(false) }
-    val suggestions = com.insula.gramtools.core.ui.LocalColorSuggestions.current
-    val quick = (suggestions.take(4) + listOf(0xFF141418.toInt(), 0xFFFFFFFF.toInt(), 0xFF2F6BFF.toInt(), 0xFFE11D48.toInt())).distinct().take(7)
-    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(vertical = 2.dp)) {
-        Text(label, style = MaterialTheme.typography.labelLarge, modifier = Modifier.width(72.dp))
-        Box(
-            Modifier.size(30.dp).clip(androidx.compose.foundation.shape.CircleShape).background(fillBrush(fill))
-                .border(2.dp, MaterialTheme.colorScheme.primary, androidx.compose.foundation.shape.CircleShape),
-        )
-        Row(Modifier.weight(1f).padding(start = 8.dp).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            quick.forEach { c ->
-                Box(
-                    Modifier.size(26.dp).clip(androidx.compose.foundation.shape.CircleShape).background(UiColor(c))
-                        .border(1.dp, MaterialTheme.colorScheme.outlineVariant, androidx.compose.foundation.shape.CircleShape)
-                        .clickable { onSet(Fill.Solid(Color(c))) },
-                )
-            }
-        }
-        // Dropdown arrow: opens the full Solid/Gradient editor in place, turns over when open.
-        val turn by androidx.compose.animation.core.animateFloatAsState(if (open) 180f else 0f, label = "arrow")
-        androidx.compose.material3.IconButton(onClick = { open = !open }) {
-            androidx.compose.material3.Icon(
-                androidx.compose.ui.res.painterResource(com.insula.gramtools.core.ui.R.drawable.gt_expand_more),
-                contentDescription = if (open) "Hide $label color options" else "Show $label color options",
-                modifier = Modifier.graphicsLayer { rotationZ = turn },
-            )
-        }
+    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 4.dp)) {
+        Text(label, style = MaterialTheme.typography.labelLarge, modifier = Modifier.weight(1f))
+        more?.let { androidx.compose.material3.OutlinedButton(onClick = it) { Text("Color tool \u203a") } }
     }
-    androidx.compose.animation.AnimatedVisibility(open) {
-        Column {
-            FillEditor(fill, onDrag = onDrag, onDragEnd = onDragEnd, onSet = onSet)
-            more?.let { TextButton(onClick = it) { Text("Open the full Color tool \u203a") } }
-        }
-    }
+    FillEditor(fill, onDrag = onDrag, onDragEnd = onDragEnd, onSet = onSet)
 }
 
 /** A brush that previews any fill in a small swatch. */

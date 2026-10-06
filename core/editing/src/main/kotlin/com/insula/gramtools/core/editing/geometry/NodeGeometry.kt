@@ -191,6 +191,7 @@ fun ShapeNode.containsLocal(p: Vec2, tolerance: Float = 0f): Boolean {
     val h = size.height
     if (p.x < -tolerance || p.y < -tolerance || p.x > w + tolerance || p.y > h + tolerance) return false
     return when (shape) {
+        ShapeType.ARROW -> true // easy to grab: anywhere in the arrow's box
         ShapeType.ELLIPSE -> {
             val rx = w / 2f + tolerance
             val ry = h / 2f + tolerance

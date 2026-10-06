@@ -127,10 +127,10 @@ private fun PerformanceSection(performance: PerformanceLog, isDebugBuild: Boolea
                 modifier = Modifier.padding(top = 6.dp),
             )
         }
-        TextButton(onClick = performance::reset, modifier = Modifier.padding(top = 4.dp)) { Text("Reset measurements") }
+        androidx.compose.material3.OutlinedButton(onClick = performance::reset, modifier = Modifier.padding(top = 4.dp)) { Text("Reset measurements") }
         onCreateTestProject?.let { create ->
-            TextButton(onClick = { create(false) }) { Text("Create 50-shape test project") }
-            TextButton(onClick = { create(true) }) { Text("Create 20-text test project") }
+            androidx.compose.material3.OutlinedButton(onClick = { create(false) }) { Text("Create 50-shape test project") }
+            androidx.compose.material3.OutlinedButton(onClick = { create(true) }) { Text("Create 20-text test project") }
         }
     }
 }

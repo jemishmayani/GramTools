@@ -84,10 +84,34 @@ data class ShapeNode(
     val cornerRadius: Float = 0f,
     val border: Border? = null,
     val shadow: Shadow? = null,
+    /** v14: for [ShapeType.ARROW], how the arrow looks. The arrow runs left to right across the box. */
+    val arrow: ArrowStyle? = null,
 ) : Node
 
 @Serializable
-enum class ShapeType { RECT, ELLIPSE }
+enum class ShapeType { RECT, ELLIPSE, ARROW }
+
+/** An arrow end. */
+@Serializable
+enum class ArrowHead { NONE, TRIANGLE, OPEN, CIRCLE, SQUARE, DIAMOND, BAR }
+
+/** How a line is drawn. */
+@Serializable
+enum class LineStyle { SOLID, DASHED, DOTTED }
+
+/** v14: an arrow's heads, path and line. Sizes are in artboard pixels unless noted. */
+@Serializable
+data class ArrowStyle(
+    val startHead: ArrowHead = ArrowHead.NONE,
+    val endHead: ArrowHead = ArrowHead.TRIANGLE,
+    /** -1..1: how far the path bends (0 = straight), up or down. */
+    val curve: Float = 0f,
+    val thickness: Float = 10f,
+    /** Head size as a multiple of the line thickness. */
+    val headSize: Float = 3.5f,
+    val line: LineStyle = LineStyle.SOLID,
+    val roundEnds: Boolean = true,
+)
 
 /** A photo layer. The stored photo is never changed; crop, flip, mask and effects apply when drawing. */
 @Serializable

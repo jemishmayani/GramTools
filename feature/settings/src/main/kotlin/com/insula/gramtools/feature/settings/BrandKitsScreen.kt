@@ -419,7 +419,7 @@ private fun BrandColorEditor(
             onDragEnd = onFinish,
             onSet = { f -> onCommit(color.copy(paint = f)) },
         )
-        TextButton(onClick = onDelete) { Text("Delete this color") }
+        androidx.compose.material3.OutlinedButton(onClick = onDelete) { Text("Delete this color") }
     }
 }
 

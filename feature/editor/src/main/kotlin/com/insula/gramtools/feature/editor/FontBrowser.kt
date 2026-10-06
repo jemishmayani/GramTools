@@ -214,7 +214,7 @@ fun FontBrowserPanel(
                     modifier = Modifier.weight(1f),
                 )
                 if (tab == FontTab.IMPORTED || tab == FontTab.ALL) {
-                    TextButton(onClick = ::startImport, modifier = Modifier.padding(start = 6.dp)) { Text("Import") }
+                    androidx.compose.material3.OutlinedButton(onClick = ::startImport, modifier = Modifier.padding(start = 6.dp)) { Text("Import") }
                 }
             }
             Row(
@@ -225,9 +225,9 @@ fun FontBrowserPanel(
                     collections.forEach { c ->
                         FilterChip(selected = collection == c.name, onClick = { collection = c.name }, label = { Text("${c.name} (${c.members.size})") })
                     }
-                    TextButton(onClick = { newCollection = true }) { Text("+ New") }
+                    androidx.compose.material3.OutlinedButton(onClick = { newCollection = true }) { Text("+ New") }
                     collection?.let { name ->
-                        TextButton(onClick = { scope.launch { settings.deleteCollection(name) }; collection = null }) { Text("Delete collection") }
+                        androidx.compose.material3.OutlinedButton(onClick = { scope.launch { settings.deleteCollection(name) }; collection = null }) { Text("Delete collection") }
                     }
                 } else {
                     FilterChip(selected = category == null, onClick = { category = null }, label = { Text("All") })

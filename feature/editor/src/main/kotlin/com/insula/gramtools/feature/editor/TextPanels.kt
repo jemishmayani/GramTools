@@ -88,7 +88,7 @@ fun TextEditPanel(project: Project, id: String, onType: (String) -> Unit, onDone
             keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
             modifier = Modifier.weight(1f).focusRequester(focus),
         )
-        TextButton(onClick = onDone, modifier = Modifier.padding(start = 8.dp)) { Text("Done") }
+        androidx.compose.material3.OutlinedButton(onClick = onDone, modifier = Modifier.padding(start = 8.dp)) { Text("Done") }
     }
 }
 
@@ -145,7 +145,7 @@ private fun RemoveRow(title: String, present: Boolean, onRemove: () -> Unit) {
             modifier = Modifier.weight(1f),
         )
         if (present) {
-            TextButton(onClick = onRemove) {
+            androidx.compose.material3.OutlinedButton(onClick = onRemove) {
                 Icon(painterResource(UiR.drawable.gt_delete), contentDescription = null, modifier = Modifier.size(18.dp).padding(end = 4.dp))
                 Text("Remove")
             }
@@ -278,8 +278,8 @@ private fun pickedRanges(words: List<IntRange>, picked: Set<Int>): List<Pair<Int
 private fun WordPicker(words: List<IntRange>, text: String, picked: Set<Int>, onChange: (Set<Int>) -> Unit) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         Text("Tap words to pick them", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
-        TextButton(onClick = { onChange(words.indices.toSet()) }) { Text("All") }
-        TextButton(enabled = picked.isNotEmpty(), onClick = { onChange(emptySet()) }) { Text("Clear") }
+        androidx.compose.material3.OutlinedButton(onClick = { onChange(words.indices.toSet()) }) { Text("All") }
+        androidx.compose.material3.OutlinedButton(enabled = picked.isNotEmpty(), onClick = { onChange(emptySet()) }) { Text("Clear") }
     }
     androidx.compose.foundation.layout.FlowRow(
         horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -351,11 +351,11 @@ fun HighlightPanel(project: Project, id: String, store: EditorStore) = PanelSurf
         androidx.compose.material3.Switch(checked = mark.onTop, onCheckedChange = { on -> set(mark.id) { it.copy(onTop = on) } })
     }
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        TextButton(enabled = ranges.isNotEmpty(), onClick = {
+        androidx.compose.material3.OutlinedButton(enabled = ranges.isNotEmpty(), onClick = {
             set(mark.id) { it.copy(start = ranges.first().first, end = ranges.last().second) }
             picked = emptySet()
         }) { Text("Move to picked words") }
-        TextButton(onClick = { store.dispatch("Highlight", TextEdits.removeMark(id, mark.id)); openId = node.marks.firstOrNull { it.id != mark.id }?.id }) { Text("Remove") }
+        androidx.compose.material3.OutlinedButton(onClick = { store.dispatch("Highlight", TextEdits.removeMark(id, mark.id)); openId = node.marks.firstOrNull { it.id != mark.id }?.id }) { Text("Remove") }
     }
 }
 

@@ -26,6 +26,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.unit.dp
@@ -85,7 +87,75 @@ private fun Fill.withStops(stops: List<GradientStop>): Fill = when (this) {
  * applies a complete change (taps, swatches, hex).
  */
 @Composable
-fun FillEditor(fill: Fill, onDrag: (Fill) -> Unit, onDragEnd: () -> Unit, onSet: (Fill) -> Unit) {
+fun FillEditor(fill: Fill, onDrag: (Fill) -> Unit, onDragEnd: () -> Unit, onSet: (Fill) -> Unit, startExpanded: Boolean = false) {
+    // Compact by default: one row of quick picks; the arrow opens the full editor only when needed.
+    var expanded by rememberSaveable { mutableStateOf(startExpanded) }
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        QuickColorRow(fill, expanded, onToggle = { expanded = !expanded }, onSet = onSet)
+        androidx.compose.animation.AnimatedVisibility(expanded) {
+            FullFillEditor(fill, onDrag, onDragEnd, onSet)
+        }
+    }
+}
+
+/**
+ * The current color, then quick picks: brand colors, colors from the design, common colors and a
+ * few gradients. The arrow at the end opens (or closes) the full Solid/Gradient editor.
+ */
+@Composable
+private fun QuickColorRow(fill: Fill, expanded: Boolean, onToggle: () -> Unit, onSet: (Fill) -> Unit) {
+    val brand = LocalBrandSwatches.current
+    val design = LocalColorSuggestions.current
+    val common = listOf(0xFFFFFFFF, 0xFF141418, 0xFFE11D48, 0xFFF97316, 0xFFFACC15, 0xFF22C55E, 0xFF2F6BFF, 0xFF7C3AED).map { it.toInt() }
+    val turn by androidx.compose.animation.core.animateFloatAsState(if (expanded) 180f else 0f, label = "arrow")
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Box(
+            Modifier.size(width = 40.dp, height = 32.dp).clip(RoundedCornerShape(8.dp)).background(brandBrush(fill))
+                .border(2.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(8.dp)),
+        )
+        Row(
+            Modifier.weight(1f).padding(start = 10.dp).horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            brand.forEach { b ->
+                Box(
+                    Modifier.size(28.dp).clip(RoundedCornerShape(8.dp)).background(brandBrush(b.fill))
+                        .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(8.dp))
+                        .clickable(onClickLabel = b.name) { onSet(b.taggedFill()) },
+                )
+            }
+            if (brand.isNotEmpty()) Box(Modifier.size(width = 1.dp, height = 24.dp).background(MaterialTheme.colorScheme.outlineVariant))
+            (design + common).distinct().forEach { c ->
+                Box(
+                    Modifier.size(28.dp).clip(androidx.compose.foundation.shape.CircleShape).background(UiColor(c))
+                        .border(1.dp, MaterialTheme.colorScheme.outlineVariant, androidx.compose.foundation.shape.CircleShape)
+                        .clickable { onSet(Fill.Solid(Color(c or 0xFF000000.toInt()))) },
+                )
+            }
+            Box(Modifier.size(width = 1.dp, height = 24.dp).background(MaterialTheme.colorScheme.outlineVariant))
+            GradientPresets.take(5).forEach { (name, colors) ->
+                val stops = colors.mapIndexed { i, c -> GradientStop(i / (colors.size - 1f), Color.fromHex(c)) }
+                Box(
+                    Modifier.size(width = 40.dp, height = 28.dp).clip(RoundedCornerShape(8.dp))
+                        .background(Brush.horizontalGradient(stops.map { UiColor(it.color.argb) }))
+                        .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(8.dp))
+                        .clickable(onClickLabel = name) { onSet(Fill.LinearGradient(stops, 0f)) },
+                )
+            }
+        }
+        androidx.compose.material3.FilledTonalIconButton(onClick = onToggle) {
+            androidx.compose.material3.Icon(
+                androidx.compose.ui.res.painterResource(R.drawable.gt_expand_more),
+                contentDescription = if (expanded) "Fewer color options" else "More color options",
+                modifier = Modifier.graphicsLayer { rotationZ = turn },
+            )
+        }
+    }
+}
+
+@Composable
+private fun FullFillEditor(fill: Fill, onDrag: (Fill) -> Unit, onDragEnd: () -> Unit, onSet: (Fill) -> Unit) {
     val kind = fill.kind()
     val stops = fill.stops()
     var selected by rememberSaveable { mutableIntStateOf(0) }

@@ -688,6 +688,10 @@ class DocumentRenderer {
     }
 
     private fun drawShape(canvas: Canvas, node: ShapeNode, opacity: Float, scale: Float) {
+        if (node.shape == ShapeType.ARROW) {
+            drawArrow(canvas, node, opacity)
+            return
+        }
         val outlineMask = if (node.shape == ShapeType.ELLIPSE) MaskShape.ELLIPSE else MaskShape.RECT
         node.shadow?.let { drawShadow(canvas, it, outlineMask, node.size.width, node.size.height, node.cornerRadius, opacity, scale) }
         drawShapeFill(canvas, node, opacity)
@@ -705,7 +709,95 @@ class DocumentRenderer {
                     canvas.drawRect(bounds, paint)
                 }
             ShapeType.ELLIPSE -> canvas.drawOval(bounds, paint)
+            ShapeType.ARROW -> Unit // drawn by drawArrow
         }
+    }
+
+    /**
+     * An arrow across its box, left to right: a straight or curved (quadratic) line, solid, dashed
+     * or dotted, with a head at each end pointing along the line. Painted with the shape's fill.
+     */
+    private fun drawArrow(canvas: Canvas, node: ShapeNode, opacity: Float) {
+        val a = node.arrow ?: com.insula.gramtools.core.model.ArrowStyle()
+        val w = node.size.width
+        val h = node.size.height
+        val t = a.thickness.coerceAtLeast(0.5f)
+        val head = t * a.headSize
+        val x0 = 0f
+        val x1 = w
+        val y = h / 2f
+        // Control point: bends the path up (curve > 0) or down by up to the box's height.
+        val cx = w / 2f
+        val cy = y - a.curve * h
+        bounds.set(0f, 0f, w, h)
+        if (!configurePaint(node.fill, bounds, opacity)) return
+        // Tangent directions at each end (for the heads) and how far the line stops short of each head.
+        val startAngle = Math.atan2((y - cy).toDouble(), (x0 - cx).toDouble()).toFloat() // pointing out of the start
+        val endAngle = Math.atan2((y - cy).toDouble(), (x1 - cx).toDouble()).toFloat()
+        fun inset(headType: com.insula.gramtools.core.model.ArrowHead) = when (headType) {
+            com.insula.gramtools.core.model.ArrowHead.TRIANGLE, com.insula.gramtools.core.model.ArrowHead.DIAMOND -> head * 0.8f
+            com.insula.gramtools.core.model.ArrowHead.CIRCLE, com.insula.gramtools.core.model.ArrowHead.SQUARE -> head * 0.4f
+            else -> 0f
+        }
+        val s0 = inset(a.startHead)
+        val s1 = inset(a.endHead)
+        val p0x = x0 - kotlin.math.cos(startAngle) * s0
+        val p0y = y - kotlin.math.sin(startAngle) * s0
+        val p1x = x1 - kotlin.math.cos(endAngle) * s1
+        val p1y = y - kotlin.math.sin(endAngle) * s1
+        arcPath.reset()
+        arcPath.moveTo(p0x, p0y)
+        if (a.curve == 0f) arcPath.lineTo(p1x, p1y) else arcPath.quadTo(cx, cy, p1x, p1y)
+        val fillPaint = Paint(paint)
+        paint.style = Paint.Style.STROKE
+        paint.strokeWidth = t
+        paint.strokeCap = if (a.roundEnds || a.line == com.insula.gramtools.core.model.LineStyle.DOTTED) Paint.Cap.ROUND else Paint.Cap.BUTT
+        paint.strokeJoin = Paint.Join.ROUND
+        paint.pathEffect = when (a.line) {
+            com.insula.gramtools.core.model.LineStyle.SOLID -> null
+            com.insula.gramtools.core.model.LineStyle.DASHED -> android.graphics.DashPathEffect(floatArrayOf(t * 3f, t * 2f), 0f)
+            com.insula.gramtools.core.model.LineStyle.DOTTED -> android.graphics.DashPathEffect(floatArrayOf(0.01f, t * 2f), 0f)
+        }
+        canvas.drawPath(arcPath, paint)
+        paint.pathEffect = null
+        drawArrowHead(canvas, a.startHead, x0, y, startAngle, head, t, fillPaint, a.roundEnds)
+        drawArrowHead(canvas, a.endHead, x1, y, endAngle, head, t, fillPaint, a.roundEnds)
+    }
+
+    /** One arrow head at ([x], [y]) pointing along [angle] (radians), [size] long. */
+    private fun drawArrowHead(
+        canvas: Canvas, type: com.insula.gramtools.core.model.ArrowHead, x: Float, y: Float, angle: Float,
+        size: Float, thickness: Float, fill: Paint, round: Boolean,
+    ) {
+        if (type == com.insula.gramtools.core.model.ArrowHead.NONE) return
+        val count = canvas.save()
+        canvas.translate(x, y)
+        canvas.rotate(Math.toDegrees(angle.toDouble()).toFloat())
+        val p = Paint(fill)
+        val path = android.graphics.Path()
+        when (type) {
+            com.insula.gramtools.core.model.ArrowHead.TRIANGLE -> {
+                path.moveTo(0f, 0f); path.lineTo(-size, -size * 0.55f); path.lineTo(-size, size * 0.55f); path.close()
+                canvas.drawPath(path, p)
+            }
+            com.insula.gramtools.core.model.ArrowHead.OPEN -> {
+                p.style = Paint.Style.STROKE
+                p.strokeWidth = thickness
+                p.strokeCap = if (round) Paint.Cap.ROUND else Paint.Cap.BUTT
+                p.strokeJoin = if (round) Paint.Join.ROUND else Paint.Join.MITER
+                path.moveTo(-size, -size * 0.55f); path.lineTo(0f, 0f); path.lineTo(-size, size * 0.55f)
+                canvas.drawPath(path, p)
+            }
+            com.insula.gramtools.core.model.ArrowHead.CIRCLE -> canvas.drawCircle(-size * 0.4f, 0f, size * 0.4f, p)
+            com.insula.gramtools.core.model.ArrowHead.SQUARE -> canvas.drawRect(-size * 0.8f, -size * 0.4f, 0f, size * 0.4f, p)
+            com.insula.gramtools.core.model.ArrowHead.DIAMOND -> {
+                path.moveTo(0f, 0f); path.lineTo(-size * 0.5f, -size * 0.4f); path.lineTo(-size, 0f); path.lineTo(-size * 0.5f, size * 0.4f); path.close()
+                canvas.drawPath(path, p)
+            }
+            com.insula.gramtools.core.model.ArrowHead.BAR -> canvas.drawRect(-thickness / 2f, -size * 0.55f, thickness / 2f, size * 0.55f, p)
+            com.insula.gramtools.core.model.ArrowHead.NONE -> Unit
+        }
+        canvas.restoreToCount(count)
     }
 
     /** Sets up [paint] to paint [fill] over [area]. Returns false if there is nothing to draw. */

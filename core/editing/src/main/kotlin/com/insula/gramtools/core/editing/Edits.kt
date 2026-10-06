@@ -53,9 +53,11 @@ object Edits {
     /** A new shape centered on [center], [width] wide (height equal for a square or circle). */
     fun newShape(type: ShapeType, center: Vec2, width: Float, fill: Fill, id: String = newId()) = ShapeNode(
         id = id,
-        name = if (type == ShapeType.RECT) "Rectangle" else "Ellipse",
+        name = when (type) { ShapeType.RECT -> "Rectangle"; ShapeType.ELLIPSE -> "Ellipse"; ShapeType.ARROW -> "Arrow" },
         shape = type,
-        size = Size(width, width),
+        // Arrows: a wide, low box (the arrow runs across it); room above and below for curves.
+        size = if (type == ShapeType.ARROW) Size(width, width * 0.3f) else Size(width, width),
+        arrow = if (type == ShapeType.ARROW) com.insula.gramtools.core.model.ArrowStyle(thickness = width * 0.025f) else null,
         transform = Transform(position = Animatable(center)),
         fill = fill,
     )

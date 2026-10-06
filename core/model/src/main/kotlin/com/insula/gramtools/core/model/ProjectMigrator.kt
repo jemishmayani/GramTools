@@ -72,6 +72,8 @@ class ProjectMigrator(
                 11 to Migration { splitMarksAndFormats(it) as JsonObject },
                 // v13: underline and strike get their own color/thickness; masks can keep 1:1 (off for existing photos).
                 12 to Migration { splitFormatLines(it) as JsonObject },
+                // v14 adds the Arrow shape (shapes get an optional arrow style).
+                13 to Migration { it },
             ),
         )
     }

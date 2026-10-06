@@ -202,6 +202,11 @@ private fun ReadyContent(
     // Read through derived state: these update only when their answer changes, never on every
     // drag frame (reading projectState directly here would rebuild the whole toolbar per frame).
     val slideCount by remember { androidx.compose.runtime.derivedStateOf { projectState.value.slides.size } }
+    val selectedIsArrow by remember(ids) {
+        androidx.compose.runtime.derivedStateOf {
+            ids.isNotEmpty() && ids.all { (projectState.value.findNode(it) as? com.insula.gramtools.core.model.ShapeNode)?.shape == com.insula.gramtools.core.model.ShapeType.ARROW }
+        }
+    }
     val selectedIsPlaceholder by remember(ids) {
         androidx.compose.runtime.derivedStateOf {
             when (val n = ids.firstOrNull()?.let { projectState.value.findNode(it) }) {
@@ -351,6 +356,7 @@ private fun ReadyContent(
                         Panel.GUIDES -> GuidesPanel(guides, snapping, vm::setGuides, vm::setSnapping)
                         Panel.FILL -> FillPanel(projectState.value, ids, store)
                         Panel.CORNER -> CornerPanel(projectState.value, ids, store)
+                        Panel.ARROW -> ArrowPanel(projectState.value, ids, store)
                         Panel.OPACITY -> OpacityPanel(projectState.value, ids, store)
                         Panel.ARRANGE -> ArrangePanel(vm::arrangeSelection)
                         Panel.ALIGN -> AlignPanel(ids.size, vm::alignSelection, vm::distributeSelection)
@@ -387,7 +393,7 @@ private fun ReadyContent(
                                 "Select multiple", multiSelect, onCheckedChange = vm::setMultiSelect,
                             )
                             GtIconButton(UiR.drawable.gt_fit_screen, "Fit to screen", vm::fit)
-                            TextButton(onClick = vm::actualSize) {
+                            androidx.compose.material3.OutlinedButton(onClick = vm::actualSize) {
                                 ZoomLabel(viewportState)
                             }
                         }
@@ -423,13 +429,16 @@ private fun ReadyContent(
                                     }
                                 }
                             }
-                            if (kind == SelectionKind.SHAPE) {
+                            if (kind == SelectionKind.SHAPE && selectedIsArrow) {
+                                GtToggleButton(UiR.drawable.gt_arrow_right_alt, "Arrow", panel == Panel.ARROW, onCheckedChange = toggle(Panel.ARROW))
+                            }
+                            if (kind == SelectionKind.SHAPE && !selectedIsArrow) {
                                 GtIconButton(UiR.drawable.gt_title, "To text box", vm::shapeToText)
                             }
                             if (kind == SelectionKind.SHAPE || kind == SelectionKind.SHAPES) {
                                 GtToggleButton(UiR.drawable.gt_format_color_fill, "Fill", panel == Panel.FILL, onCheckedChange = toggle(Panel.FILL))
                             }
-                            if (kind == SelectionKind.SHAPE || kind == SelectionKind.SHAPES || kind == SelectionKind.IMAGE) {
+                            if ((kind == SelectionKind.SHAPE || kind == SelectionKind.SHAPES || kind == SelectionKind.IMAGE) && !selectedIsArrow) {
                                 GtToggleButton(UiR.drawable.gt_border_style, "Border", panel == Panel.BORDER, onCheckedChange = toggle(Panel.BORDER))
                                 GtToggleButton(UiR.drawable.gt_shadow, "Shadow", panel == Panel.SHADOW, onCheckedChange = toggle(Panel.SHADOW))
                             }
@@ -449,7 +458,7 @@ private fun ReadyContent(
                                 }
                                 GtToggleButton(UiR.drawable.gt_wallpaper, "Use as background", panel == Panel.PHOTO_BACKGROUND, onCheckedChange = toggle(Panel.PHOTO_BACKGROUND))
                             }
-                            if (hasRect) {
+                            if (hasRect && !selectedIsArrow) {
                                 GtToggleButton(UiR.drawable.gt_rounded_corner, "Corner radius", panel == Panel.CORNER, onCheckedChange = toggle(Panel.CORNER))
                             }
                             GtToggleButton(UiR.drawable.gt_opacity, "Opacity", panel == Panel.OPACITY, onCheckedChange = toggle(Panel.OPACITY))
@@ -628,7 +637,7 @@ private fun hasRectangle(project: Project, selection: Set<String>) = selection.a
 
 private fun panelsFor(kind: SelectionKind): Set<Panel> = when (kind) {
     SelectionKind.NONE -> setOf(Panel.NONE, Panel.ADD, Panel.BACKGROUND, Panel.GUIDES)
-    SelectionKind.SHAPE -> setOf(Panel.NONE, Panel.FILL, Panel.CORNER, Panel.OPACITY, Panel.ARRANGE, Panel.ALIGN, Panel.FRAME, Panel.SIZE, Panel.ROTATE, Panel.BORDER, Panel.SHADOW)
+    SelectionKind.SHAPE -> setOf(Panel.NONE, Panel.ARROW, Panel.FILL, Panel.CORNER, Panel.OPACITY, Panel.ARRANGE, Panel.ALIGN, Panel.FRAME, Panel.SIZE, Panel.ROTATE, Panel.BORDER, Panel.SHADOW)
     SelectionKind.SHAPES -> setOf(Panel.NONE, Panel.FILL, Panel.CORNER, Panel.OPACITY, Panel.ARRANGE, Panel.ALIGN, Panel.BORDER, Panel.SHADOW)
     SelectionKind.IMAGE -> setOf(Panel.NONE, Panel.PHOTO_BACKGROUND, Panel.MASK, Panel.FLIP, Panel.ADJUST, Panel.BLUR, Panel.BORDER, Panel.SHADOW, Panel.OPACITY, Panel.ARRANGE, Panel.ALIGN, Panel.FRAME, Panel.SIZE, Panel.ROTATE)
     SelectionKind.TEXT -> setOf(
@@ -687,7 +696,7 @@ private val RulerSize = 20.dp
 private const val MAX_PICK = 20
 
 private enum class Panel {
-    NONE, SIZE, ROTATE, PHOTO_BACKGROUND, ADD, BACKGROUND, GUIDES, FILL, CORNER, OPACITY, ARRANGE, ALIGN, FRAME, MASK, FLIP, ADJUST, BLUR, BORDER, SHADOW,
+    NONE, ARROW, SIZE, ROTATE, PHOTO_BACKGROUND, ADD, BACKGROUND, GUIDES, FILL, CORNER, OPACITY, ARRANGE, ALIGN, FRAME, MASK, FLIP, ADJUST, BLUR, BORDER, SHADOW,
     TEXT_FONT, TEXT_FORMAT, TEXT_MARKER, TEXT_STYLES, TEXT_SIZE, TEXT_COLOR, TEXT_ALIGN, TEXT_SPACING, TEXT_OUTLINE, TEXT_SHADOW, TEXT_BACKGROUND, TEXT_CURVE,
 }
 
@@ -759,7 +768,7 @@ private fun SizePanel(project: Project, id: String, store: EditorStore, measure:
         val fw = (newW ?: if (locked && newH != null) newH / ratio else w).coerceAtLeast(1f)
         val fh = (newH ?: if (locked && newW != null) newW * ratio else h).coerceAtLeast(1f)
         // Photos: changing the frame's proportions shows more or less photo instead of stretching it.
-        if (node is com.insula.gramtools.core.model.ImageNode && !locked) return com.insula.gramtools.core.editing.ImageEdits.resizeFrame(id, fw, fh)
+        if (node is com.insula.gramtools.core.model.ImageNode && !locked) return com.insula.gramtools.core.editing.CropMath.resizeFrame(id, fw, fh)
         return Edits.setFrame(id, width = fw, height = fh)
     }
     val maxW = maxOf(project.slideSize.width * 2f, w * 1.5f)
@@ -800,9 +809,9 @@ private fun RotatePanel(project: Project, id: String, store: EditorStore) {
     PanelSurface {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             NumberField("Angle °", angle, { set(it) }, Modifier.weight(1f), decimals = 1)
-            TextButton(onClick = { set(angle - 90f) }) { Text("−90°") }
-            TextButton(onClick = { set(0f) }) { Text("0°") }
-            TextButton(onClick = { set(angle + 90f) }) { Text("+90°") }
+            androidx.compose.material3.OutlinedButton(onClick = { set(angle - 90f) }) { Text("−90°") }
+            androidx.compose.material3.OutlinedButton(onClick = { set(0f) }) { Text("0°") }
+            androidx.compose.material3.OutlinedButton(onClick = { set(angle + 90f) }) { Text("+90°") }
         }
         AngleRow("Angle", angle, { a -> live.update(Edits.setFrame(id, rotation = a)) }, live::finish, range = -180f..180f)
         NudgeRow(step, listOf(1f, 5f, 15f, 45f), "Step °", { step = it }, horizontalOnly = true) { dx, _ ->
@@ -1082,7 +1091,7 @@ private fun FailedContent(message: String, onBack: () -> Unit) {
     ) {
         Text(message, textAlign = TextAlign.Center, style = MaterialTheme.typography.bodyLarge)
         Spacer(Modifier.height(16.dp))
-        TextButton(onClick = onBack) { Text("Back") }
+        androidx.compose.material3.OutlinedButton(onClick = onBack) { Text("Back") }
     }
 }
 
