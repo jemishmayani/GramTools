@@ -1,5 +1,7 @@
 package com.insula.gramtools.feature.editor
 
+import com.insula.gramtools.core.ui.SliderRow
+import com.insula.gramtools.core.ui.AngleRow
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.tween

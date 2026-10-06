@@ -360,7 +360,7 @@ class DocumentRenderer {
         val h = laid.height
         val pad = shadow.blur * 2f + 4f
         val px = quantize((pixelScale * scale).coerceIn(0.05f, 1f).let { k -> minOf(k, MAX_SHADOW_PX / maxOf(w, h)) })
-        val base = "tsh:${node.text.hashCode()}:${node.style.copy(fill = Fill.Solid(Color.Black)).hashCode()}:${w.roundToInt()}x${h.roundToInt()}:${shadow.blur.roundToInt()}:${shadow.color.argb}"
+        val base = "tsh:${node.text.hashCode()}:${node.style.copy(fill = Fill.Solid(Color.Black)).hashCode()}:${w.roundToInt()}x${h.roundToInt()}:${shadow.blur.roundToInt()}:${shadow.paint.hashCode()}"
         val blurred = effect("tsh:${node.id}", "$base:$px") {
             val bw = maxOf(1, ((w + 2 * pad) * px).roundToInt())
             val bh = maxOf(1, ((h + 2 * pad) * px).roundToInt())
@@ -370,7 +370,11 @@ class DocumentRenderer {
             c.translate(pad, pad)
             // Its own layout and paint: this may run on a background thread.
             val copy = TextLayouts.build(laid.text, laid.style, laid.paint.typeface, maxOf(1, w.roundToInt()))
-            copy.paint.color = shadow.color.argb
+            // Only color/gradient: this paint also carries the font and size, so it must not be reset.
+            val tint = Paint()
+            configurePaint(shadow.paint, RectF(0f, 0f, w, h), 1f, tint)
+            copy.paint.shader = tint.shader
+            copy.paint.color = tint.color
             val shape = copy.style.stroke
             if (shape != null && shape.width > 0f) {
                 copy.paint.style = Paint.Style.FILL_AND_STROKE
@@ -493,7 +497,7 @@ class DocumentRenderer {
         // Work resolution: on-screen size, capped so huge layers stay cheap.
         val px = quantize((pixelScale * scale).coerceIn(0.05f, 1f).let { k -> minOf(k, MAX_SHADOW_PX / maxOf(w, h)) })
         val pad = shadow.blur * 2f
-        val base = "sh:$mask:$sides:$inner:${w.roundToInt()}:${h.roundToInt()}:${corner.roundToInt()}:${shadow.blur.roundToInt()}:${shadow.color.argb}"
+        val base = "sh:$mask:$sides:$inner:${w.roundToInt()}:${h.roundToInt()}:${corner.roundToInt()}:${shadow.blur.roundToInt()}:${shadow.paint.hashCode()}"
         val blurred = effect("sh:$mask:$sides:$inner:${w.roundToInt()}x${h.roundToInt()}", "$base:$px") {
             val bw = maxOf(1, ((w + 2 * pad) * px).roundToInt())
             val bh = maxOf(1, ((h + 2 * pad) * px).roundToInt())
@@ -501,7 +505,9 @@ class DocumentRenderer {
             val c = Canvas(silhouette)
             c.scale(px, px)
             c.translate(pad, pad)
-            val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = shadow.color.argb }
+            // Solid or gradient: the gradient spans the shape's own box inside the silhouette.
+            val p = Paint(Paint.ANTI_ALIAS_FLAG)
+            configurePaint(shadow.paint, RectF(0f, 0f, w, h), 1f, p)
             c.drawPath(maskPath(mask, w, h, corner, Path(), sides, inner), p)
             Blur.blurred(silhouette, shadow.blur * px)
         }
@@ -587,14 +593,14 @@ class DocumentRenderer {
     }
 
     /** Sets up [paint] to paint [fill] over [area]. Returns false if there is nothing to draw. */
-    private fun configurePaint(fill: Fill, area: RectF, opacity: Float): Boolean {
-        paint.reset()
-        paint.isAntiAlias = true
-        paint.style = Paint.Style.FILL
+    private fun configurePaint(fill: Fill, area: RectF, opacity: Float, target: Paint = paint): Boolean {
+        target.reset()
+        target.isAntiAlias = true
+        target.style = Paint.Style.FILL
         when (fill) {
             is Fill.Solid -> {
-                paint.color = fill.color.argb
-                paint.alpha = (android.graphics.Color.alpha(fill.color.argb) * opacity).roundToInt()
+                target.color = fill.color.argb
+                target.alpha = (android.graphics.Color.alpha(fill.color.argb) * opacity).roundToInt()
                 return true
             }
             is Fill.LinearGradient -> {
@@ -607,13 +613,13 @@ class DocumentRenderer {
                     val x1 = area.left + en.x * area.width()
                     val y1 = area.top + en.y * area.height()
                     if (x0 != x1 || y0 != y1) {
-                        paint.shader = LinearGradient(
+                        target.shader = LinearGradient(
                             x0, y0, x1, y1,
                             fill.stops.map { it.color.argb }.toIntArray(),
                             fill.stops.map { it.offset }.toFloatArray(),
                             if (fill.reflect) Shader.TileMode.MIRROR else Shader.TileMode.CLAMP,
                         )
-                        paint.alpha = (opacity * 255).roundToInt()
+                        target.alpha = (opacity * 255).roundToInt()
                         return true
                     }
                 }
@@ -624,7 +630,7 @@ class DocumentRenderer {
                 val half = abs(area.width() / 2f * dx) + abs(area.height() / 2f * dy)
                 val cx = area.centerX()
                 val cy = area.centerY()
-                paint.shader = if (fill.reflect) {
+                target.shader = if (fill.reflect) {
                     // Reflected: the gradient runs from the middle to each edge, mirrored.
                     LinearGradient(
                         cx, cy, cx + dx * half, cy + dy * half,
@@ -642,7 +648,7 @@ class DocumentRenderer {
                 }
             }
             is Fill.RadialGradient -> {
-                paint.shader = RadialGradient(
+                target.shader = RadialGradient(
                     area.left + fill.center.x * area.width(),
                     area.top + fill.center.y * area.height(),
                     fill.radius * max(area.width(), area.height()),
@@ -654,7 +660,7 @@ class DocumentRenderer {
             is Fill.SweepGradient -> {
                 val cx = area.left + fill.center.x * area.width()
                 val cy = area.top + fill.center.y * area.height()
-                paint.shader = android.graphics.SweepGradient(
+                target.shader = android.graphics.SweepGradient(
                     cx, cy,
                     fill.stops.map { it.color.argb }.toIntArray(),
                     fill.stops.map { it.offset }.toFloatArray(),
@@ -662,7 +668,7 @@ class DocumentRenderer {
             }
             is Fill.ImageFill -> return false // Image fills are rendered from Phase 2.
         }
-        paint.alpha = (opacity * 255).roundToInt()
+        target.alpha = (opacity * 255).roundToInt()
         return true
     }
 

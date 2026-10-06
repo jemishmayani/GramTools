@@ -1,5 +1,7 @@
 package com.insula.gramtools.feature.editor
 
+import com.insula.gramtools.core.ui.SliderRow
+import com.insula.gramtools.core.ui.FillEditor
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border

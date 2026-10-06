@@ -63,6 +63,8 @@ class ProjectMigrator(
                 7 to Migration { it },
                 // v9 adds optional color/font roles, placeholders and a palette; existing designs have none.
                 8 to Migration { it },
+                // v10 lets shadows be gradients (optional fill); existing shadows stay solid.
+                9 to Migration { it },
             ),
         )
     }

@@ -1,5 +1,8 @@
 package com.insula.gramtools.feature.editor
 
+import com.insula.gramtools.core.ui.SliderRow
+import com.insula.gramtools.core.ui.AngleRow
+import com.insula.gramtools.core.ui.FillEditor
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -178,11 +181,11 @@ fun TextShadowPanel(project: Project, ids: List<String>, store: EditorStore, mea
     SliderRow("Distance", dist, 0f..60f, { "${it.roundToInt()}" },
         { v -> s.drag { it.copy(shadow = shadow.copy(offset = shadowOffset(v, angle))) } }, s::finish)
     AngleRow("Angle", angle, { a -> s.drag { it.copy(shadow = shadow.copy(offset = shadowOffset(maxOf(dist, 1f), a))) } }, s::finish, default = 90f)
-    ColorPicker(
-        argb = shadow.color.argb,
-        onChange = { c -> s.drag { it.copy(shadow = shadow.copy(color = Color(c))) } },
-        onChangeFinished = s::finish,
-        onPick = { c -> s.set { it.copy(shadow = shadow.copy(color = Color(c))) } },
+    FillEditor(
+        fill = shadow.paint,
+        onDrag = { f -> s.drag { it.copy(shadow = shadow.withPaint(f)) } },
+        onDragEnd = s::finish,
+        onSet = { f -> s.set { it.copy(shadow = shadow.withPaint(f)) } },
     )
 }
 

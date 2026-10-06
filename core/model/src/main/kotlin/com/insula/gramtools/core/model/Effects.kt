@@ -32,7 +32,11 @@ data class Shadow(
     val color: Color,
     val blur: Float = 24f,
     val offset: Vec2 = Vec2(0f, 12f),
+    /** v10: a gradient shadow; null means the solid [color]. */
+    val fill: Fill? = null,
 ) {
+    val paint: Fill get() = fill ?: Fill.Solid(color)
+
     init {
         require(blur >= 0f) { "Shadow blur cannot be negative" }
     }

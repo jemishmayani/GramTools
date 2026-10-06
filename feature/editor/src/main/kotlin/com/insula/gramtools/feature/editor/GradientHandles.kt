@@ -9,6 +9,7 @@ import com.insula.gramtools.core.editing.geometry.findNode
 import com.insula.gramtools.core.editing.geometry.localToArtboard
 import com.insula.gramtools.core.editing.geometry.updateNode
 import com.insula.gramtools.core.model.Fill
+import com.insula.gramtools.core.ui.rotatedTo
 import com.insula.gramtools.core.model.Project
 import com.insula.gramtools.core.model.ShapeNode
 import com.insula.gramtools.core.model.TextNode
@@ -186,16 +187,5 @@ object GradientHandles {
     }
 
     /** Turns a linear gradient to [degrees] around the middle of its current ends, keeping its length. */
-    fun rotated(fill: Fill.LinearGradient, degrees: Float): Fill.LinearGradient {
-        val st = fill.start
-        val en = fill.end
-        if (st == null || en == null) return fill.copy(angleDegrees = degrees)
-        val mx = (st.x + en.x) / 2f
-        val my = (st.y + en.y) / 2f
-        val half = hypot(en.x - st.x, en.y - st.y) / 2f
-        val r = Math.toRadians(degrees.toDouble())
-        val dx = (cos(r) * half).toFloat()
-        val dy = (sin(r) * half).toFloat()
-        return fill.copy(angleDegrees = degrees, start = Vec2(mx - dx, my - dy), end = Vec2(mx + dx, my + dy))
-    }
+    fun rotated(fill: Fill.LinearGradient, degrees: Float): Fill.LinearGradient = fill.rotatedTo(degrees)
 }
