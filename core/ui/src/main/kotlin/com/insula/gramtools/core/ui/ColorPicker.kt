@@ -80,7 +80,7 @@ fun ColorPicker(
                     Box(
                         Modifier.size(26.dp).clip(RoundedCornerShape(7.dp)).background(Color(c))
                             .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(7.dp))
-                            .clickable { onPick(if (alpha < 16) c else (alpha shl 24) or (c and 0xFFFFFF)) },
+                            .clickable { onPick(c or 0xFF000000.toInt()) }, // a swatch is the full color; the opacity bar sets see-through
                     )
                 }
             }
@@ -90,7 +90,7 @@ fun ColorPicker(
                 Box(
                     Modifier.size(30.dp).clip(CircleShape).background(Color(c))
                         .border(if ((c and 0xFFFFFF) == (argb and 0xFFFFFF)) 2.dp else 1.dp, if ((c and 0xFFFFFF) == (argb and 0xFFFFFF)) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.outlineVariant, CircleShape)
-                        .clickable { onPick(if (alpha < 16) c else (alpha shl 24) or (c and 0xFFFFFF)) },
+                        .clickable { onPick(c or 0xFF000000.toInt()) }, // a swatch is the full color; the opacity bar sets see-through
                 )
             }
         }

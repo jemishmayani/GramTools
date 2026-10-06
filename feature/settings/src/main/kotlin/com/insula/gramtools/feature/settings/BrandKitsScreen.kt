@@ -49,6 +49,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color as UiColor
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
@@ -227,6 +228,7 @@ private fun KitEditor(kit: BrandKit, kits: BrandKits, fonts: FontLibrary, onSave
         var openColor by rememberSaveable { mutableStateOf<String?>(null) }
         val named = draft.namedColors
         fun savePalette(list: List<BrandColor>) = commit(draft.copy(palette = list))
+        BrandWarnings(draft)
         named.forEach { bc ->
             BrandColorRow(bc, open = openColor == bc.id, onToggle = { openColor = if (openColor == bc.id) null else bc.id })
             if (openColor == bc.id) {
@@ -356,12 +358,16 @@ private fun BrandColorRow(bc: BrandColor, open: Boolean, onToggle: () -> Unit) {
             .clickable(onClick = onToggle).padding(vertical = 6.dp, horizontal = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(Modifier.size(width = 44.dp, height = 30.dp).clip(shape).background(brushOf(bc.paint)).border(1.dp, MaterialTheme.colorScheme.outlineVariant, shape))
+        // Over a checkerboard, so a see-through color looks see-through.
+        Box(Modifier.size(width = 44.dp, height = 30.dp).clip(shape).checkerboard().background(brushOf(bc.paint)).border(1.dp, MaterialTheme.colorScheme.outlineVariant, shape))
         Column(Modifier.padding(start = 12.dp).weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(bc.name, style = MaterialTheme.typography.titleSmall, maxLines = 1, modifier = Modifier.weight(1f, fill = false))
                 Text(
-                    if (bc.paint is com.insula.gramtools.core.model.Fill.Solid) "  #%06X".format(bc.mainColor.argb and 0xFFFFFF) else "  Gradient",
+                    if (bc.paint is com.insula.gramtools.core.model.Fill.Solid) {
+                        val a = (bc.mainColor.argb ushr 24) * 100 / 255
+                        "  #%06X".format(bc.mainColor.argb and 0xFFFFFF) + if (a < 100) " \u00b7 $a%" else ""
+                    } else "  Gradient",
                     style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1,
                 )
             }
@@ -424,4 +430,59 @@ private fun brushOf(f: com.insula.gramtools.core.model.Fill): androidx.compose.u
     is com.insula.gramtools.core.model.Fill.RadialGradient -> androidx.compose.ui.graphics.Brush.radialGradient(f.stops.map { UiColor(it.color.argb) })
     is com.insula.gramtools.core.model.Fill.SweepGradient -> androidx.compose.ui.graphics.Brush.sweepGradient(f.stops.map { UiColor(it.color.argb) })
     else -> androidx.compose.ui.graphics.SolidColor(UiColor(0xFFCCCCCC))
+}
+
+/** A light checkerboard behind see-through colors. */
+private fun Modifier.checkerboard(): Modifier = drawBehind {
+    val cell = 5.dp.toPx()
+    var y = 0f
+    var row = 0
+    while (y < size.height) {
+        var x = if (row % 2 == 0) 0f else cell
+        while (x < size.width) {
+            drawRect(UiColor(0xFFDADADF), androidx.compose.ui.geometry.Offset(x, y), androidx.compose.ui.geometry.Size(cell, cell))
+            x += 2 * cell
+        }
+        y += cell
+        row++
+    }
+}
+
+/**
+ * Problems that make designs hard to read: a role color that is mostly see-through, or text
+ * whose color is too close to the background's (contrast under 3:1).
+ */
+@Composable
+private fun BrandWarnings(kit: BrandKit) {
+    val warnings = buildList {
+        kit.namedColors.filter { it.role != null && it.paint is com.insula.gramtools.core.model.Fill.Solid }.forEach { c ->
+            val a = (c.mainColor.argb ushr 24) * 100 / 255
+            if (a < 60) add("\u201c${c.name}\u201d (${RoleNames.getValue(c.role!!)}) is only $a% visible, so anything using it will be see-through.")
+        }
+        val text = kit.roleColor(ColorRole.TEXT)
+        val bg = kit.roleColor(ColorRole.BACKGROUND)
+        if (text != null && bg != null) {
+            val ratio = contrast(text.argb, bg.argb)
+            if (ratio < 3.0) add("Text and Background colors are hard to tell apart (contrast %.1f:1; aim for 4.5:1 or more).".format(ratio))
+        }
+    }
+    warnings.forEach { w ->
+        Text(
+            w,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onErrorContainer,
+            modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(MaterialTheme.colorScheme.errorContainer).padding(10.dp),
+        )
+    }
+}
+
+/** WCAG contrast ratio between two colors (opacity ignored). */
+private fun contrast(a: Int, b: Int): Double {
+    fun lum(c: Int): Double {
+        fun ch(v: Int): Double { val x = v / 255.0; return if (x <= 0.03928) x / 12.92 else Math.pow((x + 0.055) / 1.055, 2.4) }
+        return 0.2126 * ch((c shr 16) and 0xFF) + 0.7152 * ch((c shr 8) and 0xFF) + 0.0722 * ch(c and 0xFF)
+    }
+    val l1 = lum(a)
+    val l2 = lum(b)
+    return (maxOf(l1, l2) + 0.05) / (minOf(l1, l2) + 0.05)
 }

@@ -1333,8 +1333,13 @@ data class LayerSplit(val lo: Int, val hi: Int) {
  */
 private fun brandTextStyles(kit: com.insula.gramtools.core.storage.BrandKit): List<Pair<String, com.insula.gramtools.core.model.TypeStyle>> {
     val roles = com.insula.gramtools.core.model.ColorRole.entries.associateWith { kit.roleColor(it) }
+    // Text styles use the role color at full opacity: a see-through brand color (fine for an
+    // overlay) would make the words invisible.
     fun fill(role: com.insula.gramtools.core.model.ColorRole, fallback: com.insula.gramtools.core.model.Color) =
-        com.insula.gramtools.core.model.Fill.Solid(roles[role] ?: fallback, role = role)
+        com.insula.gramtools.core.model.Fill.Solid(
+            com.insula.gramtools.core.model.Color((roles[role] ?: fallback).argb or 0xFF000000.toInt()),
+            role = role,
+        )
     val heading = kit.headingFont.copy(role = com.insula.gramtools.core.model.FontRole.HEADING)
     val body = kit.bodyFont.copy(role = com.insula.gramtools.core.model.FontRole.BODY)
     val text = com.insula.gramtools.core.model.ColorRole.TEXT
