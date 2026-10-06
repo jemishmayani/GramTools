@@ -25,6 +25,10 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.gestures.waitForUpOrCancellation
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.runtime.remember
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.composed
@@ -167,7 +171,7 @@ fun AngleRow(
                     if (range.start >= 0f) a = (a + 360f) % 360f
                     return a.coerceIn(range.start, range.endInclusive)
                 }
-                androidx.compose.foundation.gestures.detectDragGestures(
+                detectDragGestures(
                     onDragStart = { change(angleAt(it)) },
                     onDragEnd = { finish() },
                     onDragCancel = { finish() },
@@ -194,9 +198,9 @@ fun Modifier.doubleTapToReset(onReset: () -> Unit): Modifier = composed {
     val timeout = androidx.compose.ui.platform.LocalViewConfiguration.current.doubleTapTimeoutMillis
     var lastUp by remember { androidx.compose.runtime.mutableLongStateOf(0L) }
     pointerInput(Unit) {
-        androidx.compose.foundation.gestures.awaitEachGesture {
-            val down = androidx.compose.foundation.gestures.awaitFirstDown(requireUnconsumed = false, pass = androidx.compose.ui.input.pointer.PointerEventPass.Initial)
-            val up = androidx.compose.foundation.gestures.waitForUpOrCancellation(androidx.compose.ui.input.pointer.PointerEventPass.Initial) ?: return@awaitEachGesture
+        awaitEachGesture {
+            val down = awaitFirstDown(requireUnconsumed = false, pass = androidx.compose.ui.input.pointer.PointerEventPass.Initial)
+            val up = waitForUpOrCancellation(androidx.compose.ui.input.pointer.PointerEventPass.Initial) ?: return@awaitEachGesture
             val still = (up.position - down.position).getDistance() < viewConfiguration.touchSlop
             if (still && up.uptimeMillis - lastUp < timeout) {
                 lastUp = 0L
