@@ -95,6 +95,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.text.style.TextAlign
@@ -1290,27 +1291,34 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawBlurGuides(proj
             }
         }
         com.insula.gramtools.core.model.BlurType.TILT_SHIFT -> {
-            val mid = e.center.y * h
+            // A band at any angle: shade the blurred sides, outline the sharp band, all clipped to the photo.
+            val (c, d, n) = BlurHandles.band(e, w, h)
             val half = e.focusSize * h / 2f
-            val top = (mid - half).coerceIn(0f, h)
-            val bottom = (mid + half).coerceIn(0f, h)
-            // Shade the blurred areas; outline the sharp band.
-            fun shade(y0: Float, y1: Float) {
-                if (y1 <= y0) return
-                val path = androidx.compose.ui.graphics.Path().apply {
-                    sp(0f, y0).let { moveTo(it.x, it.y) }
-                    sp(w, y0).let { lineTo(it.x, it.y) }
-                    sp(w, y1).let { lineTo(it.x, it.y) }
-                    sp(0f, y1).let { lineTo(it.x, it.y) }
-                    close()
-                }
-                drawPath(path, accent.copy(alpha = 0.16f))
+            val long = w + h
+            fun pt(across: Float, along: Float) = sp(c.x + n.x * across + d.x * along, c.y + n.y * across + d.y * along)
+            val frame = androidx.compose.ui.graphics.Path().apply {
+                sp(0f, 0f).let { moveTo(it.x, it.y) }
+                sp(w, 0f).let { lineTo(it.x, it.y) }
+                sp(w, h).let { lineTo(it.x, it.y) }
+                sp(0f, h).let { lineTo(it.x, it.y) }
+                close()
             }
-            shade(0f, top)
-            shade(bottom, h)
-            drawLine(accent, sp(0f, top), sp(w, top), thin * 1.5f)
-            drawLine(accent, sp(0f, bottom), sp(w, bottom), thin * 1.5f)
-            drawLine(accent.copy(alpha = 0.6f), sp(0f, mid), sp(w, mid), thin, pathEffect = style.dash)
+            clipPath(frame) {
+                listOf(-1f, 1f).forEach { side ->
+                    val quad = androidx.compose.ui.graphics.Path().apply {
+                        pt(side * half, -long).let { moveTo(it.x, it.y) }
+                        pt(side * half, long).let { lineTo(it.x, it.y) }
+                        pt(side * (half + long), long).let { lineTo(it.x, it.y) }
+                        pt(side * (half + long), -long).let { lineTo(it.x, it.y) }
+                        close()
+                    }
+                    drawPath(quad, accent.copy(alpha = 0.16f))
+                    drawLine(accent, pt(side * half, -long), pt(side * half, long), thin * 1.5f)
+                }
+                drawLine(accent.copy(alpha = 0.6f), pt(0f, -long), pt(0f, long), thin, pathEffect = style.dash)
+            }
+            val along = minOf(w, h) * 0.3f * 1.4f
+            drawLine(accent, sp(c.x, c.y), sp(c.x - d.x * along, c.y - d.y * along), thin * 1.5f)
         }
         com.insula.gramtools.core.model.BlurType.SOFT -> return
     }

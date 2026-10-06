@@ -139,14 +139,19 @@ object Blur {
         val out = soft.bitmap.copy(Bitmap.Config.ARGB_8888, true)
         val canvas = android.graphics.Canvas(out)
         val sharp = if (scale < 1f) Bitmap.createScaledBitmap(source, w, h, true) else source
+        // The sharp band runs through the center along [angle] (0° = horizontal), fading out on both sides.
+        val cx = (crop.left + e.center.x * crop.width) * w
         val mid = (crop.top + e.center.y * crop.height) * h
         val half = e.focusSize * crop.height * h / 2f
         val feather = max(1f, half)
+        val rad = Math.toRadians(e.angle.toDouble())
+        val nx = (-kotlin.math.sin(rad)).toFloat() // across the band
+        val ny = kotlin.math.cos(rad).toFloat()
         val layer = canvas.saveLayer(null, null)
         canvas.drawBitmap(sharp, 0f, 0f, null)
         val mask = android.graphics.Paint().apply {
             shader = android.graphics.LinearGradient(
-                0f, mid - half - feather, 0f, mid + half + feather,
+                cx - nx * (half + feather), mid - ny * (half + feather), cx + nx * (half + feather), mid + ny * (half + feather),
                 intArrayOf(0x00000000, 0xFF000000.toInt(), 0xFF000000.toInt(), 0x00000000),
                 floatArrayOf(0f, feather / (2 * (half + feather)), 1f - feather / (2 * (half + feather)), 1f),
                 android.graphics.Shader.TileMode.CLAMP,

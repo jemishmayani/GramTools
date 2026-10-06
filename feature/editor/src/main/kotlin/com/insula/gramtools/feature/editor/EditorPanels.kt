@@ -521,6 +521,7 @@ fun BlurPanel(project: Project, ids: List<String>, store: EditorStore) = PanelSu
         BlurType.TILT_SHIFT -> {
             SliderRow("Focus at", blur.center.y, 0f..1f, { "${(it * 100).roundToInt()}%" }, { v -> drag(blur.copy(center = com.insula.gramtools.core.model.Vec2(blur.center.x, v))) }, live::finish, default = 0.5f)
             SliderRow("Focus size", blur.focusSize, 0f..1f, { "${(it * 100).roundToInt()}%" }, { v -> drag(blur.copy(focusSize = v)) }, live::finish, default = 0.3f)
+            AngleRow("Angle", blur.angle, { v -> drag(blur.copy(angle = v)) }, live::finish)
         }
         BlurType.SOFT -> Unit
     }

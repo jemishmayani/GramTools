@@ -26,13 +26,19 @@ class BlurHandlesTest {
     }
 
     @Test
-    fun tiltShiftBandMovesAndResizes() {
+    fun tiltShiftBandMovesResizesAndTurns() {
         val e = BlurEffect(type = BlurType.TILT_SHIFT, center = Vec2(0.5f, 0.5f), focusSize = 0.2f)
-        assertEquals(3, BlurHandles.handles(e, 200f, 100f).size)
-        val moved = BlurHandles.dragged(e, BlurHandleKind.CENTER, Vec2(10f, 25f), 200f, 100f)
-        assertEquals(Vec2(0.5f, 0.25f), moved.center) // only up/down
+        assertEquals(4, BlurHandles.handles(e, 200f, 100f).size) // center, two edges, angle
+        val moved = BlurHandles.dragged(e, BlurHandleKind.CENTER, Vec2(40f, 25f), 200f, 100f)
+        assertEquals(Vec2(0.2f, 0.25f), moved.center) // anywhere now
         val wider = BlurHandles.dragged(e, BlurHandleKind.BAND_TOP, Vec2(170f, 20f), 200f, 100f)
-        assertEquals(0.6f, wider.focusSize, 0.001f)
+        assertEquals(0.6f, wider.focusSize, 0.001f) // 30 px across a horizontal band
+        // The angle handle sits at the band's far end: dragging it straight above the center makes the band vertical.
+        val turned = BlurHandles.dragged(e, BlurHandleKind.ANGLE, Vec2(100f, 0f), 200f, 100f)
+        assertEquals(90f, turned.angle, 0.01f)
+        val tilted = turned.copy(focusSize = 0.2f)
+        val widerTilted = BlurHandles.dragged(tilted, BlurHandleKind.BAND_TOP, Vec2(130f, 50f), 200f, 100f)
+        assertEquals(0.6f, widerTilted.focusSize, 0.001f) // measured across the turned band
         assertTrue(BlurHandles.handles(BlurEffect(), 200f, 100f).isEmpty()) // soft blur: no markers
     }
 }
