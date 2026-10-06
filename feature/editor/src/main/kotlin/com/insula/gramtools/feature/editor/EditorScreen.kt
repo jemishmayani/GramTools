@@ -8,6 +8,8 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
+import com.insula.gramtools.core.editing.geometry.pathTo
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.DisposableEffect
@@ -817,35 +819,60 @@ private fun EditorCanvas(
         }
     }
 
-    Canvas(
-        modifier
-            .clipToBounds()
-            .onSizeChanged { vm.onViewSize(it.width.toFloat(), it.height.toFloat(), margin) }
-            .canvasGestures(handler),
-    ) {
-        PerfProbe.count("Canvas draw")
-        // Read per-frame state here, in the draw phase: changes redraw without recomposing.
-        val project = projectState.value
-        val visuals = visualsState.value
-        val interacting = interactingState.value
-        val v = viewportState.value ?: return@Canvas
-        val art = project.artboardRect()
-        val tl = v.toScreen(Vec2(art.left, art.top))
-        val artSize = Size(art.width * v.zoom, art.height * v.zoom)
+    // While objects are dragged, the design is drawn as three stacked layers: what's below the
+    // moving objects, the moving objects, and what's above. The still layers don't change during the
+    // drag, so the graphics chip keeps each as one picture and redraws only the moving objects.
+    val split by remember(selection) {
+        derivedStateOf { if (interactingState.value && selection.isNotEmpty()) LayerSplit.of(projectState.value, selection) else null }
+    }
+    val belowState = remember(selection) { derivedStateOf { split?.below(projectState.value) ?: projectState.value } }
+    val movingState = remember(selection) { derivedStateOf { split?.moving(projectState.value) } }
+    val aboveState = remember(selection) { derivedStateOf { split?.above(projectState.value) } }
 
-        val region = v.visibleRegion(size.width, size.height, art)
-        // Reading these redraws the canvas when a photo finishes decoding or an effect is ready.
-        if (imagesVersion.value < 0 || effectsVersion.intValue < 0) return@Canvas
-        if (region != null) {
+    @Composable
+    fun DesignLayer(slice: State<Project?>, cached: Boolean) {
+        Canvas(
+            Modifier.fillMaxSize().graphicsLayer {
+                // A still layer during a drag: kept as a picture instead of being redrawn.
+                compositingStrategy = if (cached && split != null) androidx.compose.ui.graphics.CompositingStrategy.Offscreen
+                else androidx.compose.ui.graphics.CompositingStrategy.Auto
+            },
+        ) {
+            val project = slice.value ?: return@Canvas
+            if (project.layers.isEmpty() && project.background == LayerSplit.Clear) return@Canvas
+            val v = viewportState.value ?: return@Canvas
+            // Reading these redraws when a photo finishes decoding or an effect is ready.
+            if (imagesVersion.value < 0 || effectsVersion.intValue < 0) return@Canvas
+            val region = v.visibleRegion(size.width, size.height, project.artboardRect()) ?: return@Canvas
             drawIntoCanvas { canvas ->
                 val native = canvas.nativeCanvas
                 val count = native.save()
                 native.translate(v.panX + region.left * v.zoom, v.panY + region.top * v.zoom)
                 native.scale(v.zoom, v.zoom)
-                PerfProbe.time("Render") { renderer.render(native, project, region, pixelScale = v.zoom, interactive = interacting) }
+                PerfProbe.time("Render") { renderer.render(native, project, region, pixelScale = v.zoom, interactive = interactingState.value) }
                 native.restoreToCount(count)
             }
         }
+    }
+
+    Box(
+        modifier
+            .clipToBounds()
+            .onSizeChanged { vm.onViewSize(it.width.toFloat(), it.height.toFloat(), margin) }
+            .canvasGestures(handler),
+    ) {
+        DesignLayer(belowState, cached = true)
+        DesignLayer(movingState, cached = false)
+        DesignLayer(aboveState, cached = true)
+    Canvas(Modifier.fillMaxSize()) {
+        PerfProbe.count("Canvas draw")
+        // Read per-frame state here, in the draw phase: changes redraw without recomposing.
+        val project = projectState.value
+        val visuals = visualsState.value
+        val v = viewportState.value ?: return@Canvas
+        val art = project.artboardRect()
+        val tl = v.toScreen(Vec2(art.left, art.top))
+        val artSize = Size(art.width * v.zoom, art.height * v.zoom)
         drawRect(artboardEdge, Offset(tl.x, tl.y), artSize, style = Stroke(1f))
         for (i in 1 until project.slides.size) {
             val x = v.toScreen(Vec2(project.slideRect(i).left, 0f)).x
@@ -871,6 +898,7 @@ private fun EditorCanvas(
             )
             drawText(text, topLeft = topLeft)
         }
+    }
     }
 }
 
@@ -1124,5 +1152,29 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawBlurGuides(proj
         val c = sp(p.x, p.y)
         drawCircle(style.handleFill, style.handleRadiusPx * 1.3f, c)
         drawCircle(accent, style.handleRadiusPx * 1.3f, c, style = androidx.compose.ui.graphics.drawscope.Stroke(style.strokePx * 1.5f))
+    }
+}
+
+/**
+ * How the design is split while objects are dragged: top-level layers [lo]..[hi] hold every moving
+ * object (and anything stacked between them); the rest is still.
+ */
+data class LayerSplit(val lo: Int, val hi: Int) {
+    fun below(p: Project): Project = p.copy(layers = p.layers.subList(0, lo))
+    fun moving(p: Project): Project = p.copy(layers = p.layers.subList(lo, hi + 1), background = Clear)
+    fun above(p: Project): Project = p.copy(layers = p.layers.subList(hi + 1, p.layers.size), background = Clear)
+
+    companion object {
+        /** A see-through background, so stacked layers show what's below. */
+        val Clear = com.insula.gramtools.core.model.Fill.Solid(com.insula.gramtools.core.model.Color(0))
+
+        fun of(p: Project, selection: Set<String>): LayerSplit? {
+            val indices = selection.mapNotNull { id ->
+                val top = p.pathTo(id)?.firstOrNull()?.id ?: return@mapNotNull null
+                p.layers.indexOfFirst { it.id == top }.takeIf { it >= 0 }
+            }
+            if (indices.isEmpty()) return null
+            return LayerSplit(indices.min(), indices.max())
+        }
     }
 }
