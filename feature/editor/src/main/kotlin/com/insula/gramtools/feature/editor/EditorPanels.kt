@@ -608,3 +608,50 @@ fun shadowOffset(distance: Float, angleDegrees: Float): com.insula.gramtools.cor
     val r = Math.toRadians(angleDegrees.toDouble())
     return com.insula.gramtools.core.model.Vec2((kotlin.math.cos(r) * distance).toFloat(), (kotlin.math.sin(r) * distance).toFloat())
 }
+
+/**
+ * Use the selected photo as the background: an on/off switch, then how it fills the canvas, how
+ * soft it is, and whether the photo itself still shows on top.
+ */
+@Composable
+fun PhotoBackgroundPanel(project: Project, ids: List<String>, store: EditorStore, onSwitch: (Boolean) -> Unit) = PanelSurface {
+    val img = project.image(ids) ?: return@PanelSurface
+    val bg = project.background as? Fill.ImageFill
+    val on = bg?.assetId == img.assetId
+    com.insula.gramtools.core.ui.SegmentedToggle(listOf("Off", "On"), selected = if (on) 1 else 0, onSelect = { onSwitch(it == 1) })
+    if (!on || bg == null) {
+        Text(
+            "Turn on to fill the whole canvas with this photo, behind everything.",
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(top = 6.dp),
+        )
+        return@PanelSurface
+    }
+    val live = LiveEdit(store, "Background")
+    fun withBg(change: (Fill.ImageFill) -> Fill.ImageFill) = com.insula.gramtools.core.editing.Command { p ->
+        (p.background as? Fill.ImageFill)?.let { p.copy(background = change(it)) } ?: p
+    }
+    val fits = listOf(com.insula.gramtools.core.model.ImageFit.COVER, com.insula.gramtools.core.model.ImageFit.CONTAIN)
+    Text("Fit", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp))
+    com.insula.gramtools.core.ui.SegmentedToggle(
+        listOf("Fill canvas", "Whole photo"),
+        selected = fits.indexOf(bg.fit).coerceAtLeast(0),
+        onSelect = { i -> store.dispatch("Background", withBg { it.copy(fit = fits[i]) }) },
+    )
+    SliderRow("Blur", bg.blurRadius, 0f..100f, { "${it.roundToInt()}" }, { v -> live.update(withBg { it.copy(blurRadius = v) }) }, live::finish, default = 40f)
+    Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text("Show this photo on top", style = MaterialTheme.typography.bodyMedium)
+            Text(
+                "Off shows only the background. Turn it back on from Layers.",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        androidx.compose.material3.Switch(
+            checked = !img.hidden,
+            onCheckedChange = { show -> store.dispatch("Hide", com.insula.gramtools.core.editing.Edits.setHidden(ids, !show)) },
+        )
+    }
+}

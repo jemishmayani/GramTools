@@ -343,10 +343,21 @@ class EditorViewModel(
         }
     }
 
-    fun useAsBackground() {
+    /** The background before a photo was used as it, so switching off brings it back (this session). */
+    private var backgroundBeforePhoto: com.insula.gramtools.core.model.Fill? = null
+
+    /** Uses the selected photo as the background (on), or brings back the previous background (off). */
+    fun setPhotoBackground(on: Boolean) {
         val st = store ?: return
         val id = selected().singleOrNull() ?: return
-        st.dispatch("Background", com.insula.gramtools.core.editing.ImageEdits.useAsBackground(id))
+        val p = st.project.value
+        if (on) {
+            if (p.background !is com.insula.gramtools.core.model.Fill.ImageFill) backgroundBeforePhoto = p.background
+            st.dispatch("Background", com.insula.gramtools.core.editing.ImageEdits.useAsBackground(id))
+        } else {
+            val previous = backgroundBeforePhoto ?: com.insula.gramtools.core.model.Fill.Solid(com.insula.gramtools.core.model.Color.White)
+            st.dispatch("Background", com.insula.gramtools.core.editing.Edits.setBackground(previous))
+        }
     }
 
     /** Copies photos into the project; failures are skipped with a notice. */

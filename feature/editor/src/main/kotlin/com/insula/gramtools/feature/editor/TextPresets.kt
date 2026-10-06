@@ -9,6 +9,9 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
@@ -51,6 +54,7 @@ import com.insula.gramtools.core.model.TypeStyle
 import com.insula.gramtools.core.storage.AppSettings
 import com.insula.gramtools.core.storage.SavedTextStyle
 import kotlinx.coroutines.launch
+import kotlin.math.roundToInt
 
 /** Built-in text styles, designed on a 1080-px-wide slide. */
 val TextPresets: List<Pair<String, TypeStyle>> = listOf(
@@ -106,6 +110,7 @@ fun TextStylesPanel(
     onEditTextColor: () -> Unit,
     onEditBox: () -> Unit,
     onEditOutline: () -> Unit,
+    onEditFont: () -> Unit,
 ) = PanelSurface {
     val scope = rememberCoroutineScope()
     val saved by settings.savedTextStyles.collectAsStateWithLifecycle(initialValue = emptyList())
@@ -113,16 +118,87 @@ fun TextStylesPanel(
     var deleting by remember { mutableStateOf<SavedTextStyle?>(null) }
     var renaming by remember { mutableStateOf<SavedTextStyle?>(null) }
     var menuFor by remember { mutableStateOf<String?>(null) }
+    /** Name of the saved style being edited, if any. */
+    var editing by rememberSaveable { mutableStateOf<String?>(null) }
     val current = ids.firstNotNullOfOrNull { project.findNode(it) as? TextNode }?.style ?: return@PanelSurface
     val slideWidth = project.slideSize.width
     fun apply(name: String, style: TypeStyle) = store.dispatch("Text style: $name", TextEdits.setStyle(ids, measure) { style })
 
-    // Quick access to the colors of the current look (e.g. a Call to action's box).
-    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text("Change", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        androidx.compose.material3.AssistChip(onClick = onEditTextColor, label = { Text("Text color") })
-        if (current.background != null) androidx.compose.material3.AssistChip(onClick = onEditBox, label = { Text("Box color") })
-        if (current.stroke != null) androidx.compose.material3.AssistChip(onClick = onEditOutline, label = { Text("Outline") })
+    // Editing a saved style: change the look below, then save it back into the style.
+    editing?.let { name ->
+        Row(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.secondaryContainer).padding(horizontal = 12.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text("Editing \u201c$name\u201d", style = MaterialTheme.typography.labelLarge, modifier = Modifier.weight(1f))
+            TextButton(onClick = { editing = null }) { Text("Cancel") }
+            TextButton(onClick = {
+                scope.launch { settings.saveTextStyle(SavedTextStyle(name, current, slideWidth)) }
+                editing = null
+            }) { Text("Save changes") }
+        }
+    }
+    // Edit this look right here: text, box and outline, each linked to its full tool.
+    val live = remember(ids) { LiveEdit(store, "Text style") }
+    fun drag(change: (TypeStyle) -> TypeStyle) = live.update(TextEdits.setStyle(ids, measure, change))
+    fun set(change: (TypeStyle) -> TypeStyle) = store.dispatch("Text style", TextEdits.setStyle(ids, measure, change))
+    val parts = listOf("Text", "Box", "Outline")
+    var part by rememberSaveable { mutableIntStateOf(0) }
+    Text("Edit this look", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 6.dp, bottom = 4.dp))
+    com.insula.gramtools.core.ui.SegmentedToggle(parts, selected = part, onSelect = { part = it })
+    Column(Modifier.padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        when (part) {
+            0 -> {
+                val family = fonts.manifest.families.firstOrNull { it.id == current.font.family }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Font: ${family?.name ?: "Imported font"}", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+                    TextButton(onClick = onEditFont) { Text("Change font \u203a") }
+                }
+                family?.weights?.takeIf { it.size > 1 }?.let { weights ->
+                    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        weights.forEach { w ->
+                            androidx.compose.material3.FilterChip(
+                                selected = current.font.weight == w,
+                                onClick = { set { it.copy(font = it.font.copy(weight = w)) } },
+                                label = { Text("$w") },
+                            )
+                        }
+                    }
+                }
+                SliderRow("Size", current.size, 8f..400f, { "${it.roundToInt()}" }, { v -> drag { it.copy(size = v) } }, live::finish, default = 64f)
+                FillEditor(current.fill, onDrag = { f -> drag { it.copy(fill = f) } }, onDragEnd = live::finish, onSet = { f -> set { it.copy(fill = f) } })
+                TextButton(onClick = onEditTextColor) { Text("More in the Color tool \u203a") }
+            }
+            1 -> {
+                val box = current.background
+                if (box == null) {
+                    TextButton(onClick = { set { it.copy(background = TextBackground(Color.fromHex("#FF141418"), padding = 24f, cornerRadius = 24f)) } }) { Text("+ Add a box behind the text") }
+                } else {
+                    SliderRow("Padding", box.padding, 0f..120f, { "${it.roundToInt()}" }, { v -> drag { st -> st.copy(background = st.background?.copy(padding = v, paddingLeft = null, paddingTop = null, paddingRight = null, paddingBottom = null)) } }, live::finish, default = 24f)
+                    SliderRow("Corners", box.cornerRadius, 0f..200f, { "${it.roundToInt()}" }, { v -> drag { st -> st.copy(background = st.background?.copy(cornerRadius = v)) } }, live::finish)
+                    FillEditor(box.paint, onDrag = { f -> drag { st -> st.copy(background = st.background?.withPaint(f)) } }, onDragEnd = live::finish,
+                        onSet = { f -> set { st -> st.copy(background = st.background?.withPaint(f)) } })
+                    Row {
+                        TextButton(onClick = onEditBox) { Text("More in the Background tool \u203a") }
+                        TextButton(onClick = { set { it.copy(background = null) } }) { Text("Remove box") }
+                    }
+                }
+            }
+            else -> {
+                val outline = current.stroke
+                if (outline == null) {
+                    TextButton(onClick = { set { it.copy(stroke = com.insula.gramtools.core.model.Border(4f, Color.White, BorderPosition.OUTSIDE)) } }) { Text("+ Add an outline") }
+                } else {
+                    SliderRow("Width", outline.width, 1f..30f, { "${it.roundToInt()}" }, { v -> drag { st -> st.copy(stroke = st.stroke?.copy(width = v)) } }, live::finish, default = 4f)
+                    FillEditor(outline.paint, onDrag = { f -> drag { st -> st.copy(stroke = st.stroke?.withPaint(f)) } }, onDragEnd = live::finish,
+                        onSet = { f -> set { st -> st.copy(stroke = st.stroke?.withPaint(f)) } })
+                    Row {
+                        TextButton(onClick = onEditOutline) { Text("More in the Outline tool \u203a") }
+                        TextButton(onClick = { set { it.copy(stroke = null) } }) { Text("Remove outline") }
+                    }
+                }
+            }
+        }
     }
     Text("Presets", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 6.dp))
     Row(Modifier.horizontalScroll(rememberScrollState()).padding(vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -136,10 +212,12 @@ fun TextStylesPanel(
                 )
                 androidx.compose.material3.DropdownMenu(expanded = menuFor == "preset:$name", onDismissRequest = { menuFor = null }) {
                     androidx.compose.material3.DropdownMenuItem(
-                        text = { Text("Save as my style (to edit)") },
+                        text = { Text("Edit a copy as my style") },
                         onClick = {
                             menuFor = null
                             scope.launch { settings.saveTextStyle(SavedTextStyle("My $name", style, 1080)) }
+                            apply(name, scaled)
+                            editing = "My $name"
                         },
                     )
                 }
@@ -152,7 +230,7 @@ fun TextStylesPanel(
     }
     if (saved.isEmpty()) {
         Text(
-            "Style some text the way you like, then tap Save current style to reuse it in any project. Long-press a saved style to update, rename or delete it.",
+            "Style some text the way you like, then tap Save current style to reuse it in any project. Long-press a saved style to edit, update, rename or delete it.",
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -167,6 +245,10 @@ fun TextStylesPanel(
                         onLongClick = { menuFor = "saved:${s.name}" },
                     )
                     androidx.compose.material3.DropdownMenu(expanded = menuFor == "saved:${s.name}", onDismissRequest = { menuFor = null }) {
+                        androidx.compose.material3.DropdownMenuItem(
+                            text = { Text("Edit") },
+                            onClick = { menuFor = null; apply(s.name, scaled); editing = s.name },
+                        )
                         androidx.compose.material3.DropdownMenuItem(
                             text = { Text("Update to current look") },
                             onClick = {

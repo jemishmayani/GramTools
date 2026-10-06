@@ -253,6 +253,7 @@ private fun ReadyContent(
                             onEditTextColor = { panel = Panel.TEXT_COLOR },
                             onEditBox = { panel = Panel.TEXT_BACKGROUND },
                             onEditOutline = { panel = Panel.TEXT_OUTLINE },
+                            onEditFont = { panel = Panel.TEXT_FONT },
                         )
                         Panel.TEXT_SIZE -> TextSizePanel(projectState.value, ids, store, vm.measure)
                         Panel.TEXT_COLOR -> TextColorPanel(projectState.value, ids, store, vm.measure)
@@ -285,6 +286,7 @@ private fun ReadyContent(
                         Panel.ARRANGE -> ArrangePanel(vm::arrangeSelection)
                         Panel.ALIGN -> AlignPanel(ids.size, vm::alignSelection, vm::distributeSelection)
                         Panel.FRAME -> if (ids.size == 1) FramePanel(projectState.value, ids.single(), store)
+                        Panel.PHOTO_BACKGROUND -> PhotoBackgroundPanel(projectState.value, ids, store, vm::setPhotoBackground)
                         Panel.SIZE -> if (ids.size == 1) SizePanel(projectState.value, ids.single(), store, vm.measure)
                         Panel.ROTATE -> if (ids.size == 1) RotatePanel(projectState.value, ids.single(), store)
                         Panel.MASK -> MaskPanel(projectState.value, ids, store)
@@ -356,7 +358,7 @@ private fun ReadyContent(
                                 GtIconButton(UiR.drawable.gt_find_replace, "Replace photo", {
                                     replacePhoto.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
                                 })
-                                GtIconButton(UiR.drawable.gt_wallpaper, "Use as background", vm::useAsBackground)
+                                GtToggleButton(UiR.drawable.gt_wallpaper, "Use as background", panel == Panel.PHOTO_BACKGROUND, onCheckedChange = toggle(Panel.PHOTO_BACKGROUND))
                             }
                             if (hasRect) {
                                 GtToggleButton(UiR.drawable.gt_rounded_corner, "Corner radius", panel == Panel.CORNER, onCheckedChange = toggle(Panel.CORNER))
@@ -457,7 +459,7 @@ private fun panelsFor(kind: SelectionKind): Set<Panel> = when (kind) {
     SelectionKind.NONE -> setOf(Panel.NONE, Panel.ADD, Panel.BACKGROUND, Panel.GUIDES)
     SelectionKind.SHAPE -> setOf(Panel.NONE, Panel.FILL, Panel.CORNER, Panel.OPACITY, Panel.ARRANGE, Panel.ALIGN, Panel.FRAME, Panel.SIZE, Panel.ROTATE, Panel.BORDER, Panel.SHADOW)
     SelectionKind.SHAPES -> setOf(Panel.NONE, Panel.FILL, Panel.CORNER, Panel.OPACITY, Panel.ARRANGE, Panel.ALIGN, Panel.BORDER, Panel.SHADOW)
-    SelectionKind.IMAGE -> setOf(Panel.NONE, Panel.MASK, Panel.FLIP, Panel.ADJUST, Panel.BLUR, Panel.BORDER, Panel.SHADOW, Panel.OPACITY, Panel.ARRANGE, Panel.ALIGN, Panel.FRAME, Panel.SIZE, Panel.ROTATE)
+    SelectionKind.IMAGE -> setOf(Panel.NONE, Panel.PHOTO_BACKGROUND, Panel.MASK, Panel.FLIP, Panel.ADJUST, Panel.BLUR, Panel.BORDER, Panel.SHADOW, Panel.OPACITY, Panel.ARRANGE, Panel.ALIGN, Panel.FRAME, Panel.SIZE, Panel.ROTATE)
     SelectionKind.TEXT -> setOf(
         Panel.NONE, Panel.TEXT_FONT, Panel.TEXT_STYLES, Panel.TEXT_SIZE, Panel.TEXT_COLOR, Panel.TEXT_ALIGN, Panel.TEXT_SPACING, Panel.TEXT_OUTLINE,
         Panel.TEXT_SHADOW, Panel.TEXT_BACKGROUND, Panel.TEXT_HIGHLIGHT, Panel.TEXT_CURVE,
@@ -514,7 +516,7 @@ private val RulerSize = 20.dp
 private const val MAX_PICK = 20
 
 private enum class Panel {
-    NONE, SIZE, ROTATE, ADD, BACKGROUND, GUIDES, FILL, CORNER, OPACITY, ARRANGE, ALIGN, FRAME, MASK, FLIP, ADJUST, BLUR, BORDER, SHADOW,
+    NONE, SIZE, ROTATE, PHOTO_BACKGROUND, ADD, BACKGROUND, GUIDES, FILL, CORNER, OPACITY, ARRANGE, ALIGN, FRAME, MASK, FLIP, ADJUST, BLUR, BORDER, SHADOW,
     TEXT_FONT, TEXT_STYLES, TEXT_SIZE, TEXT_COLOR, TEXT_ALIGN, TEXT_SPACING, TEXT_OUTLINE, TEXT_SHADOW, TEXT_BACKGROUND, TEXT_HIGHLIGHT, TEXT_CURVE,
 }
 
