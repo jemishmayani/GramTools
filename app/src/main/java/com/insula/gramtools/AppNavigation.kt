@@ -29,6 +29,7 @@ fun AppNavigation(container: AppContainer) {
                 storage = container.storage,
                 fonts = container.fonts,
                 importedFonts = container.importedFonts,
+                templates = container.templates,
                 onOpenProject = { id -> nav.navigate(EditorRoute(id)) { launchSingleTop = true } },
                 onOpenSettings = { nav.navigate(SettingsRoute) { launchSingleTop = true } },
                 onOpenBrandKits = { nav.navigate(BrandKitsRoute) { launchSingleTop = true } },
@@ -45,6 +46,7 @@ fun AppNavigation(container: AppContainer) {
                 fonts = container.fonts,
                 importedFonts = container.importedFonts,
                 brandKits = container.brandKits,
+                templates = container.templates,
                 onBack = { nav.popBackStack() },
             )
         }

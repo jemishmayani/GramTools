@@ -1,0 +1,93 @@
+package com.insula.gramtools.core.storage
+
+import com.insula.gramtools.core.model.Project
+import com.insula.gramtools.core.model.ProjectJson
+import com.insula.gramtools.core.model.ProjectKind
+import com.insula.gramtools.core.model.newId
+import com.insula.gramtools.core.model.withUsedAssetsOnly
+import kotlinx.serialization.Serializable
+import java.io.File
+
+/** Template categories offered when saving and browsing. */
+val TemplateCategories = listOf("Announcement", "Quote", "Tips", "Product", "Event", "Before/after", "Personal", "Other")
+
+/** What the browser shows about a template (the design itself is loaded only when used). */
+@Serializable
+data class TemplateInfo(
+    val id: String,
+    val name: String,
+    val category: String,
+    val kind: ProjectKind,
+    val slideWidth: Int,
+    val slideHeight: Int,
+    val slideCount: Int,
+    val createdAt: Long,
+)
+
+/**
+ * Your saved templates, app-wide: `templates/<id>/` holds `info.json`, `design.json` (the
+ * project, placeholders and roles included), its own copy of the photos in `assets/`, and a
+ * thumbnail. Blocking file work: call off the main thread.
+ */
+class Templates(root: File) {
+    private val dir = File(root, "templates")
+
+    fun list(): List<TemplateInfo> =
+        (dir.listFiles()?.toList() ?: emptyList())
+            .mapNotNull { d -> runCatching { ProjectJson.json.decodeFromString(TemplateInfo.serializer(), File(d, INFO).readText()) }.getOrNull() }
+            .sortedByDescending { it.createdAt }
+
+    fun thumbnailFile(id: String) = File(File(dir, id), THUMB)
+
+    /** Saves [project] as a template named [name]; its photos are copied from [assetsFrom]. */
+    fun save(project: Project, name: String, category: String, assetsFrom: File, now: Long): TemplateInfo {
+        val id = newId()
+        val target = File(dir, id).apply { mkdirs() }
+        val design = project.withUsedAssetsOnly().copy(name = name)
+        val assets = File(target, ASSETS).apply { mkdirs() }
+        design.assets.values.forEach { a -> File(assetsFrom, a.fileName).takeIf { it.isFile }?.copyTo(File(assets, a.fileName), overwrite = true) }
+        writeAtomically(File(target, DESIGN), ProjectJson.encode(design))
+        val info = TemplateInfo(
+            id = id, name = name.trim().ifBlank { "Template" }, category = category, kind = design.kind,
+            slideWidth = design.slideSize.width, slideHeight = design.slideSize.height, slideCount = design.slides.size, createdAt = now,
+        )
+        writeAtomically(File(target, INFO), ProjectJson.json.encodeToString(TemplateInfo.serializer(), info))
+        return info
+    }
+
+    fun load(id: String): Project? = runCatching { ProjectJson.decode(File(File(dir, id), DESIGN).readText()) }.getOrNull()
+
+    fun rename(id: String, name: String) {
+        val f = File(File(dir, id), INFO)
+        val info = runCatching { ProjectJson.json.decodeFromString(TemplateInfo.serializer(), f.readText()) }.getOrNull() ?: return
+        writeAtomically(f, ProjectJson.json.encodeToString(TemplateInfo.serializer(), info.copy(name = name.trim().ifBlank { info.name })))
+    }
+
+    fun delete(id: String) {
+        File(dir, id).deleteRecursively()
+    }
+
+    /** A new project from template [id]: a fresh copy with its own id and copies of the photos. */
+    fun instantiate(id: String, storage: ProjectStorage, now: Long): Project? {
+        val design = load(id) ?: return null
+        val project = design.copy(id = newId(), createdAt = now, updatedAt = now)
+        File(File(dir, id), ASSETS).takeIf { it.isDirectory }?.copyRecursively(storage.assetsDir(project.id), overwrite = true)
+        return storage.save(project)
+    }
+
+    private fun writeAtomically(target: File, text: String) {
+        val tmp = File(target.parentFile, target.name + ".tmp")
+        tmp.writeText(text)
+        if (!tmp.renameTo(target)) {
+            target.delete()
+            tmp.renameTo(target)
+        }
+    }
+
+    private companion object {
+        const val INFO = "info.json"
+        const val DESIGN = "design.json"
+        const val ASSETS = "assets"
+        const val THUMB = "thumb.webp"
+    }
+}

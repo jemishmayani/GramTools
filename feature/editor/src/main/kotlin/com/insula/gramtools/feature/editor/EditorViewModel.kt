@@ -325,6 +325,26 @@ class EditorViewModel(
         })
     }
 
+    /** Saves this design as a template (with its photos and a thumbnail). */
+    fun saveAsTemplate(templates: com.insula.gramtools.core.storage.Templates, name: String, category: String) {
+        val st = store ?: return
+        val project = st.project.value
+        viewModelScope.launch {
+            val ok = withContext(Dispatchers.IO) {
+                runCatching {
+                    val info = templates.save(project, name, category, storage.assetsDir(projectId), System.currentTimeMillis())
+                    val thumb = Thumbnails.render(
+                        project,
+                        renderer = com.insula.gramtools.core.render.DocumentRenderer().apply { fonts = typefaces },
+                        images = SyncImageSource(storage.assetsDir(projectId)),
+                    )
+                    Thumbnails.write(thumb, templates.thumbnailFile(info.id))
+                }.isSuccess
+            }
+            _notice.value = if (ok) "Saved as template \u201c$name\u201d" else "Couldn't save the template"
+        }
+    }
+
     /** Asks the screen to open the photo picker for the selected empty photo spot. */
     private val _photoFill = kotlinx.coroutines.flow.MutableSharedFlow<Unit>(extraBufferCapacity = 1)
     val photoFill: kotlinx.coroutines.flow.SharedFlow<Unit> = _photoFill

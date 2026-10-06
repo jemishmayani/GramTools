@@ -125,6 +125,7 @@ fun EditorScreen(
     fonts: com.insula.gramtools.core.fonts.FontLibrary,
     importedFonts: com.insula.gramtools.core.fonts.ImportedFonts,
     brandKits: com.insula.gramtools.core.storage.BrandKits? = null,
+    templates: com.insula.gramtools.core.storage.Templates? = null,
     onBack: () -> Unit,
 ) {
     val vm: EditorViewModel = viewModel(key = projectId) {
@@ -153,7 +154,7 @@ fun EditorScreen(
     when (val s = state) {
         EditorState.Loading -> Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background))
         is EditorState.Failed -> FailedContent(s.message, onBack)
-        is EditorState.Ready -> ReadyContent(vm, s.store, settings, fonts, importedFonts, brandKits, snackbar, onBack)
+        is EditorState.Ready -> ReadyContent(vm, s.store, settings, fonts, importedFonts, brandKits, templates, snackbar, onBack)
     }
 }
 
@@ -165,6 +166,7 @@ private fun ReadyContent(
     fonts: com.insula.gramtools.core.fonts.FontLibrary,
     importedFonts: com.insula.gramtools.core.fonts.ImportedFonts,
     brandKits: com.insula.gramtools.core.storage.BrandKits?,
+    templates: com.insula.gramtools.core.storage.Templates?,
     snackbar: SnackbarHostState,
     onBack: () -> Unit,
 ) {
@@ -196,6 +198,7 @@ private fun ReadyContent(
         kit?.namedColors?.map { com.insula.gramtools.core.ui.BrandSwatch(it.name, it.paint, it.role) }.orEmpty()
     }
     var confirmBrand by remember { mutableStateOf(false) }
+    var savingTemplate by remember { mutableStateOf(false) }
     var pickLogo by remember { mutableStateOf(false) }
     // How tall tool panels may grow (dragged with each panel's grabber), shared by every panel.
     val panelHeight = rememberSaveable(saver = androidx.compose.runtime.saveable.Saver<androidx.compose.runtime.MutableFloatState, Float>(
@@ -253,6 +256,7 @@ private fun ReadyContent(
                 title = title,
                 onBack = onBack,
                 actions = {
+                    if (templates != null) GtIconButton(UiR.drawable.gt_bookmark_add, "Save as template", { savingTemplate = true })
                     if (kit != null) GtIconButton(UiR.drawable.gt_palette, "Apply brand", { confirmBrand = true })
                     GtIconButton(UiR.drawable.gt_layers, "Layers", { showLayers = true })
                     GtIconButton(UiR.drawable.gt_undo, "Undo", store::undo, enabled = canUndo)
@@ -484,6 +488,37 @@ private fun ReadyContent(
                             vm = vm,
                             hasSelection = selection.isNotEmpty(),
                             modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 12.dp),
+                        )
+                    }
+                    if (savingTemplate && templates != null) {
+                        var name by remember { mutableStateOf(projectState.value.name) }
+                        var category by remember { mutableStateOf(com.insula.gramtools.core.storage.TemplateCategories.first()) }
+                        AlertDialog(
+                            onDismissRequest = { savingTemplate = false },
+                            title = { Text("Save as template") },
+                            text = {
+                                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    androidx.compose.material3.OutlinedTextField(name, { name = it.take(40) }, label = { Text("Name") }, singleLine = true)
+                                    Text("Category", style = MaterialTheme.typography.labelMedium)
+                                    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        com.insula.gramtools.core.storage.TemplateCategories.forEach { c ->
+                                            androidx.compose.material3.FilterChip(selected = category == c, onClick = { category = c }, label = { Text(c) })
+                                        }
+                                    }
+                                    Text(
+                                        "Tip: mark photos and words to replace as placeholders first (Placeholder and Sample text switches).",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                            },
+                            confirmButton = {
+                                TextButton(enabled = name.isNotBlank(), onClick = {
+                                    savingTemplate = false
+                                    vm.saveAsTemplate(templates, name.trim(), category)
+                                }) { Text("Save") }
+                            },
+                            dismissButton = { TextButton(onClick = { savingTemplate = false }) { Text("Cancel") } },
                         )
                     }
                     if (confirmBrand && kit != null) {

@@ -38,6 +38,8 @@ class AppContainer(app: Application) {
     val importedFonts = com.insula.gramtools.core.fonts.ImportedFonts(app.filesDir)
     /** Brand Kits: app-wide, the active one used throughout the editor. */
     val brandKits = com.insula.gramtools.core.storage.BrandKits(app.filesDir)
+    /** Saved templates: app-wide, offered in New project. */
+    val templates = com.insula.gramtools.core.storage.Templates(app.filesDir)
 
     /** Outlives screens, so final saves always complete. Runs on the main thread. */
     val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)

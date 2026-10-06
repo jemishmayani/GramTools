@@ -21,11 +21,19 @@ import kotlinx.coroutines.withContext
 
 data class ProjectItem(val meta: ProjectMeta, val thumbnail: ImageBitmap?)
 
-data class HomeState(val loading: Boolean = true, val projects: List<ProjectItem> = emptyList())
+/** A saved template with its decoded thumbnail. */
+data class TemplateItem(val info: com.insula.gramtools.core.storage.TemplateInfo, val thumbnail: ImageBitmap?)
+
+data class HomeState(
+    val loading: Boolean = true,
+    val projects: List<ProjectItem> = emptyList(),
+    val templates: List<TemplateItem> = emptyList(),
+)
 
 class HomeViewModel(
     private val storage: ProjectStorage,
     private val typefaces: com.insula.gramtools.core.render.TypefaceSource? = null,
+    private val templates: com.insula.gramtools.core.storage.Templates? = null,
 ) : ViewModel() {
     private val _state = MutableStateFlow(HomeState())
     val state: StateFlow<HomeState> = _state.asStateFlow()
@@ -44,8 +52,32 @@ class HomeViewModel(
                     ProjectItem(meta, thumb)
                 }
             }
-            _state.value = HomeState(loading = false, projects = items)
+            val templateItems = withContext(Dispatchers.IO) {
+                templates?.list()?.map { t ->
+                    TemplateItem(t, runCatching { BitmapFactory.decodeFile(templates.thumbnailFile(t.id).path)?.asImageBitmap() }.getOrNull())
+                }.orEmpty()
+            }
+            _state.value = HomeState(loading = false, projects = items, templates = templateItems)
         }
+    }
+
+    /** Starts a new project from a template (a fresh copy with its photos), then reports its id. */
+    fun createFromTemplate(id: String, onCreated: (String) -> Unit) {
+        val t = templates ?: return
+        viewModelScope.launch {
+            val project = withContext(Dispatchers.IO) {
+                t.instantiate(id, storage, System.currentTimeMillis())?.also { saveWithThumbnail(it) }
+            } ?: return@launch
+            onCreated(project.id)
+        }
+    }
+
+    fun renameTemplate(id: String, name: String) {
+        viewModelScope.launch { withContext(Dispatchers.IO) { templates?.rename(id, name) }; refresh() }
+    }
+
+    fun deleteTemplate(id: String) {
+        viewModelScope.launch { withContext(Dispatchers.IO) { templates?.delete(id) }; refresh() }
     }
 
     /** Saves a new project with its thumbnail, then reports its id. */

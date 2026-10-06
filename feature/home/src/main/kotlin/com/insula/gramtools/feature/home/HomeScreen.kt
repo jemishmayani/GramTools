@@ -63,6 +63,7 @@ fun HomeScreen(
     storage: ProjectStorage,
     fonts: com.insula.gramtools.core.fonts.FontLibrary? = null,
     importedFonts: com.insula.gramtools.core.fonts.ImportedFonts? = null,
+    templates: com.insula.gramtools.core.storage.Templates? = null,
     onOpenProject: (String) -> Unit,
     onOpenSettings: () -> Unit,
     onOpenBrandKits: () -> Unit = {},
@@ -76,6 +77,7 @@ fun HomeScreen(
                     else f.typeface(it.family, it.weight, it.italic)
                 }
             },
+            templates,
         )
     }
     val state by vm.state.collectAsStateWithLifecycle()
@@ -137,6 +139,13 @@ fun HomeScreen(
                 showNewProject = false
                 vm.create(project, onOpenProject)
             },
+            templates = state.templates,
+            onTemplate = { id ->
+                showNewProject = false
+                vm.createFromTemplate(id, onOpenProject)
+            },
+            onRenameTemplate = vm::renameTemplate,
+            onDeleteTemplate = vm::deleteTemplate,
         )
     }
 

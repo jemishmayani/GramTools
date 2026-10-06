@@ -4,6 +4,17 @@ import androidx.annotation.DrawableRes
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.items
+import androidx.compose.runtime.remember
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.border
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -42,20 +53,31 @@ import com.insula.gramtools.core.model.Project
 import com.insula.gramtools.core.ui.GtIconButton
 import com.insula.gramtools.core.ui.R as UiR
 
-private enum class Mode { FORMATS, CAROUSEL, CUSTOM }
+private enum class Mode { FORMATS, CAROUSEL, CUSTOM, TEMPLATES }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun NewProjectSheet(onDismiss: () -> Unit, onCreate: (Project) -> Unit) {
+internal fun NewProjectSheet(
+    onDismiss: () -> Unit,
+    onCreate: (Project) -> Unit,
+    templates: List<TemplateItem> = emptyList(),
+    onTemplate: (String) -> Unit = {},
+    onRenameTemplate: (String, String) -> Unit = { _, _ -> },
+    onDeleteTemplate: (String) -> Unit = {},
+) {
     var mode by rememberSaveable { mutableStateOf(Mode.FORMATS) }
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Column(Modifier.padding(horizontal = 20.dp).padding(bottom = 24.dp).navigationBarsPadding().imePadding()) {
             when (mode) {
-                Mode.FORMATS -> FormatGrid(
-                    onFormat = { onCreate(NewProjects.format(it, System.currentTimeMillis())) },
-                    onCarousel = { mode = Mode.CAROUSEL },
-                    onCustom = { mode = Mode.CUSTOM },
-                )
+                Mode.FORMATS -> {
+                    FormatGrid(
+                        onFormat = { onCreate(NewProjects.format(it, System.currentTimeMillis())) },
+                        onCarousel = { mode = Mode.CAROUSEL },
+                        onCustom = { mode = Mode.CUSTOM },
+                    )
+                    TemplateStrip(templates, onTemplate, onSeeAll = { mode = Mode.TEMPLATES })
+                }
+                Mode.TEMPLATES -> TemplateBrowser(templates, onBack = { mode = Mode.FORMATS }, onTemplate, onRenameTemplate, onDeleteTemplate)
                 Mode.CAROUSEL -> CarouselOptions(onBack = { mode = Mode.FORMATS }, onCreate = onCreate)
                 Mode.CUSTOM -> CustomOptions(onBack = { mode = Mode.FORMATS }, onCreate = onCreate)
             }
@@ -165,4 +187,144 @@ private fun SizeField(label: String, value: String, onChange: (String) -> Unit, 
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
         modifier = modifier,
     )
+}
+
+/** "Start from a template": your newest templates in a row, and a way to browse them all. */
+@Composable
+private fun TemplateStrip(templates: List<TemplateItem>, onTemplate: (String) -> Unit, onSeeAll: () -> Unit) {
+    androidx.compose.foundation.layout.Row(
+        androidx.compose.ui.Modifier.fillMaxWidth().padding(top = 20.dp),
+        verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+    ) {
+        androidx.compose.material3.Text("Start from a template", style = androidx.compose.material3.MaterialTheme.typography.titleSmall, modifier = androidx.compose.ui.Modifier.weight(1f))
+        if (templates.isNotEmpty()) androidx.compose.material3.TextButton(onClick = onSeeAll) { androidx.compose.material3.Text("See all") }
+    }
+    if (templates.isEmpty()) {
+        androidx.compose.material3.Text(
+            "Save any design as a template from the editor (the bookmark button), then start new posts from it here.",
+            style = androidx.compose.material3.MaterialTheme.typography.bodySmall,
+            color = androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        return
+    }
+    androidx.compose.foundation.lazy.LazyRow(horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(10.dp)) {
+        items(templates.size.coerceAtMost(10)) { i ->
+            TemplateCard(templates[i], androidx.compose.ui.Modifier.width(110.dp), onClick = { onTemplate(templates[i].info.id) })
+        }
+    }
+}
+
+/** Every template: search, format and category filters; tap to start, long-press to rename or delete. */
+@Composable
+private fun TemplateBrowser(
+    templates: List<TemplateItem>,
+    onBack: () -> Unit,
+    onTemplate: (String) -> Unit,
+    onRename: (String, String) -> Unit,
+    onDelete: (String) -> Unit,
+) {
+    var query by rememberSaveable { mutableStateOf("") }
+    var format by rememberSaveable { mutableStateOf<String?>(null) }
+    var category by rememberSaveable { mutableStateOf<String?>(null) }
+    var renaming by remember { mutableStateOf<TemplateItem?>(null) }
+    var deleting by remember { mutableStateOf<TemplateItem?>(null) }
+    fun formatOf(t: com.insula.gramtools.core.storage.TemplateInfo) = when {
+        t.kind == com.insula.gramtools.core.model.ProjectKind.CAROUSEL -> "Carousel"
+        t.kind == com.insula.gramtools.core.model.ProjectKind.STORY || t.kind == com.insula.gramtools.core.model.ProjectKind.REEL -> "Story"
+        t.slideWidth == t.slideHeight -> "Square"
+        else -> "Post"
+    }
+    val shown = templates.filter { t ->
+        (format == null || formatOf(t.info) == format) && (category == null || t.info.category == category) &&
+            (query.isBlank() || t.info.name.contains(query.trim(), ignoreCase = true))
+    }
+    androidx.compose.foundation.layout.Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+        GtIconButton(UiR.drawable.gt_arrow_back, "Back", onBack)
+        androidx.compose.material3.Text("Templates", style = androidx.compose.material3.MaterialTheme.typography.titleMedium)
+    }
+    androidx.compose.material3.OutlinedTextField(query, { query = it }, placeholder = { androidx.compose.material3.Text("Search templates") }, singleLine = true, modifier = androidx.compose.ui.Modifier.fillMaxWidth())
+    androidx.compose.foundation.layout.Row(
+        androidx.compose.ui.Modifier.horizontalScroll(androidx.compose.foundation.rememberScrollState()).padding(vertical = 6.dp),
+        horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp),
+    ) {
+        listOf(null, "Post", "Square", "Story", "Carousel").forEach { f ->
+            androidx.compose.material3.FilterChip(selected = format == f, onClick = { format = f }, label = { androidx.compose.material3.Text(f ?: "All formats") })
+        }
+    }
+    androidx.compose.foundation.layout.Row(
+        androidx.compose.ui.Modifier.horizontalScroll(androidx.compose.foundation.rememberScrollState()),
+        horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp),
+    ) {
+        (listOf<String?>(null) + com.insula.gramtools.core.storage.TemplateCategories).forEach { c ->
+            androidx.compose.material3.FilterChip(selected = category == c, onClick = { category = c }, label = { androidx.compose.material3.Text(c ?: "All") })
+        }
+    }
+    if (shown.isEmpty()) {
+        androidx.compose.material3.Text(
+            "No templates match.", style = androidx.compose.material3.MaterialTheme.typography.bodyMedium,
+            color = androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant, modifier = androidx.compose.ui.Modifier.padding(16.dp),
+        )
+    }
+    androidx.compose.foundation.lazy.grid.LazyVerticalGrid(
+        columns = androidx.compose.foundation.lazy.grid.GridCells.Adaptive(130.dp),
+        modifier = androidx.compose.ui.Modifier.fillMaxWidth().heightIn(max = 520.dp).padding(top = 8.dp),
+        horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(10.dp),
+        verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(10.dp),
+    ) {
+        items(shown.size) { i ->
+            val t = shown[i]
+            var menu by remember { mutableStateOf(false) }
+            androidx.compose.foundation.layout.Box {
+                TemplateCard(t, androidx.compose.ui.Modifier.fillMaxWidth(), onClick = { onTemplate(t.info.id) }, onLongClick = { menu = true })
+                androidx.compose.material3.DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                    androidx.compose.material3.DropdownMenuItem(text = { androidx.compose.material3.Text("Rename") }, onClick = { menu = false; renaming = t })
+                    androidx.compose.material3.DropdownMenuItem(text = { androidx.compose.material3.Text("Delete") }, onClick = { menu = false; deleting = t })
+                }
+            }
+        }
+    }
+    renaming?.let { t ->
+        var name by remember(t.info.id) { mutableStateOf(t.info.name) }
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { renaming = null },
+            title = { androidx.compose.material3.Text("Rename template") },
+            text = { androidx.compose.material3.OutlinedTextField(name, { name = it }, singleLine = true) },
+            confirmButton = { androidx.compose.material3.TextButton(onClick = { onRename(t.info.id, name); renaming = null }) { androidx.compose.material3.Text("Save") } },
+            dismissButton = { androidx.compose.material3.TextButton(onClick = { renaming = null }) { androidx.compose.material3.Text("Cancel") } },
+        )
+    }
+    deleting?.let { t ->
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { deleting = null },
+            title = { androidx.compose.material3.Text("Delete \u201c${t.info.name}\u201d?") },
+            text = { androidx.compose.material3.Text("Projects already made from it stay as they are.") },
+            confirmButton = { androidx.compose.material3.TextButton(onClick = { onDelete(t.info.id); deleting = null }) { androidx.compose.material3.Text("Delete") } },
+            dismissButton = { androidx.compose.material3.TextButton(onClick = { deleting = null }) { androidx.compose.material3.Text("Cancel") } },
+        )
+    }
+}
+
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+@Composable
+private fun TemplateCard(t: TemplateItem, modifier: androidx.compose.ui.Modifier, onClick: () -> Unit, onLongClick: (() -> Unit)? = null) {
+    val shape = androidx.compose.foundation.shape.RoundedCornerShape(10.dp)
+    androidx.compose.foundation.layout.Column(modifier) {
+        androidx.compose.foundation.layout.Box(
+            androidx.compose.ui.Modifier.fillMaxWidth()
+                .aspectRatio(t.thumbnail?.let { it.width.toFloat() / it.height } ?: (t.info.slideWidth.toFloat() / t.info.slideHeight))
+                .clip(shape)
+                .background(androidx.compose.material3.MaterialTheme.colorScheme.surfaceVariant)
+                .border(1.dp, androidx.compose.material3.MaterialTheme.colorScheme.outlineVariant, shape)
+                .combinedClickable(onClick = onClick, onLongClick = onLongClick),
+        ) {
+            t.thumbnail?.let {
+                androidx.compose.foundation.Image(it, contentDescription = null, androidx.compose.ui.Modifier.fillMaxSize(), contentScale = androidx.compose.ui.layout.ContentScale.Crop)
+            }
+        }
+        androidx.compose.material3.Text(t.info.name, style = androidx.compose.material3.MaterialTheme.typography.labelLarge, maxLines = 1, modifier = androidx.compose.ui.Modifier.padding(top = 4.dp))
+        androidx.compose.material3.Text(
+            t.info.category, style = androidx.compose.material3.MaterialTheme.typography.labelSmall,
+            color = androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1,
+        )
+    }
 }
