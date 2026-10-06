@@ -65,6 +65,7 @@ fun HomeScreen(
     importedFonts: com.insula.gramtools.core.fonts.ImportedFonts? = null,
     onOpenProject: (String) -> Unit,
     onOpenSettings: () -> Unit,
+    onOpenBrandKits: () -> Unit = {},
 ) {
     val vm: HomeViewModel = viewModel {
         HomeViewModel(
@@ -91,7 +92,10 @@ fun HomeScreen(
         topBar = {
             TopAppBar(
                 title = { Text("GramTools", style = MaterialTheme.typography.titleLarge) },
-                actions = { GtIconButton(UiR.drawable.gt_settings, "Settings", onOpenSettings) },
+                actions = {
+                    GtIconButton(UiR.drawable.gt_palette, "Brand Kits", onOpenBrandKits)
+                    GtIconButton(UiR.drawable.gt_settings, "Settings", onOpenSettings)
+                },
             )
         },
         floatingActionButton = {

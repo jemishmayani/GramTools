@@ -18,6 +18,7 @@ import kotlinx.serialization.Serializable
 @Serializable data class EditorRoute(val projectId: String)
 @Serializable object SettingsRoute
 @Serializable object LicensesRoute
+@Serializable object BrandKitsRoute
 
 @Composable
 fun AppNavigation(container: AppContainer) {
@@ -30,6 +31,7 @@ fun AppNavigation(container: AppContainer) {
                 importedFonts = container.importedFonts,
                 onOpenProject = { id -> nav.navigate(EditorRoute(id)) { launchSingleTop = true } },
                 onOpenSettings = { nav.navigate(SettingsRoute) { launchSingleTop = true } },
+                onOpenBrandKits = { nav.navigate(BrandKitsRoute) { launchSingleTop = true } },
             )
         }
         composable<EditorRoute> { entry ->
@@ -61,6 +63,9 @@ fun AppNavigation(container: AppContainer) {
                 onOpenLicenses = { nav.navigate(LicensesRoute) { launchSingleTop = true } },
                 onBack = { nav.popBackStack() },
             )
+        }
+        composable<BrandKitsRoute> {
+            com.insula.gramtools.feature.settings.BrandKitsScreen(container.brandKits, container.fonts, onBack = { nav.popBackStack() })
         }
         composable<LicensesRoute> {
             LicensesScreen(fonts = container.fonts, onBack = { nav.popBackStack() })

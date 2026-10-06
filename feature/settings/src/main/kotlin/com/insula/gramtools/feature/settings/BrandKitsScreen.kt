@@ -1,0 +1,357 @@
+package com.insula.gramtools.feature.settings
+
+import android.graphics.BitmapFactory
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color as UiColor
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.insula.gramtools.core.fonts.FontLibrary
+import com.insula.gramtools.core.model.Color
+import com.insula.gramtools.core.model.ColorRole
+import com.insula.gramtools.core.model.FontRef
+import com.insula.gramtools.core.storage.BrandKit
+import com.insula.gramtools.core.storage.BrandKits
+import com.insula.gramtools.core.ui.ColorPicker
+import com.insula.gramtools.core.ui.GtIconButton
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import com.insula.gramtools.core.ui.R as UiR
+
+private val RoleNames = mapOf(
+    ColorRole.PRIMARY to "Primary",
+    ColorRole.SECONDARY to "Secondary",
+    ColorRole.ACCENT to "Accent",
+    ColorRole.BACKGROUND to "Background",
+    ColorRole.TEXT to "Text",
+)
+
+/**
+ * Brand Kits: the list (one active, used everywhere in the editor) and the kit editor.
+ * Every change saves immediately.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun BrandKitsScreen(kits: BrandKits, fonts: FontLibrary, onBack: () -> Unit) {
+    val all by kits.kits.collectAsStateWithLifecycle()
+    val active by kits.active.collectAsStateWithLifecycle()
+    var editingId by rememberSaveable { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
+    fun io(block: () -> Unit) = scope.launch { withContext(Dispatchers.IO) { block() } }
+    val editing = all.firstOrNull { it.id == editingId }
+
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text(if (editing != null) "Edit Brand Kit" else "Brand Kits") },
+                navigationIcon = { GtIconButton(UiR.drawable.gt_arrow_back, "Back", { if (editing != null) editingId = null else onBack() }) },
+            )
+        },
+    ) { padding ->
+        Box(Modifier.fillMaxSize().padding(padding)) {
+            if (editing != null) {
+                KitEditor(editing, kits, fonts, onSave = { kit -> io { kits.save(kit) } })
+            } else {
+                KitList(
+                    all = all,
+                    activeId = active?.id,
+                    fonts = fonts,
+                    onNew = {
+                        val kit = BrandKit(name = "Brand ${all.size + 1}")
+                        io {
+                            kits.save(kit)
+                            if (all.isEmpty()) kits.setActive(kit.id)
+                        }
+                        editingId = kit.id
+                    },
+                    onEdit = { editingId = it.id },
+                    onActivate = { io { kits.setActive(it.id) } },
+                    onDuplicate = { io { kits.save(it.copy(id = com.insula.gramtools.core.model.newId(), name = "${it.name} copy")) } },
+                    onDelete = { io { kits.delete(it.id) } },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun KitList(
+    all: List<BrandKit>,
+    activeId: String?,
+    fonts: FontLibrary,
+    onNew: () -> Unit,
+    onEdit: (BrandKit) -> Unit,
+    onActivate: (BrandKit) -> Unit,
+    onDuplicate: (BrandKit) -> Unit,
+    onDelete: (BrandKit) -> Unit,
+) {
+    var deleting by remember { mutableStateOf<BrandKit?>(null) }
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text(
+            "Your brand's colors, fonts and logos, ready in every design. The active kit appears first in pickers and powers Apply brand.",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        all.forEach { kit ->
+            var menu by remember { mutableStateOf(false) }
+            val shape = RoundedCornerShape(16.dp)
+            Box {
+                Row(
+                    Modifier.fillMaxWidth().clip(shape)
+                        .border(if (kit.id == activeId) 2.dp else 1.dp, if (kit.id == activeId) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.outlineVariant, shape)
+                        .clickable { onEdit(kit) }.padding(12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    RadioButton(selected = kit.id == activeId, onClick = { onActivate(kit) })
+                    Column(Modifier.weight(1f)) {
+                        Text(kit.name, style = MaterialTheme.typography.titleMedium)
+                        Row(Modifier.padding(vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            kit.allColors.take(8).forEach { c -> Swatch(c, 20.dp) }
+                        }
+                        FontLine(kit.headingFont, fonts, "Heading", 18.sp)
+                        FontLine(kit.bodyFont, fonts, "Body text", 14.sp)
+                    }
+                    GtIconButton(UiR.drawable.gt_more_vert, "More", { menu = true })
+                }
+                DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                    DropdownMenuItem(text = { Text("Edit") }, onClick = { menu = false; onEdit(kit) })
+                    DropdownMenuItem(text = { Text("Use this kit") }, onClick = { menu = false; onActivate(kit) })
+                    DropdownMenuItem(text = { Text("Duplicate") }, onClick = { menu = false; onDuplicate(kit) })
+                    DropdownMenuItem(text = { Text("Delete") }, onClick = { menu = false; deleting = kit })
+                }
+            }
+        }
+        OutlinedButton(onClick = onNew, modifier = Modifier.fillMaxWidth()) { Text("+ New Brand Kit") }
+    }
+    deleting?.let { kit ->
+        AlertDialog(
+            onDismissRequest = { deleting = null },
+            title = { Text("Delete \u201c${kit.name}\u201d?") },
+            text = { Text("Designs already made keep their colors and fonts.") },
+            confirmButton = { TextButton(onClick = { onDelete(kit); deleting = null }) { Text("Delete") } },
+            dismissButton = { TextButton(onClick = { deleting = null }) { Text("Cancel") } },
+        )
+    }
+}
+
+@Composable
+private fun KitEditor(kit: BrandKit, kits: BrandKits, fonts: FontLibrary, onSave: (BrandKit) -> Unit) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    // Local copy while dragging color pickers; saved when a change finishes.
+    var draft by remember(kit.id) { mutableStateOf(kit) }
+    LaunchedEffect(kit) { if (kit != draft && kit.logos != draft.logos) draft = draft.copy(logos = kit.logos) }
+    var openRole by rememberSaveable { mutableStateOf<String?>(null) }
+    var openSwatch by rememberSaveable { mutableStateOf(-1) }
+    fun commit(k: BrandKit) { draft = k; onSave(k) }
+
+    val pickLogo = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        scope.launch {
+            val logo = withContext(Dispatchers.IO) {
+                runCatching {
+                    val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: return@runCatching null
+                    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                    BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+                    if (bounds.outWidth <= 0) return@runCatching null
+                    val ext = if (bounds.outMimeType == "image/png") "png" else if (bounds.outMimeType == "image/webp") "webp" else "jpg"
+                    kits.addLogoFile(bytes, ext, bounds.outWidth, bounds.outHeight)
+                }.getOrNull()
+            }
+            if (logo != null) commit(draft.copy(logos = draft.logos + logo))
+        }
+    }
+
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        OutlinedTextField(
+            value = draft.name,
+            onValueChange = { commit(draft.copy(name = it.take(40))) },
+            label = { Text("Kit name") },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth(),
+        )
+
+        Section("Colors")
+        ColorRole.entries.forEach { role ->
+            val c = draft.colors[role] ?: Color.White
+            ColorLine(RoleNames.getValue(role), c, open = openRole == role.name, onToggle = { openRole = if (openRole == role.name) null else role.name })
+            if (openRole == role.name) {
+                ColorPicker(
+                    argb = c.argb,
+                    onChange = { draft = draft.copy(colors = draft.colors + (role to Color(it))) },
+                    onChangeFinished = { onSave(draft) },
+                    onPick = { commit(draft.copy(colors = draft.colors + (role to Color(it)))) },
+                )
+            }
+        }
+        Text("Extra swatches", style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(top = 4.dp))
+        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            draft.swatches.forEachIndexed { i, c ->
+                Box(Modifier.clickable { openSwatch = if (openSwatch == i) -1 else i }) { Swatch(c, 34.dp, selected = openSwatch == i) }
+            }
+            TextButton(onClick = { commit(draft.copy(swatches = draft.swatches + (draft.colors[ColorRole.ACCENT] ?: Color.White))); openSwatch = draft.swatches.size - 1 }) { Text("+ Add") }
+            if (openSwatch in draft.swatches.indices) {
+                TextButton(onClick = { commit(draft.copy(swatches = draft.swatches.filterIndexed { i, _ -> i != openSwatch })); openSwatch = -1 }) { Text("Remove") }
+            }
+        }
+        if (openSwatch in draft.swatches.indices) {
+            val c = draft.swatches[openSwatch]
+            ColorPicker(
+                argb = c.argb,
+                onChange = { draft = draft.copy(swatches = draft.swatches.toMutableList().also { l -> l[openSwatch] = Color(it) }) },
+                onChangeFinished = { onSave(draft) },
+                onPick = { commit(draft.copy(swatches = draft.swatches.toMutableList().also { l -> l[openSwatch] = Color(it) })) },
+            )
+        }
+
+        Section("Fonts")
+        FontPicker("Heading", draft.headingFont, fonts, 22.sp) { commit(draft.copy(headingFont = it)) }
+        FontPicker("Body", draft.bodyFont, fonts, 16.sp) { commit(draft.copy(bodyFont = it)) }
+
+        Section("Logos")
+        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+            draft.logos.forEach { logo ->
+                val bitmap by produceState<android.graphics.Bitmap?>(null, logo.id) {
+                    value = withContext(Dispatchers.IO) {
+                        runCatching {
+                            BitmapFactory.decodeFile(kits.logoFile(logo).path, BitmapFactory.Options().apply { inSampleSize = maxOf(1, logo.width / 256) })
+                        }.getOrNull()
+                    }
+                }
+                Box(
+                    Modifier.size(72.dp).clip(RoundedCornerShape(12.dp))
+                        .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                        .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(12.dp)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    bitmap?.let { Image(it.asImageBitmap(), contentDescription = "Logo", Modifier.padding(6.dp).fillMaxSize(), contentScale = ContentScale.Fit) }
+                    Box(Modifier.align(Alignment.TopEnd)) {
+                        GtIconButton(UiR.drawable.gt_close, "Remove logo", { commit(draft.copy(logos = draft.logos - logo)) })
+                    }
+                }
+            }
+            OutlinedButton(onClick = { pickLogo.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }) { Text("+ Add logo") }
+        }
+        Text(
+            "PNG logos keep their transparency. Brand text styles are built from these fonts and colors, and appear first in the editor's Styles.",
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Spacer(Modifier.size(24.dp))
+    }
+}
+
+@Composable
+private fun Section(title: String) {
+    HorizontalDivider(Modifier.padding(top = 8.dp), color = MaterialTheme.colorScheme.outlineVariant)
+    Text(title, style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 4.dp))
+}
+
+@Composable
+private fun Swatch(c: Color, size: androidx.compose.ui.unit.Dp, selected: Boolean = false) {
+    Box(
+        Modifier.size(size).clip(CircleShape).background(UiColor(c.argb))
+            .border(if (selected) 3.dp else 1.dp, if (selected) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.outlineVariant, CircleShape),
+    )
+}
+
+@Composable
+private fun ColorLine(label: String, c: Color, open: Boolean, onToggle: () -> Unit) {
+    Row(Modifier.fillMaxWidth().clickable(onClick = onToggle).padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Swatch(c, 30.dp, selected = open)
+        Text(label, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(start = 12.dp).weight(1f))
+        Text("#%06X".format(c.argb and 0xFFFFFF), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+@Composable
+private fun FontLine(ref: FontRef, fonts: FontLibrary, sample: String, size: androidx.compose.ui.unit.TextUnit) {
+    val family = remember(ref) { fonts.typeface(ref.family, ref.weight, ref.italic)?.let { FontFamily(androidx.compose.ui.text.font.Typeface(it)) } }
+    val name = fonts.manifest.families.firstOrNull { it.id == ref.family }?.name ?: "Imported font"
+    Text("$sample \u00b7 $name", fontFamily = family, fontSize = size, maxLines = 1)
+}
+
+/** A brand font: the family (from the bundled library) and its weight, previewed in place. */
+@Composable
+private fun FontPicker(label: String, ref: FontRef, fonts: FontLibrary, size: androidx.compose.ui.unit.TextUnit, onPick: (FontRef) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    val family = fonts.manifest.families.firstOrNull { it.id == ref.family }
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(label, style = MaterialTheme.typography.labelLarge, modifier = Modifier.width(72.dp))
+        Box(Modifier.weight(1f)) {
+            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(12.dp)).clickable { open = true }.padding(12.dp)) {
+                FontLine(ref, fonts, "Aa", size)
+            }
+            DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+                fonts.manifest.families.forEach { f ->
+                    val ff = remember(f.id) { fonts.typeface(f.id, 400)?.let { FontFamily(androidx.compose.ui.text.font.Typeface(it)) } }
+                    DropdownMenuItem(
+                        text = { Text(f.name, fontFamily = ff, fontSize = 18.sp) },
+                        onClick = {
+                            open = false
+                            val w = f.weights.minByOrNull { kotlin.math.abs(it - ref.weight) } ?: 400
+                            onPick(FontRef(family = f.id, weight = w))
+                        },
+                    )
+                }
+            }
+        }
+    }
+    family?.weights?.takeIf { it.size > 1 }?.let { weights ->
+        Row(Modifier.padding(start = 72.dp).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            weights.forEach { w -> FilterChip(selected = ref.weight == w, onClick = { onPick(ref.copy(weight = w)) }, label = { Text("$w") }) }
+        }
+    }
+}
