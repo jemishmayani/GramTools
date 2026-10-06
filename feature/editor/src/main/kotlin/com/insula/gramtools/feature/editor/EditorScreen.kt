@@ -490,7 +490,7 @@ private fun ReadyContent(
                             dismissButton = { TextButton(onClick = { confirmBrand = false }) { Text("Cancel") } },
                         )
                     }
-                    if (pickLogo && kit != null && brandKits != null) {
+                    if (pickLogo && kit != null) {
                         val context = androidx.compose.ui.platform.LocalContext.current
                         AlertDialog(
                             onDismissRequest = { pickLogo = false },
