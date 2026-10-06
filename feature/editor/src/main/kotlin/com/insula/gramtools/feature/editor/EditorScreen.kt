@@ -1446,7 +1446,7 @@ class ViewSnapshot {
         val scale = minOf(v.zoom, MAX_PX / maxOf(r.width, r.height))
         val bw = (r.width * scale).toInt().coerceAtLeast(1)
         val bh = (r.height * scale).toInt().coerceAtLeast(1)
-        val bmp = runCatching { android.graphics.Bitmap.createBitmap(bw, bh, android.graphics.Bitmap.Config.ARGB_8888) }.getOrNull() ?: return
+        val bmp = runCatching { androidx.core.graphics.createBitmap(bw, bh) }.getOrNull() ?: return
         val c = android.graphics.Canvas(bmp)
         c.scale(scale, scale)
         renderer.render(c, project, r, pixelScale = scale, interactive = true)
