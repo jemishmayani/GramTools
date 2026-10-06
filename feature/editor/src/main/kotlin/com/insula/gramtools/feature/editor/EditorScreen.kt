@@ -198,6 +198,18 @@ private fun ReadyContent(
         kit?.namedColors?.map { com.insula.gramtools.core.ui.BrandSwatch(it.name, it.paint, it.role) }.orEmpty()
     }
     var confirmBrand by remember { mutableStateOf(false) }
+    // Read through derived state: these update only when their answer changes, never on every
+    // drag frame (reading projectState directly here would rebuild the whole toolbar per frame).
+    val slideCount by remember { androidx.compose.runtime.derivedStateOf { projectState.value.slides.size } }
+    val selectedIsPlaceholder by remember(ids) {
+        androidx.compose.runtime.derivedStateOf {
+            when (val n = ids.firstOrNull()?.let { projectState.value.findNode(it) }) {
+                is com.insula.gramtools.core.model.ImageNode -> n.placeholder
+                is com.insula.gramtools.core.model.TextNode -> n.placeholder
+                else -> false
+            }
+        }
+    }
     var savingTemplate by remember { mutableStateOf(false) }
     var pickLogo by remember { mutableStateOf(false) }
     // How tall tool panels may grow (dragged with each panel's grabber), shared by every panel.
@@ -363,6 +375,7 @@ private fun ReadyContent(
                         onDone = { vm.finishCrop(true) },
                     )
                 } else EditorBottomBar {
+                    SideEffect { PerfProbe.count("Toolbar contents rebuild") }
                     when (kind) {
                         SelectionKind.NONE -> {
                             GtToggleButton(UiR.drawable.gt_add, "Add shape", panel == Panel.ADD, onCheckedChange = toggle(Panel.ADD))
@@ -388,11 +401,13 @@ private fun ReadyContent(
                             }
                             if (kind == SelectionKind.TEXT) {
                                 GtIconButton(UiR.drawable.gt_edit, "Edit text", { vm.startTextEdit(ids.first()) })
-                                // Placeholder: sample text, shown faintly until someone types their own.
-                                GtToggleButton(
-                                    UiR.drawable.gt_title, "Sample text",
-                                    (projectState.value.findNode(ids.first()) as? com.insula.gramtools.core.model.TextNode)?.placeholder == true,
-                                ) { on -> store.dispatch("Placeholder", com.insula.gramtools.core.editing.TextEdits.setPlaceholder(ids, on)) }
+                                // Placeholder: sample words in a template, shown faded until someone types their own.
+                                GtToggleButton(UiR.drawable.gt_edit_note, "Placeholder", selectedIsPlaceholder) { on ->
+                                    store.dispatch("Placeholder", com.insula.gramtools.core.editing.TextEdits.setPlaceholder(ids, on))
+                                    if (on) scope.launch {
+                                        snackbar.showSnackbar("Placeholder text: shown faded with a dashed outline. When this design is used as a template, people type over it.")
+                                    }
+                                }
                                 GtToggleButton(UiR.drawable.gt_font_download, "Font", panel == Panel.TEXT_FONT, onCheckedChange = toggle(Panel.TEXT_FONT))
                                 GtToggleButton(UiR.drawable.gt_style, "Styles", panel == Panel.TEXT_STYLES, onCheckedChange = toggle(Panel.TEXT_STYLES))
                                 GtToggleButton(UiR.drawable.gt_format_size, "Size", panel == Panel.TEXT_SIZE, onCheckedChange = toggle(Panel.TEXT_SIZE))
@@ -422,8 +437,13 @@ private fun ReadyContent(
                                 // Placeholder: in templates, a photo to be replaced (empty spots open the picker on tap).
                                 GtToggleButton(
                                     UiR.drawable.gt_add_photo_alternate, "Placeholder",
-                                    (projectState.value.findNode(ids.first()) as? com.insula.gramtools.core.model.ImageNode)?.placeholder == true,
-                                ) { on -> store.dispatch("Placeholder", com.insula.gramtools.core.editing.ImageEdits.setPlaceholder(ids, on)) }
+                                    selectedIsPlaceholder,
+                                ) { on ->
+                                    store.dispatch("Placeholder", com.insula.gramtools.core.editing.ImageEdits.setPlaceholder(ids, on))
+                                    if (on) scope.launch {
+                                        snackbar.showSnackbar("Placeholder photo: marked with a dashed outline. When this design is used as a template, people tap it to put in their own photo.")
+                                    }
+                                }
                                 GtToggleButton(UiR.drawable.gt_wallpaper, "Use as background", panel == Panel.PHOTO_BACKGROUND, onCheckedChange = toggle(Panel.PHOTO_BACKGROUND))
                             }
                             if (hasRect) {
@@ -454,6 +474,7 @@ private fun ReadyContent(
         snackbarHost = { SnackbarHost(snackbar) },
         containerColor = MaterialTheme.colorScheme.surfaceContainer,
     ) { padding ->
+        SideEffect { PerfProbe.count("Canvas area rebuild") }
         val textMeasurer = rememberTextMeasurer()
         val rulerLabel = MaterialTheme.typography.labelSmall.copy(color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 9.sp)
         val tick = MaterialTheme.colorScheme.onSurfaceVariant
@@ -481,9 +502,9 @@ private fun ReadyContent(
                             )
                         }
                     }
-                    if (projectState.value.slides.size > 1) {
+                    if (slideCount > 1) {
                         SlideNavigator(
-                            slideCount = projectState.value.slides.size,
+                            slideCount = slideCount,
                             viewport = viewportState,
                             vm = vm,
                             hasSelection = selection.isNotEmpty(),
@@ -1330,12 +1351,14 @@ private fun brandTextStyles(kit: com.insula.gramtools.core.storage.BrandKit): Li
     )
 }
 
-/** Dashed outlines on photo placeholders that already show a sample photo: "this one is replaceable". */
+/** Dashed outlines on placeholders (sample text, photos with a sample): "this one gets replaced". */
 private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawPlaceholderOutlines(project: Project, v: Viewport, style: OverlayStyle) {
     fun visit(nodes: List<com.insula.gramtools.core.model.Node>) {
         nodes.forEach { n ->
             if (n is com.insula.gramtools.core.model.GroupNode) visit(n.children)
-            if (n is com.insula.gramtools.core.model.ImageNode && n.placeholder && project.assets[n.assetId] != null && !n.hidden) {
+            val marked = (n is com.insula.gramtools.core.model.ImageNode && n.placeholder && project.assets[n.assetId] != null) ||
+                (n is com.insula.gramtools.core.model.TextNode && n.placeholder)
+            if (marked && !n.hidden) {
                 val m = project.localToArtboard(n.id) ?: return@forEach
                 fun sp(x: Float, y: Float) = v.toScreen(m.map(Vec2(x, y))).let { Offset(it.x, it.y) }
                 val corners = listOf(sp(0f, 0f), sp(n.size.width, 0f), sp(n.size.width, n.size.height), sp(0f, n.size.height))
