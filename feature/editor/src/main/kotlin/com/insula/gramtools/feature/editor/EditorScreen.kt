@@ -1,5 +1,13 @@
 package com.insula.gramtools.feature.editor
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.togetherWith
+import androidx.compose.animation.using
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.runtime.SideEffect
@@ -244,7 +252,15 @@ private fun ReadyContent(
                     val editingId = vm.editingText.collectAsStateWithLifecycle().value
                     if (editingId != null) {
                         TextEditPanel(projectState.value, editingId, vm::typeText, vm::finishTextEdit)
-                    } else when (panel) {
+                    } else AnimatedContent(
+                        targetState = panel,
+                        // Opening a tool slides its panel up; switching tools crossfades; height changes glide.
+                        transitionSpec = {
+                            (fadeIn(tween(200)) + slideInVertically(tween(240)) { it / 5 }) togetherWith
+                                fadeOut(tween(120)) using SizeTransform(clip = false) { _, _ -> tween(240) }
+                        },
+                        label = "panel",
+                    ) { target -> when (target) {
                         Panel.TEXT_FONT -> projectState.value.findNode(ids.first()).let { n ->
                             if (n is com.insula.gramtools.core.model.TextNode) FontBrowserPanel(
                                 fonts = fonts, imported = importedFonts, settings = settings, current = n.style.font, sample = n.text,
@@ -300,7 +316,7 @@ private fun ReadyContent(
                         Panel.BORDER -> BorderPanel(projectState.value, ids, store)
                         Panel.SHADOW -> ShadowPanel(projectState.value, ids, store)
                         Panel.NONE -> Unit
-                    }
+                    } }
                 }
                 if (cropTarget != null) {
                     CropPanel(

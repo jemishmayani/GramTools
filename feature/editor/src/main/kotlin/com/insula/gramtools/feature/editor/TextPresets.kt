@@ -9,6 +9,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.clickable
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -122,7 +124,12 @@ fun TextStylesPanel(
     var editing by rememberSaveable { mutableStateOf<String?>(null) }
     val current = ids.firstNotNullOfOrNull { project.findNode(it) as? TextNode }?.style ?: return@PanelSurface
     val slideWidth = project.slideSize.width
-    fun apply(name: String, style: TypeStyle) = store.dispatch("Text style: $name", TextEdits.setStyle(ids, measure) { style })
+    /** The style picked from the cards, so its settings show below while you customize it. */
+    var active by remember(ids) { mutableStateOf<String?>(null) }
+    fun apply(name: String, style: TypeStyle) {
+        active = name
+        store.dispatch("Text style: $name", TextEdits.setStyle(ids, measure) { style })
+    }
 
     // Editing a saved style: change the look below, then save it back into the style.
     editing?.let { name ->
@@ -138,75 +145,13 @@ fun TextStylesPanel(
             }) { Text("Save changes") }
         }
     }
-    // Edit this look right here: text, box and outline, each linked to its full tool.
-    val live = remember(ids) { LiveEdit(store, "Text style") }
-    fun drag(change: (TypeStyle) -> TypeStyle) = live.update(TextEdits.setStyle(ids, measure, change))
-    fun set(change: (TypeStyle) -> TypeStyle) = store.dispatch("Text style", TextEdits.setStyle(ids, measure, change))
-    val parts = listOf("Text", "Box", "Outline")
-    var part by rememberSaveable { mutableIntStateOf(0) }
-    Text("Edit this look", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 6.dp, bottom = 4.dp))
-    com.insula.gramtools.core.ui.SegmentedToggle(parts, selected = part, onSelect = { part = it })
-    Column(Modifier.padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        when (part) {
-            0 -> {
-                val family = fonts.manifest.families.firstOrNull { it.id == current.font.family }
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("Font: ${family?.name ?: "Imported font"}", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
-                    TextButton(onClick = onEditFont) { Text("Change font \u203a") }
-                }
-                family?.weights?.takeIf { it.size > 1 }?.let { weights ->
-                    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        weights.forEach { w ->
-                            androidx.compose.material3.FilterChip(
-                                selected = current.font.weight == w,
-                                onClick = { set { it.copy(font = it.font.copy(weight = w)) } },
-                                label = { Text("$w") },
-                            )
-                        }
-                    }
-                }
-                SliderRow("Size", current.size, 8f..400f, { "${it.roundToInt()}" }, { v -> drag { it.copy(size = v) } }, live::finish, default = 64f)
-                FillEditor(current.fill, onDrag = { f -> drag { it.copy(fill = f) } }, onDragEnd = live::finish, onSet = { f -> set { it.copy(fill = f) } })
-                TextButton(onClick = onEditTextColor) { Text("More in the Color tool \u203a") }
-            }
-            1 -> {
-                val box = current.background
-                if (box == null) {
-                    TextButton(onClick = { set { it.copy(background = TextBackground(Color.fromHex("#FF141418"), padding = 24f, cornerRadius = 24f)) } }) { Text("+ Add a box behind the text") }
-                } else {
-                    SliderRow("Padding", box.padding, 0f..120f, { "${it.roundToInt()}" }, { v -> drag { st -> st.copy(background = st.background?.copy(padding = v, paddingLeft = null, paddingTop = null, paddingRight = null, paddingBottom = null)) } }, live::finish, default = 24f)
-                    SliderRow("Corners", box.cornerRadius, 0f..200f, { "${it.roundToInt()}" }, { v -> drag { st -> st.copy(background = st.background?.copy(cornerRadius = v)) } }, live::finish)
-                    FillEditor(box.paint, onDrag = { f -> drag { st -> st.copy(background = st.background?.withPaint(f)) } }, onDragEnd = live::finish,
-                        onSet = { f -> set { st -> st.copy(background = st.background?.withPaint(f)) } })
-                    Row {
-                        TextButton(onClick = onEditBox) { Text("More in the Background tool \u203a") }
-                        TextButton(onClick = { set { it.copy(background = null) } }) { Text("Remove box") }
-                    }
-                }
-            }
-            else -> {
-                val outline = current.stroke
-                if (outline == null) {
-                    TextButton(onClick = { set { it.copy(stroke = com.insula.gramtools.core.model.Border(4f, Color.White, BorderPosition.OUTSIDE)) } }) { Text("+ Add an outline") }
-                } else {
-                    SliderRow("Width", outline.width, 1f..30f, { "${it.roundToInt()}" }, { v -> drag { st -> st.copy(stroke = st.stroke?.copy(width = v)) } }, live::finish, default = 4f)
-                    FillEditor(outline.paint, onDrag = { f -> drag { st -> st.copy(stroke = st.stroke?.withPaint(f)) } }, onDragEnd = live::finish,
-                        onSet = { f -> set { st -> st.copy(stroke = st.stroke?.withPaint(f)) } })
-                    Row {
-                        TextButton(onClick = onEditOutline) { Text("More in the Outline tool \u203a") }
-                        TextButton(onClick = { set { it.copy(stroke = null) } }) { Text("Remove outline") }
-                    }
-                }
-            }
-        }
-    }
     Text("Presets", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 6.dp))
     Row(Modifier.horizontalScroll(rememberScrollState()).padding(vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         TextPresets.forEach { (name, style) ->
             val scaled = style.scaledFor(1080, slideWidth)
             Box {
                 StyleCard(
-                    name, style, typeface, selected = scaled == current,
+                    name, style, typeface, selected = active == name || scaled == current,
                     onClick = { apply(name, scaled) },
                     onLongClick = { menuFor = "preset:$name" },
                 )
@@ -240,7 +185,7 @@ fun TextStylesPanel(
                 val scaled = s.style.scaledFor(s.slideWidth, slideWidth)
                 Box {
                     StyleCard(
-                        s.name, s.style, typeface, selected = scaled == current,
+                        s.name, s.style, typeface, selected = active == s.name || scaled == current,
                         onClick = { apply(s.name, scaled) },
                         onLongClick = { menuFor = "saved:${s.name}" },
                     )
@@ -263,6 +208,18 @@ fun TextStylesPanel(
             }
         }
     }
+
+    // The selected style's own settings, right under the styles: only what this look uses.
+    StyleCustomizer(
+        title = active ?: editing,
+        style = current,
+        fonts = fonts,
+        ids = ids,
+        store = store,
+        measure = measure,
+        onEditFont = onEditFont,
+        onEditTextColor = onEditTextColor,
+    )
 
     if (saving) {
         var name by remember { mutableStateOf("") }
@@ -347,4 +304,129 @@ private fun StyleCard(
         }
         Text(name, style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
+}
+
+/**
+ * Settings for the selected style, shown under the style cards: size, weight and text color for
+ * every style; box color, padding and corners when it has a box (Call to action); outline width
+ * and color when it has an outline. Colors are compact swatch rows that open the full editor in place.
+ */
+@Composable
+private fun StyleCustomizer(
+    title: String?,
+    style: TypeStyle,
+    fonts: FontLibrary,
+    ids: List<String>,
+    store: EditorStore,
+    measure: TextHeight,
+    onEditFont: () -> Unit,
+    onEditTextColor: () -> Unit,
+) {
+    val live = remember(ids) { com.insula.gramtools.feature.editor.LiveEdit(store, "Text style") }
+    fun drag(change: (TypeStyle) -> TypeStyle) = live.update(TextEdits.setStyle(ids, measure, change))
+    fun set(change: (TypeStyle) -> TypeStyle) = store.dispatch("Text style", TextEdits.setStyle(ids, measure, change))
+    Column(
+        Modifier.fillMaxWidth().padding(top = 10.dp).clip(RoundedCornerShape(16.dp))
+            .background(MaterialTheme.colorScheme.surfaceContainerLow).padding(12.dp),
+        verticalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+        Text(
+            if (title != null) "Customize \u00b7 $title" else "Customize this look",
+            style = MaterialTheme.typography.titleSmall,
+        )
+        // Text: font, weight, size, color.
+        val family = fonts.manifest.families.firstOrNull { it.id == style.font.family }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(family?.name ?: "Imported font", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+            TextButton(onClick = onEditFont) { Text("Font \u203a") }
+        }
+        family?.weights?.takeIf { it.size > 1 }?.let { weights ->
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                weights.forEach { w ->
+                    androidx.compose.material3.FilterChip(
+                        selected = style.font.weight == w,
+                        onClick = { set { it.copy(font = it.font.copy(weight = w)) } },
+                        label = { Text("$w") },
+                    )
+                }
+            }
+        }
+        SliderRow("Size", style.size, 8f..400f, { "${it.roundToInt()}" }, { v -> drag { it.copy(size = v) } }, live::finish, default = 64f)
+        ColorRow("Text", style.fill, { f -> drag { it.copy(fill = f) } }, live::finish, { f -> set { it.copy(fill = f) } }, more = onEditTextColor)
+
+        // Box (e.g. Call to action).
+        val box = style.background
+        if (box != null) {
+            ColorRow("Box", box.paint, { f -> drag { st -> st.copy(background = st.background?.withPaint(f)) } }, live::finish,
+                { f -> set { st -> st.copy(background = st.background?.withPaint(f)) } })
+            SliderRow("Padding", box.padding, 0f..120f, { "${it.roundToInt()}" },
+                { v -> drag { st -> st.copy(background = st.background?.copy(padding = v, paddingLeft = null, paddingTop = null, paddingRight = null, paddingBottom = null)) } },
+                live::finish, default = 24f)
+            SliderRow("Corners", box.cornerRadius, 0f..200f, { "${it.roundToInt()}" }, { v -> drag { st -> st.copy(background = st.background?.copy(cornerRadius = v)) } }, live::finish)
+        }
+        // Outline (e.g. Outlined).
+        val outline = style.stroke
+        if (outline != null) {
+            ColorRow("Outline", outline.paint, { f -> drag { st -> st.copy(stroke = st.stroke?.withPaint(f)) } }, live::finish,
+                { f -> set { st -> st.copy(stroke = st.stroke?.withPaint(f)) } })
+            SliderRow("Width", outline.width, 1f..30f, { "${it.roundToInt()}" }, { v -> drag { st -> st.copy(stroke = st.stroke?.copy(width = v)) } }, live::finish, default = 4f)
+        }
+        // Add or remove the optional parts.
+        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            if (box == null) TextButton(onClick = { set { it.copy(background = TextBackground(Color.fromHex("#FF141418"), padding = 24f, cornerRadius = 24f)) } }) { Text("+ Box") }
+            else TextButton(onClick = { set { it.copy(background = null) } }) { Text("Remove box") }
+            if (outline == null) TextButton(onClick = { set { it.copy(stroke = Border(4f, Color.White, BorderPosition.OUTSIDE)) } }) { Text("+ Outline") }
+            else TextButton(onClick = { set { it.copy(stroke = null) } }) { Text("Remove outline") }
+        }
+    }
+}
+
+/**
+ * A compact color setting: label, the current color, a few quick swatches (colors from the design
+ * first), and an expand button that opens the full Solid/Gradient editor in place.
+ */
+@Composable
+private fun ColorRow(
+    label: String,
+    fill: Fill,
+    onDrag: (Fill) -> Unit,
+    onDragEnd: () -> Unit,
+    onSet: (Fill) -> Unit,
+    more: (() -> Unit)? = null,
+) {
+    var open by rememberSaveable(label) { mutableStateOf(false) }
+    val suggestions = com.insula.gramtools.core.ui.LocalColorSuggestions.current
+    val quick = (suggestions.take(4) + listOf(0xFF141418.toInt(), 0xFFFFFFFF.toInt(), 0xFF2F6BFF.toInt(), 0xFFE11D48.toInt())).distinct().take(7)
+    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(vertical = 2.dp)) {
+        Text(label, style = MaterialTheme.typography.labelLarge, modifier = Modifier.width(72.dp))
+        Box(
+            Modifier.size(30.dp).clip(androidx.compose.foundation.shape.CircleShape).background(fillBrush(fill))
+                .border(2.dp, MaterialTheme.colorScheme.primary, androidx.compose.foundation.shape.CircleShape),
+        )
+        Row(Modifier.weight(1f).padding(start = 8.dp).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            quick.forEach { c ->
+                Box(
+                    Modifier.size(26.dp).clip(androidx.compose.foundation.shape.CircleShape).background(UiColor(c))
+                        .border(1.dp, MaterialTheme.colorScheme.outlineVariant, androidx.compose.foundation.shape.CircleShape)
+                        .clickable { onSet(Fill.Solid(Color(c))) },
+                )
+            }
+        }
+        TextButton(onClick = { open = !open }) { Text(if (open) "Less" else "More") }
+    }
+    androidx.compose.animation.AnimatedVisibility(open) {
+        Column {
+            FillEditor(fill, onDrag = onDrag, onDragEnd = onDragEnd, onSet = onSet)
+            more?.let { TextButton(onClick = it) { Text("Open the full Color tool \u203a") } }
+        }
+    }
+}
+
+/** A brush that previews any fill in a small swatch. */
+private fun fillBrush(fill: Fill): androidx.compose.ui.graphics.Brush = when (fill) {
+    is Fill.Solid -> androidx.compose.ui.graphics.SolidColor(UiColor(fill.color.argb))
+    is Fill.LinearGradient -> androidx.compose.ui.graphics.Brush.linearGradient(fill.stops.map { UiColor(it.color.argb) })
+    is Fill.RadialGradient -> androidx.compose.ui.graphics.Brush.radialGradient(fill.stops.map { UiColor(it.color.argb) })
+    is Fill.SweepGradient -> androidx.compose.ui.graphics.Brush.sweepGradient(fill.stops.map { UiColor(it.color.argb) })
+    else -> androidx.compose.ui.graphics.SolidColor(UiColor(0xFFCCCCCC))
 }

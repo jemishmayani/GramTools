@@ -17,7 +17,13 @@ object Thumbnails {
     const val WIDTH_PX = 360
     private const val WEBP_QUALITY = 85
 
-    /** Renders the first slide at [widthPx] wide. */
+    /** Share of the second slide shown beside the first in a carousel's thumbnail. */
+    const val CAROUSEL_PEEK = 0.22f
+
+    /**
+     * Renders the first slide at [widthPx] wide. Carousels also show the start of slide 2 at the
+     * right edge (a swipe hint), so their thumbnail is [CAROUSEL_PEEK] wider.
+     */
     fun render(
         project: Project,
         renderer: DocumentRenderer = DocumentRenderer(),
@@ -25,10 +31,14 @@ object Thumbnails {
         images: ImageSource? = null,
     ): Bitmap {
         renderer.images = images
-        val region = project.slideRect(0)
-        val scale = widthPx / region.width
+        val first = project.slideRect(0)
+        val region = if (project.slides.size > 1) {
+            com.insula.gramtools.core.model.Rect(first.left, first.top, first.right + first.width * CAROUSEL_PEEK, first.bottom)
+        } else first
+        val scale = widthPx / first.width
+        val outWidth = (region.width * scale).roundToInt().coerceAtLeast(1)
         val heightPx = (region.height * scale).roundToInt().coerceAtLeast(1)
-        val bitmap = Bitmap.createBitmap(widthPx, heightPx, Bitmap.Config.ARGB_8888)
+        val bitmap = Bitmap.createBitmap(outWidth, heightPx, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bitmap)
         canvas.scale(scale, scale)
         renderer.render(canvas, project, region, timeMs = 0, quality = RenderQuality.PREVIEW, pixelScale = scale)

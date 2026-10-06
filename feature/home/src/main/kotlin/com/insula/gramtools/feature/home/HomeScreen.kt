@@ -6,6 +6,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.border
@@ -186,52 +187,63 @@ private fun ProjectCard(
         Box {
             val shape = RoundedCornerShape(10.dp)
             val carousel = meta.kind == ProjectKind.CAROUSEL
-            // Carousels: two cards peek out behind the first slide, like a stack you can swipe.
-            val stackInset = if (carousel) 10.dp else 0.dp
-            Box(Modifier.fillMaxWidth().padding(top = stackInset, end = stackInset)) {
-                if (carousel) {
-                    listOf(2, 1).forEach { depth ->
-                        Box(
-                            Modifier
-                                .matchParentSize()
-                                .offset(x = (5 * depth).dp, y = (-5 * depth).dp)
-                                .clip(shape)
-                                .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = if (depth == 2) 0.45f else 0.8f))
-                                .border(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f), shape),
-                        )
-                    }
+            // Carousels: the first slide with the start of slide 2 peeking at the right edge (a swipe
+            // hint), and Instagram-style page dots.
+            val aspect = item.thumbnail?.let { it.width.toFloat() / it.height }
+                ?: (meta.slideSize.width.toFloat() / meta.slideSize.height * if (carousel) 1.22f else 1f)
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .aspectRatio(aspect)
+                    .clip(shape)
+                    .background(MaterialTheme.colorScheme.surfaceVariant)
+                    .combinedClickable(onClick = onOpen, onLongClick = { menu = true }),
+            ) {
+                item.thumbnail?.let {
+                    Image(it, contentDescription = null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
                 }
-                Box(
-                    Modifier
-                        .fillMaxWidth()
-                        .aspectRatio(meta.slideSize.width.toFloat() / meta.slideSize.height)
-                        .clip(shape)
-                        .background(MaterialTheme.colorScheme.surfaceVariant)
-                        .combinedClickable(onClick = onOpen, onLongClick = { menu = true }),
-                ) {
-                    item.thumbnail?.let {
-                        Image(it, contentDescription = null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-                    }
-                    if (carousel) {
-                        Row(
-                            Modifier
-                                .align(Alignment.TopEnd)
-                                .padding(6.dp)
-                                .clip(RoundedCornerShape(50))
-                                .background(androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.55f))
-                                .padding(horizontal = 7.dp, vertical = 3.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Icon(
-                                painterResource(UiR.drawable.gt_view_carousel), contentDescription = null,
-                                tint = androidx.compose.ui.graphics.Color.White, modifier = Modifier.size(13.dp),
-                            )
-                            Text(
-                                " ${meta.slideCount}",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = androidx.compose.ui.graphics.Color.White,
+                if (carousel) {
+                    // The peek of slide 2 fades back a little, so slide 1 reads as the cover.
+                    Box(
+                        Modifier.align(Alignment.CenterEnd).fillMaxHeight().fillMaxWidth(0.2f)
+                            .background(
+                                androidx.compose.ui.graphics.Brush.horizontalGradient(
+                                    listOf(androidx.compose.ui.graphics.Color.Transparent, MaterialTheme.colorScheme.surface.copy(alpha = 0.55f)),
+                                ),
+                            ),
+                    )
+                    Row(
+                        Modifier.align(Alignment.BottomCenter).padding(bottom = 6.dp)
+                            .clip(RoundedCornerShape(50))
+                            .background(androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.35f))
+                            .padding(horizontal = 6.dp, vertical = 4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        repeat(minOf(meta.slideCount, 5)) { i ->
+                            Box(
+                                Modifier.size(if (i == 0) 6.dp else 5.dp).clip(androidx.compose.foundation.shape.CircleShape)
+                                    .background(androidx.compose.ui.graphics.Color.White.copy(alpha = if (i == 0) 1f else 0.5f)),
                             )
                         }
+                    }
+                    Row(
+                        Modifier
+                            .align(Alignment.TopEnd)
+                            .padding(6.dp)
+                            .clip(RoundedCornerShape(50))
+                            .background(androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.55f))
+                            .padding(horizontal = 7.dp, vertical = 3.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(
+                            painterResource(UiR.drawable.gt_view_carousel), contentDescription = null,
+                            tint = androidx.compose.ui.graphics.Color.White, modifier = Modifier.size(13.dp),
+                        )
+                        Text(
+                            " ${meta.slideCount}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = androidx.compose.ui.graphics.Color.White,
+                        )
                     }
                 }
             }
