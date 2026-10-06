@@ -577,7 +577,8 @@ private fun SizePanel(project: Project, id: String, store: EditorStore, measure:
     val w = node.size.width * sc.x
     val h = node.size.height * sc.y
     var locked by rememberSaveable(id) { mutableStateOf(true) } // ratio lock is the default
-    val isText = node is com.insula.gramtools.core.model.TextNode
+    // Text whose box hugs it: width only. A fixed-size text box sizes like a shape.
+    val isText = node is com.insula.gramtools.core.model.TextNode && node.autoHeight
     val ratio = if (w > 0f) h / w else 1f
     val live = LiveEdit(store, "Size")
     fun sizeCommand(newW: Float?, newH: Float?): com.insula.gramtools.core.editing.Command {

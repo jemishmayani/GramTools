@@ -193,6 +193,15 @@ fun TextBackgroundPanel(project: Project, ids: List<String>, store: EditorStore,
     val bg = style.background ?: TextBackground(Color.White)
     var eachSide by rememberSaveable { mutableStateOf(bg.paddingLeft != null) }
     RemoveRow("Background box", style.background != null) { s.set { it.copy(background = null) } }
+    if (style.background != null) {
+        // Fit the box to the text, or keep the box's own size (text wraps and centers inside).
+        com.insula.gramtools.core.ui.SegmentedToggle(
+            listOf("Fit to text", "Keep box size"),
+            selected = if (style.background?.keepSize == true) 1 else 0,
+            onSelect = { i -> store.dispatch("Text box size", TextEdits.setBoxSizeKept(ids, keep = i == 1, measure)) },
+            modifier = Modifier.padding(bottom = 6.dp),
+        )
+    }
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         FilterChip(selected = !eachSide, onClick = {
             eachSide = false

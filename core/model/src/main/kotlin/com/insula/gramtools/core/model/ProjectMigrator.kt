@@ -59,6 +59,8 @@ class ProjectMigrator(
                 5 to Migration { it },
                 // v7 adds optional start/end points to linear gradients; existing ones keep spanning the area.
                 6 to Migration { it },
+                // v8 adds TextBackground.keepSize; existing boxes keep hugging their text.
+                7 to Migration { it },
             ),
         )
     }

@@ -250,6 +250,23 @@ class DocumentRenderer {
     private fun drawText(canvas: Canvas, node: TextNode, opacity: Float, scale: Float) {
         val style = node.style
         val typeface = fonts?.typeface(style.font) ?: Typeface.DEFAULT
+        val fixedBox = style.background?.takeIf { it.keepSize && style.curve == 0f }
+        if (fixedBox != null) {
+            // The box is the layer itself; the text wraps inside it (padding as margins), centered.
+            if (configurePaint(fixedBox.paint, RectF(0f, 0f, node.size.width, node.size.height), opacity)) {
+                textRect.set(0f, 0f, node.size.width, node.size.height)
+                canvas.drawRoundRect(textRect, fixedBox.cornerRadius, fixedBox.cornerRadius, paint)
+            }
+            val innerW = (node.size.width - fixedBox.left - fixedBox.right).coerceAtLeast(1f)
+            val inner = node.copy(size = com.insula.gramtools.core.model.Size(innerW, node.size.height), style = style.copy(background = null))
+            val textH = textLayouts.get(inner, typeface).height
+            val room = node.size.height - fixedBox.top - fixedBox.bottom
+            val count = canvas.save()
+            canvas.translate(fixedBox.left, fixedBox.top + (room - textH) / 2f)
+            drawText(canvas, inner.copy(size = com.insula.gramtools.core.model.Size(innerW, textH)), opacity, scale)
+            canvas.restoreToCount(count)
+            return
+        }
         val laid = textLayouts.get(node, typeface)
         val w = node.size.width
         val h = node.size.height

@@ -92,6 +92,10 @@ object TextEdits {
         pointer: Vec2,
         measure: TextHeight,
     ): TextNode {
+        if (start.style.background?.keepSize == true) {
+            // A fixed-size box resizes like a shape; the letters keep their size.
+            return resized(start, parentToArtboard, handle, pointer, keepAspect = false, minSize = 8f) as TextNode
+        }
         if (handle.hx == 0) return start
         val box = resized(start, parentToArtboard, handle, pointer, keepAspect = handle.isCorner, minSize = 8f) as TextNode
         return if (handle.isCorner) {
@@ -145,13 +149,43 @@ object TextEdits {
                 background = com.insula.gramtools.core.model.TextBackground(color = base, padding = padX, cornerRadius = corner, fill = gradient),
             ),
         )
-        val textH = measure.of(draft)
-        val padY = ((h - textH) / 2f).coerceAtLeast(padX * 0.5f)
+        // Keeps the shape's exact size (switchable to "fit to text" in the Background panel).
         val finished = draft.copy(
-            size = Size(textW, textH),
-            style = draft.style.copy(background = draft.style.background!!.copy(paddingTop = padY, paddingBottom = padY)),
+            size = Size(w, h),
+            autoHeight = false,
+            style = draft.style.copy(background = draft.style.background!!.copy(keepSize = true)),
         )
         p.updateNode(id) { finished }
+    }
+
+    /**
+     * Switches text boxes between hugging their text and keeping a fixed size. Going fixed, the
+     * layer grows by the padding so the box looks the same; going back, it shrinks and re-measures.
+     */
+    fun setBoxSizeKept(ids: Collection<String>, keep: Boolean, measure: TextHeight) = Command { p ->
+        ids.fold(p) { acc, id ->
+            acc.updateNode(id) { n ->
+                val t = n as? TextNode ?: return@updateNode n
+                val bg = t.style.background ?: return@updateNode n
+                if (bg.keepSize == keep) return@updateNode n
+                if (keep) {
+                    t.copy(
+                        size = Size(t.size.width + bg.left + bg.right, t.size.height + bg.top + bg.bottom),
+                        autoHeight = false,
+                        style = t.style.copy(background = bg.copy(keepSize = true)),
+                    )
+                } else {
+                    remeasured(
+                        t.copy(
+                            size = Size((t.size.width - bg.left - bg.right).coerceAtLeast(20f), t.size.height),
+                            autoHeight = true,
+                            style = t.style.copy(background = bg.copy(keepSize = false)),
+                        ),
+                        measure,
+                    )
+                }
+            }
+        }
     }
 
     /** Black or white, whichever reads better on [c]. */

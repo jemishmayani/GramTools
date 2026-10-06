@@ -38,6 +38,11 @@ data class TextBackground(
     val paddingBottom: Float? = null,
     /** v5: a gradient instead of [color] when set. */
     val fill: Fill? = null,
+    /**
+     * v8: the box keeps the layer's own size (like the shape it may have come from) instead of
+     * hugging the text; the text wraps inside it, padding as margins, centered top to bottom.
+     */
+    val keepSize: Boolean = false,
 ) {
     val left: Float get() = paddingLeft ?: padding
     val top: Float get() = paddingTop ?: padding

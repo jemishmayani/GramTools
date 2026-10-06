@@ -10,6 +10,7 @@ import com.insula.gramtools.core.model.Vec2
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertSame
+import kotlin.test.assertTrue
 
 class TextEditsTest {
     /** Fake layout: one line per 10 characters, each line size × lineHeight tall. */
@@ -70,10 +71,33 @@ class TextEditsTest {
         val bg = t.style.background!!
         assertEquals(com.insula.gramtools.core.model.Color.fromHex("#FF1E3A8A"), bg.color)
         assertClose(30f, bg.cornerRadius)
-        // The box (text + padding) matches the shape's size.
-        assertClose(400f, t.size.width + bg.left + bg.right, 0.5f)
-        assertClose(200f, t.size.height + bg.top + bg.bottom, 0.5f)
+        // By default the box keeps the shape's exact size, whatever the text length.
+        assertTrue(bg.keepSize)
+        assertClose(400f, t.size.width)
+        assertClose(200f, t.size.height)
+        val longer = TextEdits.setText("s", "x".repeat(3), measure).apply(q).findNode("s") as TextNode
+        assertClose(200f, longer.size.height) // short text: no shrinking
         // White text on dark blue.
         assertEquals(com.insula.gramtools.core.model.Fill.Solid(com.insula.gramtools.core.model.Color.White), t.style.fill)
+    }
+
+    @Test
+    fun boxCanSwitchBetweenFixedAndFitToText() {
+        val shape = rect("s", 500f, 500f, 400f, 200f)
+        val fixed = TextEdits.shapeToText("s", measure).apply(project(listOf(shape)))
+        val fitted = TextEdits.setBoxSizeKept(listOf("s"), false, measure).apply(fixed).findNode("s") as TextNode
+        assertTrue(!fitted.style.background!!.keepSize && fitted.autoHeight)
+        assertTrue(fitted.size.width < 400f) // the padding moved outside the text
+        val back = TextEdits.setBoxSizeKept(listOf("s"), true, measure).apply(project(listOf(fitted))).findNode("s") as TextNode
+        assertTrue(back.style.background!!.keepSize && !back.autoHeight)
+        assertClose(400f, back.size.width, 0.5f) // same box as before
+    }
+
+    @Test
+    fun fixedBoxResizesLikeAShapeWithoutScalingLetters() {
+        val t = TextEdits.shapeToText("s", measure).apply(project(listOf(rect("s", 500f, 500f, 400f, 200f)))).findNode("s") as TextNode
+        val taller = TextEdits.resizedText(t, Affine.Identity, Handle.BOTTOM, Vec2(500f, 700f), measure)
+        assertClose(300f, taller.size.height) // bottom edge followed the finger (top stays at 400)
+        assertEquals(t.style.size, taller.style.size)
     }
 }
