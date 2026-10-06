@@ -29,7 +29,7 @@ class BrandEditsTest {
         val gradient = rect("c", 300f, 100f, 50f, 50f).copy(
             fill = Fill.LinearGradient(listOf(GradientStop(0f, Color.White, role = ColorRole.BACKGROUND), GradientStop(1f, Color.Black)), 0f),
         )
-        val heading = TextNode(id = "t", size = com.insula.gramtools.core.model.Size(100f, 40f), transform = com.insula.gramtools.core.model.Transform(), text = "Hi",
+        val heading = TextNode(id = "t", size = com.insula.gramtools.core.model.Size(100f, 40f), transform = com.insula.gramtools.core.model.Transform(position = com.insula.gramtools.core.model.Animatable(com.insula.gramtools.core.model.Vec2(50f, 20f))), text = "Hi",
             style = TypeStyle(font = FontRef(family = "poppins", role = FontRole.HEADING)))
         val plainText = heading.copy(id = "u", style = TypeStyle(font = FontRef(family = "poppins")))
         val p = project(listOf(tagged, untagged, gradient, heading, plainText)).copy(background = Fill.Solid(Color.White, role = ColorRole.BACKGROUND))
