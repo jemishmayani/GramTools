@@ -5,7 +5,6 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
-import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import java.io.IOException
@@ -95,7 +94,10 @@ class AutosaverTest {
             if (project === p1) a.onChanged(p2)
         }
         a.onChanged(p1)
-        advanceUntilIdle()
+        advanceTimeBy(1_501) // p1's timer fires and saves; the edit inside restarts the timer for p2
+        runCurrent()
+        advanceTimeBy(1_501) // p2's timer fires
+        runCurrent()
         assertTrue(errors.isEmpty(), "no false 'couldn't save': $errors")
         assertEquals(listOf(p1, p2), saved) // both versions written, newest last
     }
