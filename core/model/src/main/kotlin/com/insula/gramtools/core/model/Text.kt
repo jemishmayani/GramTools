@@ -16,6 +16,8 @@ data class FontRef(
     val family: String,
     val weight: Int = 400,
     val italic: Boolean = false,
+    /** v9: heading or body brand font, if any. */
+    val role: FontRole? = null,
 ) {
     companion object {
         val Default = FontRef(family = "inter")
@@ -105,4 +107,6 @@ data class TextNode(
     val text: String,
     val style: TypeStyle = TypeStyle(),
     val autoHeight: Boolean = true,
+    /** v9: a template spot whose sample text shows faintly until edited. */
+    val placeholder: Boolean = false,
 ) : Node

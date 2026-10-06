@@ -8,7 +8,11 @@ import kotlinx.serialization.Serializable
 sealed interface Fill {
     @Serializable
     @SerialName("solid")
-    data class Solid(val color: Color) : Fill
+    data class Solid(
+        val color: Color,
+        /** v9: the brand color role this color stands for, if any. */
+        val role: ColorRole? = null,
+    ) : Fill
 
     /** [angleDegrees]: 0 runs left to right, 90 runs top to bottom. */
     @Serializable
@@ -64,7 +68,12 @@ sealed interface Fill {
 }
 
 @Serializable
-data class GradientStop(val offset: Float, val color: Color) {
+data class GradientStop(
+    val offset: Float,
+    val color: Color,
+    /** v9: the brand color role this stop stands for, if any. */
+    val role: ColorRole? = null,
+) {
     init {
         require(offset in 0f..1f) { "Gradient stop offset must be within 0..1, was $offset" }
     }

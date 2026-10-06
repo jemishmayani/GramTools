@@ -61,6 +61,8 @@ class ProjectMigrator(
                 6 to Migration { it },
                 // v8 adds TextBackground.keepSize; existing boxes keep hugging their text.
                 7 to Migration { it },
+                // v9 adds optional color/font roles, placeholders and a palette; existing designs have none.
+                8 to Migration { it },
             ),
         )
     }

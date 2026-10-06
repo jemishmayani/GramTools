@@ -120,4 +120,6 @@ data class ImageNode(
     val maskInner: Float = 0.45f,
     /** v5: resizing from any handle keeps the layer's proportions. */
     val aspectLocked: Boolean = false,
+    /** v9: a template spot showing "Add photo" until a photo is chosen. */
+    val placeholder: Boolean = false,
 ) : Node

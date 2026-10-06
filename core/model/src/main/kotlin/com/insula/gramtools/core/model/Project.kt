@@ -23,6 +23,8 @@ data class Project(
     val layers: List<Node> = emptyList(),
     val assets: Map<String, Asset> = emptyMap(),
     val timeline: Timeline = Timeline(),
+    /** v9: the design's brand colors by role (empty when the design has none). */
+    val palette: Map<ColorRole, Color> = emptyMap(),
 ) {
     init {
         require(slides.isNotEmpty()) { "A project needs at least one slide" }
