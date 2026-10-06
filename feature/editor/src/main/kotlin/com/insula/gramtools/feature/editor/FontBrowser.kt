@@ -92,6 +92,7 @@ fun FontBrowserPanel(
     sample: String,
     onPick: (FontRef) -> Unit,
     onMessage: (String) -> Unit,
+    brandFonts: List<Pair<String, FontRef>> = emptyList(),
 ) {
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
@@ -177,6 +178,24 @@ fun FontBrowserPanel(
             PanelGrabber(windowHeightPx.toFloat())
             PrimaryScrollableTabRow(selectedTabIndex = tab.ordinal, edgePadding = 8.dp) {
                 FontTab.entries.forEach { t -> Tab(selected = tab == t, onClick = { tab = t }, text = { Text(t.label) }) }
+            }
+            // The active Brand Kit's pairing first; picking one marks the text as heading or body.
+            if (brandFonts.isNotEmpty()) {
+                Row(
+                    Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text("Brand", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    brandFonts.forEach { (label, ref) ->
+                        val name = fonts.manifest.families.firstOrNull { it.id == ref.family }?.name ?: "Imported font"
+                        FilterChip(
+                            selected = current.family == ref.family && current.role == ref.role,
+                            onClick = { pick(ref) },
+                            label = { Text("$label \u00b7 $name") },
+                        )
+                    }
+                }
             }
             if (currentMissing) {
                 Text(

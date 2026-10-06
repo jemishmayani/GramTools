@@ -93,6 +93,21 @@ fun FillEditor(fill: Fill, onDrag: (Fill) -> Unit, onDragEnd: () -> Unit, onSet:
     selected = selected.coerceIn(0, stops.lastIndex)
 
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        // The active Brand Kit's colors first (solid or gradient), tagged with their role.
+        val brand = LocalBrandSwatches.current
+        if (brand.isNotEmpty()) {
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("Brand", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                brand.forEach { b ->
+                    Box(
+                        Modifier.size(width = 40.dp, height = 28.dp).clip(RoundedCornerShape(8.dp))
+                            .background(brandBrush(b.fill))
+                            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(8.dp))
+                            .clickable(onClickLabel = b.name) { onSet(b.taggedFill()) },
+                    )
+                }
+            }
+        }
         // First choice: Solid or Gradient (a sliding switch). Gradient options appear only once Gradient is chosen.
         com.insula.gramtools.core.ui.SegmentedToggle(
             listOf("Solid", "Gradient"),
@@ -227,4 +242,12 @@ fun Fill.LinearGradient.rotatedTo(degrees: Float): Fill.LinearGradient {
     val dx = (kotlin.math.cos(r) * half).toFloat()
     val dy = (kotlin.math.sin(r) * half).toFloat()
     return copy(angleDegrees = degrees, start = Vec2(mx - dx, my - dy), end = Vec2(mx + dx, my + dy))
+}
+
+private fun brandBrush(f: Fill): Brush = when (f) {
+    is Fill.Solid -> androidx.compose.ui.graphics.SolidColor(UiColor(f.color.argb))
+    is Fill.LinearGradient -> Brush.horizontalGradient(f.stops.map { UiColor(it.color.argb) })
+    is Fill.RadialGradient -> Brush.radialGradient(f.stops.map { UiColor(it.color.argb) })
+    is Fill.SweepGradient -> Brush.sweepGradient(f.stops.map { UiColor(it.color.argb) })
+    else -> androidx.compose.ui.graphics.SolidColor(UiColor(0xFFCCCCCC))
 }

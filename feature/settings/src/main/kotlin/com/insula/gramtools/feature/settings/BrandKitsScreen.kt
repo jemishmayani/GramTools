@@ -228,12 +228,21 @@ private fun KitEditor(kit: BrandKit, kits: BrandKits, fonts: FontLibrary, onSave
         val named = draft.namedColors
         fun savePalette(list: List<BrandColor>) = commit(draft.copy(palette = list))
         named.forEach { bc ->
-            BrandColorRow(bc, fonts, open = openColor == bc.id, onToggle = { openColor = if (openColor == bc.id) null else bc.id })
+            BrandColorRow(bc, open = openColor == bc.id, onToggle = { openColor = if (openColor == bc.id) null else bc.id })
             if (openColor == bc.id) {
                 BrandColorEditor(
                     color = bc,
                     onDraft = { updated -> draft = draft.copy(palette = named.map { if (it.id == bc.id) updated else it }) },
-                    onCommit = { updated -> savePalette(named.map { if (it.id == bc.id) updated else it }) },
+                    onCommit = { updated ->
+                        // A role belongs to one color: giving it here takes it from any other.
+                        savePalette(named.map {
+                            when {
+                                it.id == bc.id -> updated
+                                updated.role != null && it.role == updated.role -> it.copy(role = null)
+                                else -> it
+                            }
+                        })
+                    },
                     onDelete = { savePalette(named.filter { it.id != bc.id }); openColor = null },
                     onFinish = { onSave(draft) },
                 )
@@ -337,34 +346,33 @@ private fun FontPicker(label: String, ref: FontRef, fonts: FontLibrary, size: an
     }
 }
 
-/** One brand color, brand-book style: swatch, hex (or "Gradient"), NAME, usage note and role. */
+/** One brand color: swatch, name and hex, the usage note underneath, and its role. */
 @Composable
-private fun BrandColorRow(bc: BrandColor, fonts: FontLibrary, open: Boolean, onToggle: () -> Unit) {
-    val display = remember { fonts.typeface("anton", 400)?.let { FontFamily(androidx.compose.ui.text.font.Typeface(it)) } }
-    val mono = remember { fonts.typeface("dmmono", 400)?.let { FontFamily(androidx.compose.ui.text.font.Typeface(it)) } }
-    val shape = RoundedCornerShape(12.dp)
+private fun BrandColorRow(bc: BrandColor, open: Boolean, onToggle: () -> Unit) {
+    val shape = RoundedCornerShape(10.dp)
     Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp))
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
             .background(if (open) MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.5f) else UiColor.Transparent)
-            .clickable(onClick = onToggle).padding(vertical = 8.dp, horizontal = 4.dp),
+            .clickable(onClick = onToggle).padding(vertical = 6.dp, horizontal = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(Modifier.size(width = 56.dp, height = 38.dp).clip(shape).background(brushOf(bc.paint)).border(1.5.dp, MaterialTheme.colorScheme.outline, shape))
+        Box(Modifier.size(width = 44.dp, height = 30.dp).clip(shape).background(brushOf(bc.paint)).border(1.dp, MaterialTheme.colorScheme.outlineVariant, shape))
         Column(Modifier.padding(start = 12.dp).weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(bc.name.uppercase(), fontFamily = display, fontSize = 20.sp, maxLines = 1, modifier = Modifier.weight(1f, fill = false))
+                Text(bc.name, style = MaterialTheme.typography.titleSmall, maxLines = 1, modifier = Modifier.weight(1f, fill = false))
                 Text(
-                    if (bc.paint is com.insula.gramtools.core.model.Fill.Solid) "  %06X".format(bc.mainColor.argb and 0xFFFFFF) else "  Gradient",
-                    fontFamily = mono, fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1,
+                    if (bc.paint is com.insula.gramtools.core.model.Fill.Solid) "  #%06X".format(bc.mainColor.argb and 0xFFFFFF) else "  Gradient",
+                    style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1,
                 )
             }
-            if (bc.note.isNotBlank()) Text(bc.note, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 3)
+            if (bc.note.isNotBlank()) Text(bc.note, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2)
         }
         bc.role?.let { r ->
             Text(
                 RoleNames.getValue(r),
                 style = MaterialTheme.typography.labelSmall,
-                modifier = Modifier.padding(start = 6.dp).clip(RoundedCornerShape(50)).background(MaterialTheme.colorScheme.surfaceContainerHigh).padding(horizontal = 8.dp, vertical = 3.dp),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(start = 6.dp),
             )
         }
     }

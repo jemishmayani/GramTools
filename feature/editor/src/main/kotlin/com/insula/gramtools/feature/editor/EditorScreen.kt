@@ -10,6 +10,9 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.foundation.clickable
+import androidx.compose.material3.AlertDialog
 import com.insula.gramtools.core.editing.geometry.pathTo
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -120,6 +123,7 @@ fun EditorScreen(
     settings: AppSettings,
     fonts: com.insula.gramtools.core.fonts.FontLibrary,
     importedFonts: com.insula.gramtools.core.fonts.ImportedFonts,
+    brandKits: com.insula.gramtools.core.storage.BrandKits? = null,
     onBack: () -> Unit,
 ) {
     val vm: EditorViewModel = viewModel(key = projectId) {
@@ -148,7 +152,7 @@ fun EditorScreen(
     when (val s = state) {
         EditorState.Loading -> Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background))
         is EditorState.Failed -> FailedContent(s.message, onBack)
-        is EditorState.Ready -> ReadyContent(vm, s.store, settings, fonts, importedFonts, snackbar, onBack)
+        is EditorState.Ready -> ReadyContent(vm, s.store, settings, fonts, importedFonts, brandKits, snackbar, onBack)
     }
 }
 
@@ -159,6 +163,7 @@ private fun ReadyContent(
     settings: AppSettings,
     fonts: com.insula.gramtools.core.fonts.FontLibrary,
     importedFonts: com.insula.gramtools.core.fonts.ImportedFonts,
+    brandKits: com.insula.gramtools.core.storage.BrandKits?,
     snackbar: SnackbarHostState,
     onBack: () -> Unit,
 ) {
@@ -183,6 +188,14 @@ private fun ReadyContent(
     var panel by rememberSaveable { mutableStateOf(Panel.NONE) }
     var menuAt by remember { mutableStateOf<Offset?>(null) }
     var showLayers by rememberSaveable { mutableStateOf(false) }
+    // The active Brand Kit: its colors first in pickers, fonts first in the font browser, logos in
+    // Add, brand styles in Styles, and Apply brand.
+    val kit = brandKits?.active?.collectAsStateWithLifecycle()?.value
+    val brandSwatches = remember(kit) {
+        kit?.namedColors?.map { com.insula.gramtools.core.ui.BrandSwatch(it.name, it.paint, it.role) }.orEmpty()
+    }
+    var confirmBrand by remember { mutableStateOf(false) }
+    var pickLogo by remember { mutableStateOf(false) }
     // How tall tool panels may grow (dragged with each panel's grabber), shared by every panel.
     val panelHeight = rememberSaveable(saver = androidx.compose.runtime.saveable.Saver<androidx.compose.runtime.MutableFloatState, Float>(
         save = { it.floatValue }, restore = { androidx.compose.runtime.mutableFloatStateOf(it) },
@@ -235,6 +248,7 @@ private fun ReadyContent(
                 title = title,
                 onBack = onBack,
                 actions = {
+                    if (kit != null) GtIconButton(UiR.drawable.gt_palette, "Apply brand", { confirmBrand = true })
                     GtIconButton(UiR.drawable.gt_layers, "Layers", { showLayers = true })
                     GtIconButton(UiR.drawable.gt_undo, "Undo", store::undo, enabled = canUndo)
                     GtIconButton(UiR.drawable.gt_redo, "Redo", store::redo, enabled = canRedo)
@@ -248,6 +262,7 @@ private fun ReadyContent(
               CompositionLocalProvider(
                   LocalToolLabels provides true,
                   LocalPanelHeight provides panelHeight,
+                  com.insula.gramtools.core.ui.LocalBrandSwatches provides brandSwatches,
                   com.insula.gramtools.core.ui.LocalColorSuggestions provides suggestions,
               ) {
                 // Own update scope: a slider drag redraws only the open panel, not the whole toolbar.
@@ -267,12 +282,19 @@ private fun ReadyContent(
                         Panel.TEXT_FONT -> projectState.value.findNode(ids.first()).let { n ->
                             if (n is com.insula.gramtools.core.model.TextNode) FontBrowserPanel(
                                 fonts = fonts, imported = importedFonts, settings = settings, current = n.style.font, sample = n.text,
+                                brandFonts = kit?.let {
+                                    listOf(
+                                        "Heading" to it.headingFont.copy(role = com.insula.gramtools.core.model.FontRole.HEADING),
+                                        "Body" to it.bodyFont.copy(role = com.insula.gramtools.core.model.FontRole.BODY),
+                                    )
+                                }.orEmpty(),
                                 onPick = { ref -> store.dispatch("Font", com.insula.gramtools.core.editing.TextEdits.setStyle(ids, vm.measure) { it.copy(font = ref) }) },
                                 onMessage = { msg -> scope.launch { snackbar.showSnackbar(msg) } },
                             )
                         }
                         Panel.TEXT_STYLES -> TextStylesPanel(
                             projectState.value, ids, store, vm.measure, fonts, { vm.typefaces?.typeface(it) }, settings,
+                            brandStyles = kit?.let { brandTextStyles(it) }.orEmpty(),
                             onEditTextColor = { panel = Panel.TEXT_COLOR },
                             onEditBox = { panel = Panel.TEXT_BACKGROUND },
                             onEditOutline = { panel = Panel.TEXT_OUTLINE },
@@ -297,7 +319,8 @@ private fun ReadyContent(
                                 cameraUri = uri.toString()
                                 runCatching { takePhoto.launch(uri) }.onFailure { scope.launch { snackbar.showSnackbar("No camera app found") } }
                             },
-                            onText = { panel = Panel.NONE; vm.addText() },
+                            onLogo = if (kit?.logos.isNullOrEmpty()) null else ({ panel = Panel.NONE; pickLogo = true }),
+                                onText = { panel = Panel.NONE; vm.addText() },
                         )
                         Panel.BACKGROUND -> BackgroundPanel(projectState.value, store) {
                             pickBackground.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
@@ -445,6 +468,56 @@ private fun ReadyContent(
                             vm = vm,
                             hasSelection = selection.isNotEmpty(),
                             modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 12.dp),
+                        )
+                    }
+                    if (confirmBrand && kit != null) {
+                        AlertDialog(
+                            onDismissRequest = { confirmBrand = false },
+                            title = { Text("Apply \u201c${kit.name}\u201d?") },
+                            text = { Text("Brand colors replace the colors picked from a brand or set by a template, and heading and body fonts switch to the kit's pairing. Photos and other colors stay as they are. You can undo this.") },
+                            confirmButton = {
+                                TextButton(onClick = {
+                                    confirmBrand = false
+                                    val brand = com.insula.gramtools.core.editing.Brand(
+                                        colors = com.insula.gramtools.core.model.ColorRole.entries.mapNotNull { r -> kit.roleColor(r)?.let { r to it } }.toMap(),
+                                        heading = kit.headingFont,
+                                        body = kit.bodyFont,
+                                    )
+                                    store.dispatch("Apply brand", com.insula.gramtools.core.editing.BrandEdits.apply(brand))
+                                }) { Text("Apply") }
+                            },
+                            dismissButton = { TextButton(onClick = { confirmBrand = false }) { Text("Cancel") } },
+                        )
+                    }
+                    if (pickLogo && kit != null && brandKits != null) {
+                        val context = androidx.compose.ui.platform.LocalContext.current
+                        AlertDialog(
+                            onDismissRequest = { pickLogo = false },
+                            title = { Text("Add a logo") },
+                            text = {
+                                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    kit.logos.forEach { logo ->
+                                        val file = brandKits.logoFile(logo)
+                                        val bmp = remember(logo.id) {
+                                            runCatching {
+                                                android.graphics.BitmapFactory.decodeFile(file.path, android.graphics.BitmapFactory.Options().apply { inSampleSize = maxOf(1, logo.width / 256) })
+                                            }.getOrNull()
+                                        }
+                                        Box(
+                                            Modifier.size(84.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(12.dp))
+                                                .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                                                .clickable {
+                                                    pickLogo = false
+                                                    vm.importImages(listOf(android.net.Uri.fromFile(file)), context.contentResolver)
+                                                },
+                                            contentAlignment = Alignment.Center,
+                                        ) {
+                                            bmp?.let { androidx.compose.foundation.Image(it.asImageBitmap(), contentDescription = "Logo", Modifier.padding(8.dp)) }
+                                        }
+                                    }
+                                }
+                            },
+                            confirmButton = { TextButton(onClick = { pickLogo = false }) { Text("Cancel") } },
                         )
                     }
                     if (showLayers) LayersSheet(projectState.value, selection, store, vm) { showLayers = false }
@@ -1179,4 +1252,28 @@ data class LayerSplit(val lo: Int, val hi: Int) {
             return LayerSplit(indices.min(), indices.max())
         }
     }
+}
+
+/**
+ * Brand text styles from the active kit: its heading and body fonts and role colors, tagged so
+ * Apply brand keeps them in step with the kit later.
+ */
+private fun brandTextStyles(kit: com.insula.gramtools.core.storage.BrandKit): List<Pair<String, com.insula.gramtools.core.model.TypeStyle>> {
+    val roles = com.insula.gramtools.core.model.ColorRole.entries.associateWith { kit.roleColor(it) }
+    fun fill(role: com.insula.gramtools.core.model.ColorRole, fallback: com.insula.gramtools.core.model.Color) =
+        com.insula.gramtools.core.model.Fill.Solid(roles[role] ?: fallback, role = role)
+    val heading = kit.headingFont.copy(role = com.insula.gramtools.core.model.FontRole.HEADING)
+    val body = kit.bodyFont.copy(role = com.insula.gramtools.core.model.FontRole.BODY)
+    val text = com.insula.gramtools.core.model.ColorRole.TEXT
+    val black = com.insula.gramtools.core.model.Color.fromHex("#FF141418")
+    return listOf(
+        "Brand heading" to com.insula.gramtools.core.model.TypeStyle(font = heading, size = 120f, lineHeight = 1.0f, fill = fill(text, black)),
+        "Brand subheading" to com.insula.gramtools.core.model.TypeStyle(font = heading, size = 64f, lineHeight = 1.15f, fill = fill(com.insula.gramtools.core.model.ColorRole.PRIMARY, black)),
+        "Brand body" to com.insula.gramtools.core.model.TypeStyle(font = body, size = 40f, lineHeight = 1.45f, align = com.insula.gramtools.core.model.TextAlign.START, fill = fill(text, black)),
+        "Brand caption" to com.insula.gramtools.core.model.TypeStyle(font = body, size = 28f, letterSpacing = 0.06f, fill = fill(com.insula.gramtools.core.model.ColorRole.SECONDARY, black)),
+        "Brand button" to com.insula.gramtools.core.model.TypeStyle(
+            font = heading, size = 44f, fill = fill(com.insula.gramtools.core.model.ColorRole.BACKGROUND, com.insula.gramtools.core.model.Color.White),
+            background = com.insula.gramtools.core.model.TextBackground(roles[com.insula.gramtools.core.model.ColorRole.PRIMARY] ?: black, padding = 28f, cornerRadius = 48f),
+        ),
+    )
 }

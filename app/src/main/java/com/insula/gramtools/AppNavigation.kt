@@ -44,6 +44,7 @@ fun AppNavigation(container: AppContainer) {
                 settings = container.settings,
                 fonts = container.fonts,
                 importedFonts = container.importedFonts,
+                brandKits = container.brandKits,
                 onBack = { nav.popBackStack() },
             )
         }

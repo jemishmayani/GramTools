@@ -112,6 +112,7 @@ fun TextStylesPanel(
     fonts: FontLibrary,
     typeface: (FontRef) -> android.graphics.Typeface?,
     settings: AppSettings,
+    brandStyles: List<Pair<String, TypeStyle>> = emptyList(),
     onEditTextColor: () -> Unit,
     onEditBox: () -> Unit,
     onEditOutline: () -> Unit,
@@ -146,6 +147,15 @@ fun TextStylesPanel(
                 scope.launch { settings.saveTextStyle(SavedTextStyle(name, current, slideWidth)) }
                 editing = null
             }) { Text("Save changes") }
+        }
+    }
+    if (brandStyles.isNotEmpty()) {
+        Text("Brand", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 6.dp))
+        Row(Modifier.horizontalScroll(rememberScrollState()).padding(vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            brandStyles.forEach { (name, style) ->
+                val scaled = style.scaledFor(1080, slideWidth)
+                StyleCard(name, style, typeface, selected = active == name || scaled == current, onClick = { apply(name, scaled) })
+            }
         }
     }
     Text("Presets", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 6.dp))
