@@ -166,13 +166,15 @@ fun FontBrowserPanel(
 
     // A fixed share of the screen, so the design stays visible above while fonts scroll.
     val windowHeightPx = androidx.compose.ui.platform.LocalWindowInfo.current.containerSize.height
-    val panelHeight = with(androidx.compose.ui.platform.LocalDensity.current) { (windowHeightPx * 0.42f).toDp() }
+    // Same adjustable height as every tool panel (drag the grabber).
+    val panelHeight = with(androidx.compose.ui.platform.LocalDensity.current) { (windowHeightPx * LocalPanelHeight.current.floatValue).toDp() }
     androidx.compose.material3.Surface(
         color = MaterialTheme.colorScheme.surface,
         shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp),
         shadowElevation = 8.dp,
     ) {
         Column(Modifier.fillMaxWidth().height(panelHeight)) {
+            PanelGrabber(windowHeightPx.toFloat())
             PrimaryScrollableTabRow(selectedTabIndex = tab.ordinal, edgePadding = 8.dp) {
                 FontTab.entries.forEach { t -> Tab(selected = tab == t, onClick = { tab = t }, text = { Text(t.label) }) }
             }

@@ -172,6 +172,10 @@ private fun ReadyContent(
     var panel by rememberSaveable { mutableStateOf(Panel.NONE) }
     var menuAt by remember { mutableStateOf<Offset?>(null) }
     var showLayers by rememberSaveable { mutableStateOf(false) }
+    // How tall tool panels may grow (dragged with each panel's grabber), shared by every panel.
+    val panelHeight = rememberSaveable(saver = androidx.compose.runtime.saveable.Saver<androidx.compose.runtime.MutableFloatState, Float>(
+        save = { it.floatValue }, restore = { androidx.compose.runtime.mutableFloatStateOf(it) },
+    )) { androidx.compose.runtime.mutableFloatStateOf(0.42f) }
     val context = LocalContext.current
     // Survive the activity being recreated while the camera app is open.
     var cameraFile by rememberSaveable { mutableStateOf<String?>(null) }
@@ -228,6 +232,7 @@ private fun ReadyContent(
               val suggestions by vm.suggestions.collectAsStateWithLifecycle()
               CompositionLocalProvider(
                   LocalToolLabels provides true,
+                  LocalPanelHeight provides panelHeight,
                   com.insula.gramtools.core.ui.LocalColorSuggestions provides suggestions,
               ) {
                 // Own update scope: a slider drag redraws only the open panel, not the whole toolbar.
