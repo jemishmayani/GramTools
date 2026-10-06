@@ -14,11 +14,11 @@ import kotlin.test.assertEquals
 import kotlin.test.assertNull
 
 class LayerSplitTest {
-    private fun shape(id: String) = ShapeNode(id = id, size = Size(10f, 10f), transform = Transform(position = Animatable(Vec2(5f, 5f))))
+    private fun shape(id: String) = ShapeNode(id = id, size = Size(10f, 10f), transform = Transform(position = Animatable(Vec2(5f, 5f))), fill = Fill.Solid(com.insula.gramtools.core.model.Color.Black))
     private val project = NewProjects.format(CanvasFormat.PORTRAIT, 0).copy(
         layers = listOf(
             shape("a"), shape("b"),
-            GroupNode(id = "g", size = Size(10f, 10f), children = listOf(shape("g1"), shape("g2"))),
+            GroupNode(id = "g", size = Size(10f, 10f), transform = Transform(position = Animatable(Vec2(5f, 5f))), children = listOf(shape("g1"), shape("g2"))),
             shape("c"), shape("d"),
         ),
     )
