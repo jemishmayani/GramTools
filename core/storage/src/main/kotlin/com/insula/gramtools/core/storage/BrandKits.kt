@@ -33,7 +33,7 @@ data class BrandKit(
     companion object {
         val DefaultColors: Map<ColorRole, Color> = mapOf(
             ColorRole.PRIMARY to Color.fromHex("#FF2F6BFF"),
-            ColorRole.SECONDARY to Color.fromHex("#FF141418"),
+            ColorRole.SECONDARY to Color.fromHex("#FF0F766E"), // distinct from TEXT, so each role is its own swatch
             ColorRole.ACCENT to Color.fromHex("#FFFACC15"),
             ColorRole.BACKGROUND to Color.fromHex("#FFFFFFFF"),
             ColorRole.TEXT to Color.fromHex("#FF141418"),
