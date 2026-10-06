@@ -11,12 +11,29 @@ class GradientHandlesTest {
     private val stops = listOf(GradientStop(0f, Color.Black), GradientStop(1f, Color.White))
 
     @Test
-    fun linearHandlesSpanTheBoxAndDraggingTheEndSetsTheAngle() {
+    fun linearHandlesSpanTheBoxUntilAnEndIsDragged() {
         val h = GradientHandles.handles(Fill.LinearGradient(stops, 0f), 200f, 100f)
         assertEquals(Vec2(0f, 50f), h[0].local)
         assertEquals(Vec2(200f, 50f), h[1].local)
-        val down = GradientHandles.dragged(Fill.LinearGradient(stops, 0f), GradientHandleKind.END, Vec2(100f, 100f), 200f, 100f)
-        assertEquals(90f, (down as Fill.LinearGradient).angleDegrees, 0.01f) // straight down
+    }
+
+    @Test
+    fun draggedEndGoesUnderTheFingerEvenOutsideTheObject() {
+        val g = GradientHandles.dragged(Fill.LinearGradient(stops, 0f), GradientHandleKind.END, Vec2(300f, 50f), 200f, 100f) as Fill.LinearGradient
+        assertEquals(Vec2(0f, 0.5f), g.start) // the other end stays put
+        assertEquals(Vec2(1.5f, 0.5f), g.end) // past the right edge
+        assertEquals(0f, g.angleDegrees, 0.01f)
+        val down = GradientHandles.dragged(g, GradientHandleKind.END, Vec2(0f, 150f), 200f, 100f) as Fill.LinearGradient
+        assertEquals(90f, down.angleDegrees, 0.01f) // straight down from the start
+    }
+
+    @Test
+    fun angleTurnsAroundTheMiddleKeepingLength() {
+        val g = Fill.LinearGradient(stops, 0f, start = Vec2(0f, 0.5f), end = Vec2(1f, 0.5f))
+        val turned = GradientHandles.rotated(g, 90f)
+        assertEquals(0.5f, turned.start!!.x, 0.001f)
+        assertEquals(0f, turned.start!!.y, 0.001f)
+        assertEquals(1f, turned.end!!.y, 0.001f)
     }
 
     @Test
