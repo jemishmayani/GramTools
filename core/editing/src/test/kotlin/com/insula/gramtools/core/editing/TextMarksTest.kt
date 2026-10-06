@@ -1,7 +1,6 @@
 package com.insula.gramtools.core.editing
 
 import com.insula.gramtools.core.editing.geometry.findNode
-import com.insula.gramtools.core.model.MarkStyle
 import com.insula.gramtools.core.model.TextMark
 import com.insula.gramtools.core.model.TextNode
 import com.insula.gramtools.core.model.Vec2
@@ -31,9 +30,9 @@ class TextMarksTest {
         val t = TextEdits.newText(Vec2(500f, 500f), 600f, 40f, measure, id = "t")
         var p = TextEdits.setText("t", "Hello world", measure).apply(project(listOf(t)))
         p = TextEdits.addMark("t", TextMark(id = "m", start = 6, end = 11)).apply(p)
-        p = TextEdits.updateMark("t", "m") { it.copy(style = MarkStyle.UNDERLINE, angle = -3f) }.apply(p)
+        p = TextEdits.updateMark("t", "m") { it.copy(cornerRadius = 24f, angle = -3f) }.apply(p)
         val mark = (p.findNode("t") as TextNode).marks.single()
-        assertEquals(MarkStyle.UNDERLINE, mark.style)
+        assertEquals(24f, mark.cornerRadius)
         assertEquals(-3f, mark.angle)
         p = TextEdits.removeMark("t", "m").apply(p)
         assertTrue((p.findNode("t") as TextNode).marks.isEmpty())

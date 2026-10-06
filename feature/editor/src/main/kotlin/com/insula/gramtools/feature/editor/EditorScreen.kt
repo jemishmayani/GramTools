@@ -253,7 +253,6 @@ private fun ReadyContent(
                 panel == Panel.TEXT_COLOR && ids.size == 1 -> GradientTarget.TextFill(ids.single())
                 panel == Panel.TEXT_BACKGROUND && ids.size == 1 -> GradientTarget.TextBox(ids.single())
                 panel == Panel.TEXT_OUTLINE && ids.size == 1 -> GradientTarget.TextOutline(ids.single())
-                panel == Panel.TEXT_HIGHLIGHT && ids.size == 1 -> GradientTarget.TextHighlight(ids.single())
                 panel == Panel.BORDER && ids.size == 1 -> GradientTarget.Border(ids.single())
                 else -> null
             },
@@ -322,7 +321,8 @@ private fun ReadyContent(
                             onEditOutline = { panel = Panel.TEXT_OUTLINE },
                             onEditFont = { panel = Panel.TEXT_FONT },
                         )
-                        Panel.TEXT_MARKER -> if (ids.size == 1) MarkerPanel(projectState.value, ids.single(), store)
+                        Panel.TEXT_MARKER -> if (ids.size == 1) HighlightPanel(projectState.value, ids.single(), store)
+                        Panel.TEXT_FORMAT -> if (ids.size == 1) FormatPanel(projectState.value, ids.single(), store)
                         Panel.TEXT_SIZE -> TextSizePanel(projectState.value, ids, store, vm.measure)
                         Panel.TEXT_COLOR -> TextColorPanel(projectState.value, ids, store, vm.measure)
                         Panel.TEXT_ALIGN -> TextAlignPanel(projectState.value, ids, store, vm.measure)
@@ -330,7 +330,6 @@ private fun ReadyContent(
                         Panel.TEXT_OUTLINE -> TextOutlinePanel(projectState.value, ids, store, vm.measure)
                         Panel.TEXT_SHADOW -> TextShadowPanel(projectState.value, ids, store, vm.measure)
                         Panel.TEXT_BACKGROUND -> TextBackgroundPanel(projectState.value, ids, store, vm.measure)
-                        Panel.TEXT_HIGHLIGHT -> TextHighlightPanel(projectState.value, ids, store, vm.measure)
                         Panel.TEXT_CURVE -> TextCurvePanel(projectState.value, ids, store, vm.measure)
                         Panel.ADD -> AddPanel(
                             onAdd = { vm.addShape(it); panel = Panel.NONE },
@@ -402,7 +401,20 @@ private fun ReadyContent(
                                 GtToggleButton(UiR.drawable.gt_blur_circular, "Blur", panel == Panel.BLUR, onCheckedChange = toggle(Panel.BLUR))
                             }
                             if (kind == SelectionKind.TEXT) {
+                                // Words first, then how the letters look, then what surrounds them.
                                 GtIconButton(UiR.drawable.gt_edit, "Edit text", { vm.startTextEdit(ids.first()) })
+                                GtToggleButton(UiR.drawable.gt_font_download, "Font", panel == Panel.TEXT_FONT, onCheckedChange = toggle(Panel.TEXT_FONT))
+                                GtToggleButton(UiR.drawable.gt_format_bold, "Format", panel == Panel.TEXT_FORMAT, onCheckedChange = toggle(Panel.TEXT_FORMAT))
+                                GtToggleButton(UiR.drawable.gt_format_size, "Size", panel == Panel.TEXT_SIZE, onCheckedChange = toggle(Panel.TEXT_SIZE))
+                                GtToggleButton(UiR.drawable.gt_format_color_text, "Color", panel == Panel.TEXT_COLOR, onCheckedChange = toggle(Panel.TEXT_COLOR))
+                                GtToggleButton(UiR.drawable.gt_ink_highlighter, "Highlight", panel == Panel.TEXT_MARKER, onCheckedChange = toggle(Panel.TEXT_MARKER))
+                                GtToggleButton(UiR.drawable.gt_format_align_center, "Align", panel == Panel.TEXT_ALIGN, onCheckedChange = toggle(Panel.TEXT_ALIGN))
+                                GtToggleButton(UiR.drawable.gt_format_line_spacing, "Spacing", panel == Panel.TEXT_SPACING, onCheckedChange = toggle(Panel.TEXT_SPACING))
+                                GtToggleButton(UiR.drawable.gt_border_color, "Outline", panel == Panel.TEXT_OUTLINE, onCheckedChange = toggle(Panel.TEXT_OUTLINE))
+                                GtToggleButton(UiR.drawable.gt_shadow, "Shadow", panel == Panel.TEXT_SHADOW, onCheckedChange = toggle(Panel.TEXT_SHADOW))
+                                GtToggleButton(UiR.drawable.gt_format_color_fill, "Text box", panel == Panel.TEXT_BACKGROUND, onCheckedChange = toggle(Panel.TEXT_BACKGROUND))
+                                GtToggleButton(UiR.drawable.gt_line_curve, "Curve", panel == Panel.TEXT_CURVE, onCheckedChange = toggle(Panel.TEXT_CURVE))
+                                GtToggleButton(UiR.drawable.gt_style, "Styles", panel == Panel.TEXT_STYLES, onCheckedChange = toggle(Panel.TEXT_STYLES))
                                 // Placeholder: sample words in a template, shown faded until someone types their own.
                                 GtToggleButton(UiR.drawable.gt_edit_note, "Placeholder", selectedIsPlaceholder) { on ->
                                     store.dispatch("Placeholder", com.insula.gramtools.core.editing.TextEdits.setPlaceholder(ids, on))
@@ -410,18 +422,6 @@ private fun ReadyContent(
                                         snackbar.showSnackbar("Placeholder text: shown faded with a dashed outline. When this design is used as a template, people type over it.")
                                     }
                                 }
-                                GtToggleButton(UiR.drawable.gt_font_download, "Font", panel == Panel.TEXT_FONT, onCheckedChange = toggle(Panel.TEXT_FONT))
-                                GtToggleButton(UiR.drawable.gt_style, "Styles", panel == Panel.TEXT_STYLES, onCheckedChange = toggle(Panel.TEXT_STYLES))
-                                GtToggleButton(UiR.drawable.gt_format_size, "Size", panel == Panel.TEXT_SIZE, onCheckedChange = toggle(Panel.TEXT_SIZE))
-                                GtToggleButton(UiR.drawable.gt_format_color_text, "Color", panel == Panel.TEXT_COLOR, onCheckedChange = toggle(Panel.TEXT_COLOR))
-                                GtToggleButton(UiR.drawable.gt_format_align_center, "Text align", panel == Panel.TEXT_ALIGN, onCheckedChange = toggle(Panel.TEXT_ALIGN))
-                                GtToggleButton(UiR.drawable.gt_format_line_spacing, "Spacing", panel == Panel.TEXT_SPACING, onCheckedChange = toggle(Panel.TEXT_SPACING))
-                                GtToggleButton(UiR.drawable.gt_border_color, "Outline", panel == Panel.TEXT_OUTLINE, onCheckedChange = toggle(Panel.TEXT_OUTLINE))
-                                GtToggleButton(UiR.drawable.gt_shadow, "Shadow", panel == Panel.TEXT_SHADOW, onCheckedChange = toggle(Panel.TEXT_SHADOW))
-                                GtToggleButton(UiR.drawable.gt_format_color_fill, "Background", panel == Panel.TEXT_BACKGROUND, onCheckedChange = toggle(Panel.TEXT_BACKGROUND))
-                                GtToggleButton(UiR.drawable.gt_ink_marker, "Marker", panel == Panel.TEXT_MARKER, onCheckedChange = toggle(Panel.TEXT_MARKER))
-                                GtToggleButton(UiR.drawable.gt_ink_highlighter, "Line highlight", panel == Panel.TEXT_HIGHLIGHT, onCheckedChange = toggle(Panel.TEXT_HIGHLIGHT))
-                                GtToggleButton(UiR.drawable.gt_line_curve, "Curve", panel == Panel.TEXT_CURVE, onCheckedChange = toggle(Panel.TEXT_CURVE))
                             }
                             if (kind == SelectionKind.SHAPE) {
                                 GtIconButton(UiR.drawable.gt_title, "To text box", vm::shapeToText)
@@ -632,8 +632,8 @@ private fun panelsFor(kind: SelectionKind): Set<Panel> = when (kind) {
     SelectionKind.SHAPES -> setOf(Panel.NONE, Panel.FILL, Panel.CORNER, Panel.OPACITY, Panel.ARRANGE, Panel.ALIGN, Panel.BORDER, Panel.SHADOW)
     SelectionKind.IMAGE -> setOf(Panel.NONE, Panel.PHOTO_BACKGROUND, Panel.MASK, Panel.FLIP, Panel.ADJUST, Panel.BLUR, Panel.BORDER, Panel.SHADOW, Panel.OPACITY, Panel.ARRANGE, Panel.ALIGN, Panel.FRAME, Panel.SIZE, Panel.ROTATE)
     SelectionKind.TEXT -> setOf(
-        Panel.NONE, Panel.TEXT_FONT, Panel.TEXT_MARKER, Panel.TEXT_STYLES, Panel.TEXT_SIZE, Panel.TEXT_COLOR, Panel.TEXT_ALIGN, Panel.TEXT_SPACING, Panel.TEXT_OUTLINE,
-        Panel.TEXT_SHADOW, Panel.TEXT_BACKGROUND, Panel.TEXT_HIGHLIGHT, Panel.TEXT_CURVE,
+        Panel.NONE, Panel.TEXT_FONT, Panel.TEXT_FORMAT, Panel.TEXT_MARKER, Panel.TEXT_STYLES, Panel.TEXT_SIZE, Panel.TEXT_COLOR, Panel.TEXT_ALIGN, Panel.TEXT_SPACING, Panel.TEXT_OUTLINE,
+        Panel.TEXT_SHADOW, Panel.TEXT_BACKGROUND, Panel.TEXT_CURVE,
         Panel.OPACITY, Panel.ARRANGE, Panel.ALIGN, Panel.FRAME, Panel.SIZE, Panel.ROTATE,
     )
     SelectionKind.GROUP -> setOf(Panel.NONE, Panel.OPACITY, Panel.ARRANGE, Panel.ALIGN, Panel.FRAME, Panel.SIZE, Panel.ROTATE)
@@ -688,7 +688,7 @@ private const val MAX_PICK = 20
 
 private enum class Panel {
     NONE, SIZE, ROTATE, PHOTO_BACKGROUND, ADD, BACKGROUND, GUIDES, FILL, CORNER, OPACITY, ARRANGE, ALIGN, FRAME, MASK, FLIP, ADJUST, BLUR, BORDER, SHADOW,
-    TEXT_FONT, TEXT_MARKER, TEXT_STYLES, TEXT_SIZE, TEXT_COLOR, TEXT_ALIGN, TEXT_SPACING, TEXT_OUTLINE, TEXT_SHADOW, TEXT_BACKGROUND, TEXT_HIGHLIGHT, TEXT_CURVE,
+    TEXT_FONT, TEXT_FORMAT, TEXT_MARKER, TEXT_STYLES, TEXT_SIZE, TEXT_COLOR, TEXT_ALIGN, TEXT_SPACING, TEXT_OUTLINE, TEXT_SHADOW, TEXT_BACKGROUND, TEXT_CURVE,
 }
 
 @Composable

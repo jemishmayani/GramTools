@@ -4,6 +4,7 @@ import kotlinx.serialization.json.JsonElement
 
 import kotlinx.serialization.json.JsonArray
 
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 
@@ -67,6 +68,8 @@ class ProjectMigrator(
                 9 to Migration { it },
                 // v11 adds markers on parts of text; existing text has none.
                 10 to Migration { it },
+                // v12: highlights only in marks (Line highlight and Box become highlights; Underline/Strike become formats).
+                11 to Migration { splitMarksAndFormats(it) as JsonObject },
             ),
         )
     }
@@ -94,6 +97,59 @@ internal fun moveImageBlur(e: JsonElement): JsonElement = when (e) {
                     withoutOld
                 },
             )
+        }
+    }
+    else -> e
+}
+
+/**
+ * v11 → v12 for every text layer: a whole-text `style.highlight` becomes a highlight mark over
+ * all the text; Underline/Strike marks become formats; Box marks become highlights; marks lose
+ * their `style`; every text layer gets `formats`.
+ */
+internal fun splitMarksAndFormats(e: JsonElement): JsonElement = when (e) {
+    is JsonArray -> JsonArray(e.map(::splitMarksAndFormats))
+    is JsonObject -> {
+        val walked = JsonObject(e.mapValues { (_, v) -> splitMarksAndFormats(v) })
+        if ((walked["type"] as? JsonPrimitive)?.content != "text") walked else {
+            val text = (walked["text"] as? JsonPrimitive)?.content ?: ""
+            val marks = mutableListOf<JsonElement>()
+            val formats = mutableListOf<JsonElement>()
+            val style = walked["style"] as? JsonObject
+            val hl = style?.get("highlight") as? JsonObject
+            if (hl != null && text.isNotEmpty()) {
+                val fill = (hl["fill"] as? JsonObject) ?: JsonObject(mapOf("type" to JsonPrimitive("solid"), "color" to (hl["color"] ?: JsonPrimitive("#FFFACC15"))))
+                marks += JsonObject(mapOf(
+                    "id" to JsonPrimitive("hl-" + ((walked["id"] as? JsonPrimitive)?.content ?: "text")),
+                    "start" to JsonPrimitive(0), "end" to JsonPrimitive(text.length), "fill" to fill,
+                    "padX" to (hl["padding"] ?: JsonPrimitive(8f)), "cornerRadius" to JsonPrimitive(0f),
+                ))
+            }
+            (walked["marks"] as? JsonArray)?.forEach { m ->
+                val mo = m as? JsonObject ?: return@forEach
+                when ((mo["style"] as? JsonPrimitive)?.content) {
+                    "UNDERLINE", "STRIKE" -> {
+                        val solid = (mo["fill"] as? JsonObject)?.takeIf { (it["type"] as? JsonPrimitive)?.content == "solid" }?.get("color")
+                        val under = (mo["style"] as JsonPrimitive).content == "UNDERLINE"
+                        formats += JsonObject(buildMap {
+                            put("id", mo["id"] ?: JsonPrimitive("f"))
+                            put("start", mo["start"] ?: JsonPrimitive(0))
+                            put("end", mo["end"] ?: JsonPrimitive(0))
+                            put("underline", JsonPrimitive(under))
+                            put("strike", JsonPrimitive(!under))
+                            if (solid != null) put("lineColor", solid)
+                            put("lineThickness", mo["size"] ?: JsonPrimitive(1f))
+                        })
+                    }
+                    else -> marks += JsonObject(mo - "style")
+                }
+            }
+            val newStyle = if (style != null && "highlight" in style) JsonObject(style + ("highlight" to JsonNull)) else style
+            JsonObject(walked + buildMap {
+                if (newStyle != null) put("style", newStyle)
+                put("marks", JsonArray(marks))
+                put("formats", JsonArray(formats))
+            })
         }
     }
     else -> e

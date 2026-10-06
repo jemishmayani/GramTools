@@ -81,6 +81,10 @@ data class TypeStyle(
     val stroke: Border? = null,
     val shadow: Shadow? = null,
     val background: TextBackground? = null,
+    /**
+     * Older whole-text highlight. Projects convert it into a [TextMark] (v12); it remains only so
+     * text styles saved before that still read and draw.
+     */
     val highlight: TextHighlight? = null,
     /** -1..1: bends single-line text along an arc (positive arches upward). 0 is straight. */
     val curve: Float = 0f,
@@ -109,26 +113,23 @@ data class TextNode(
     val autoHeight: Boolean = true,
     /** v9: a template spot whose sample text shows faintly until edited. */
     val placeholder: Boolean = false,
-    /** v11: markers on parts of the text (highlight, underline, strike, box). */
+    /** v11: highlights on parts of the text. */
     val marks: List<TextMark> = emptyList(),
+    /** v12: bold, italic, underline and strike on parts of the text. */
+    val formats: List<TextFormat> = emptyList(),
 ) : Node
 
-/** How a mark shows its words. */
-@Serializable
-enum class MarkStyle { HIGHLIGHT, UNDERLINE, STRIKE, BOX }
-
 /**
- * v11: a marker on part of a text layer: characters [start] until [end] of its text. Any number
- * of marks; they move with their words when the text is edited.
+ * v11/v12: a highlight on part of a text layer: characters [start] until [end]. Any number; they
+ * move with their words when the text is edited.
  */
 @Serializable
 data class TextMark(
     val id: String = newId(),
     val start: Int,
     val end: Int,
-    val style: MarkStyle = MarkStyle.HIGHLIGHT,
     val fill: Fill = Fill.Solid(Color.fromHex("#FFFACC15")),
-    /** Highlight/Box: share of the line's height. Underline/Strike: line thickness (1 = normal). */
+    /** Share of the line's height the highlight covers (from the bottom). */
     val size: Float = 1f,
     val padX: Float = 6f,
     val padY: Float = 0f,
@@ -141,3 +142,24 @@ data class TextMark(
     /** Drawn over the words instead of behind them. */
     val onTop: Boolean = false,
 )
+
+/**
+ * v12: text formatting on characters [start] until [end]: bold, italic, underline, strike, in
+ * any combination. Underline and strike lines can have their own color and thickness.
+ */
+@Serializable
+data class TextFormat(
+    val id: String = newId(),
+    val start: Int,
+    val end: Int,
+    val bold: Boolean = false,
+    val italic: Boolean = false,
+    val underline: Boolean = false,
+    val strike: Boolean = false,
+    /** Underline/strike color; null = the text's own color. */
+    val lineColor: Color? = null,
+    /** Underline/strike thickness, 1 = normal. */
+    val lineThickness: Float = 1f,
+) {
+    val isPlain: Boolean get() = !bold && !italic && !underline && !strike
+}

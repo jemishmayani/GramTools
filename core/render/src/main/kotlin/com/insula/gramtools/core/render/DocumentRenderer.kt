@@ -295,7 +295,8 @@ class DocumentRenderer {
             }
             val innerW = (node.size.width - fixedBox.left - fixedBox.right).coerceAtLeast(1f)
             val inner = node.copy(size = com.insula.gramtools.core.model.Size(innerW, node.size.height), style = style.copy(background = null))
-            val textH = textLayouts.get(inner, typeface).height
+            val innerBold = if (node.formats.any { it.bold }) fonts?.typeface(style.font.copy(weight = (style.font.weight + 300).coerceAtMost(900))) else null
+            val textH = textLayouts.get(inner, typeface, bold = innerBold).height
             val room = node.size.height - fixedBox.top - fixedBox.bottom
             val count = canvas.save()
             canvas.translate(fixedBox.left, fixedBox.top + (room - textH) / 2f)
@@ -303,7 +304,8 @@ class DocumentRenderer {
             canvas.restoreToCount(count)
             return
         }
-        val laid = textLayouts.get(node, typeface)
+        val boldFace = if (node.formats.any { it.bold }) fonts?.typeface(style.font.copy(weight = (style.font.weight + 300).coerceAtMost(900))) else null
+        val laid = textLayouts.get(node, typeface, bold = boldFace)
         val w = node.size.width
         val h = node.size.height
         val tp = laid.paint
@@ -363,66 +365,68 @@ class DocumentRenderer {
             drawLaidOut(canvas, laid, w)
             tp.shader = null
         }
-        if (!laid.curved) drawMarks(canvas, node, laid, opacity, onTop = true)
+        if (!laid.curved) {
+            drawFormatLines(canvas, node, laid, opacity)
+            drawMarks(canvas, node, laid, opacity, onTop = true)
+        }
     }
 
-    /**
-     * Markers on parts of the text: for each line a mark covers, a highlight band, underline,
-     * strike line or outline box around exactly those characters, padded, offset and tilted.
-     */
+    /** Highlights on parts of the text: a band behind (or over) exactly those characters on each line. */
     private fun drawMarks(canvas: Canvas, node: TextNode, laid: LaidOutText, opacity: Float, onTop: Boolean) {
-        val layout = laid.layout
-        val len = node.text.length
-        val size = node.style.size
         for (mark in node.marks) {
             if (mark.onTop != onTop) continue
-            val start = mark.start.coerceIn(0, len)
-            val end = mark.end.coerceIn(0, len)
-            if (end <= start) continue
-            val firstLine = layout.getLineForOffset(start)
-            val lastLine = layout.getLineForOffset(end - 1)
-            for (line in firstLine..lastLine) {
-                val ls = maxOf(start, layout.getLineStart(line))
-                val le = minOf(end, layout.getLineEnd(line))
-                if (le <= ls) continue
-                val a = layout.getPrimaryHorizontal(ls)
-                val b = if (le >= layout.getLineEnd(line)) layout.getLineRight(line) else layout.getPrimaryHorizontal(le)
-                val left = minOf(a, b) - mark.padX + mark.offsetX
-                val right = maxOf(a, b) + mark.padX + mark.offsetX
-                if (right - left <= 0f) continue
-                val top = layout.getLineTop(line).toFloat()
-                val bottom = layout.getLineBottom(line).toFloat()
-                val baseline = layout.getLineBaseline(line).toFloat()
-                val lineH = bottom - top
-                val thin = maxOf(1f, size * 0.07f * mark.size)
-                textRect.set(left, 0f, right, 0f)
-                when (mark.style) {
-                    com.insula.gramtools.core.model.MarkStyle.HIGHLIGHT, com.insula.gramtools.core.model.MarkStyle.BOX -> {
-                        // Sits on the bottom of the line, [size] of its height (a marker swipe at < 1).
-                        val hgt = lineH * mark.size.coerceIn(0.05f, 2f)
-                        textRect.top = bottom - hgt - mark.padY
-                        textRect.bottom = bottom + mark.padY
-                    }
-                    com.insula.gramtools.core.model.MarkStyle.UNDERLINE -> {
-                        textRect.top = baseline + size * 0.1f - mark.padY
-                        textRect.bottom = textRect.top + thin + 2 * mark.padY
-                    }
-                    com.insula.gramtools.core.model.MarkStyle.STRIKE -> {
-                        textRect.top = baseline - size * 0.3f - thin / 2f - mark.padY
-                        textRect.bottom = textRect.top + thin + 2 * mark.padY
-                    }
+            forEachLineSpan(laid, node.text.length, mark.start, mark.end) { l, r, top, bottom, _ ->
+                // Sits on the bottom of the line, [size] of its height (a marker swipe below 1).
+                val hgt = (bottom - top) * mark.size.coerceIn(0.05f, 2f)
+                textRect.set(l - mark.padX + mark.offsetX, bottom - hgt - mark.padY + mark.offsetY, r + mark.padX + mark.offsetX, bottom + mark.padY + mark.offsetY)
+                if (configurePaint(mark.fill, RectF(textRect), opacity * mark.opacity.coerceIn(0f, 1f))) {
+                    val count = canvas.save()
+                    if (mark.angle != 0f) canvas.rotate(mark.angle, textRect.centerX(), textRect.centerY())
+                    canvas.drawRoundRect(textRect, mark.cornerRadius, mark.cornerRadius, paint)
+                    canvas.restoreToCount(count)
                 }
-                textRect.offset(0f, mark.offsetY)
-                if (!configurePaint(mark.fill, RectF(textRect), opacity * mark.opacity.coerceIn(0f, 1f))) continue
-                if (mark.style == com.insula.gramtools.core.model.MarkStyle.BOX) {
-                    paint.style = Paint.Style.STROKE
-                    paint.strokeWidth = thin
-                }
-                val count = canvas.save()
-                if (mark.angle != 0f) canvas.rotate(mark.angle, textRect.centerX(), textRect.centerY())
-                canvas.drawRoundRect(textRect, mark.cornerRadius, mark.cornerRadius, paint)
-                canvas.restoreToCount(count)
             }
+        }
+    }
+
+    /** Underline and strike lines of text formats, in their own color and thickness (over the words). */
+    private fun drawFormatLines(canvas: Canvas, node: TextNode, laid: LaidOutText, opacity: Float) {
+        val size = node.style.size
+        val textColor = when (val f = node.style.fill) {
+            is Fill.Solid -> f.color
+            is Fill.LinearGradient -> f.stops.first().color
+            is Fill.RadialGradient -> f.stops.first().color
+            is Fill.SweepGradient -> f.stops.first().color
+            else -> com.insula.gramtools.core.model.Color.Black
+        }
+        for (f in node.formats) {
+            if (!f.underline && !f.strike) continue
+            val thick = maxOf(1f, size * 0.06f * f.lineThickness)
+            paint.reset()
+            paint.isAntiAlias = true
+            paint.color = (f.lineColor ?: textColor).argb
+            paint.alpha = ((android.graphics.Color.alpha(paint.color)) * opacity).roundToInt()
+            forEachLineSpan(laid, node.text.length, f.start, f.end) { l, r, _, _, baseline ->
+                if (f.underline) canvas.drawRect(l, baseline + size * 0.1f, r, baseline + size * 0.1f + thick, paint)
+                if (f.strike) canvas.drawRect(l, baseline - size * 0.3f - thick / 2f, r, baseline - size * 0.3f + thick / 2f, paint)
+            }
+        }
+    }
+
+    /** For each line that characters [start, end) touch: their left and right edges, line top, bottom and baseline. */
+    private inline fun forEachLineSpan(laid: LaidOutText, len: Int, start: Int, end: Int, block: (Float, Float, Float, Float, Float) -> Unit) {
+        val layout = laid.layout
+        val s = start.coerceIn(0, len)
+        val e = end.coerceIn(0, len)
+        if (e <= s) return
+        for (line in layout.getLineForOffset(s)..layout.getLineForOffset(e - 1)) {
+            val ls = maxOf(s, layout.getLineStart(line))
+            val le = minOf(e, layout.getLineEnd(line))
+            if (le <= ls) continue
+            val a = layout.getPrimaryHorizontal(ls)
+            val b = if (le >= layout.getLineEnd(line)) layout.getLineRight(line) else layout.getPrimaryHorizontal(le)
+            if (b == a) continue
+            block(minOf(a, b), maxOf(a, b), layout.getLineTop(line).toFloat(), layout.getLineBottom(line).toFloat(), layout.getLineBaseline(line).toFloat())
         }
     }
 

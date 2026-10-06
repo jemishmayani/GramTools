@@ -44,23 +44,62 @@ class LaidOutText(val layout: StaticLayout, val paint: TextPaint, val text: Stri
 }
 
 /** Builds and caches text layouts. Rebuilt only when the text, style, width or font changes. */
+/** Bold: the font's heavier weight when there is one, otherwise a synthesized bold. */
+private class BoldSpan(private val heavy: Typeface?) : android.text.style.MetricAffectingSpan() {
+    override fun updateMeasureState(paint: TextPaint) = apply(paint)
+    override fun updateDrawState(paint: TextPaint) = apply(paint)
+    private fun apply(paint: TextPaint) {
+        if (heavy != null) paint.typeface = heavy else paint.isFakeBoldText = true
+    }
+}
+
+/** Italic: a slant (bundled fonts have no italic files). */
+private class ItalicSpan : android.text.style.MetricAffectingSpan() {
+    override fun updateMeasureState(paint: TextPaint) { paint.textSkewX = -0.22f }
+    override fun updateDrawState(paint: TextPaint) { paint.textSkewX = -0.22f }
+}
+
+/** The text with bold and italic applied to their ranges (plain text when there are none). */
+internal fun styled(text: String, formats: List<com.insula.gramtools.core.model.TextFormat>, bold: Typeface?): CharSequence {
+    val relevant = formats.filter { (it.bold || it.italic) && it.end > it.start }
+    if (relevant.isEmpty()) return text
+    val sp = android.text.SpannableString(text)
+    relevant.forEach { f ->
+        val a = f.start.coerceIn(0, text.length)
+        val b = f.end.coerceIn(0, text.length)
+        if (b <= a) return@forEach
+        if (f.bold) sp.setSpan(BoldSpan(bold), a, b, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        if (f.italic) sp.setSpan(ItalicSpan(), a, b, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+    }
+    return sp
+}
+
 class TextLayouts {
     private val cache = object : android.util.LruCache<String, LaidOutText>(64) {}
 
-    fun get(node: TextNode, typeface: Typeface, width: Float = node.size.width): LaidOutText {
+    /** [bold] is the font's heavier weight for bold ranges (null: a synthesized bold). */
+    fun get(node: TextNode, typeface: Typeface, width: Float = node.size.width, bold: Typeface? = null): LaidOutText {
         val w = max(1, width.roundToInt())
         // Colors don't change the layout; leave them out so recoloring never re-lays out.
         val s = node.style
         val key = "${node.text.hashCode()}:${node.text.length}:${s.font}:${s.size}:${s.align}:${s.lineHeight}:" +
-            "${s.letterSpacing}:${s.curve}:$w:${System.identityHashCode(typeface)}"
+            "${s.letterSpacing}:${s.curve}:$w:${System.identityHashCode(typeface)}:${System.identityHashCode(bold)}:" +
+            node.formats.filter { it.bold || it.italic }.joinToString(",") { "${it.start}-${it.end}${if (it.bold) "b" else ""}${if (it.italic) "i" else ""}" }
         cache.get(key)?.let { return it }
-        val made = build(node.text, s, typeface, w)
+        val made = build(node.text, s, typeface, w, node.formats, bold)
         cache.put(key, made)
         return made
     }
 
     companion object {
-        fun build(text: String, style: TypeStyle, typeface: Typeface, width: Int): LaidOutText {
+        fun build(
+            text: String,
+            style: TypeStyle,
+            typeface: Typeface,
+            width: Int,
+            formats: List<com.insula.gramtools.core.model.TextFormat> = emptyList(),
+            bold: Typeface? = null,
+        ): LaidOutText {
             val paint = TextPaint(TextPaint.ANTI_ALIAS_FLAG).apply {
                 this.typeface = typeface
                 textSize = style.size
@@ -74,7 +113,7 @@ class TextLayouts {
             }
             // Line height is a multiple of the size, whatever the font's own spacing.
             val add = style.size * style.lineHeight - paint.fontSpacing
-            val builder = StaticLayout.Builder.obtain(text, 0, text.length, paint, width)
+            val builder = StaticLayout.Builder.obtain(styled(text, formats, bold), 0, text.length, paint, width)
                 .setAlignment(align)
                 .setIncludePad(false)
                 .setLineSpacing(add, 1f)
@@ -95,6 +134,7 @@ class TextMeasurer(private val fonts: TypefaceSource?) {
 
     fun height(node: TextNode, width: Float = node.size.width): Float {
         val typeface = fonts?.typeface(node.style.font) ?: Typeface.DEFAULT
-        return layouts.get(node, typeface, width).height.coerceAtLeast(1f)
+        val bold = if (node.formats.any { it.bold }) fonts?.typeface(node.style.font.copy(weight = (node.style.font.weight + 300).coerceAtMost(900))) else null
+        return layouts.get(node, typeface, width, bold).height.coerceAtLeast(1f)
     }
 }

@@ -43,7 +43,16 @@ object TextEdits {
     fun setText(id: String, text: String, measure: TextHeight) = Command { p ->
         // Typing real words replaces sample (placeholder) text.
         p.updateNode(id) { n ->
-            (n as? TextNode)?.let { remeasured(it.copy(text = text, placeholder = false, marks = marksAfterEdit(it.marks, it.text, text)), measure) } ?: n
+            (n as? TextNode)?.let {
+                remeasured(
+                    it.copy(
+                        text = text, placeholder = false,
+                        marks = marksAfterEdit(it.marks, it.text, text),
+                        formats = rangesAfterEdit(it.formats, it.text, text, { f -> f.start to f.end }) { f, a, b -> f.copy(start = a, end = b) },
+                    ),
+                    measure,
+                )
+            } ?: n
         }
     }
 
@@ -51,8 +60,12 @@ object TextEdits {
      * Keeps marks on their words when the text changes: positions before the edit stay, positions
      * after it shift by the change, and a mark left with no characters is dropped.
      */
-    fun marksAfterEdit(marks: List<com.insula.gramtools.core.model.TextMark>, old: String, new: String): List<com.insula.gramtools.core.model.TextMark> {
-        if (marks.isEmpty() || old == new) return marks
+    fun marksAfterEdit(marks: List<com.insula.gramtools.core.model.TextMark>, old: String, new: String): List<com.insula.gramtools.core.model.TextMark> =
+        rangesAfterEdit(marks, old, new, { it.start to it.end }) { m, a, b -> m.copy(start = a, end = b) }
+
+    /** [marksAfterEdit] for any kind of character range. */
+    fun <T> rangesAfterEdit(items: List<T>, old: String, new: String, range: (T) -> Pair<Int, Int>, with: (T, Int, Int) -> T): List<T> {
+        if (items.isEmpty() || old == new) return items
         var prefix = 0
         val maxPrefix = minOf(old.length, new.length)
         while (prefix < maxPrefix && old[prefix] == new[prefix]) prefix++
@@ -65,11 +78,83 @@ object TextEdits {
             i >= old.length - suffix -> i + delta
             else -> editEnd // inside the changed part: to its end
         }
-        return marks.mapNotNull { m ->
-            val s = map(m.start).coerceIn(0, new.length)
-            val e = map(m.end).coerceIn(0, new.length)
-            if (e > s) m.copy(start = s, end = e) else null
+        return items.mapNotNull { m ->
+            val (start, end) = range(m)
+            val s = map(start).coerceIn(0, new.length)
+            val e = map(end).coerceIn(0, new.length)
+            if (e > s) with(m, s, e) else null
         }
+    }
+
+    enum class FormatKind { BOLD, ITALIC, UNDERLINE, STRIKE }
+
+    /**
+     * Turns [kind] on for characters [start, end), or off if all of them already have it. Other
+     * formatting is kept; the result is merged back into as few ranges as possible.
+     */
+    fun toggleFormat(id: String, start: Int, end: Int, kind: FormatKind) = Command { p ->
+        p.updateNode(id) { n ->
+            val t = n as? TextNode ?: return@updateNode n
+            val chars = perChar(t)
+            val a = start.coerceIn(0, chars.size)
+            val b = end.coerceIn(0, chars.size)
+            if (b <= a) return@updateNode n
+            fun has(f: com.insula.gramtools.core.model.TextFormat) = when (kind) {
+                FormatKind.BOLD -> f.bold
+                FormatKind.ITALIC -> f.italic
+                FormatKind.UNDERLINE -> f.underline
+                FormatKind.STRIKE -> f.strike
+            }
+            val on = !(a until b).all { has(chars[it]) }
+            for (i in a until b) {
+                chars[i] = when (kind) {
+                    FormatKind.BOLD -> chars[i].copy(bold = on)
+                    FormatKind.ITALIC -> chars[i].copy(italic = on)
+                    FormatKind.UNDERLINE -> chars[i].copy(underline = on)
+                    FormatKind.STRIKE -> chars[i].copy(strike = on)
+                }
+            }
+            t.copy(formats = merged(chars, t.formats))
+        }
+    }
+
+    /** Underline/strike color (null = the text's color) and thickness for characters [start, end). */
+    fun setFormatLine(id: String, start: Int, end: Int, color: com.insula.gramtools.core.model.Color?, thickness: Float) = Command { p ->
+        p.updateNode(id) { n ->
+            val t = n as? TextNode ?: return@updateNode n
+            val chars = perChar(t)
+            for (i in start.coerceIn(0, chars.size) until end.coerceIn(0, chars.size)) chars[i] = chars[i].copy(lineColor = color, lineThickness = thickness)
+            t.copy(formats = merged(chars, t.formats))
+        }
+    }
+
+    /** One format value per character (later ranges win where they overlap). */
+    private fun perChar(t: TextNode): MutableList<com.insula.gramtools.core.model.TextFormat> {
+        val plain = com.insula.gramtools.core.model.TextFormat(id = "", start = 0, end = 0)
+        val chars = MutableList(t.text.length) { plain }
+        t.formats.forEach { f ->
+            for (i in f.start.coerceIn(0, chars.size) until f.end.coerceIn(0, chars.size)) chars[i] = f.copy(id = "", start = 0, end = 0)
+        }
+        return chars
+    }
+
+    /** Runs of identical formatting back into ranges, keeping ids where a range survives. */
+    private fun merged(
+        chars: List<com.insula.gramtools.core.model.TextFormat>,
+        old: List<com.insula.gramtools.core.model.TextFormat>,
+    ): List<com.insula.gramtools.core.model.TextFormat> {
+        val out = mutableListOf<com.insula.gramtools.core.model.TextFormat>()
+        var i = 0
+        while (i < chars.size) {
+            var j = i + 1
+            while (j < chars.size && chars[j] == chars[i]) j++
+            if (!chars[i].isPlain) {
+                val keep = old.firstOrNull { it.start == i && it.end == j }?.id ?: com.insula.gramtools.core.model.newId()
+                out += chars[i].copy(id = keep, start = i, end = j)
+            }
+            i = j
+        }
+        return out
     }
 
     fun addMark(id: String, mark: com.insula.gramtools.core.model.TextMark) = Command { p ->

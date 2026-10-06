@@ -26,6 +26,10 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.border
+import androidx.compose.foundation.background
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.ui.focus.FocusRequester
@@ -48,7 +52,6 @@ import com.insula.gramtools.core.model.Project
 import com.insula.gramtools.core.model.Shadow
 import com.insula.gramtools.core.model.TextAlign
 import com.insula.gramtools.core.model.TextBackground
-import com.insula.gramtools.core.model.TextHighlight
 import com.insula.gramtools.core.model.TextNode
 import com.insula.gramtools.core.model.TypeStyle
 import com.insula.gramtools.core.model.Vec2
@@ -234,20 +237,6 @@ fun TextBackgroundPanel(project: Project, ids: List<String>, store: EditorStore,
     )
 }
 
-@Composable
-fun TextHighlightPanel(project: Project, ids: List<String>, store: EditorStore, measure: TextHeight) = PanelSurface {
-    val style = project.textStyleOf(ids) ?: return@PanelSurface
-    val s = TextStyler(store, ids, measure, "Text highlight")
-    val hl = style.highlight ?: TextHighlight(Color.fromHex("#FFFACC15"))
-    RemoveRow("Line highlight", style.highlight != null) { s.set { it.copy(highlight = null) } }
-    SliderRow("Padding", hl.padding, 0f..40f, { "${it.roundToInt()}" }, { v -> s.drag { it.copy(highlight = hl.copy(padding = v)) } }, s::finish)
-    FillEditor(
-        fill = hl.paint,
-        onDrag = { f -> s.drag { it.copy(highlight = hl.withPaint(f)) } },
-        onDragEnd = s::finish,
-        onSet = { f -> s.set { it.copy(highlight = hl.withPaint(f)) } },
-    )
-}
 
 @Composable
 fun TextCurvePanel(project: Project, ids: List<String>, store: EditorStore, measure: TextHeight) = PanelSurface {
@@ -263,32 +252,32 @@ fun TextCurvePanel(project: Project, ids: List<String>, store: EditorStore, meas
 }
 
 /**
- * Marker: highlight, underline, strike or box exactly the words you choose, as many marks as you
- * like, each with its own color, size, padding, offset, corners, tilt and opacity.
+ * Highlight: as many highlights as you like, each on exactly the words you choose (or the whole
+ * text), with color, size, padding, shift, rounded corners, tilt, opacity and in front/behind.
  */
 @Composable
-fun MarkerPanel(project: Project, id: String, store: EditorStore) = PanelSurface {
+fun HighlightPanel(project: Project, id: String, store: EditorStore) = PanelSurface {
     val node = project.findNode(id) as? TextNode ?: return@PanelSurface
     var field by remember(id) { mutableStateOf(TextFieldValue(node.text)) }
     if (field.text != node.text) field = TextFieldValue(node.text)
     var openId by rememberSaveable(id) { mutableStateOf(node.marks.lastOrNull()?.id) }
-    val live = LiveEdit(store, "Marker")
+    val live = LiveEdit(store, "Highlight")
     val sel = field.selection
     val hasSelection = sel.min < sel.max
     fun update(markId: String, change: (com.insula.gramtools.core.model.TextMark) -> com.insula.gramtools.core.model.TextMark) =
         live.update(TextEdits.updateMark(id, markId, change))
     fun set(markId: String, change: (com.insula.gramtools.core.model.TextMark) -> com.insula.gramtools.core.model.TextMark) =
-        store.dispatch("Marker", TextEdits.updateMark(id, markId, change))
+        store.dispatch("Highlight", TextEdits.updateMark(id, markId, change))
+    fun add(start: Int, end: Int) {
+        val mark = com.insula.gramtools.core.model.TextMark(start = start, end = end)
+        store.dispatch("Highlight", TextEdits.addMark(id, mark))
+        openId = mark.id
+    }
 
-    Text("Select the words to mark", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-    OutlinedTextField(value = field, onValueChange = { field = it.copy(text = node.text) }, readOnly = true, maxLines = 4, modifier = Modifier.fillMaxWidth())
+    SelectableText(field) { field = it.copy(text = node.text) }
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        androidx.compose.material3.Button(enabled = hasSelection, onClick = {
-            val mark = com.insula.gramtools.core.model.TextMark(start = sel.min, end = sel.max)
-            store.dispatch("Marker", TextEdits.addMark(id, mark))
-            openId = mark.id
-        }) { Text("Mark selected words") }
-        if (!hasSelection) Text("Long-press a word to select", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        androidx.compose.material3.Button(enabled = hasSelection, onClick = { add(sel.min, sel.max) }) { Text("Highlight selection") }
+        androidx.compose.material3.OutlinedButton(onClick = { add(0, node.text.length) }) { Text("Whole text") }
     }
     if (node.marks.isNotEmpty()) {
         Row(Modifier.horizontalScroll(rememberScrollState()).padding(vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -299,27 +288,77 @@ fun MarkerPanel(project: Project, id: String, store: EditorStore) = PanelSurface
         }
     }
     val mark = node.marks.firstOrNull { it.id == openId } ?: return@PanelSurface
-    val styles = com.insula.gramtools.core.model.MarkStyle.entries
-    com.insula.gramtools.core.ui.SegmentedToggle(
-        listOf("Highlight", "Underline", "Strike", "Box"),
-        selected = styles.indexOf(mark.style),
-        onSelect = { i -> set(mark.id) { it.copy(style = styles[i]) } },
-    )
     FillEditor(mark.fill, onDrag = { f -> update(mark.id) { it.copy(fill = f) } }, onDragEnd = live::finish, onSet = { f -> set(mark.id) { it.copy(fill = f) } })
-    SliderRow("Size", mark.size, 0.1f..2f, { "${(it * 100).roundToInt()}%" }, { v -> update(mark.id) { it.copy(size = v) } }, live::finish, default = 1f)
+    SliderRow("Height", mark.size, 0.1f..2f, { "${(it * 100).roundToInt()}%" }, { v -> update(mark.id) { it.copy(size = v) } }, live::finish, default = 1f)
+    SliderRow("Corners", mark.cornerRadius, 0f..80f, { "${it.roundToInt()}" }, { v -> update(mark.id) { it.copy(cornerRadius = v) } }, live::finish, default = 6f)
     SliderRow("Pad L/R", mark.padX, 0f..80f, { "${it.roundToInt()}" }, { v -> update(mark.id) { it.copy(padX = v) } }, live::finish, default = 6f)
     SliderRow("Pad T/B", mark.padY, 0f..60f, { "${it.roundToInt()}" }, { v -> update(mark.id) { it.copy(padY = v) } }, live::finish)
     SliderRow("Shift X", mark.offsetX, -80f..80f, { "${it.roundToInt()}" }, { v -> update(mark.id) { it.copy(offsetX = v) } }, live::finish)
     SliderRow("Shift Y", mark.offsetY, -80f..80f, { "${it.roundToInt()}" }, { v -> update(mark.id) { it.copy(offsetY = v) } }, live::finish)
-    SliderRow("Corners", mark.cornerRadius, 0f..60f, { "${it.roundToInt()}" }, { v -> update(mark.id) { it.copy(cornerRadius = v) } }, live::finish, default = 6f)
     AngleRow("Tilt", mark.angle, { v -> update(mark.id) { it.copy(angle = v) } }, live::finish, range = -30f..30f)
     SliderRow("Opacity", mark.opacity, 0f..1f, { "${(it * 100).roundToInt()}%" }, { v -> update(mark.id) { it.copy(opacity = v) } }, live::finish, default = 1f)
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Text("On top of the words", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+        Text("In front of the words", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
         androidx.compose.material3.Switch(checked = mark.onTop, onCheckedChange = { on -> set(mark.id) { it.copy(onTop = on) } })
     }
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         TextButton(enabled = hasSelection, onClick = { set(mark.id) { it.copy(start = sel.min, end = sel.max) } }) { Text("Move to selection") }
-        TextButton(onClick = { store.dispatch("Marker", TextEdits.removeMark(id, mark.id)); openId = node.marks.firstOrNull { it.id != mark.id }?.id }) { Text("Remove mark") }
+        TextButton(onClick = { store.dispatch("Highlight", TextEdits.removeMark(id, mark.id)); openId = node.marks.firstOrNull { it.id != mark.id }?.id }) { Text("Remove") }
     }
+}
+
+/**
+ * Format: bold, italic, underline and strikethrough, in any combination, on the selected words
+ * (or the whole text when nothing is selected). Underline and strike can get their own color and thickness.
+ */
+@Composable
+fun FormatPanel(project: Project, id: String, store: EditorStore) = PanelSurface {
+    val node = project.findNode(id) as? TextNode ?: return@PanelSurface
+    var field by remember(id) { mutableStateOf(TextFieldValue(node.text)) }
+    if (field.text != node.text) field = TextFieldValue(node.text)
+    val sel = field.selection
+    val (a, b) = if (sel.min < sel.max) sel.min to sel.max else 0 to node.text.length
+    fun covered(test: (com.insula.gramtools.core.model.TextFormat) -> Boolean): Boolean =
+        b > a && (a until b).all { i -> node.formats.any { f -> i >= f.start && i < f.end && test(f) } }
+    SelectableText(field) { field = it.copy(text = node.text) }
+    Text(
+        if (sel.min < sel.max) "Applies to the selected words" else "Applies to the whole text (select words to format just them)",
+        style = MaterialTheme.typography.labelSmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+    IconRow {
+        listOf(
+            Triple(TextEdits.FormatKind.BOLD, UiR.drawable.gt_format_bold, "Bold") to covered { it.bold },
+            Triple(TextEdits.FormatKind.ITALIC, UiR.drawable.gt_format_italic, "Italic") to covered { it.italic },
+            Triple(TextEdits.FormatKind.UNDERLINE, UiR.drawable.gt_format_underlined, "Underline") to covered { it.underline },
+            Triple(TextEdits.FormatKind.STRIKE, UiR.drawable.gt_format_strikethrough, "Strike") to covered { it.strike },
+        ).forEach { (spec, on) ->
+            val (kind, icon, label) = spec
+            GtToggleButton(icon, label, on) { store.dispatch(label, TextEdits.toggleFormat(id, a, b, kind)) }
+        }
+    }
+    // Line color and thickness when the words are underlined or struck through.
+    val lined = node.formats.firstOrNull { (it.underline || it.strike) && it.start < b && it.end > a } ?: return@PanelSurface
+    val live = LiveEdit(store, "Line")
+    Text("Line", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 6.dp))
+    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+        FilterChip(selected = lined.lineColor == null, onClick = { store.dispatch("Line", TextEdits.setFormatLine(id, a, b, null, lined.lineThickness)) }, label = { Text("Text color") })
+        (com.insula.gramtools.core.ui.LocalBrandSwatches.current.map { (it.fill as? com.insula.gramtools.core.model.Fill.Solid)?.color }.filterNotNull() +
+            listOf("#FF141418", "#FFFFFFFF", "#FFE11D48", "#FF2F6BFF", "#FFFACC15", "#FF22C55E").map { Color.fromHex(it) }).distinct().forEach { c ->
+            androidx.compose.foundation.layout.Box(
+                Modifier.size(28.dp).clip(androidx.compose.foundation.shape.CircleShape).background(androidx.compose.ui.graphics.Color(c.argb))
+                    .border(if (lined.lineColor == c) 3.dp else 1.dp, if (lined.lineColor == c) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.outlineVariant, androidx.compose.foundation.shape.CircleShape)
+                    .clickable { store.dispatch("Line", TextEdits.setFormatLine(id, a, b, c, lined.lineThickness)) },
+            )
+        }
+    }
+    SliderRow("Thickness", lined.lineThickness, 0.3f..4f, { "%.1f×".format(it) },
+        { v -> live.update(TextEdits.setFormatLine(id, a, b, lined.lineColor, v)) }, live::finish, default = 1f)
+}
+
+/** The layer's words, read-only, for picking which ones a tool applies to (long-press to select). */
+@Composable
+private fun SelectableText(value: TextFieldValue, onChange: (TextFieldValue) -> Unit) {
+    Text("Long-press to select words", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    OutlinedTextField(value = value, onValueChange = onChange, readOnly = true, maxLines = 4, modifier = Modifier.fillMaxWidth())
 }
