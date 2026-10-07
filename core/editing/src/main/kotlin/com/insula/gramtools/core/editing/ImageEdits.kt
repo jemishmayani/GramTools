@@ -97,6 +97,28 @@ object CropMath {
         sized.updateNode(id) { keepPhotoScale(start, after, 0, 0) }
     }
 
+    /**
+     * Makes the frame square (side = its shorter side), centered where it was, keeping the photo's
+     * scale: the shape then sits exactly on the frame and its handles. Used for 1:1 shapes.
+     */
+    fun squareFrame(node: ImageNode): ImageNode {
+        val w = node.size.width
+        val h = node.size.height
+        if (w == h) return node
+        val side = min(w, h)
+        val sized = keepPhotoScale(node, node.copy(size = Size(side, side)), 0, 0)
+        val t = node.transform
+        // Keep the center still: the pivot sits at a fraction of the box, which shrank.
+        val sx = (0.5f - t.pivot.x) * (w - side)
+        val sy = (0.5f - t.pivot.y) * (h - side)
+        val s = t.scale.value
+        val shift = com.insula.gramtools.core.editing.geometry.Affine.rotateDegrees(t.rotation.value.toDouble())
+            .mapVector(com.insula.gramtools.core.model.Vec2(sx * s.x, sy * s.y))
+        return sized.copy(transform = t.copy(position = t.position.copy(
+            value = com.insula.gramtools.core.model.Vec2(t.position.value.x + shift.x, t.position.value.y + shift.y),
+        )))
+    }
+
     /** Smallest crop, as a fraction of the photo, so a frame never collapses. */
     const val MIN_CROP = 0.02f
 

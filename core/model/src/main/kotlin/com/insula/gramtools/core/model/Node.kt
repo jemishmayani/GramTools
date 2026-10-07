@@ -91,27 +91,53 @@ data class ShapeNode(
 @Serializable
 enum class ShapeType { RECT, ELLIPSE, ARROW }
 
-/** An arrow end. */
+/** The shape at an arrow end. Each points along the line, its tip at the end of the path. */
 @Serializable
-enum class ArrowHead { NONE, TRIANGLE, OPEN, CIRCLE, SQUARE, DIAMOND, BAR }
+enum class ArrowHead { NONE, TRIANGLE, STEALTH, OPEN, CIRCLE, SQUARE, DIAMOND, BAR, STAR, HEART }
 
 /** How a line is drawn. */
 @Serializable
 enum class LineStyle { SOLID, DASHED, DOTTED }
 
+/** v15: one arrow end, styled like a small shape of its own. */
+@Serializable
+data class HeadStyle(
+    val shape: ArrowHead = ArrowHead.TRIANGLE,
+    /** Length as a multiple of the line thickness. */
+    val size: Float = 3.5f,
+    /** Proportion: below 1 narrower, above 1 wider. */
+    val width: Float = 1f,
+    /** Own color or gradient; null = same as the line. */
+    val fill: Fill? = null,
+    /** Outline only, instead of filled. */
+    val hollow: Boolean = false,
+    /** Extra turn in degrees, on top of following the line. */
+    val angle: Float = 0f,
+)
+
 /** v14: an arrow's heads, path and line. Sizes are in artboard pixels unless noted. */
 @Serializable
 data class ArrowStyle(
-    val startHead: ArrowHead = ArrowHead.NONE,
-    val endHead: ArrowHead = ArrowHead.TRIANGLE,
-    /** -1..1: how far the path bends (0 = straight), up or down. */
+    /** v15: the heads are shapes with their own size, proportion, color, outline and turn. */
+    val start: HeadStyle = HeadStyle(ArrowHead.NONE),
+    val end: HeadStyle = HeadStyle(ArrowHead.TRIANGLE),
+    /** -1..1: how far a straight arrow bends (0 = straight), up or down. */
     val curve: Float = 0f,
     val thickness: Float = 10f,
-    /** Head size as a multiple of the line thickness. */
-    val headSize: Float = 3.5f,
     val line: LineStyle = LineStyle.SOLID,
     val roundEnds: Boolean = true,
-)
+    /** v15: follow [points] (a drawn path) instead of the straight or bent line. */
+    val custom: Boolean = false,
+    /** v15: the drawn path, as 0..1 fractions of the box, start to end. */
+    val points: List<Vec2> = emptyList(),
+    /** v15: 0 = sharp corners at every point, 1 = smooth flowing curves. */
+    val smoothness: Float = 0.6f,
+    /** v15: dash length and gap for dashed/dotted lines, as multiples of the thickness. */
+    val dash: Float = 3f,
+    val gap: Float = 2f,
+) {
+    val usesPath: Boolean get() = custom && points.size >= 2
+}
 
 /** A photo layer. The stored photo is never changed; crop, flip, mask and effects apply when drawing. */
 @Serializable

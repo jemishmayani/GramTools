@@ -45,4 +45,14 @@ class FrameResizeTest {
         assertClose(800f, photoScale(n).first)
         assertClose(0.75f, n.crop.right) // the right edge stays on the same part
     }
+
+    @Test
+    fun oneToOneShapeSquaresTheFrameAroundItsCenterWithoutStretching() {
+        val n = CropMath.squareFrame(photo)
+        assertEquals(Size(300f, 300f), n.size)
+        assertClose(800f, photoScale(n).first) // same scale both ways: not stretched
+        assertClose(300f, photoScale(n).second)
+        assertClose(0.5f, (n.crop.left + n.crop.right) / 2f, 0.001f) // same middle of the photo
+        assertEquals(Vec2(500f, 500f), n.transform.position.value) // center pivot: stays put
+    }
 }

@@ -74,6 +74,8 @@ class ProjectMigrator(
                 12 to Migration { splitFormatLines(it) as JsonObject },
                 // v14 adds the Arrow shape (shapes get an optional arrow style).
                 13 to Migration { it },
+                // v15: arrow heads become shapes of their own (size per end); arrows can follow a drawn path.
+                14 to Migration { arrowHeadsAsShapes(it) as JsonObject },
             ),
         )
     }
@@ -174,6 +176,27 @@ internal fun splitFormatLines(e: JsonElement): JsonElement = when (e) {
                 if (thick != null) { put("underlineThickness", thick); put("strikeThickness", thick) }
             })
         })))
+    }
+    else -> e
+}
+
+/** v14 → v15: an arrow's startHead/endHead/headSize become start/end head styles. */
+internal fun arrowHeadsAsShapes(e: JsonElement): JsonElement = when (e) {
+    is JsonArray -> JsonArray(e.map(::arrowHeadsAsShapes))
+    is JsonObject -> {
+        val walked = JsonObject(e.mapValues { (_, v) -> arrowHeadsAsShapes(v) })
+        val arrow = walked["arrow"] as? JsonObject
+        if (arrow == null) walked else {
+            val size = arrow["headSize"] ?: JsonPrimitive(3.5f)
+            fun head(key: String, default: String) = JsonObject(mapOf(
+                "shape" to (arrow[key] ?: JsonPrimitive(default)),
+                "size" to size,
+            ))
+            JsonObject(walked + ("arrow" to JsonObject(
+                arrow - "startHead" - "endHead" - "headSize" +
+                    mapOf("start" to head("startHead", "NONE"), "end" to head("endHead", "TRIANGLE")),
+            )))
+        }
     }
     else -> e
 }

@@ -23,6 +23,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -46,7 +47,6 @@ import com.insula.gramtools.core.editing.Command
 import com.insula.gramtools.core.editing.EditorStore
 import com.insula.gramtools.core.editing.Edits
 import com.insula.gramtools.core.editing.geometry.findNode
-import com.insula.gramtools.core.editing.geometry.updateNode
 import com.insula.gramtools.core.model.Color
 import com.insula.gramtools.core.model.Fill
 import com.insula.gramtools.core.model.GradientStop
@@ -299,12 +299,14 @@ fun MaskPanel(project: Project, ids: List<String>, store: EditorStore) = PanelSu
             }
         }
     }
-    // 1:1 draws the shape perfectly proportioned (largest square in the frame, centered) for a true
-    // circle or an even star. It never changes the frame, the crop or where the photo sits.
+    // 1:1 makes the frame square (centered, photo kept at its scale, never stretched) and keeps it
+    // square while resizing, so a circle stays a true circle and the handles hug the shape.
     com.insula.gramtools.core.ui.SegmentedToggle(
         listOf("Fit the frame", "1:1 shape"),
         selected = if (img.maskSquare) 1 else 0,
-        onSelect = { i -> set { it.copy(maskSquare = i == 1) } },
+        onSelect = { i ->
+            set { if (i == 1) com.insula.gramtools.core.editing.CropMath.squareFrame(it).copy(maskSquare = true) else it.copy(maskSquare = false) }
+        },
         modifier = Modifier.padding(vertical = 6.dp),
     )
     when (img.mask) {
@@ -580,55 +582,159 @@ fun PhotoBackgroundPanel(project: Project, ids: List<String>, store: EditorStore
     }
 }
 
-/** Arrow: start and end heads, straight or curved path, thickness, head size, line style, round ends. */
+/**
+ * Arrow: the path (straight, bent or drawn by hand with smoothness and draggable points), each end
+ * as a small shape of its own (shape, size, proportion, turn, outline, own color), and the line.
+ */
 @Composable
-fun ArrowPanel(project: Project, ids: List<String>, store: EditorStore) = PanelSurface {
+fun ArrowPanel(project: Project, ids: List<String>, store: EditorStore, vm: EditorViewModel) = PanelSurface {
     val node = ids.firstNotNullOfOrNull { project.findNode(it) as? com.insula.gramtools.core.model.ShapeNode } ?: return@PanelSurface
     val a = node.arrow ?: com.insula.gramtools.core.model.ArrowStyle()
     val live = LiveEdit(store, "Arrow")
-    fun cmd(change: (com.insula.gramtools.core.model.ArrowStyle) -> com.insula.gramtools.core.model.ArrowStyle) = com.insula.gramtools.core.editing.Command { p ->
-        ids.fold(p) { acc, id ->
-            acc.updateNode(id) { n ->
-                (n as? com.insula.gramtools.core.model.ShapeNode)?.let { it.copy(arrow = change(it.arrow ?: com.insula.gramtools.core.model.ArrowStyle())) } ?: n
-            }
-        }
-    }
+    val drawing by vm.drawingArrow.collectAsState()
+    fun cmd(change: (com.insula.gramtools.core.model.ArrowStyle) -> com.insula.gramtools.core.model.ArrowStyle) =
+        com.insula.gramtools.core.editing.ArrowEdits.update(ids, change)
     fun set(change: (com.insula.gramtools.core.model.ArrowStyle) -> com.insula.gramtools.core.model.ArrowStyle) = store.dispatch("Arrow", cmd(change))
-    val heads = com.insula.gramtools.core.model.ArrowHead.entries
-    val headNames = listOf("None", "Triangle", "Open", "Circle", "Square", "Diamond", "Bar")
-    listOf("Start" to a.startHead, "End" to a.endHead).forEach { (title, current) ->
-        Text(title, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Row(Modifier.horizontalScroll(rememberScrollState()).padding(vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            heads.forEachIndexed { i, h ->
-                FilterChip(
-                    selected = current == h,
-                    onClick = { set { if (title == "Start") it.copy(startHead = h) else it.copy(endHead = h) } },
-                    label = { Text(headNames[i]) },
+
+    // --- Path ---
+    SectionLabel("Path")
+    val pathMode = when { a.custom -> 2; a.curve != 0f -> 1; else -> 0 }
+    com.insula.gramtools.core.ui.SegmentedToggle(
+        listOf("Straight", "Curved", "Drawn"),
+        selected = pathMode,
+        onSelect = { i ->
+            when (i) {
+                0 -> set { it.copy(custom = false, curve = 0f) }
+                1 -> set { it.copy(custom = false, curve = if (it.curve == 0f) 0.5f else it.curve) }
+                else -> {
+                    val firstTime = a.points.size < 2
+                    set { com.insula.gramtools.core.editing.ArrowEdits.customPath(it) }
+                    if (firstTime && ids.size == 1) vm.startDrawingArrow(ids.single())
+                }
+            }
+        },
+    )
+    when (pathMode) {
+        1 -> SliderRow("Bend", a.curve, -1f..1f, { "${(it * 100).roundToInt()}" }, { v -> live.update(cmd { it.copy(curve = if (v == 0f) 0.01f else v) }) }, live::finish, default = 0.5f)
+        2 -> {
+            if (drawing != null) {
+                Surface(color = MaterialTheme.colorScheme.primaryContainer, shape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
+                    Row(Modifier.padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            "Draw the path on the canvas with one finger, starting where the arrow begins.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                            modifier = Modifier.weight(1f),
+                        )
+                        androidx.compose.material3.TextButton(onClick = vm::stopDrawingArrow) { Text("Cancel") }
+                    }
+                }
+            } else {
+                Row(Modifier.horizontalScroll(rememberScrollState()).padding(vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    androidx.compose.material3.FilledTonalButton(onClick = { if (ids.size == 1) vm.startDrawingArrow(ids.single()) }) { Text("Draw new path") }
+                    androidx.compose.material3.OutlinedButton(
+                        onClick = { set { com.insula.gramtools.core.editing.ArrowEdits.morePoints(it) } },
+                        enabled = a.points.size * 2 - 1 <= com.insula.gramtools.core.editing.ArrowEdits.MAX_POINTS,
+                    ) { Text("More points") }
+                    androidx.compose.material3.OutlinedButton(
+                        onClick = { set { com.insula.gramtools.core.editing.ArrowEdits.fewerPoints(it, node.size.width, node.size.height) } },
+                        enabled = a.points.size > 2,
+                    ) { Text("Fewer points") }
+                }
+                Text(
+                    "${a.points.size} points. Drag the dots on the canvas to reshape the path.",
+                    style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
+            SliderRow("Smoothness", a.smoothness * 100f, 0f..100f, { "${it.roundToInt()}" },
+                { v -> live.update(cmd { it.copy(smoothness = v / 100f) }) }, live::finish, default = 60f)
         }
     }
-    androidx.compose.material3.OutlinedButton(onClick = { set { it.copy(startHead = it.endHead, endHead = it.startHead) } }) { Text("Swap ends") }
-    Text("Path", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 6.dp))
-    com.insula.gramtools.core.ui.SegmentedToggle(
-        listOf("Straight", "Curved"),
-        selected = if (a.curve == 0f) 0 else 1,
-        onSelect = { i -> set { it.copy(curve = if (i == 0) 0f else if (it.curve == 0f) 0.5f else it.curve) } },
+
+    // --- Ends: each head is a shape of its own ---
+    SectionLabel("Ends")
+    var editingEnd by rememberSaveable { mutableIntStateOf(1) } // 0 = start, 1 = end
+    com.insula.gramtools.core.ui.SegmentedToggle(listOf("Start", "End"), selected = editingEnd, onSelect = { editingEnd = it })
+    val head = if (editingEnd == 0) a.start else a.end
+    fun withHead(style: com.insula.gramtools.core.model.ArrowStyle, h: com.insula.gramtools.core.model.HeadStyle) =
+        if (editingEnd == 0) style.copy(start = h) else style.copy(end = h)
+    fun headOf(style: com.insula.gramtools.core.model.ArrowStyle) = if (editingEnd == 0) style.start else style.end
+    fun setHead(change: (com.insula.gramtools.core.model.HeadStyle) -> com.insula.gramtools.core.model.HeadStyle) = set { withHead(it, change(headOf(it))) }
+    fun dragHead(change: (com.insula.gramtools.core.model.HeadStyle) -> com.insula.gramtools.core.model.HeadStyle) = live.update(cmd { withHead(it, change(headOf(it))) })
+    val shapes = com.insula.gramtools.core.model.ArrowHead.entries
+    val shapeNames = mapOf(
+        com.insula.gramtools.core.model.ArrowHead.NONE to "None",
+        com.insula.gramtools.core.model.ArrowHead.TRIANGLE to "Triangle",
+        com.insula.gramtools.core.model.ArrowHead.STEALTH to "Notched",
+        com.insula.gramtools.core.model.ArrowHead.OPEN to "Open",
+        com.insula.gramtools.core.model.ArrowHead.CIRCLE to "Circle",
+        com.insula.gramtools.core.model.ArrowHead.SQUARE to "Square",
+        com.insula.gramtools.core.model.ArrowHead.DIAMOND to "Diamond",
+        com.insula.gramtools.core.model.ArrowHead.BAR to "Bar",
+        com.insula.gramtools.core.model.ArrowHead.STAR to "Star",
+        com.insula.gramtools.core.model.ArrowHead.HEART to "Heart",
     )
-    if (a.curve != 0f) {
-        SliderRow("Bend", a.curve, -1f..1f, { "${(it * 100).roundToInt()}" }, { v -> live.update(cmd { it.copy(curve = if (v == 0f) 0.01f else v) }) }, live::finish, default = 0.5f)
+    Row(Modifier.horizontalScroll(rememberScrollState()).padding(vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        shapes.forEach { h ->
+            FilterChip(selected = head.shape == h, onClick = { setHead { it.copy(shape = h) } }, label = { Text(shapeNames[h] ?: h.name) })
+        }
     }
+    if (head.shape != com.insula.gramtools.core.model.ArrowHead.NONE) {
+        SliderRow("Size", head.size, 1f..10f, { "%.1f\u00d7".format(it) }, { v -> dragHead { it.copy(size = v) } }, live::finish, default = 3.5f)
+        SliderRow("Proportion", head.width * 100f, 30f..250f, { "${it.roundToInt()}%" }, { v -> dragHead { it.copy(width = v / 100f) } }, live::finish, default = 100f)
+        SliderRow("Turn", head.angle, -180f..180f, { "${it.roundToInt()}\u00b0" }, { v -> dragHead { it.copy(angle = v) } }, live::finish, default = 0f)
+        if (head.shape != com.insula.gramtools.core.model.ArrowHead.OPEN && head.shape != com.insula.gramtools.core.model.ArrowHead.BAR) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text("Outline only", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+                androidx.compose.material3.Switch(checked = head.hollow, onCheckedChange = { on -> setHead { it.copy(hollow = on) } })
+            }
+        }
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text("Same color as the line", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+            androidx.compose.material3.Switch(
+                checked = head.fill == null,
+                onCheckedChange = { same -> setHead { it.copy(fill = if (same) null else node.fill) } },
+            )
+        }
+        head.fill?.let { f ->
+            FillEditor(
+                fill = f,
+                onDrag = { nf -> dragHead { it.copy(fill = nf) } },
+                onDragEnd = live::finish,
+                onSet = { nf -> setHead { it.copy(fill = nf) } },
+            )
+        }
+    }
+    Row(Modifier.horizontalScroll(rememberScrollState()).padding(vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        androidx.compose.material3.OutlinedButton(onClick = { set { it.copy(start = it.end, end = it.start) } }) { Text("Swap ends") }
+        androidx.compose.material3.OutlinedButton(onClick = {
+            set { if (editingEnd == 0) it.copy(end = it.start) else it.copy(start = it.end) }
+        }) { Text(if (editingEnd == 0) "Copy to end" else "Copy to start") }
+    }
+
+    // --- Line ---
+    SectionLabel("Line")
     SliderRow("Thickness", a.thickness, 1f..60f, { "${it.roundToInt()}" }, { v -> live.update(cmd { it.copy(thickness = v) }) }, live::finish, default = 10f)
-    SliderRow("Head size", a.headSize, 1.5f..8f, { "%.1f\u00d7".format(it) }, { v -> live.update(cmd { it.copy(headSize = v) }) }, live::finish, default = 3.5f)
-    Text("Line", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 6.dp))
     val lines = com.insula.gramtools.core.model.LineStyle.entries
     com.insula.gramtools.core.ui.SegmentedToggle(listOf("Solid", "Dashed", "Dotted"), selected = lines.indexOf(a.line), onSelect = { i -> set { it.copy(line = lines[i]) } })
+    if (a.line == com.insula.gramtools.core.model.LineStyle.DASHED) {
+        SliderRow("Dash length", a.dash, 0.5f..10f, { "%.1f\u00d7".format(it) }, { v -> live.update(cmd { it.copy(dash = v) }) }, live::finish, default = 3f)
+    }
+    if (a.line != com.insula.gramtools.core.model.LineStyle.SOLID) {
+        SliderRow("Gap", a.gap, 0.5f..10f, { "%.1f\u00d7".format(it) }, { v -> live.update(cmd { it.copy(gap = v) }) }, live::finish, default = 2f)
+    }
     Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         Text("Rounded ends", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
         androidx.compose.material3.Switch(checked = a.roundEnds, onCheckedChange = { on -> set { it.copy(roundEnds = on) } })
     }
     Text(
-        "Color: use Fill (solid or gradient). Drag the side handles to lengthen it; Rotate points it anywhere.",
+        "Line color: use Fill (solid or gradient). Each end can have its own color above.",
         style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
 }
+
+@Composable
+private fun SectionLabel(text: String) = Text(
+    text, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+    modifier = Modifier.padding(top = 8.dp, bottom = 2.dp),
+)

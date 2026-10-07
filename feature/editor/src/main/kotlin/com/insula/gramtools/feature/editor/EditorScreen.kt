@@ -249,6 +249,7 @@ private fun ReadyContent(
     }
     // On-canvas blur controls follow the open Blur panel.
     LaunchedEffect(panel, ids) { vm.setBlurTarget(if (panel == Panel.BLUR && ids.size == 1) ids.single() else null) }
+    LaunchedEffect(panel, ids) { vm.setArrowTarget(if (panel == Panel.ARROW && ids.size == 1) ids.single() else null) }
     // On-canvas gradient handles follow the open fill panel.
     LaunchedEffect(panel, ids) {
         vm.setGradientTarget(
@@ -356,7 +357,7 @@ private fun ReadyContent(
                         Panel.GUIDES -> GuidesPanel(guides, snapping, vm::setGuides, vm::setSnapping)
                         Panel.FILL -> FillPanel(projectState.value, ids, store)
                         Panel.CORNER -> CornerPanel(projectState.value, ids, store)
-                        Panel.ARROW -> ArrowPanel(projectState.value, ids, store)
+                        Panel.ARROW -> ArrowPanel(projectState.value, ids, store, vm)
                         Panel.OPACITY -> OpacityPanel(projectState.value, ids, store)
                         Panel.ARRANGE -> ArrangePanel(vm::arrangeSelection)
                         Panel.ALIGN -> AlignPanel(ids.size, vm::alignSelection, vm::distributeSelection)
@@ -758,7 +759,10 @@ private fun SizePanel(project: Project, id: String, store: EditorStore, measure:
     val sc = node.transform.scale.value
     val w = node.size.width * sc.x
     val h = node.size.height * sc.y
-    var locked by rememberSaveable(id) { mutableStateOf(true) } // ratio lock is the default
+    var lockChoice by rememberSaveable(id) { mutableStateOf(true) } // ratio lock is the default
+    // A photo with a 1:1 shape always keeps its square frame.
+    val forcedSquare = (node as? com.insula.gramtools.core.model.ImageNode)?.maskSquare == true
+    val locked = lockChoice || forcedSquare
     // Text whose box hugs it: width only. A fixed-size text box sizes like a shape.
     val isText = node is com.insula.gramtools.core.model.TextNode && node.autoHeight
     val ratio = if (w > 0f) h / w else 1f
@@ -780,9 +784,9 @@ private fun SizePanel(project: Project, id: String, store: EditorStore, measure:
                 NumberField("H", h, { store.dispatch("Size", sizeCommand(null, it), id) }, Modifier.weight(1f))
                 GtToggleButton(
                     if (locked) UiR.drawable.gt_lock else UiR.drawable.gt_lock_open,
-                    if (locked) "Ratio locked" else "Ratio free",
+                    if (forcedSquare) "1:1 shape" else if (locked) "Ratio locked" else "Ratio free",
                     locked,
-                ) { locked = it }
+                ) { if (!forcedSquare) lockChoice = it }
             }
         }
         SliderRow(if (isText) "Width" else "W", w, 1f..maxW, { "${it.roundToInt()}" }, { v -> live.update(sizeCommand(v, null)) }, live::finish)
@@ -1064,6 +1068,7 @@ private fun EditorCanvas(
         drawSelection(project, selection, v, style, showHandles = true, rotationHandle = vm.cropTarget.value == null)
         drawPlaceholderOutlines(project, v, style)
         vm.blurTarget.value?.let { id -> drawBlurGuides(project, id, v, style) }
+        vm.arrowTarget.value?.let { id -> drawArrowPoints(project, id, v, style, drawing = vm.drawingArrow.value == id) }
         vm.gradientTarget.value?.let { t -> drawGradientHandles(project, t, v, style) }
         visuals.angle?.let { angle ->
             val id = selection.singleOrNull() ?: return@let
@@ -1272,6 +1277,23 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawGradientHandles
  * Blur tool markers on the photo: motion direction, zoom center with spokes, or the tilt-shift
  * sharp band with its blurred areas shaded. Editor-only.
  */
+/** The points of an arrow's drawn path, joined by a faint line, as grab handles. */
+private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawArrowPoints(project: Project, id: String, v: Viewport, style: OverlayStyle, drawing: Boolean) {
+    if (drawing) return // the finger is drawing a new path
+    val node = project.findNode(id) as? com.insula.gramtools.core.model.ShapeNode ?: return
+    val a = node.arrow ?: return
+    if (!a.usesPath) return
+    val m = project.localToArtboard(id) ?: return
+    val pts = a.points.map { p -> v.toScreen(m.map(Vec2(p.x * node.size.width, p.y * node.size.height))).let { Offset(it.x, it.y) } }
+    for (i in 0 until pts.size - 1) drawLine(style.accent.copy(alpha = 0.5f), pts[i], pts[i + 1], style.strokePx, pathEffect = style.dash)
+    val r = style.handleRadiusPx * 1.1f
+    pts.forEachIndexed { i, p ->
+        val end = i == 0 || i == pts.lastIndex
+        drawCircle(if (end) style.accent else style.handleFill, if (end) r * 1.15f else r, p)
+        drawCircle(style.accent, if (end) r * 1.15f else r, p, style = Stroke(style.strokePx * 1.5f))
+    }
+}
+
 private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawBlurGuides(project: Project, id: String, v: Viewport, style: OverlayStyle) {
     val node = project.findNode(id) as? com.insula.gramtools.core.model.ImageNode ?: return
     val e = node.blur ?: return

@@ -165,6 +165,23 @@ class EditorViewModel(
         if (_blurTarget.value != id) _blurTarget.value = id
     }
 
+    /** Arrow whose drawn-path points are shown and draggable on the canvas (while the Arrow panel is open). */
+    private val _arrowTarget = MutableStateFlow<String?>(null)
+    val arrowTarget: StateFlow<String?> = _arrowTarget.asStateFlow()
+
+    fun setArrowTarget(id: String?) {
+        if (_arrowTarget.value != id) _arrowTarget.value = id
+        if (id == null || _drawingArrow.value != id) _drawingArrow.value = null
+    }
+
+    /** Arrow whose path the next one-finger drag on the canvas draws, or null. */
+    private val _drawingArrow = MutableStateFlow<String?>(null)
+    val drawingArrow: StateFlow<String?> = _drawingArrow.asStateFlow()
+
+    fun startDrawingArrow(id: String) { _drawingArrow.value = id }
+
+    fun stopDrawingArrow() { _drawingArrow.value = null }
+
     private val _gradientTarget = MutableStateFlow<GradientTarget?>(null)
     /** Whose gradient the canvas handles edit (set while a fill panel is open), or null. */
     val gradientTarget: StateFlow<GradientTarget?> = _gradientTarget.asStateFlow()

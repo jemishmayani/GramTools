@@ -3,6 +3,7 @@ package com.insula.gramtools.feature.editor
 import androidx.compose.ui.geometry.Offset
 import com.insula.gramtools.core.editing.Command
 import com.insula.gramtools.core.editing.CropMath
+import com.insula.gramtools.core.editing.ArrowEdits
 import com.insula.gramtools.core.editing.ImageEdits
 import com.insula.gramtools.core.editing.geometry.localToArtboard
 import com.insula.gramtools.core.model.ImageNode
@@ -64,7 +65,7 @@ class EditorGestures(
 
     override fun onTap(position: Offset) {
         vm.finishTextEdit() // any canvas gesture ends a typing session first
-        if (cropping != null) return
+        if (cropping != null || vm.drawingArrow.value != null) return
         val path = hit(position)
         val selection = project.liveSelection(store.selection.value)
         if (vm.multiSelect.value) {
@@ -129,6 +130,23 @@ class EditorGestures(
         vm.finishTextEdit() // any canvas gesture ends a typing session first
         vm.setInteracting(true)
         val v = viewport ?: return null
+        // Drawing an arrow's path: one finger draws it.
+        vm.drawingArrow.value?.let { id ->
+            if (project.findNode(id) is com.insula.gramtools.core.model.ShapeNode) return DrawArrowSession(id, position)
+        }
+        // The points of an arrow's drawn path (shown while the Arrow panel is open) can be dragged.
+        vm.arrowTarget.value?.let { id ->
+            val node = project.findNode(id) as? com.insula.gramtools.core.model.ShapeNode
+            val a = node?.arrow
+            val m = project.localToArtboard(id)
+            if (node != null && a != null && a.usesPath && m != null) {
+                val touch = Vec2(position.x, position.y)
+                fun screen(i: Int) = v.toScreen(m.map(Vec2(a.points[i].x * node.size.width, a.points[i].y * node.size.height)))
+                a.points.indices.minByOrNull { distance(touch, screen(it)) }
+                    ?.takeIf { distance(touch, screen(it)) <= handleRadiusPx }
+                    ?.let { return ArrowPointSession(id, it) }
+            }
+        }
         // Blur markers (shown while the Blur panel is open) take priority over moving the photo.
         vm.blurTarget.value?.let { id ->
             val node = project.findNode(id) as? ImageNode
@@ -262,7 +280,7 @@ class EditorGestures(
                 com.insula.gramtools.core.editing.TextEdits.resizedText(startNode, toArtboard, handle, p, vm.measure)
             } else {
                 // Corners keep proportions; with "Lock", every handle does.
-                val locked = (startNode as? ImageNode)?.aspectLocked == true
+                val locked = (startNode as? ImageNode)?.let { it.aspectLocked || it.maskSquare } == true
                 val proportional = handle.isCorner || locked
                 val sized = resized(startNode, toArtboard, handle, p, keepAspect = proportional)
                 // A photo frame is a window: changing its shape shows more or less photo, never stretches it.
@@ -329,6 +347,59 @@ class EditorGestures(
             val local = m.map(v.toArtboard(Vec2(position.x, position.y)))
             val next = BlurHandles.dragged(e, kind, local, node.size.width, node.size.height)
             store.update(ImageEdits.update(listOf(id)) { it.copy(blur = next) })
+        }
+    }
+
+    /** Draws an arrow's path with a finger; the arrow follows the stroke live. One undo step. */
+    private inner class DrawArrowSession(private val id: String, start: Offset) : EditSession("Draw arrow", id) {
+        private val startNode = project.findNode(id) as com.insula.gramtools.core.model.ShapeNode
+        private val toParent = project.parentToArtboard(id).invert()
+        private val stroke = ArrayList<Vec2>().also { list -> artboardToParent(start)?.let(list::add) }
+        private var last = start
+
+        private fun artboardToParent(o: Offset): Vec2? {
+            val v = viewport ?: return null
+            val m = toParent ?: return null
+            return m.map(v.toArtboard(Vec2(o.x, o.y)))
+        }
+
+        private fun tolerance(screenPx: Float): Float = screenPx / (viewport?.zoom ?: 1f)
+
+        override fun onDrag(position: Offset) {
+            if ((position - last).getDistance() < 2f) return
+            last = position
+            artboardToParent(position)?.let(stroke::add)
+            ArrowEdits.fromStroke(startNode, stroke, tolerance(0.75f))?.let { drawn ->
+                store.update(ArrowEdits.updateArrow(id) { drawn })
+            }
+        }
+
+        override fun onEnd() {
+            // Tidy the stroke into a few smooth points before saving it.
+            val drawn = ArrowEdits.fromStroke(startNode, stroke, tolerance(6f))
+            vm.stopDrawingArrow()
+            if (drawn == null) { super.onCancel(); return }
+            store.update(ArrowEdits.updateArrow(id) { drawn })
+            super.onEnd()
+        }
+
+        override fun onCancel() {
+            vm.stopDrawingArrow()
+            super.onCancel()
+        }
+    }
+
+    /** Drags one point of an arrow's drawn path; the box refits around the path. */
+    private inner class ArrowPointSession(private val id: String, private val index: Int) : EditSession("Move point", id) {
+        private val startNode = project.findNode(id) as com.insula.gramtools.core.model.ShapeNode
+        private val toLocal = project.localToArtboard(id)?.invert()
+
+        override fun onDrag(position: Offset) {
+            val v = viewport ?: return
+            val m = toLocal ?: return
+            val local = m.map(v.toArtboard(Vec2(position.x, position.y)))
+            val moved = ArrowEdits.refit(ArrowEdits.movePoint(startNode, index, local))
+            store.update(ArrowEdits.updateArrow(id) { moved })
         }
     }
 
