@@ -475,14 +475,15 @@ private fun ReadyContent(
                                 ToolDivider()
                             }
                             ToolGroup("Layout") {
-                                GtToggleButton(UiR.drawable.gt_opacity, "Opacity", panel == Panel.OPACITY, onCheckedChange = toggle(Panel.OPACITY))
+                                // Placement tools together: align, exact position, size, rotation; then stacking and see-through.
                                 GtToggleButton(UiR.drawable.gt_align_horizontal_center, "Align", panel == Panel.ALIGN, onCheckedChange = toggle(Panel.ALIGN))
-                                GtToggleButton(UiR.drawable.gt_flip_to_front, "Arrange", panel == Panel.ARRANGE, onCheckedChange = toggle(Panel.ARRANGE))
                                 if (ids.size == 1) {
                                     GtToggleButton(UiR.drawable.gt_open_with, "Position", panel == Panel.FRAME, onCheckedChange = toggle(Panel.FRAME))
                                     GtToggleButton(UiR.drawable.gt_aspect_ratio, "Size", panel == Panel.SIZE, onCheckedChange = toggle(Panel.SIZE))
                                     GtToggleButton(UiR.drawable.gt_rotate_right, "Rotate", panel == Panel.ROTATE, onCheckedChange = toggle(Panel.ROTATE))
                                 }
+                                GtToggleButton(UiR.drawable.gt_flip_to_front, "Arrange", panel == Panel.ARRANGE, onCheckedChange = toggle(Panel.ARRANGE))
+                                GtToggleButton(UiR.drawable.gt_opacity, "Opacity", panel == Panel.OPACITY, onCheckedChange = toggle(Panel.OPACITY))
                             }
                             ToolDivider()
                             ToolGroup("Object") {
@@ -861,7 +862,7 @@ private fun RotatePanel(project: Project, id: String, store: EditorStore) {
             androidx.compose.material3.OutlinedButton(onClick = { set(angle + 90f) }) { Text("+90°") }
         }
         AngleRow("Angle", angle, { a -> live.update(Edits.setFrame(id, rotation = a)) }, live::finish, range = -180f..180f)
-        NudgeRow(step, listOf(1f, 5f, 15f, 45f), "Step °", { step = it }, horizontalOnly = true) { dx, _ ->
+        NudgeRow(step, listOf(1f, 5f, 15f, 45f), "Step °", { step = it }, horizontalOnly = true, stepRange = 0.5f..90f) { dx, _ ->
             val cur = store.project.value.findNode(id) ?: return@NudgeRow
             set(cur.transform.rotation.value + dx * step)
         }
@@ -876,6 +877,7 @@ private fun NudgeRow(
     stepLabel: String,
     onStep: (Float) -> Unit,
     horizontalOnly: Boolean = false,
+    stepRange: ClosedFloatingPointRange<Float> = 1f..200f,
     onNudge: (dx: Int, dy: Int) -> Unit,
 ) {
     Row(
@@ -891,6 +893,19 @@ private fun NudgeRow(
                 label = { Text("${v.toInt()}", maxLines = 1, softWrap = false) },
             )
         }
+    }
+    // Any step size: drag the slider or type it exactly.
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        androidx.compose.material3.Slider(
+            step.coerceIn(stepRange.start, stepRange.endInclusive),
+            { v -> onStep(if (v >= 2f) kotlin.math.round(v) else kotlin.math.round(v * 10f) / 10f) },
+            Modifier.weight(1f),
+            valueRange = stepRange,
+        )
+        com.insula.gramtools.core.ui.NumberField(
+            "Custom", step, { onStep(it.coerceIn(0.1f, stepRange.endInclusive * 5f)) },
+            Modifier.width(104.dp), decimals = if (step % 1f == 0f) 0 else 1,
+        )
     }
     Box(Modifier.fillMaxWidth().padding(top = 4.dp), contentAlignment = Alignment.Center) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {

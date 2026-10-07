@@ -202,10 +202,8 @@ private fun ProjectCard(
             val carousel = meta.kind == ProjectKind.CAROUSEL
             // Carousels: a small stack of cards (the cover in front, the next slides behind it,
             // drawn into the thumbnail), Instagram-style page dots on the cover and a slide count.
-            val behind = if (carousel) minOf(meta.slideCount - 1, 2).coerceAtLeast(0) else 0
-            val stackWidth = 1f + com.insula.gramtools.core.render.Thumbnails.CAROUSEL_STEP * behind
-            val aspect = item.thumbnail?.let { it.width.toFloat() / it.height }
-                ?: (meta.slideSize.width.toFloat() / meta.slideSize.height * stackWidth)
+            // The card keeps the slide's own proportions; a carousel's stack of pages sits inside it.
+            val aspect = meta.slideSize.width.toFloat() / meta.slideSize.height
             Box(
                 Modifier
                     .fillMaxWidth()
@@ -215,11 +213,17 @@ private fun ProjectCard(
                     .combinedClickable(onClick = onOpen, onLongClick = { menu = true }),
             ) {
                 item.thumbnail?.let {
-                    Image(it, contentDescription = null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                    // Older carousel thumbnails (wider, from before the stack) fit inside instead of being cut.
+                    Image(it, contentDescription = null, Modifier.fillMaxSize(), contentScale = if (carousel) ContentScale.Fit else ContentScale.Crop)
                 }
-                if (carousel) {
-                    // Overlays sit on the cover card only.
-                    Box(Modifier.fillMaxHeight().fillMaxWidth(1f / stackWidth)) {
+                if (carousel) androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize()) {
+                    // Overlays sit on the cover page only.
+                    val cover = com.insula.gramtools.core.render.Thumbnails.coverRect(maxWidth.value, maxHeight.value, meta.slideCount)
+                    Box(
+                        Modifier
+                            .offset(cover.left.dp, cover.top.dp)
+                            .size(cover.width().dp, cover.height().dp),
+                    ) {
                         Row(
                             Modifier.align(Alignment.BottomCenter).padding(bottom = 6.dp)
                                 .clip(RoundedCornerShape(50))

@@ -20,6 +20,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import kotlin.math.roundToInt
 
 /**
@@ -43,7 +46,76 @@ fun SliderRow(
     ) {
         Text(label, style = MaterialTheme.typography.labelLarge, modifier = Modifier.width(72.dp))
         Slider(value, onChange, Modifier.weight(1f), valueRange = range, onValueChangeFinished = onFinished)
-        Text(display(value), style = MaterialTheme.typography.labelLarge, modifier = Modifier.width(52.dp).padding(start = 8.dp))
+        // Tap the value to type an exact number, in the same units it is shown in (%, °, px, ×).
+        EditableValue(label, display(value)) { typed ->
+            onChange(fromDisplay(typed, range, display))
+            onFinished()
+        }
+    }
+}
+
+/** First number in [s] ("72%", "-15°", "3.5×"), or null. */
+internal fun numberIn(s: String): Float? = Regex("-?\\d+(?:[.,]\\d+)?").find(s)?.value?.replace(',', '.')?.toFloatOrNull()
+
+/**
+ * Turns a typed number back into the slider's own value, assuming the shown number changes in a
+ * straight line across the range (true for %, degrees, pixels and multipliers). Kept in range.
+ */
+internal fun fromDisplay(typed: Float, range: ClosedFloatingPointRange<Float>, display: (Float) -> String): Float {
+    val d0 = numberIn(display(range.start))
+    val d1 = numberIn(display(range.endInclusive))
+    val raw = if (d0 != null && d1 != null && d1 != d0) {
+        range.start + (typed - d0) / (d1 - d0) * (range.endInclusive - range.start)
+    } else typed
+    return raw.coerceIn(range.start, range.endInclusive)
+}
+
+/** The value beside a slider, in a small box: tap it to type an exact number. */
+@Composable
+fun EditableValue(label: String, shown: String, onNumber: (Float) -> Unit) {
+    var editing by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+    val shape = androidx.compose.foundation.shape.RoundedCornerShape(8.dp)
+    Text(
+        shown,
+        style = MaterialTheme.typography.labelLarge,
+        maxLines = 1,
+        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+        modifier = Modifier
+            .padding(start = 8.dp)
+            .width(56.dp)
+            .clip(shape)
+            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, shape)
+            .clickable(onClickLabel = "Type a value") { editing = true }
+            .padding(vertical = 6.dp),
+    )
+    if (editing) {
+        var text by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(numberIn(shown)?.let { if (it == it.roundToInt().toFloat()) "${it.roundToInt()}" else "$it" } ?: "") }
+        fun commit() {
+            text.replace(',', '.').toFloatOrNull()?.let(onNumber)
+            editing = false
+        }
+        // The unit after the number ("%", "°", "×"), shown after what you type.
+        val unit = shown.trimStart('-', '0', '1', '2', '3', '4', '5', '6', '7', '8', '9', '.', ',').trim().takeIf { it.isNotEmpty() }
+        val unitSuffix: (@Composable () -> Unit)? = unit?.let { u -> @Composable { Text(u) } }
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { editing = false },
+            title = { Text(label) },
+            text = {
+                androidx.compose.material3.OutlinedTextField(
+                    value = text,
+                    onValueChange = { new -> text = new.filter { it.isDigit() || it == '-' || it == '.' || it == ',' }.take(9) },
+                    singleLine = true,
+                    suffix = unitSuffix,
+                    keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
+                        keyboardType = androidx.compose.ui.text.input.KeyboardType.Decimal,
+                        imeAction = androidx.compose.ui.text.input.ImeAction.Done,
+                    ),
+                    keyboardActions = androidx.compose.foundation.text.KeyboardActions(onDone = { commit() }),
+                )
+            },
+            confirmButton = { androidx.compose.material3.TextButton(onClick = { commit() }) { Text("Set") } },
+            dismissButton = { androidx.compose.material3.TextButton(onClick = { editing = false }) { Text("Cancel") } },
+        )
     }
 }
 
@@ -90,7 +162,10 @@ fun AngleRow(
             drawCircle(accent, 2.dp.toPx(), c)
         }
         Slider(degrees.coerceIn(range.start, range.endInclusive), onChange, Modifier.weight(1f).padding(start = 8.dp), valueRange = range, onValueChangeFinished = onFinished)
-        Text("${degrees.roundToInt()}°", style = MaterialTheme.typography.labelLarge, modifier = Modifier.width(52.dp).padding(start = 8.dp))
+        EditableValue(label, "${degrees.roundToInt()}°") { typed ->
+            onChange(typed.coerceIn(range.start, range.endInclusive))
+            onFinished()
+        }
     }
 }
 

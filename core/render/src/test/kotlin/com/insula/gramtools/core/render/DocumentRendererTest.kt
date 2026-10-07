@@ -219,18 +219,18 @@ class DocumentRendererTest {
     }
 
     @Test
-    fun carouselThumbnailIsTheCoverAt360WideWithSlide2StackedBehind() {
+    fun carouselThumbnailKeepsTheSlideProportionsWithPagesStackedBehind() {
         val p = project(listOf(shape(1620f, 675f, 400f, 400f)), background = Fill.Solid(red), slides = 2, size = PixelSize(1080, 1350))
         val thumb = Thumbnails.render(p)
-        // Slide 1 at 360 px wide, slide 2 sticking out 8% behind it.
-        assertEquals(389, thumb.width)
+        // Same proportions as the slide (4:5), the cover and slide 2 stacked inside.
+        assertEquals(360, thumb.width)
         assertEquals(450, thumb.height)
         assertPixel(thumb, 180, 225, red) // slide 1: the shape (centered on slide 2) isn't here
 
         val file = File(tmp.root, "thumb.webp")
         Thumbnails.write(thumb, file)
         val decoded = BitmapFactory.decodeFile(file.path)
-        assertEquals(389, decoded.width)
+        assertEquals(360, decoded.width)
         assertEquals(450, decoded.height)
     }
 

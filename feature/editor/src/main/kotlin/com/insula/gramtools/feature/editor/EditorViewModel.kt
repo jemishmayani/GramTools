@@ -528,6 +528,7 @@ class EditorViewModel(
     }
 
     override fun onCleared() {
+        stopViewAnimation()
         val saver = autosaver ?: return
         val closing = store
         appScope.launch {
@@ -645,7 +646,7 @@ class EditorViewModel(
         fitMargin = margin
         val v = _viewport.value
         when {
-            v == null || fitted -> fit()
+            v == null || fitted -> fit(animate = false)
             oldW > 0f -> {
                 // Keep the artboard point that was at the old center at the new center.
                 val center = v.toArtboard(Vec2(oldW / 2f, oldH / 2f))
@@ -666,7 +667,7 @@ class EditorViewModel(
     fun fitSlide(index: Int) {
         val p = currentProject() ?: return
         if (viewW <= 0f) return
-        setViewport(Viewport.fitRect(p.slideRect(index.coerceIn(0, p.slides.lastIndex)), viewW, viewH, fitMargin), fitted = false)
+        animateViewport(Viewport.fitRect(p.slideRect(index.coerceIn(0, p.slides.lastIndex)), viewW, viewH, fitMargin), fitted = false)
     }
 
     fun nextSlide() = fitSlide(slideAtCenter(_viewport.value) + 1)
@@ -679,34 +680,88 @@ class EditorViewModel(
         val b = p.artboardBounds(p.liveSelection(st.selection.value)) ?: return
         if (viewW <= 0f) return
         val pad = maxOf(b.width, b.height) * 0.15f
-        setViewport(Viewport.fitRect(com.insula.gramtools.core.model.Rect(b.left - pad, b.top - pad, b.right + pad, b.bottom + pad), viewW, viewH, fitMargin), fitted = false)
+        animateViewport(Viewport.fitRect(com.insula.gramtools.core.model.Rect(b.left - pad, b.top - pad, b.right + pad, b.bottom + pad), viewW, viewH, fitMargin), fitted = false)
     }
 
-    fun fit() {
+    /** Fits the whole design; [animate] glides there (buttons), otherwise jumps (screen size changes). */
+    fun fit(animate: Boolean = true) {
         val p = currentProject() ?: return
         if (viewW <= 0f) return
-        setViewport(Viewport.fit(p.artboardWidth.toFloat(), p.artboardHeight.toFloat(), viewW, viewH, fitMargin), fitted = true)
+        val target = Viewport.fit(p.artboardWidth.toFloat(), p.artboardHeight.toFloat(), viewW, viewH, fitMargin)
+        if (animate && _viewport.value != null) animateViewport(target, fitted = true) else setViewport(target, fitted = true)
     }
 
     /** Double-tap on empty canvas: fitted ↔ 100% around the tapped point. */
     fun toggleFitAndActualSize(focus: Vec2) {
         val v = _viewport.value ?: return
-        if (fitted) setViewport(Viewport.actualSize(v, focus), fitted = false) else fit()
+        if (fitted) animateViewport(Viewport.actualSize(v, focus), fitted = false) else fit()
     }
 
     fun actualSize() {
         val v = _viewport.value ?: return
-        setViewport(Viewport.actualSize(v, Vec2(viewW / 2f, viewH / 2f)), fitted = false)
+        animateViewport(Viewport.actualSize(v, Vec2(viewW / 2f, viewH / 2f)), fitted = false)
     }
 
     fun transformViewport(centroid: Vec2, panX: Float, panY: Float, zoom: Float) {
+        stopViewAnimation()
         val v = _viewport.value ?: return
         setViewport(v.panBy(panX, panY).zoomAround(centroid, zoom), fitted = false)
     }
 
     fun panViewport(dx: Float, dy: Float) {
+        stopViewAnimation()
         val v = _viewport.value ?: return
         setViewport(v.panBy(dx, dy), fitted = false)
+    }
+
+    private var viewAnimation: android.animation.ValueAnimator? = null
+
+    /**
+     * Glides the view to [target] (fit, zoom to selection, next/previous slide, 100%): the point in
+     * the middle of the screen travels smoothly while the zoom changes evenly. While it moves, the
+     * canvas slides a still picture of the design (like a pinch), then draws it sharp at the end.
+     */
+    private fun animateViewport(target: Viewport, fitted: Boolean) {
+        stopViewAnimation()
+        val from = _viewport.value
+        if (from == null || viewW <= 0f || from == target) { setViewport(target, fitted); return }
+        val cx = viewW / 2f
+        val cy = viewH / 2f
+        val a = from.toArtboard(Vec2(cx, cy))
+        val b = target.toArtboard(Vec2(cx, cy))
+        val logFrom = kotlin.math.ln(from.zoom)
+        val logTo = kotlin.math.ln(target.zoom)
+        _interacting.value = true
+        beginViewGesture()
+        viewAnimation = android.animation.ValueAnimator.ofFloat(0f, 1f).apply {
+            duration = 340
+            interpolator = android.view.animation.PathInterpolator(0.2f, 0f, 0f, 1f)
+            addUpdateListener { anim ->
+                val t = anim.animatedValue as Float
+                val zoom = kotlin.math.exp(logFrom + (logTo - logFrom) * t)
+                val mx = a.x + (b.x - a.x) * t
+                val my = a.y + (b.y - a.y) * t
+                _viewport.value = Viewport(zoom, cx - mx * zoom, cy - my * zoom)
+            }
+            addListener(object : android.animation.AnimatorListenerAdapter() {
+                private var cancelled = false
+                override fun onAnimationCancel(animation: android.animation.Animator) { cancelled = true }
+                override fun onAnimationEnd(animation: android.animation.Animator) {
+                    if (viewAnimation === animation) viewAnimation = null
+                    if (cancelled) return // a finger took over: the gesture owns the view now
+                    setViewport(target, fitted)
+                    _interacting.value = false
+                    _viewGesture.value = 0
+                }
+            })
+            start()
+        }
+        this.fitted = fitted
+    }
+
+    private fun stopViewAnimation() {
+        viewAnimation?.cancel()
+        viewAnimation = null
     }
 
     private fun setViewport(v: Viewport, fitted: Boolean) {

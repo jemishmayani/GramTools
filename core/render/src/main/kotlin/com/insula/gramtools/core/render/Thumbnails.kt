@@ -17,13 +17,16 @@ object Thumbnails {
     const val WIDTH_PX = 360
     private const val WEBP_QUALITY = 85
 
-    /** How far each card behind the cover sticks out on the right, as a share of the slide width. */
-    const val CAROUSEL_STEP = 0.08f
+    /** How far each page behind the cover is offset (right and down), as a share of the slide width. */
+    const val CAROUSEL_STEP = 0.045f
+
+    /** Size of each page in a carousel's stack, as a share of the thumbnail. */
+    const val CAROUSEL_PAGE = 0.86f
 
     /**
-     * Renders the first slide at [widthPx] wide. Carousels look like a small stack of cards: the
-     * cover in front, slides 2 and 3 behind it, each a little smaller and sticking out to the right
-     * (so the thumbnail is 2 × [CAROUSEL_STEP] wider). The space around the back cards is see-through.
+     * Renders the first slide at [widthPx] wide, in the slide's own proportions. Carousels look like
+     * a little stack of pages inside that same frame: the cover in front, slides 2 and 3 behind it,
+     * each offset down and to the right, with soft shadows. Around the stack is see-through.
      */
     fun render(
         project: Project,
@@ -36,44 +39,53 @@ object Thumbnails {
         val scale = widthPx / first.width
         val w = first.width * scale
         val h = first.height * scale
-        val behind = minOf(project.slides.size - 1, 2) // cards behind the cover
-        val outWidth = (w * (1f + CAROUSEL_STEP * behind)).roundToInt().coerceAtLeast(1)
-        val heightPx = h.roundToInt().coerceAtLeast(1)
-        val bitmap = Bitmap.createBitmap(outWidth, heightPx, Bitmap.Config.ARGB_8888)
+        val bitmap = Bitmap.createBitmap(widthPx.coerceAtLeast(1), h.roundToInt().coerceAtLeast(1), Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bitmap)
+        val behind = minOf(project.slides.size - 1, 2) // pages behind the cover
         if (behind == 0) {
             canvas.scale(scale, scale)
             renderer.render(canvas, project, first, timeMs = 0, quality = RenderQuality.PREVIEW, pixelScale = scale)
             return bitmap
         }
-        val radius = w * 0.04f
+        val page = coverRect(w, h, project.slides.size)
+        val step = w * CAROUSEL_STEP
+        val pw = page.width()
+        val ph = page.height()
+        val k = pw / w
+        val radius = w * 0.035f
         val shade = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
-            color = 0x00000000
-            setShadowLayer(w * 0.025f, -w * 0.006f, 0f, 0x55000000)
+            color = 0xFF000000.toInt()
+            setShadowLayer(w * 0.022f, w * 0.004f, w * 0.008f, 0x40000000)
         }
         val clip = android.graphics.Path()
-        // Back to front: slide 3, slide 2, then the cover over them.
+        // Back to front: slide 3, slide 2, then the cover.
         for (i in behind downTo 0) {
-            val k = 1f - 0.08f * i // each card further back is a little smaller
-            val cw = w * k
-            val ch = h * k
-            val right = w * (1f + CAROUSEL_STEP * i)
-            val left = right - cw
-            val top = (h - ch) / 2f
             val count = canvas.save()
-            canvas.translate(left, top)
-            // A soft shadow on the left edge of the cards in front of others, so the layers read apart.
-            if (i < behind) canvas.drawRoundRect(0f, 0f, cw, ch, radius, radius, shade.apply { color = 0xFF000000.toInt() })
+            canvas.translate(page.left + step * i, page.top + step * i)
+            canvas.drawRoundRect(0f, 0f, pw, ph, radius, radius, shade)
             clip.reset()
-            clip.addRoundRect(0f, 0f, cw, ch, radius, radius, android.graphics.Path.Direction.CW)
+            clip.addRoundRect(0f, 0f, pw, ph, radius, radius, android.graphics.Path.Direction.CW)
             canvas.clipPath(clip)
             canvas.scale(scale * k, scale * k)
             renderer.render(canvas, project, project.slideRect(i), timeMs = 0, quality = RenderQuality.PREVIEW, pixelScale = scale * k)
-            // Cards further back are slightly dimmed, so the cover stands out.
-            if (i > 0) canvas.drawColor(((0.12f * i * 255).roundToInt() shl 24))
             canvas.restoreToCount(count)
         }
         return bitmap
+    }
+
+    /**
+     * Where the cover page sits in a carousel thumbnail [w] × [h] (pixels or any unit): the stack
+     * of up to three pages is centered in the frame.
+     */
+    fun coverRect(w: Float, h: Float, slides: Int): android.graphics.RectF {
+        val behind = (slides - 1).coerceIn(0, 2)
+        if (behind == 0) return android.graphics.RectF(0f, 0f, w, h)
+        val pw = w * CAROUSEL_PAGE
+        val ph = h * CAROUSEL_PAGE
+        val spread = w * CAROUSEL_STEP * behind
+        val left = (w - pw - spread) / 2f
+        val top = (h - ph - spread) / 2f
+        return android.graphics.RectF(left, top, left + pw, top + ph)
     }
 
     /** Writes [bitmap] as WebP, replacing [target] only once the new file is complete. */
