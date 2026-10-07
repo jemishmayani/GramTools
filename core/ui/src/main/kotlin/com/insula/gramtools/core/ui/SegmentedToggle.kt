@@ -75,6 +75,9 @@ fun SegmentedToggle(
                         style = MaterialTheme.typography.labelLarge.copy(fontWeight = if (i == selected) FontWeight.SemiBold else FontWeight.Medium),
                         color = if (i == selected) colors.onPrimary else colors.onSurfaceVariant,
                         maxLines = 1,
+                        softWrap = false,
+                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(horizontal = 6.dp),
                     )
                 }
             }

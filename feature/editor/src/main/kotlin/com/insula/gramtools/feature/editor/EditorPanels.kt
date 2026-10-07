@@ -392,16 +392,22 @@ fun BorderPanel(project: Project, ids: List<String>, store: EditorStore, box: Bo
         com.insula.gramtools.core.model.BorderPosition.CENTER,
         com.insula.gramtools.core.model.BorderPosition.OUTSIDE,
     )
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-        com.insula.gramtools.core.ui.SegmentedToggle(
-            listOf("Inside", "Center", "Outside"),
-            selected = if (existing == null) -1 else positions.indexOf(border.position),
-            onSelect = { i -> store.dispatch("Border", set(border.copy(position = positions[i]))) },
+    // Title and Remove on one line; the position choice gets the full width below.
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(
+            if (existing == null) "Pick a position, width or color to add a border" else if (box) "Box border" else "Border",
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.weight(1f),
         )
-        Spacer(Modifier.weight(1f))
         if (existing != null) RemoveButton("Remove border") { store.dispatch("Border", set(null)) }
     }
+    com.insula.gramtools.core.ui.SegmentedToggle(
+        listOf("Inside", "Center", "Outside"),
+        selected = if (existing == null) -1 else positions.indexOf(border.position),
+        onSelect = { i -> store.dispatch("Border", set(border.copy(position = positions[i]))) },
+        modifier = Modifier.padding(vertical = 6.dp),
+    )
     SliderRow("Width", border.width, 1f..60f, { "${it.roundToInt()}" }, { live.update(set(border.copy(width = it))) }, live::finish)
     FillEditor(
         fill = border.paint,
@@ -423,7 +429,7 @@ fun ShadowPanel(project: Project, ids: List<String>, store: EditorStore, box: Bo
         else com.insula.gramtools.core.editing.ImageEdits.setShadow(ids, s)
     Row(verticalAlignment = Alignment.CenterVertically) {
         Text(
-            if (existing == null) "Move a slider or pick a color to add a shadow" else "Shadow",
+            if (existing == null) "Move a slider or pick a color to add a shadow" else if (box) "Box shadow" else "Shadow",
             style = MaterialTheme.typography.labelMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.weight(1f),
