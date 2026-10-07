@@ -58,7 +58,38 @@ class HomeViewModel(
                 }.orEmpty()
             }
             _state.value = HomeState(loading = false, projects = items, templates = templateItems)
+            redrawOldCarouselThumbnails(items)
         }
+    }
+
+    /**
+     * Carousel thumbnails made before the "stack of pages" look are wider than the slide. Redraws
+     * those once (only the thumbnail; the project and its date are untouched), then shows them.
+     */
+    private suspend fun redrawOldCarouselThumbnails(items: List<ProjectItem>) {
+        val stale = items.filter { item ->
+            val t = item.thumbnail ?: return@filter false
+            val slideAspect = item.meta.slideSize.width.toFloat() / item.meta.slideSize.height
+            item.meta.slideCount > 1 && kotlin.math.abs(t.width.toFloat() / t.height - slideAspect) > 0.02f
+        }
+        if (stale.isEmpty()) return
+        val redrawn = withContext(Dispatchers.IO) {
+            stale.mapNotNull { item ->
+                val project = (storage.load(item.meta.id) as? LoadResult.Loaded)?.project ?: return@mapNotNull null
+                runCatching {
+                    val file = storage.thumbnailFile(project.id)
+                    Thumbnails.write(
+                        Thumbnails.render(project, renderer = com.insula.gramtools.core.render.DocumentRenderer().apply { fonts = typefaces }, images = SyncImageSource(storage.assetsDir(project.id))),
+                        file,
+                    )
+                    val bmp = BitmapFactory.decodeFile(file.path)?.asImageBitmap()
+                    thumbCache[item.meta.id to item.meta.updatedAt] = bmp
+                    item.meta.id to bmp
+                }.getOrNull()
+            }.toMap()
+        }
+        val current = _state.value
+        _state.value = current.copy(projects = current.projects.map { p -> redrawn[p.meta.id]?.let { p.copy(thumbnail = it) } ?: p })
     }
 
     /** Starts a new project from a template (a fresh copy with its photos), then reports its id. */

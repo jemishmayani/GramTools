@@ -271,6 +271,8 @@ private fun TextSelector(
     text: String,
     selection: TextRange,
     onSelection: (TextRange) -> Unit,
+    /** What [decorate] depends on (e.g. the highlights): the styled text is rebuilt only when it changes. */
+    decorationKey: Any?,
     decorate: androidx.compose.ui.text.AnnotatedString.Builder.() -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
@@ -282,13 +284,19 @@ private fun TextSelector(
         TextButton(onClick = { onSelection(TextRange(0, text.length)) }) { Text("Select all") }
         TextButton(enabled = !selection.collapsed, onClick = { onSelection(TextRange(selection.max)) }) { Text("Deselect") }
     }
-    val shown = androidx.compose.ui.text.buildAnnotatedString { append(text); decorate() }
-    val transform = androidx.compose.ui.text.input.VisualTransformation {
-        androidx.compose.ui.text.input.TransformedText(shown, androidx.compose.ui.text.input.OffsetMapping.Identity)
+    // Built once per text and decoration, not on every slider frame (keeps panels light while dragging).
+    val transform = remember(text, decorationKey) {
+        val shown = androidx.compose.ui.text.buildAnnotatedString { append(text); decorate() }
+        androidx.compose.ui.text.input.VisualTransformation {
+            androidx.compose.ui.text.input.TransformedText(shown, androidx.compose.ui.text.input.OffsetMapping.Identity)
+        }
+    }
+    val fieldValue = remember(text, selection) {
+        TextFieldValue(text, TextRange(selection.start.coerceIn(0, text.length), selection.end.coerceIn(0, text.length)))
     }
     val shape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp)
     androidx.compose.foundation.text.BasicTextField(
-        value = TextFieldValue(text, TextRange(selection.start.coerceIn(0, text.length), selection.end.coerceIn(0, text.length))),
+        value = fieldValue,
         onValueChange = { v -> if (v.text == text) onSelection(v.selection) },
         readOnly = true,
         textStyle = MaterialTheme.typography.bodyLarge.copy(color = colors.onSurface),
@@ -358,7 +366,8 @@ fun HighlightPanel(project: Project, id: String, store: EditorStore) = PanelSurf
             }) { Text("Clear all highlights") }
         }
     }
-    TextSelector(node.text, selection, { selection = it }) {
+    // Only where and in what color: dragging Height or Tilt doesn't rebuild the text box.
+    TextSelector(node.text, selection, { selection = it }, decorationKey = node.marks.map { Triple(it.start, it.end, it.fill) }) {
         node.marks.forEach { m ->
             val a = m.start.coerceIn(0, node.text.length)
             val b = m.end.coerceIn(a, node.text.length)
@@ -429,7 +438,7 @@ fun FormatPanel(project: Project, id: String, store: EditorStore) = PanelSurface
     fun all(test: (com.insula.gramtools.core.model.TextFormat) -> Boolean) = chars.isNotEmpty() && chars.all { formatAt(it)?.let(test) == true }
     val live = LiveEdit(store, "Format")
 
-    TextSelector(node.text, selection, { selection = it }) {
+    TextSelector(node.text, selection, { selection = it }, decorationKey = node.formats) {
         node.formats.filter { !it.isPlain }.forEach { f ->
             val a = f.start.coerceIn(0, node.text.length)
             val b = f.end.coerceIn(a, node.text.length)
