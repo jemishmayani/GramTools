@@ -10,7 +10,7 @@ class ToolOrderTest {
         val o = ToolOrder()
         assertTrue(o.isDefault)
         assertEquals(ToolCatalog.groups.map { it.id }, o.groupOrder())
-        assertEquals(listOf("align", "spacing", "curve"), o.toolOrder("lines"))
+        assertEquals(listOf("spacing", "curve", "align"), o.toolOrder("lines"))
     }
 
     @Test
@@ -18,7 +18,7 @@ class ToolOrderTest {
         val o = ToolOrder().moveGroup("layout", -1).moveTool("lines", "curve", -1)
         val groups = o.groupOrder()
         assertTrue(groups.indexOf("layout") < groups.indexOf("look"))
-        assertEquals(listOf("align", "curve", "spacing"), o.toolOrder("lines"))
+        assertEquals(listOf("curve", "spacing", "align"), o.toolOrder("lines"))
         // Can't move past the ends.
         assertEquals(o, o.copy(groups = o.groupOrder()).let { o })
         assertEquals(o.groupOrder(), o.moveGroup(groups.first(), -1).groupOrder())
@@ -27,6 +27,6 @@ class ToolOrderTest {
     @Test
     fun toolsMissingFromASavedOrderKeepTheirDefaultPlaceAtTheEnd() {
         val o = ToolOrder(tools = mapOf("lines" to listOf("curve")))
-        assertEquals(listOf("curve", "align", "spacing"), o.toolOrder("lines"))
+        assertEquals(listOf("curve", "spacing", "align"), o.toolOrder("lines"))
     }
 }

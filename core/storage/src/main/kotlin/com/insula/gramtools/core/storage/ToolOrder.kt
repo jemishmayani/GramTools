@@ -8,32 +8,34 @@ object ToolCatalog {
     data class Tool(val id: String, val label: String)
     data class Group(val id: String, val label: String, val tools: List<Tool>)
 
+    // Default order (as arranged by the user, 2026-10-07): photo first, then text; most used first in each.
     val groups: List<Group> = listOf(
+        Group("photo", "Photo", listOf(
+            Tool("replace", "Replace"), Tool("crop", "Crop"), Tool("flip", "Flip"), Tool("mask", "Mask"),
+            Tool("adjust", "Adjust"), Tool("blur", "Blur"),
+        )),
         Group("text", "Text", listOf(
-            Tool("styles", "Styles"), Tool("edit", "Edit text"), Tool("font", "Font"), Tool("size", "Size"),
+            Tool("edit", "Edit text"), Tool("styles", "Styles"), Tool("font", "Font"), Tool("size", "Size"),
             Tool("color", "Color"), Tool("format", "Format"), Tool("highlight", "Highlight"),
             Tool("outline", "Outline"), Tool("shadow", "Shadow"),
         )),
-        Group("lines", "Lines", listOf(Tool("align", "Align"), Tool("spacing", "Spacing"), Tool("curve", "Curve"))),
+        Group("lines", "Lines", listOf(Tool("spacing", "Spacing"), Tool("curve", "Curve"), Tool("align", "Align"))),
         Group("box", "Box (behind text)", listOf(Tool("fill", "Fill & size"), Tool("border", "Border"), Tool("shadow", "Shadow"))),
-        Group("photo", "Photo", listOf(
-            Tool("crop", "Crop"), Tool("mask", "Mask"), Tool("adjust", "Adjust"), Tool("blur", "Blur"),
-            Tool("flip", "Flip"), Tool("replace", "Replace"),
-        )),
         Group("look", "Shape / Frame", listOf(
             Tool("arrow", "Arrow"), Tool("fill", "Fill"), Tool("border", "Border"), Tool("corners", "Corners"),
             Tool("shadow", "Shadow"), Tool("to_text", "To text box"),
         )),
         Group("layout", "Layout", listOf(
-            Tool("align", "Align"), Tool("position", "Position"), Tool("size", "Size"), Tool("rotate", "Rotate"),
-            Tool("arrange", "Arrange"), Tool("opacity", "Opacity"),
+            Tool("opacity", "Opacity"), Tool("align", "Align"), Tool("position", "Position"), Tool("size", "Size"),
+            Tool("rotate", "Rotate"), Tool("arrange", "Arrange"),
         )),
         Group("object", "Object", listOf(
-            Tool("duplicate", "Duplicate"), Tool("delete", "Delete"), Tool("group", "Group"), Tool("ungroup", "Ungroup"),
+            Tool("group", "Group"), Tool("ungroup", "Ungroup"), Tool("duplicate", "Duplicate"), Tool("delete", "Delete"),
             Tool("select_multiple", "Select multiple"),
         )),
         Group("template", "Template", listOf(Tool("use_background", "Use as background"), Tool("placeholder", "Placeholder"))),
     )
+}
 }
 
 /**

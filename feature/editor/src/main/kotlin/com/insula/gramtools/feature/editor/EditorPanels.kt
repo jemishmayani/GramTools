@@ -695,7 +695,8 @@ fun ArrowPanel(project: Project, ids: List<String>, store: EditorStore, vm: Edit
     )
     Row(Modifier.horizontalScroll(rememberScrollState()).padding(vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         shapes.forEach { h ->
-            ArrowHeadTile(h, shapeNames[h] ?: h.name, atStart = editingEnd == 0, selected = head.shape == h) { setHead { it.copy(shape = h) } }
+            // Always drawn pointing the same way (right), for both ends, so the shapes are easy to compare.
+            ArrowHeadTile(h, shapeNames[h] ?: h.name, atStart = false, selected = head.shape == h) { setHead { it.copy(shape = h) } }
         }
     }
     if (head.shape != com.insula.gramtools.core.model.ArrowHead.NONE) {
