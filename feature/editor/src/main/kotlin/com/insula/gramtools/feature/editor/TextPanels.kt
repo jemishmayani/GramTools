@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -260,48 +261,58 @@ fun TextCurvePanel(project: Project, ids: List<String>, store: EditorStore, meas
     Spacer(Modifier.padding(2.dp))
 }
 
-/** Words of a text: each word's character range. */
-private fun wordsOf(text: String): List<IntRange> = Regex("\\S+").findAll(text).map { it.range }.toList()
-
-/** The picked words as character ranges; neighbouring picked words join into one range (with the space). */
-private fun pickedRanges(words: List<IntRange>, picked: Set<Int>): List<Pair<Int, Int>> {
-    val out = mutableListOf<Pair<Int, Int>>()
-    var runStart = -1
-    var runEnd = -1
-    for (i in words.indices) {
-        if (i in picked) {
-            if (runStart < 0) runStart = words[i].first
-            runEnd = words[i].last + 1
-        } else if (runStart >= 0) {
-            out += runStart to runEnd
-            runStart = -1
-        }
+/**
+ * The text itself, to select words the usual way: long-press a word, then drag the handles (works
+ * for a long essay as well as a title). Highlights and formatting already applied show in it.
+ * Nothing selected means "the whole text" or "all", as each tool explains.
+ */
+@Composable
+private fun TextSelector(
+    text: String,
+    selection: TextRange,
+    onSelection: (TextRange) -> Unit,
+    decorate: androidx.compose.ui.text.AnnotatedString.Builder.() -> Unit,
+) {
+    val colors = MaterialTheme.colorScheme
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(
+            if (selection.collapsed) "Long-press and drag to select words" else "${selection.length} characters selected",
+            style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant, modifier = Modifier.weight(1f),
+        )
+        TextButton(onClick = { onSelection(TextRange(0, text.length)) }) { Text("Select all") }
+        TextButton(enabled = !selection.collapsed, onClick = { onSelection(TextRange(selection.max)) }) { Text("Deselect") }
     }
-    if (runStart >= 0) out += runStart to runEnd
-    return out
+    val shown = androidx.compose.ui.text.buildAnnotatedString { append(text); decorate() }
+    val transform = androidx.compose.ui.text.input.VisualTransformation {
+        androidx.compose.ui.text.input.TransformedText(shown, androidx.compose.ui.text.input.OffsetMapping.Identity)
+    }
+    val shape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp)
+    androidx.compose.foundation.text.BasicTextField(
+        value = TextFieldValue(text, TextRange(selection.start.coerceIn(0, text.length), selection.end.coerceIn(0, text.length))),
+        onValueChange = { v -> if (v.text == text) onSelection(v.selection) },
+        readOnly = true,
+        textStyle = MaterialTheme.typography.bodyLarge.copy(color = colors.onSurface),
+        visualTransformation = transform,
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(max = 150.dp)
+            .clip(shape)
+            .background(colors.surfaceContainerLow)
+            .border(1.dp, colors.outlineVariant, shape)
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+    )
 }
 
-/** The text's words as chips: tap any words (next to each other or not) to pick them. */
-@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
-@Composable
-private fun WordPicker(words: List<IntRange>, text: String, picked: Set<Int>, onChange: (Set<Int>) -> Unit) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Text("Tap words to pick them", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
-        androidx.compose.material3.OutlinedButton(onClick = { onChange(words.indices.toSet()) }) { Text("All") }
-        androidx.compose.material3.OutlinedButton(enabled = picked.isNotEmpty(), onClick = { onChange(emptySet()) }) { Text("Clear") }
+/** A light background in [fill]'s main color, to show a highlight inside the selector. */
+private fun markTint(fill: Fill): androidx.compose.ui.graphics.Color {
+    val c = when (fill) {
+        is Fill.Solid -> fill.color
+        is Fill.LinearGradient -> fill.stops.first().color
+        is Fill.RadialGradient -> fill.stops.first().color
+        is Fill.SweepGradient -> fill.stops.first().color
+        else -> Color.fromHex("#FFFACC15")
     }
-    androidx.compose.foundation.layout.FlowRow(
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-        verticalArrangement = Arrangement.spacedBy(0.dp),
-    ) {
-        words.forEachIndexed { i, r ->
-            FilterChip(
-                selected = i in picked,
-                onClick = { onChange(if (i in picked) picked - i else picked + i) },
-                label = { Text(text.substring(r.first, r.last + 1).take(24), maxLines = 1) },
-            )
-        }
-    }
+    return androidx.compose.ui.graphics.Color(c.argb).copy(alpha = 0.45f)
 }
 
 /**
@@ -311,67 +322,82 @@ private fun WordPicker(words: List<IntRange>, text: String, picked: Set<Int>, on
 @Composable
 fun HighlightPanel(project: Project, id: String, store: EditorStore) = PanelSurface {
     val node = project.findNode(id) as? TextNode ?: return@PanelSurface
-    val words = remember(node.text) { wordsOf(node.text) }
-    var picked by remember(id, node.text) { mutableStateOf(emptySet<Int>()) }
-    // Which highlights the settings below change: one, several or all of them at once.
-    var chosen by remember(id) { mutableStateOf(node.marks.map { it.id }.toSet()) }
+    var selection by remember(id) { mutableStateOf(TextRange.Zero) }
+    val sel = if (selection.collapsed) null else selection.min.coerceIn(0, node.text.length) to selection.max.coerceIn(0, node.text.length)
+    fun overlaps(m: com.insula.gramtools.core.model.TextMark, r: Pair<Int, Int>) = m.start < r.second && m.end > r.first
+    // What the settings change: the highlights in the selection, or every highlight when nothing is selected.
+    val targets = if (sel == null) node.marks else node.marks.filter { overlaps(it, sel) }
+    // Changing a setting on selected words that have no highlight yet highlights them with it.
+    val newMarkId = remember(sel) { com.insula.gramtools.core.model.newId() }
     val live = LiveEdit(store, "Highlight")
-    val ranges = pickedRanges(words, picked)
-    val targets = node.marks.filter { it.id in chosen }
     fun each(change: (com.insula.gramtools.core.model.TextMark) -> com.insula.gramtools.core.model.TextMark) =
-        com.insula.gramtools.core.editing.Command { p -> targets.fold(p) { acc, m -> TextEdits.updateMark(id, m.id, change).apply(acc) } }
+        com.insula.gramtools.core.editing.Command { p ->
+            val n = p.findNode(id) as? TextNode ?: return@Command p
+            val now = if (sel == null) n.marks else n.marks.filter { overlaps(it, sel) }
+            if (now.isEmpty() && sel != null) {
+                TextEdits.addMark(id, change(com.insula.gramtools.core.model.TextMark(id = newMarkId, start = sel.first, end = sel.second))).apply(p)
+            } else {
+                now.fold(p) { acc, m -> TextEdits.updateMark(id, m.id, change).apply(acc) }
+            }
+        }
     fun update(change: (com.insula.gramtools.core.model.TextMark) -> com.insula.gramtools.core.model.TextMark) = live.update(each(change))
     fun set(change: (com.insula.gramtools.core.model.TextMark) -> com.insula.gramtools.core.model.TextMark) = store.dispatch("Highlight", each(change))
 
     // Clear all: removes every highlight from this text in one step.
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Text(
-            if (node.marks.isEmpty()) "Pick words, then highlight them" else "${node.marks.size} highlight${if (node.marks.size == 1) "" else "s"}",
-            style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.weight(1f),
-        )
-        if (node.marks.isNotEmpty()) {
+    if (node.marks.isNotEmpty()) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                "${node.marks.size} highlight${if (node.marks.size == 1) "" else "s"}",
+                style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.weight(1f),
+            )
             androidx.compose.material3.OutlinedButton(onClick = {
                 store.dispatch("Clear highlights", com.insula.gramtools.core.editing.Command { p ->
                     node.marks.fold(p) { acc, m -> TextEdits.removeMark(id, m.id).apply(acc) }
                 })
-                chosen = emptySet()
             }) { Text("Clear all highlights") }
         }
     }
-    WordPicker(words, node.text, picked) { picked = it }
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 4.dp)) {
-        androidx.compose.material3.Button(enabled = ranges.isNotEmpty(), onClick = {
-            // One highlight per run of picked words, all chosen so they're styled together.
-            val made = ranges.map { (a, b) -> com.insula.gramtools.core.model.TextMark(start = a, end = b) }
-            store.dispatch("Highlight", com.insula.gramtools.core.editing.Command { p -> made.fold(p) { acc, m -> TextEdits.addMark(id, m).apply(acc) } })
-            chosen = made.map { it.id }.toSet()
-            picked = emptySet()
-        }) { Text("Highlight picked words") }
-        androidx.compose.material3.OutlinedButton(onClick = {
-            val mark = com.insula.gramtools.core.model.TextMark(start = 0, end = node.text.length)
-            store.dispatch("Highlight", TextEdits.addMark(id, mark))
-            chosen = setOf(mark.id)
-        }) { Text("Whole text") }
-    }
-    if (node.marks.isEmpty()) return@PanelSurface
-    Text("Change these highlights (tap to choose several)", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp))
-    Row(Modifier.horizontalScroll(rememberScrollState()).padding(vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        val allChosen = node.marks.all { it.id in chosen }
-        FilterChip(selected = allChosen, onClick = { chosen = if (allChosen) emptySet() else node.marks.map { it.id }.toSet() }, label = { Text("All") })
+    TextSelector(node.text, selection, { selection = it }) {
         node.marks.forEach { m ->
-            val w = node.text.substring(m.start.coerceIn(0, node.text.length), m.end.coerceIn(0, node.text.length))
-            FilterChip(
-                selected = m.id in chosen,
-                onClick = { chosen = if (m.id in chosen) chosen - m.id else chosen + m.id },
-                label = { Text("\u201c${w.take(18)}\u201d", maxLines = 1) },
-            )
+            val a = m.start.coerceIn(0, node.text.length)
+            val b = m.end.coerceIn(a, node.text.length)
+            addStyle(androidx.compose.ui.text.SpanStyle(background = markTint(m.fill)), a, b)
         }
     }
-    val mark = targets.firstOrNull() ?: run {
-        Text("Choose a highlight above to change it.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        return@PanelSurface
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 6.dp)) {
+        if (sel != null) {
+            androidx.compose.material3.Button(enabled = targets.isEmpty(), onClick = {
+                store.dispatch("Highlight", TextEdits.addMark(id, com.insula.gramtools.core.model.TextMark(id = newMarkId, start = sel.first, end = sel.second)))
+            }) { Text("Highlight selection") }
+            androidx.compose.material3.OutlinedButton(enabled = targets.isNotEmpty(), onClick = {
+                // Takes the highlight off just the selected part, keeping it on the rest of those words.
+                store.dispatch("Remove highlight", com.insula.gramtools.core.editing.Command { p ->
+                    targets.fold(p) { acc, m ->
+                        val pieces = listOfNotNull(
+                            m.copy(id = com.insula.gramtools.core.model.newId(), end = sel.first).takeIf { it.end > it.start },
+                            m.copy(id = com.insula.gramtools.core.model.newId(), start = sel.second).takeIf { it.end > it.start },
+                        )
+                        pieces.fold(TextEdits.removeMark(id, m.id).apply(acc)) { q, piece -> TextEdits.addMark(id, piece).apply(q) }
+                    }
+                })
+            }) { Text("Remove from selection") }
+        } else {
+            androidx.compose.material3.OutlinedButton(onClick = {
+                store.dispatch("Highlight", TextEdits.addMark(id, com.insula.gramtools.core.model.TextMark(start = 0, end = node.text.length)))
+            }) { Text("Highlight whole text") }
+        }
     }
+    if (sel == null && node.marks.isEmpty()) return@PanelSurface
+    Text(
+        when {
+            sel == null -> "Changing all ${node.marks.size} highlight${if (node.marks.size == 1) "" else "s"} (select words to change only those)"
+            targets.isEmpty() -> "Pick a color or move a slider to highlight the selected words"
+            else -> "Changing the highlight on the selected words"
+        },
+        style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp, bottom = 4.dp),
+    )
+    val mark = targets.firstOrNull() ?: com.insula.gramtools.core.model.TextMark(start = 0, end = 0)
     FillEditor(mark.fill, onDrag = { f -> update { it.copy(fill = f) } }, onDragEnd = live::finish, onSet = { f -> set { it.copy(fill = f) } })
     SliderRow("Height", mark.size, 0.1f..2f, { "${(it * 100).roundToInt()}%" }, { v -> update { it.copy(size = v) } }, live::finish, default = 1f)
     SliderRow("Corners", mark.cornerRadius, 0f..80f, { "${it.roundToInt()}" }, { v -> update { it.copy(cornerRadius = v) } }, live::finish, default = 6f)
@@ -385,18 +411,6 @@ fun HighlightPanel(project: Project, id: String, store: EditorStore) = PanelSurf
         Text("In front of the words", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
         androidx.compose.material3.Switch(checked = mark.onTop, onCheckedChange = { on -> set { it.copy(onTop = on) } })
     }
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        if (targets.size == 1) {
-            androidx.compose.material3.OutlinedButton(enabled = ranges.isNotEmpty(), onClick = {
-                store.dispatch("Highlight", TextEdits.updateMark(id, mark.id) { it.copy(start = ranges.first().first, end = ranges.last().second) })
-                picked = emptySet()
-            }) { Text("Move to picked words") }
-        }
-        androidx.compose.material3.OutlinedButton(onClick = {
-            store.dispatch("Highlight", com.insula.gramtools.core.editing.Command { p -> targets.fold(p) { acc, m -> TextEdits.removeMark(id, m.id).apply(acc) } })
-            chosen = emptySet()
-        }) { Text(if (targets.size == 1) "Remove" else "Remove ${targets.size}") }
-    }
 }
 
 /**
@@ -407,16 +421,32 @@ fun HighlightPanel(project: Project, id: String, store: EditorStore) = PanelSurf
 @Composable
 fun FormatPanel(project: Project, id: String, store: EditorStore) = PanelSurface {
     val node = project.findNode(id) as? TextNode ?: return@PanelSurface
-    val words = remember(node.text) { wordsOf(node.text) }
-    var picked by remember(id, node.text) { mutableStateOf(emptySet<Int>()) }
-    val ranges = pickedRanges(words, picked).ifEmpty { listOf(0 to node.text.length) }
+    var selection by remember(id) { mutableStateOf(TextRange.Zero) }
+    val picked = !selection.collapsed
+    val ranges = if (picked) listOf(selection.min.coerceIn(0, node.text.length) to selection.max.coerceIn(0, node.text.length)) else listOf(0 to node.text.length)
     val chars = ranges.flatMap { (a, b) -> (a until b).toList() }.filter { !node.text[it].isWhitespace() }
     fun formatAt(i: Int) = node.formats.lastOrNull { i >= it.start && i < it.end }
     fun all(test: (com.insula.gramtools.core.model.TextFormat) -> Boolean) = chars.isNotEmpty() && chars.all { formatAt(it)?.let(test) == true }
     val live = LiveEdit(store, "Format")
 
-    WordPicker(words, node.text, picked) { picked = it }
-    // What's already formatted: tap to pick those words again.
+    TextSelector(node.text, selection, { selection = it }) {
+        node.formats.filter { !it.isPlain }.forEach { f ->
+            val a = f.start.coerceIn(0, node.text.length)
+            val b = f.end.coerceIn(a, node.text.length)
+            addStyle(
+                androidx.compose.ui.text.SpanStyle(
+                    fontWeight = if (f.bold) androidx.compose.ui.text.font.FontWeight.Bold else null,
+                    fontStyle = if (f.italic) androidx.compose.ui.text.font.FontStyle.Italic else null,
+                    textDecoration = androidx.compose.ui.text.style.TextDecoration.combine(listOfNotNull(
+                        androidx.compose.ui.text.style.TextDecoration.Underline.takeIf { f.underline },
+                        androidx.compose.ui.text.style.TextDecoration.LineThrough.takeIf { f.strike },
+                    )),
+                ),
+                a, b,
+            )
+        }
+    }
+    // What's already formatted: tap to select those words again.
     val parts = node.formats.filter { !it.isPlain }
     if (parts.isNotEmpty()) {
         Text("Formatted parts", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 6.dp))
@@ -425,14 +455,14 @@ fun FormatPanel(project: Project, id: String, store: EditorStore) = PanelSurface
                 val w = node.text.substring(f.start.coerceIn(0, node.text.length), f.end.coerceIn(0, node.text.length)).trim()
                 val tags = listOfNotNull("B".takeIf { f.bold }, "I".takeIf { f.italic }, "U".takeIf { f.underline }, "S".takeIf { f.strike }).joinToString(" ")
                 androidx.compose.material3.AssistChip(
-                    onClick = { picked = words.indices.filter { words[it].first < f.end && words[it].last + 1 > f.start }.toSet() },
+                    onClick = { selection = TextRange(f.start.coerceIn(0, node.text.length), f.end.coerceIn(0, node.text.length)) },
                     label = { Text("\u201c${w.take(14)}\u201d \u00b7 $tags", maxLines = 1) },
                 )
             }
         }
     }
     Text(
-        if (picked.isEmpty()) "Applies to the whole text" else "Applies to the picked words",
+        if (!picked) "Applies to the whole text" else "Applies to the selected words",
         style = MaterialTheme.typography.labelSmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         modifier = Modifier.padding(top = 6.dp),
@@ -455,7 +485,7 @@ fun FormatPanel(project: Project, id: String, store: EditorStore) = PanelSurface
             store.dispatch("Clear formatting", TextEdits.restyleFormat(id, ranges) { com.insula.gramtools.core.model.TextFormat(id = "", start = 0, end = 0) })
         },
         modifier = Modifier.padding(top = 4.dp),
-    ) { Text(if (picked.isEmpty()) "Clear all formatting" else "Clear formatting of picked words") }
+    ) { Text(if (!picked) "Clear all formatting" else "Clear formatting of selection") }
     val sample = chars.mapNotNull { formatAt(it) }
     sample.firstOrNull { it.underline }?.let { u ->
         LineSettings(
