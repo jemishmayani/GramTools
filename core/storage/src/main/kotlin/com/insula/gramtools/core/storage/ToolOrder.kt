@@ -36,7 +36,6 @@ object ToolCatalog {
         Group("template", "Template", listOf(Tool("use_background", "Use as background"), Tool("placeholder", "Placeholder"))),
     )
 }
-}
 
 /**
  * The user's toolbar arrangement: the order of the groups, and of the tools inside each group.
