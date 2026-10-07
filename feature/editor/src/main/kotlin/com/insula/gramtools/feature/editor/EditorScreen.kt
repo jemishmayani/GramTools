@@ -207,6 +207,9 @@ private fun ReadyContent(
             ids.isNotEmpty() && ids.all { (projectState.value.findNode(it) as? com.insula.gramtools.core.model.ShapeNode)?.shape == com.insula.gramtools.core.model.ShapeType.ARROW }
         }
     }
+    // The user's toolbar arrangement (Settings → Toolbar order).
+    val toolOrderFlow = remember(settings) { settings.toolOrder }
+    val toolOrder by toolOrderFlow.collectAsStateWithLifecycle(com.insula.gramtools.core.storage.ToolOrder())
     val selectedHasBox by remember(ids) {
         androidx.compose.runtime.derivedStateOf {
             ids.any { (projectState.value.findNode(it) as? com.insula.gramtools.core.model.TextNode)?.style?.background != null }
@@ -407,118 +410,114 @@ private fun ReadyContent(
                             }
                         }
                         else -> {
-                            // Labeled groups, most used first: what the object is made of (the words, the
-                            // photo, the shape), then its box or frame, then layout, then object actions.
+                            // Labeled groups of related tools. Their order, and the order of the tools in
+                            // each, follow Settings → Toolbar order (most used first by default).
                             GtIconButton(UiR.drawable.gt_deselect, "Deselect", { store.setSelection(emptySet()) })
                             ToolDivider()
-                            if (kind == SelectionKind.TEXT) {
-                                ToolGroup("Text") {
-                                    GtToggleButton(UiR.drawable.gt_style, "Styles", panel == Panel.TEXT_STYLES, onCheckedChange = toggle(Panel.TEXT_STYLES))
-                                    GtIconButton(UiR.drawable.gt_edit, "Edit text", { vm.startTextEdit(ids.first()) })
-                                    GtToggleButton(UiR.drawable.gt_font_download, "Font", panel == Panel.TEXT_FONT, onCheckedChange = toggle(Panel.TEXT_FONT))
-                                    GtToggleButton(UiR.drawable.gt_format_size, "Size", panel == Panel.TEXT_SIZE, onCheckedChange = toggle(Panel.TEXT_SIZE))
-                                    GtToggleButton(UiR.drawable.gt_format_color_text, "Color", panel == Panel.TEXT_COLOR, onCheckedChange = toggle(Panel.TEXT_COLOR))
-                                    GtToggleButton(UiR.drawable.gt_format_bold, "Format", panel == Panel.TEXT_FORMAT, onCheckedChange = toggle(Panel.TEXT_FORMAT))
-                                    GtToggleButton(UiR.drawable.gt_ink_highlighter, "Highlight", panel == Panel.TEXT_MARKER, onCheckedChange = toggle(Panel.TEXT_MARKER))
-                                    GtToggleButton(UiR.drawable.gt_border_color, "Outline", panel == Panel.TEXT_OUTLINE, onCheckedChange = toggle(Panel.TEXT_OUTLINE))
-                                    GtToggleButton(UiR.drawable.gt_shadow, "Shadow", panel == Panel.TEXT_SHADOW, onCheckedChange = toggle(Panel.TEXT_SHADOW))
+                            val groups = buildList {
+                                if (kind == SelectionKind.TEXT) {
+                                    add(ToolGroupSpec("text", "Text", listOf(
+                                        ToolSpec("styles") { GtToggleButton(UiR.drawable.gt_style, "Styles", panel == Panel.TEXT_STYLES, onCheckedChange = toggle(Panel.TEXT_STYLES)) },
+                                        ToolSpec("edit") { GtIconButton(UiR.drawable.gt_edit, "Edit text", { vm.startTextEdit(ids.first()) }) },
+                                        ToolSpec("font") { GtToggleButton(UiR.drawable.gt_font_download, "Font", panel == Panel.TEXT_FONT, onCheckedChange = toggle(Panel.TEXT_FONT)) },
+                                        ToolSpec("size") { GtToggleButton(UiR.drawable.gt_format_size, "Size", panel == Panel.TEXT_SIZE, onCheckedChange = toggle(Panel.TEXT_SIZE)) },
+                                        ToolSpec("color") { GtToggleButton(UiR.drawable.gt_format_color_text, "Color", panel == Panel.TEXT_COLOR, onCheckedChange = toggle(Panel.TEXT_COLOR)) },
+                                        ToolSpec("format") { GtToggleButton(UiR.drawable.gt_format_bold, "Format", panel == Panel.TEXT_FORMAT, onCheckedChange = toggle(Panel.TEXT_FORMAT)) },
+                                        ToolSpec("highlight") { GtToggleButton(UiR.drawable.gt_ink_highlighter, "Highlight", panel == Panel.TEXT_MARKER, onCheckedChange = toggle(Panel.TEXT_MARKER)) },
+                                        ToolSpec("outline") { GtToggleButton(UiR.drawable.gt_border_color, "Outline", panel == Panel.TEXT_OUTLINE, onCheckedChange = toggle(Panel.TEXT_OUTLINE)) },
+                                        ToolSpec("shadow") { GtToggleButton(UiR.drawable.gt_shadow, "Shadow", panel == Panel.TEXT_SHADOW, onCheckedChange = toggle(Panel.TEXT_SHADOW)) },
+                                    )))
+                                    add(ToolGroupSpec("lines", "Lines", listOf(
+                                        ToolSpec("align") { GtToggleButton(UiR.drawable.gt_format_align_center, "Align", panel == Panel.TEXT_ALIGN, onCheckedChange = toggle(Panel.TEXT_ALIGN)) },
+                                        ToolSpec("spacing") { GtToggleButton(UiR.drawable.gt_format_line_spacing, "Spacing", panel == Panel.TEXT_SPACING, onCheckedChange = toggle(Panel.TEXT_SPACING)) },
+                                        ToolSpec("curve") { GtToggleButton(UiR.drawable.gt_line_curve, "Curve", panel == Panel.TEXT_CURVE, onCheckedChange = toggle(Panel.TEXT_CURVE)) },
+                                    )))
+                                    // The box behind the text: its own fill, size, shape, border and shadow.
+                                    add(ToolGroupSpec("box", "Box", listOfNotNull(
+                                        ToolSpec("fill") { GtToggleButton(UiR.drawable.gt_format_color_fill, if (selectedHasBox) "Fill & size" else "Add box", panel == Panel.TEXT_BACKGROUND, onCheckedChange = toggle(Panel.TEXT_BACKGROUND)) },
+                                        if (selectedHasBox) ToolSpec("border") { GtToggleButton(UiR.drawable.gt_border_style, "Border", panel == Panel.TEXT_BOX_BORDER, onCheckedChange = toggle(Panel.TEXT_BOX_BORDER)) } else null,
+                                        if (selectedHasBox) ToolSpec("shadow") { GtToggleButton(UiR.drawable.gt_shadow, "Shadow", panel == Panel.TEXT_BOX_SHADOW, onCheckedChange = toggle(Panel.TEXT_BOX_SHADOW)) } else null,
+                                    )))
                                 }
-                                ToolDivider()
-                                ToolGroup("Lines") {
-                                    GtToggleButton(UiR.drawable.gt_format_align_center, "Align", panel == Panel.TEXT_ALIGN, onCheckedChange = toggle(Panel.TEXT_ALIGN))
-                                    GtToggleButton(UiR.drawable.gt_format_line_spacing, "Spacing", panel == Panel.TEXT_SPACING, onCheckedChange = toggle(Panel.TEXT_SPACING))
-                                    GtToggleButton(UiR.drawable.gt_line_curve, "Curve", panel == Panel.TEXT_CURVE, onCheckedChange = toggle(Panel.TEXT_CURVE))
+                                if (kind == SelectionKind.IMAGE) {
+                                    add(ToolGroupSpec("photo", "Photo", listOf(
+                                        ToolSpec("crop") { GtIconButton(UiR.drawable.gt_crop, "Crop", { panel = Panel.NONE; vm.beginCrop(ids.single()) }) },
+                                        ToolSpec("mask") { GtToggleButton(UiR.drawable.gt_hexagon, "Mask", panel == Panel.MASK, onCheckedChange = toggle(Panel.MASK)) },
+                                        ToolSpec("adjust") { GtToggleButton(UiR.drawable.gt_tune, "Adjust", panel == Panel.ADJUST, onCheckedChange = toggle(Panel.ADJUST)) },
+                                        ToolSpec("blur") { GtToggleButton(UiR.drawable.gt_blur_circular, "Blur", panel == Panel.BLUR, onCheckedChange = toggle(Panel.BLUR)) },
+                                        ToolSpec("flip") { GtToggleButton(UiR.drawable.gt_flip, "Flip", panel == Panel.FLIP, onCheckedChange = toggle(Panel.FLIP)) },
+                                        ToolSpec("replace") {
+                                            GtIconButton(UiR.drawable.gt_find_replace, "Replace", {
+                                                replacePhoto.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                                            })
+                                        },
+                                    )))
                                 }
-                                ToolDivider()
-                                // The box behind the text: its own fill, size, shape, border and shadow.
-                                ToolGroup("Box") {
-                                    GtToggleButton(UiR.drawable.gt_format_color_fill, if (selectedHasBox) "Fill & size" else "Add box", panel == Panel.TEXT_BACKGROUND, onCheckedChange = toggle(Panel.TEXT_BACKGROUND))
-                                    if (selectedHasBox) {
-                                        GtToggleButton(UiR.drawable.gt_border_style, "Border", panel == Panel.TEXT_BOX_BORDER, onCheckedChange = toggle(Panel.TEXT_BOX_BORDER))
-                                        GtToggleButton(UiR.drawable.gt_shadow, "Shadow", panel == Panel.TEXT_BOX_SHADOW, onCheckedChange = toggle(Panel.TEXT_BOX_SHADOW))
-                                    }
-                                }
-                                ToolDivider()
-                            }
-                            if (kind == SelectionKind.IMAGE) {
-                                ToolGroup("Photo") {
-                                    GtIconButton(UiR.drawable.gt_crop, "Crop", { panel = Panel.NONE; vm.beginCrop(ids.single()) })
-                                    GtToggleButton(UiR.drawable.gt_hexagon, "Mask", panel == Panel.MASK, onCheckedChange = toggle(Panel.MASK))
-                                    GtToggleButton(UiR.drawable.gt_tune, "Adjust", panel == Panel.ADJUST, onCheckedChange = toggle(Panel.ADJUST))
-                                    GtToggleButton(UiR.drawable.gt_blur_circular, "Blur", panel == Panel.BLUR, onCheckedChange = toggle(Panel.BLUR))
-                                    GtToggleButton(UiR.drawable.gt_flip, "Flip", panel == Panel.FLIP, onCheckedChange = toggle(Panel.FLIP))
-                                    GtIconButton(UiR.drawable.gt_find_replace, "Replace", {
-                                        replacePhoto.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
-                                    })
-                                }
-                                ToolDivider()
-                            }
-                            if (kind == SelectionKind.SHAPE || kind == SelectionKind.SHAPES || kind == SelectionKind.IMAGE) {
-                                // How the shape or the photo's frame looks.
-                                ToolGroup(if (kind == SelectionKind.IMAGE) "Frame" else if (selectedIsArrow) "Arrow" else "Shape") {
-                                    if (kind == SelectionKind.SHAPE && selectedIsArrow) {
-                                        GtToggleButton(UiR.drawable.gt_arrow_right_alt, "Arrow", panel == Panel.ARROW, onCheckedChange = toggle(Panel.ARROW))
-                                    }
-                                    if (kind != SelectionKind.IMAGE) {
-                                        GtToggleButton(UiR.drawable.gt_format_color_fill, if (selectedIsArrow) "Color" else "Fill", panel == Panel.FILL, onCheckedChange = toggle(Panel.FILL))
-                                    }
-                                    if (!selectedIsArrow) {
-                                        GtToggleButton(UiR.drawable.gt_border_style, "Border", panel == Panel.BORDER, onCheckedChange = toggle(Panel.BORDER))
-                                        if (hasRect) GtToggleButton(UiR.drawable.gt_rounded_corner, "Corners", panel == Panel.CORNER, onCheckedChange = toggle(Panel.CORNER))
-                                        GtToggleButton(UiR.drawable.gt_shadow, "Shadow", panel == Panel.SHADOW, onCheckedChange = toggle(Panel.SHADOW))
-                                    }
-                                    if (kind == SelectionKind.SHAPE && !selectedIsArrow) {
+                                if (kind == SelectionKind.SHAPE || kind == SelectionKind.SHAPES || kind == SelectionKind.IMAGE) {
+                                    // How the shape or the photo's frame looks.
+                                    add(ToolGroupSpec("look", if (kind == SelectionKind.IMAGE) "Frame" else if (selectedIsArrow) "Arrow" else "Shape", listOfNotNull(
+                                        if (kind == SelectionKind.SHAPE && selectedIsArrow) ToolSpec("arrow") { GtToggleButton(UiR.drawable.gt_arrow_right_alt, "Arrow", panel == Panel.ARROW, onCheckedChange = toggle(Panel.ARROW)) } else null,
+                                        if (kind != SelectionKind.IMAGE) ToolSpec("fill") { GtToggleButton(UiR.drawable.gt_format_color_fill, if (selectedIsArrow) "Color" else "Fill", panel == Panel.FILL, onCheckedChange = toggle(Panel.FILL)) } else null,
+                                        if (!selectedIsArrow) ToolSpec("border") { GtToggleButton(UiR.drawable.gt_border_style, "Border", panel == Panel.BORDER, onCheckedChange = toggle(Panel.BORDER)) } else null,
+                                        if (!selectedIsArrow && hasRect) ToolSpec("corners") { GtToggleButton(UiR.drawable.gt_rounded_corner, "Corners", panel == Panel.CORNER, onCheckedChange = toggle(Panel.CORNER)) } else null,
+                                        if (!selectedIsArrow) ToolSpec("shadow") { GtToggleButton(UiR.drawable.gt_shadow, "Shadow", panel == Panel.SHADOW, onCheckedChange = toggle(Panel.SHADOW)) } else null,
                                         // Becomes a text box that keeps the shape's look; its box tools open right away.
-                                        GtIconButton(UiR.drawable.gt_title, "To text box", { vm.shapeToText(); panel = Panel.TEXT_BACKGROUND })
-                                    }
+                                        if (kind == SelectionKind.SHAPE && !selectedIsArrow) ToolSpec("to_text") { GtIconButton(UiR.drawable.gt_title, "To text box", { vm.shapeToText(); panel = Panel.TEXT_BACKGROUND }) } else null,
+                                    )))
                                 }
-                                ToolDivider()
-                            }
-                            ToolGroup("Layout") {
-                                // Placement tools together: align, exact position, size, rotation; then stacking and see-through.
-                                GtToggleButton(UiR.drawable.gt_align_horizontal_center, "Align", panel == Panel.ALIGN, onCheckedChange = toggle(Panel.ALIGN))
-                                if (ids.size == 1) {
-                                    GtToggleButton(UiR.drawable.gt_open_with, "Position", panel == Panel.FRAME, onCheckedChange = toggle(Panel.FRAME))
-                                    GtToggleButton(UiR.drawable.gt_aspect_ratio, "Size", panel == Panel.SIZE, onCheckedChange = toggle(Panel.SIZE))
-                                    GtToggleButton(UiR.drawable.gt_rotate_right, "Rotate", panel == Panel.ROTATE, onCheckedChange = toggle(Panel.ROTATE))
+                                add(ToolGroupSpec("layout", "Layout", listOfNotNull(
+                                    ToolSpec("align") { GtToggleButton(UiR.drawable.gt_align_horizontal_center, "Align", panel == Panel.ALIGN, onCheckedChange = toggle(Panel.ALIGN)) },
+                                    if (ids.size == 1) ToolSpec("position") { GtToggleButton(UiR.drawable.gt_open_with, "Position", panel == Panel.FRAME, onCheckedChange = toggle(Panel.FRAME)) } else null,
+                                    if (ids.size == 1) ToolSpec("size") { GtToggleButton(UiR.drawable.gt_aspect_ratio, "Size", panel == Panel.SIZE, onCheckedChange = toggle(Panel.SIZE)) } else null,
+                                    if (ids.size == 1) ToolSpec("rotate") { GtToggleButton(UiR.drawable.gt_rotate_right, "Rotate", panel == Panel.ROTATE, onCheckedChange = toggle(Panel.ROTATE)) } else null,
+                                    ToolSpec("arrange") { GtToggleButton(UiR.drawable.gt_flip_to_front, "Arrange", panel == Panel.ARRANGE, onCheckedChange = toggle(Panel.ARRANGE)) },
+                                    ToolSpec("opacity") { GtToggleButton(UiR.drawable.gt_opacity, "Opacity", panel == Panel.OPACITY, onCheckedChange = toggle(Panel.OPACITY)) },
+                                )))
+                                add(ToolGroupSpec("object", "Object", listOfNotNull(
+                                    ToolSpec("duplicate") { GtIconButton(UiR.drawable.gt_content_copy, "Duplicate", vm::duplicateSelection) },
+                                    ToolSpec("delete") { GtIconButton(UiR.drawable.gt_delete, "Delete", vm::deleteSelection) },
+                                    if (ids.size >= 2) ToolSpec("group") { GtIconButton(UiR.drawable.gt_ad_group, "Group", vm::groupSelection) } else null,
+                                    if (kind == SelectionKind.GROUP) ToolSpec("ungroup") { GtIconButton(UiR.drawable.gt_ad_group_off, "Ungroup", vm::ungroupSelection) } else null,
+                                    ToolSpec("select_multiple") {
+                                        GtToggleButton(
+                                            if (multiSelect) UiR.drawable.gt_check_box else UiR.drawable.gt_check_box_outline_blank,
+                                            "Select multiple", multiSelect, onCheckedChange = vm::setMultiSelect,
+                                        )
+                                    },
+                                )))
+                                if (kind == SelectionKind.TEXT || kind == SelectionKind.IMAGE) {
+                                    add(ToolGroupSpec("template", "Template", listOfNotNull(
+                                        if (kind == SelectionKind.IMAGE) ToolSpec("use_background") {
+                                            GtToggleButton(UiR.drawable.gt_wallpaper, "Use as background", panel == Panel.PHOTO_BACKGROUND, onCheckedChange = toggle(Panel.PHOTO_BACKGROUND))
+                                        } else null,
+                                        // Placeholder: shown faded/outlined; people replace it when the design is used as a template.
+                                        ToolSpec("placeholder") {
+                                            GtToggleButton(
+                                                if (kind == SelectionKind.IMAGE) UiR.drawable.gt_add_photo_alternate else UiR.drawable.gt_edit_note,
+                                                "Placeholder", selectedIsPlaceholder,
+                                            ) { on ->
+                                                if (kind == SelectionKind.IMAGE) {
+                                                    store.dispatch("Placeholder", com.insula.gramtools.core.editing.ImageEdits.setPlaceholder(ids, on))
+                                                    if (on) scope.launch {
+                                                        snackbar.showSnackbar("Placeholder photo: marked with a dashed outline. When this design is used as a template, people tap it to put in their own photo.")
+                                                    }
+                                                } else {
+                                                    store.dispatch("Placeholder", com.insula.gramtools.core.editing.TextEdits.setPlaceholder(ids, on))
+                                                    if (on) scope.launch {
+                                                        snackbar.showSnackbar("Placeholder text: shown faded with a dashed outline. When this design is used as a template, people type over it.")
+                                                    }
+                                                }
+                                            }
+                                        },
+                                    )))
                                 }
-                                GtToggleButton(UiR.drawable.gt_flip_to_front, "Arrange", panel == Panel.ARRANGE, onCheckedChange = toggle(Panel.ARRANGE))
-                                GtToggleButton(UiR.drawable.gt_opacity, "Opacity", panel == Panel.OPACITY, onCheckedChange = toggle(Panel.OPACITY))
                             }
-                            ToolDivider()
-                            ToolGroup("Object") {
-                                GtIconButton(UiR.drawable.gt_content_copy, "Duplicate", vm::duplicateSelection)
-                                GtIconButton(UiR.drawable.gt_delete, "Delete", vm::deleteSelection)
-                                if (ids.size >= 2) GtIconButton(UiR.drawable.gt_ad_group, "Group", vm::groupSelection)
-                                if (kind == SelectionKind.GROUP) GtIconButton(UiR.drawable.gt_ad_group_off, "Ungroup", vm::ungroupSelection)
-                                GtToggleButton(
-                                    if (multiSelect) UiR.drawable.gt_check_box else UiR.drawable.gt_check_box_outline_blank,
-                                    "Select multiple", multiSelect, onCheckedChange = vm::setMultiSelect,
-                                )
-                            }
-                            // Template tools last: rarely needed while designing.
-                            if (kind == SelectionKind.TEXT || kind == SelectionKind.IMAGE) {
-                                ToolDivider()
-                                ToolGroup("Template") {
-                                    if (kind == SelectionKind.IMAGE) {
-                                        GtToggleButton(UiR.drawable.gt_wallpaper, "Use as background", panel == Panel.PHOTO_BACKGROUND, onCheckedChange = toggle(Panel.PHOTO_BACKGROUND))
-                                    }
-                                    // Placeholder: shown faded/outlined; people replace it when the design is used as a template.
-                                    GtToggleButton(
-                                        if (kind == SelectionKind.IMAGE) UiR.drawable.gt_add_photo_alternate else UiR.drawable.gt_edit_note,
-                                        "Placeholder", selectedIsPlaceholder,
-                                    ) { on ->
-                                        if (kind == SelectionKind.IMAGE) {
-                                            store.dispatch("Placeholder", com.insula.gramtools.core.editing.ImageEdits.setPlaceholder(ids, on))
-                                            if (on) scope.launch {
-                                                snackbar.showSnackbar("Placeholder photo: marked with a dashed outline. When this design is used as a template, people tap it to put in their own photo.")
-                                            }
-                                        } else {
-                                            store.dispatch("Placeholder", com.insula.gramtools.core.editing.TextEdits.setPlaceholder(ids, on))
-                                            if (on) scope.launch {
-                                                snackbar.showSnackbar("Placeholder text: shown faded with a dashed outline. When this design is used as a template, people type over it.")
-                                            }
-                                        }
+                            val byId = groups.associateBy { it.id }
+                            toolOrder.groupOrder().mapNotNull { byId[it] }.filter { it.tools.isNotEmpty() }.forEachIndexed { i, g ->
+                                if (i > 0) ToolDivider()
+                                ToolGroup(g.label) {
+                                    toolOrder.toolOrder(g.id).mapNotNull { id -> g.tools.firstOrNull { it.id == id } }.forEach { t ->
+                                        androidx.compose.runtime.key(g.id, t.id) { t.content() }
                                     }
                                 }
                             }
@@ -815,8 +814,8 @@ private fun SizePanel(project: Project, id: String, store: EditorStore, measure:
         if (isText) return com.insula.gramtools.core.editing.TextEdits.setWidth(id, newW ?: w, measure)
         val fw = (newW ?: if (locked && newH != null) newH / ratio else w).coerceAtLeast(1f)
         val fh = (newH ?: if (locked && newW != null) newW * ratio else h).coerceAtLeast(1f)
-        // Photos: changing the frame's proportions shows more or less photo instead of stretching it.
-        if (node is com.insula.gramtools.core.model.ImageNode && !locked) return com.insula.gramtools.core.editing.CropMath.resizeFrame(id, fw, fh)
+        // Photos in a shape: changing the frame's proportions shows more or less photo instead of stretching it.
+        if (node is com.insula.gramtools.core.model.ImageNode && !locked && node.inShape) return com.insula.gramtools.core.editing.CropMath.resizeFrame(id, fw, fh)
         return Edits.setFrame(id, width = fw, height = fh)
     }
     val maxW = maxOf(project.slideSize.width * 2f, w * 1.5f)
@@ -962,6 +961,12 @@ private fun EditorTopBar(title: String, onBack: () -> Unit, actions: @Composable
       }
     }
 }
+
+/** One toolbar tool: its id (as in [com.insula.gramtools.core.storage.ToolCatalog]) and its button. */
+private class ToolSpec(val id: String, val content: @Composable () -> Unit)
+
+/** A toolbar group: its id, the label shown above it, and the tools that apply to the selection. */
+private class ToolGroupSpec(val id: String, val label: String, val tools: List<ToolSpec>)
 
 /** A labeled group of related tools in the toolbar (e.g. "Text", "Box", "Layout"). */
 @Composable

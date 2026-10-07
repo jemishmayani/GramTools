@@ -22,6 +22,21 @@ data class ImportedFont(
     val displayName: String get() = if (style.equals("Regular", ignoreCase = true)) family else "$family $style"
 }
 
+/** What happened when importing one pick (a font or a zip of fonts). */
+data class ImportSummary(val added: List<ImportedFont>, val already: List<ImportedFont>, val problems: List<String>) {
+    /** One line for a message, e.g. "Imported 4 fonts · 1 already there · 1 couldn't be read". */
+    val message: String
+        get() = buildList {
+            when (added.size) {
+                0 -> Unit
+                1 -> add("Imported ${added.single().displayName}")
+                else -> add("Imported ${added.size} fonts")
+            }
+            if (already.isNotEmpty()) add(if (already.size == 1 && added.isEmpty()) "${already.single().displayName} is already imported" else "${already.size} already there")
+            if (problems.isNotEmpty()) add(if (problems.size == 1 && added.isEmpty() && already.isEmpty()) problems.single() else "${problems.size} couldn't be read")
+        }.joinToString(" · ").ifEmpty { "No TTF or OTF fonts found there" }
+}
+
 sealed interface ImportResult {
     data class Added(val font: ImportedFont) : ImportResult
     data class AlreadyImported(val font: ImportedFont) : ImportResult
@@ -66,6 +81,24 @@ class ImportedFonts(root: File, private val clock: () -> Long = System::currentT
         val font = ImportedFont(id, names.family, names.style, names.weight, names.italic, fileName, clock())
         writeIndex(list() + font)
         return ImportResult.Added(font)
+    }
+
+    /** Imports a picked font file or every font in a picked zip. Blocking. */
+    fun importAll(input: java.io.InputStream, name: String): ImportSummary {
+        val added = mutableListOf<ImportedFont>()
+        val already = mutableListOf<ImportedFont>()
+        val problems = mutableListOf<String>()
+        val found = runCatching { FontArchives.read(input, name) }.getOrElse { return ImportSummary(emptyList(), emptyList(), listOf("Couldn't read that file.")) }
+        for (f in found) {
+            val bytes = f.bytes
+            if (bytes == null) { problems += "${f.name} is too large to be a font."; continue }
+            when (val r = import(bytes, f.name)) {
+                is ImportResult.Added -> added += r.font
+                is ImportResult.AlreadyImported -> already += r.font
+                is ImportResult.Rejected -> problems += r.reason
+            }
+        }
+        return ImportSummary(added, already, problems)
     }
 
     @Synchronized

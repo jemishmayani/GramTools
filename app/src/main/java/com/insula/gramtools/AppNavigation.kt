@@ -1,6 +1,10 @@
 package com.insula.gramtools
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Modifier
+import androidx.lifecycle.compose.currentStateAsState
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
@@ -23,8 +27,26 @@ import kotlinx.serialization.Serializable
 @Composable
 fun AppNavigation(container: AppContainer) {
     val nav = rememberNavController()
-    NavHost(navController = nav, startDestination = HomeRoute) {
-        composable<HomeRoute> {
+    // Quick, gentle screen changes: the new screen slides in a little while fading in (the default
+    // was a slow 0.7 s fade that felt laggy).
+    val ease = androidx.compose.animation.core.CubicBezierEasing(0.2f, 0f, 0f, 1f)
+    val enterSpec = androidx.compose.animation.core.tween<Float>(280, easing = ease)
+    val slideSpec = androidx.compose.animation.core.tween<androidx.compose.ui.unit.IntOffset>(280, easing = ease)
+    NavHost(
+        navController = nav,
+        startDestination = HomeRoute,
+        enterTransition = {
+            androidx.compose.animation.fadeIn(enterSpec) + androidx.compose.animation.slideInHorizontally(slideSpec) { it / 8 }
+        },
+        exitTransition = { androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(180)) },
+        popEnterTransition = { androidx.compose.animation.fadeIn(enterSpec) },
+        popExitTransition = {
+            androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(200)) +
+                androidx.compose.animation.slideOutHorizontally(slideSpec) { it / 8 }
+        },
+    ) {
+        composable<HomeRoute> { entry ->
+            OnlyWhenActive(entry) {
             HomeScreen(
                 storage = container.storage,
                 fonts = container.fonts,
@@ -34,8 +56,10 @@ fun AppNavigation(container: AppContainer) {
                 onOpenSettings = { nav.navigate(SettingsRoute) { launchSingleTop = true } },
                 onOpenBrandKits = { nav.navigate(BrandKitsRoute) { launchSingleTop = true } },
             )
+            }
         }
         composable<EditorRoute> { entry ->
+            OnlyWhenActive(entry) {
             EditorScreen(
                 projectId = entry.toRoute<EditorRoute>().projectId,
                 storage = container.storage,
@@ -49,13 +73,16 @@ fun AppNavigation(container: AppContainer) {
                 templates = container.templates,
                 onBack = { nav.popBackStack() },
             )
+            }
         }
-        composable<SettingsRoute> {
+        composable<SettingsRoute> { entry ->
+            OnlyWhenActive(entry) {
             SettingsScreen(
                 settings = container.settings,
                 versionName = container.versionName,
                 performance = container.performance,
                 isDebugBuild = container.isDebugBuild,
+                importedFonts = container.importedFonts,
                 onCreateTestProject = { texts ->
                     container.appScope.launch {
                         val project = (if (texts) PerfTestProject.createText(System.currentTimeMillis()) else PerfTestProject.create(System.currentTimeMillis()))
@@ -66,12 +93,37 @@ fun AppNavigation(container: AppContainer) {
                 onOpenLicenses = { nav.navigate(LicensesRoute) { launchSingleTop = true } },
                 onBack = { nav.popBackStack() },
             )
+            }
         }
-        composable<BrandKitsRoute> {
-            com.insula.gramtools.feature.settings.BrandKitsScreen(container.brandKits, container.fonts, onBack = { nav.popBackStack() })
+        composable<BrandKitsRoute> { entry ->
+            OnlyWhenActive(entry) {
+                com.insula.gramtools.feature.settings.BrandKitsScreen(container.brandKits, container.fonts, onBack = { nav.popBackStack() })
+            }
         }
-        composable<LicensesRoute> {
-            LicensesScreen(fonts = container.fonts, onBack = { nav.popBackStack() })
+        composable<LicensesRoute> { entry ->
+            OnlyWhenActive(entry) { LicensesScreen(fonts = container.fonts, onBack = { nav.popBackStack() }) }
+        }
+    }
+}
+
+/**
+ * Takes touches only while this screen is the active one. During the slide between screens the
+ * leaving screen is still drawn; without this, a tap meant for the new screen could land on the
+ * old one (e.g. on a Theme choice in Settings while going back Home), or press Back twice.
+ */
+@Composable
+private fun OnlyWhenActive(entry: androidx.navigation.NavBackStackEntry, content: @Composable () -> Unit) {
+    val state by entry.lifecycle.currentStateAsState()
+    androidx.compose.foundation.layout.Box {
+        content()
+        if (!state.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)) {
+            androidx.compose.foundation.layout.Box(
+                Modifier.matchParentSize().pointerInput(Unit) {
+                    awaitPointerEventScope {
+                        while (true) awaitPointerEvent(androidx.compose.ui.input.pointer.PointerEventPass.Initial).changes.forEach { it.consume() }
+                    }
+                },
+            )
         }
     }
 }

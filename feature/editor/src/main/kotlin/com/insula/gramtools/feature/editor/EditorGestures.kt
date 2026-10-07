@@ -285,7 +285,9 @@ class EditorGestures(
                 val proportional = handle.isCorner || locked
                 val sized = resized(startNode, toArtboard, handle, p, keepAspect = proportional)
                 // A photo frame is a window: changing its shape shows more or less photo, never stretches it.
-                if (startNode is ImageNode && !proportional) CropMath.keepPhotoScale(startNode, sized as ImageNode, -handle.hx, -handle.hy)
+                // A photo in a shape (mask) is a window: its shape changes, the photo isn't stretched. A plain
+                // photo simply resizes (side handles stretch it; corners or Lock ratio keep its proportions).
+                if (startNode is ImageNode && !proportional && startNode.inShape) CropMath.keepPhotoScale(startNode, sized as ImageNode, -handle.hx, -handle.hy)
                 else sized
             }
             store.update(Edits.replace(node))

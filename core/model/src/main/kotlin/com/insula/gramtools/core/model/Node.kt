@@ -174,4 +174,7 @@ data class ImageNode(
     val placeholder: Boolean = false,
     /** v13: draw the mask shape at 1:1 (largest square in the frame, centered); frame and crop are untouched. */
     val maskSquare: Boolean = false,
-) : Node
+) : Node {
+    /** In a shape (not a plain rectangle): resizing the frame then shows more or less photo instead of stretching it. */
+    val inShape: Boolean get() = mask != MaskShape.RECT || maskSquare
+}

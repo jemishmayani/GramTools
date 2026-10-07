@@ -50,7 +50,6 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.insula.gramtools.core.fonts.FontCategory
 import com.insula.gramtools.core.fonts.FontLibrary
-import com.insula.gramtools.core.fonts.ImportResult
 import com.insula.gramtools.core.fonts.ImportedFont
 import com.insula.gramtools.core.fonts.ImportedFonts
 import com.insula.gramtools.core.model.FontRef
@@ -138,31 +137,30 @@ fun FontBrowserPanel(
         scope.launch { settings.markFontUsed(fontKey(ref)) }
     }
 
-    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri == null) return@rememberLauncherForActivityResult
+    // One or more font files, or zips of fonts.
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+        if (uris.isEmpty()) return@rememberLauncherForActivityResult
         scope.launch {
-            val result = withContext(Dispatchers.IO) {
-                runCatching {
-                    context.contentResolver.openInputStream(uri)?.use { input ->
-                        val bytes = input.readNBytesCompat(com.insula.gramtools.core.fonts.FontFiles.MAX_BYTES + 1)
-                        imported.import(bytes, uri.lastPathSegment ?: "font")
-                    } ?: ImportResult.Rejected("Couldn't open that file.")
-                }.getOrElse { ImportResult.Rejected("Couldn't read that file.") }
-            }
-            when (result) {
-                is ImportResult.Added -> {
-                    reload++
-                    tab = FontTab.IMPORTED
-                    onMessage("Imported ${result.font.displayName}")
+            val summaries = withContext(Dispatchers.IO) {
+                uris.map { uri ->
+                    runCatching {
+                        context.contentResolver.openInputStream(uri)?.use { imported.importAll(it, uri.lastPathSegment ?: "font") }
+                    }.getOrNull() ?: com.insula.gramtools.core.fonts.ImportSummary(emptyList(), emptyList(), listOf("Couldn't open that file."))
                 }
-                is ImportResult.AlreadyImported -> onMessage("${result.font.displayName} is already imported")
-                is ImportResult.Rejected -> onMessage(result.reason)
             }
+            val all = com.insula.gramtools.core.fonts.ImportSummary(
+                summaries.flatMap { it.added }, summaries.flatMap { it.already }, summaries.flatMap { it.problems },
+            )
+            if (all.added.isNotEmpty()) {
+                reload++
+                tab = FontTab.IMPORTED
+            }
+            onMessage(all.message)
         }
     }
     fun startImport() {
         if (!noticeSeen) showNotice = true
-        else picker.launch(arrayOf("font/ttf", "font/otf", "font/sfnt", "application/x-font-ttf", "application/x-font-otf", "application/font-sfnt", "application/octet-stream"))
+        else picker.launch(FONT_TYPES)
     }
 
     // A fixed share of the screen, so the design stays visible above while fonts scroll.
@@ -292,7 +290,7 @@ fun FontBrowserPanel(
                 TextButton(onClick = {
                     showNotice = false
                     scope.launch { settings.markFontImportNoticeSeen() }
-                    picker.launch(arrayOf("font/ttf", "font/otf", "font/sfnt", "application/x-font-ttf", "application/x-font-otf", "application/font-sfnt", "application/octet-stream"))
+                    picker.launch(FONT_TYPES)
                 }) { Text("Choose font") }
             },
             dismissButton = { TextButton(onClick = { showNotice = false }) { Text("Cancel") } },
@@ -401,16 +399,9 @@ private fun FontRow(
     }
 }
 
-/** Reads at most [limit] bytes (InputStream.readNBytes needs Android 13+). */
-private fun java.io.InputStream.readNBytesCompat(limit: Int): ByteArray {
-    val out = java.io.ByteArrayOutputStream()
-    val buf = ByteArray(64 * 1024)
-    var total = 0
-    while (total < limit) {
-        val n = read(buf, 0, minOf(buf.size, limit - total))
-        if (n < 0) break
-        out.write(buf, 0, n)
-        total += n
-    }
-    return out.toByteArray()
-}
+
+/** File types offered when importing fonts: font files and zips of fonts. */
+internal val FONT_TYPES = arrayOf(
+    "font/ttf", "font/otf", "font/sfnt", "application/x-font-ttf", "application/x-font-otf", "application/font-sfnt",
+    "application/zip", "application/x-zip-compressed", "application/octet-stream",
+)

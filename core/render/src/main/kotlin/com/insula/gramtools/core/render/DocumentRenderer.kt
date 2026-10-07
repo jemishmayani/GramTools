@@ -289,7 +289,7 @@ class DocumentRenderer {
         val fixedBox = style.background?.takeIf { it.keepSize && style.curve == 0f }
         if (fixedBox != null) {
             // The box is the layer itself; the text wraps inside it (padding as margins), centered.
-            drawTextBox(canvas, fixedBox, 0f, 0f, node.size.width, node.size.height, RectF(0f, 0f, node.size.width, node.size.height), opacity, scale)
+            drawTextBox(canvas, fixedBox, 0f, 0f, node.size.width, node.size.height, RectF(0f, 0f, node.size.width, node.size.height), opacity, scale, node.id)
             val innerW = (node.size.width - fixedBox.left - fixedBox.right).coerceAtLeast(1f)
             val inner = node.copy(size = com.insula.gramtools.core.model.Size(innerW, node.size.height), style = style.copy(background = null))
             val innerBold = if (node.formats.any { it.bold }) fonts?.typeface(style.font.copy(weight = (style.font.weight + 300).coerceAtMost(900))) else null
@@ -321,7 +321,7 @@ class DocumentRenderer {
                     // The gradient spans the whole padded box (not just the lines), matching its on-canvas handles.
                     drawTextBox(
                         canvas, bg, left - bg.left, -bg.top, right + bg.right, laid.layout.height + bg.bottom,
-                        RectF(-bg.left, -bg.top, w + bg.right, laid.layout.height + bg.bottom), opacity, scale,
+                        RectF(-bg.left, -bg.top, w + bg.right, laid.layout.height + bg.bottom), opacity, scale, node.id,
                     )
                 }
             }
@@ -471,6 +471,7 @@ class DocumentRenderer {
     private fun drawTextBox(
         canvas: Canvas, bg: com.insula.gramtools.core.model.TextBackground,
         left: Float, top: Float, right: Float, bottom: Float, gradientArea: RectF, opacity: Float, scale: Float,
+        owner: String,
     ) {
         val bw = right - left
         val bh = bottom - top
@@ -478,7 +479,7 @@ class DocumentRenderer {
         val mask = if (bg.ellipse) MaskShape.ELLIPSE else MaskShape.RECT
         val count = canvas.save()
         canvas.translate(left, top)
-        bg.shadow?.let { drawShadow(canvas, it, mask, bw, bh, bg.cornerRadius, opacity, scale) }
+        bg.shadow?.let { drawShadow(canvas, it, mask, bw, bh, bg.cornerRadius, opacity, scale, slot = "box:$owner") }
         gradientArea.offset(-left, -top)
         if (configurePaint(bg.paint, gradientArea, opacity)) {
             textRect.set(0f, 0f, bw, bh)
@@ -534,7 +535,7 @@ class DocumentRenderer {
     private fun drawImage(canvas: Canvas, node: ImageNode, opacity: Float, scale: Float) {
         val w = node.size.width
         val h = node.size.height
-        node.shadow?.let { drawShadow(canvas, it, node.mask, w, h, node.cornerRadius, opacity, scale, node.maskSides, node.maskInner, node.maskSquare) }
+        node.shadow?.let { drawShadow(canvas, it, node.mask, w, h, node.cornerRadius, opacity, scale, node.maskSides, node.maskInner, node.maskSquare, slot = node.id) }
         val count = canvas.save()
         if (node.mask == MaskShape.RECT && node.cornerRadius <= 0f && !node.maskSquare) {
             // Plain rectangle: a rectangle clip is almost free on the GPU; a shape clip is not.
@@ -629,13 +630,15 @@ class DocumentRenderer {
     private fun drawShadow(
         canvas: Canvas, shadow: Shadow, mask: MaskShape, w: Float, h: Float, corner: Float, opacity: Float, scale: Float,
         sides: Int = 5, inner: Float = 0.45f, square: Boolean = false,
+        /** Whose shadow (layer id): while resizing, its last shadow is stretched instead of recomputed every frame. */
+        slot: String,
     ) {
         if (w <= 0f || h <= 0f) return
         // Work resolution: on-screen size, capped so huge layers stay cheap.
         val px = quantize((pixelScale * scale).coerceIn(0.05f, 1f).let { k -> minOf(k, MAX_SHADOW_PX / maxOf(w, h)) })
         val pad = shadow.blur * 2f
         val base = "sh:$mask:$sides:$inner:$square:${w.roundToInt()}:${h.roundToInt()}:${corner.roundToInt()}:${shadow.blur.roundToInt()}:${shadow.paint.hashCode()}"
-        val blurred = effect("sh:$mask:$sides:$inner:${w.roundToInt()}x${h.roundToInt()}", "$base:$px") {
+        val blurred = effect("sh:$slot", "$base:$px") {
             val bw = maxOf(1, ((w + 2 * pad) * px).roundToInt())
             val bh = maxOf(1, ((h + 2 * pad) * px).roundToInt())
             val silhouette = android.graphics.Bitmap.createBitmap(bw, bh, android.graphics.Bitmap.Config.ARGB_8888)
@@ -714,7 +717,7 @@ class DocumentRenderer {
             return
         }
         val outlineMask = if (node.shape == ShapeType.ELLIPSE) MaskShape.ELLIPSE else MaskShape.RECT
-        node.shadow?.let { drawShadow(canvas, it, outlineMask, node.size.width, node.size.height, node.cornerRadius, opacity, scale) }
+        node.shadow?.let { drawShadow(canvas, it, outlineMask, node.size.width, node.size.height, node.cornerRadius, opacity, scale, slot = node.id) }
         drawShapeFill(canvas, node, opacity)
         node.border?.let { drawBorder(canvas, it, outlineMask, node.size.width, node.size.height, node.cornerRadius, opacity) }
     }

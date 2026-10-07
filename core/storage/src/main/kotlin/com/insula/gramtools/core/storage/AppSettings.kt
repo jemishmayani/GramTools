@@ -147,6 +147,15 @@ class AppSettings(private val dataStore: DataStore<Preferences>) {
     private fun decode(raw: String?): List<String> = raw?.split('\n')?.filter { it.isNotBlank() }.orEmpty()
     private fun encode(list: List<String>): String = list.joinToString("\n")
 
+    /** How the editor's toolbar groups and tools are arranged (Settings → Toolbar order). */
+    val toolOrder: Flow<ToolOrder> = dataStore.data
+        .catch { e -> if (e is IOException) emit(emptyPreferences()) else throw e }
+        .map { prefs -> prefs[TOOL_ORDER]?.let { runCatching { collectionsJson.decodeFromString(ToolOrder.serializer(), it) }.getOrNull() } ?: ToolOrder() }
+
+    suspend fun setToolOrder(order: ToolOrder) {
+        dataStore.edit { it[TOOL_ORDER] = collectionsJson.encodeToString(ToolOrder.serializer(), order) }
+    }
+
     suspend fun setThemeMode(mode: ThemeMode) {
         dataStore.edit { it[THEME] = mode.name }
     }
@@ -159,6 +168,7 @@ class AppSettings(private val dataStore: DataStore<Preferences>) {
         private val FONT_COLLECTIONS = stringPreferencesKey("font_collections")
         private val SAVED_STYLES = stringPreferencesKey("saved_text_styles")
         private val FONT_IMPORT_NOTICE = booleanPreferencesKey("font_import_notice_seen")
+        private val TOOL_ORDER = stringPreferencesKey("tool_order")
         const val RECENT_LIMIT = 12
 
         fun create(context: Context) = AppSettings(

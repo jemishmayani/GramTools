@@ -45,12 +45,15 @@ fun SettingsScreen(
     performance: PerformanceLog?,
     isDebugBuild: Boolean,
     onCreateTestProject: ((texts: Boolean) -> Unit)? = null,
+    importedFonts: com.insula.gramtools.core.fonts.ImportedFonts? = null,
     onOpenLicenses: () -> Unit,
     onBack: () -> Unit,
 ) {
     val theme by settings.themeMode.collectAsStateWithLifecycle(initialValue = ThemeMode.LIGHT)
     val scope = rememberCoroutineScope()
+    val snackbar = androidx.compose.runtime.remember { androidx.compose.material3.SnackbarHostState() }
     Scaffold(
+        snackbarHost = { androidx.compose.material3.SnackbarHost(snackbar) },
         topBar = {
             TopAppBar(
                 navigationIcon = { GtIconButton(UiR.drawable.gt_arrow_back, "Back", onBack) },
@@ -74,6 +77,14 @@ fun SettingsScreen(
                     Text(mode.label())
                 }
             }
+            if (importedFonts != null) {
+                HorizontalDivider(Modifier.padding(vertical = 8.dp))
+                SectionLabel("Fonts")
+                FontsSection(importedFonts) { msg -> scope.launch { snackbar.showSnackbar(msg) } }
+            }
+            HorizontalDivider(Modifier.padding(vertical = 8.dp))
+            SectionLabel("Toolbar order")
+            ToolbarOrderSection(settings)
             HorizontalDivider(Modifier.padding(vertical = 8.dp))
             Text(
                 "Licenses",
