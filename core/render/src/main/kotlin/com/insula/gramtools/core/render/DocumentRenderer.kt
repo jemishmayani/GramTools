@@ -289,10 +289,7 @@ class DocumentRenderer {
         val fixedBox = style.background?.takeIf { it.keepSize && style.curve == 0f }
         if (fixedBox != null) {
             // The box is the layer itself; the text wraps inside it (padding as margins), centered.
-            if (configurePaint(fixedBox.paint, RectF(0f, 0f, node.size.width, node.size.height), opacity)) {
-                textRect.set(0f, 0f, node.size.width, node.size.height)
-                canvas.drawRoundRect(textRect, fixedBox.cornerRadius, fixedBox.cornerRadius, paint)
-            }
+            drawTextBox(canvas, fixedBox, 0f, 0f, node.size.width, node.size.height, RectF(0f, 0f, node.size.width, node.size.height), opacity, scale)
             val innerW = (node.size.width - fixedBox.left - fixedBox.right).coerceAtLeast(1f)
             val inner = node.copy(size = com.insula.gramtools.core.model.Size(innerW, node.size.height), style = style.copy(background = null))
             val innerBold = if (node.formats.any { it.bold }) fonts?.typeface(style.font.copy(weight = (style.font.weight + 300).coerceAtMost(900))) else null
@@ -321,11 +318,11 @@ class DocumentRenderer {
                     right = maxOf(right, laid.layout.getLineRight(i))
                 }
                 if (right > left) {
-                    textRect.set(left - bg.left, -bg.top, right + bg.right, laid.layout.height + bg.bottom)
                     // The gradient spans the whole padded box (not just the lines), matching its on-canvas handles.
-                    if (configurePaint(bg.paint, RectF(-bg.left, -bg.top, w + bg.right, laid.layout.height + bg.bottom), opacity)) {
-                        canvas.drawRoundRect(textRect, bg.cornerRadius, bg.cornerRadius, paint)
-                    }
+                    drawTextBox(
+                        canvas, bg, left - bg.left, -bg.top, right + bg.right, laid.layout.height + bg.bottom,
+                        RectF(-bg.left, -bg.top, w + bg.right, laid.layout.height + bg.bottom), opacity, scale,
+                    )
                 }
             }
             style.highlight?.let { hl ->
@@ -465,6 +462,30 @@ class DocumentRenderer {
             arcPath.addArc(textRect, 90f + sweepDeg / 2f, -sweepDeg)
         }
         canvas.drawTextOnPath(laid.text, arcPath, 0f, 0f, laid.paint)
+    }
+
+    /**
+     * The box behind text, drawn like a shape: its shadow, its fill (rounded rectangle or oval),
+     * then its border. [gradientArea] is where a gradient fill spans, in the same coordinates.
+     */
+    private fun drawTextBox(
+        canvas: Canvas, bg: com.insula.gramtools.core.model.TextBackground,
+        left: Float, top: Float, right: Float, bottom: Float, gradientArea: RectF, opacity: Float, scale: Float,
+    ) {
+        val bw = right - left
+        val bh = bottom - top
+        if (bw <= 0f || bh <= 0f) return
+        val mask = if (bg.ellipse) MaskShape.ELLIPSE else MaskShape.RECT
+        val count = canvas.save()
+        canvas.translate(left, top)
+        bg.shadow?.let { drawShadow(canvas, it, mask, bw, bh, bg.cornerRadius, opacity, scale) }
+        gradientArea.offset(-left, -top)
+        if (configurePaint(bg.paint, gradientArea, opacity)) {
+            textRect.set(0f, 0f, bw, bh)
+            if (bg.ellipse) canvas.drawOval(textRect, paint) else canvas.drawRoundRect(textRect, bg.cornerRadius, bg.cornerRadius, paint)
+        }
+        bg.border?.let { drawBorder(canvas, it, mask, bw, bh, bg.cornerRadius, opacity) }
+        canvas.restoreToCount(count)
     }
 
     /** A soft text shadow: the letters' silhouette, blurred once (in the background in the editor). */

@@ -82,6 +82,23 @@ class TextEditsTest {
     }
 
     @Test
+    fun shapeBorderShadowAndOvalStayOnTheBox() {
+        val border = com.insula.gramtools.core.model.Border(6f, com.insula.gramtools.core.model.Color.White)
+        val shadow = com.insula.gramtools.core.model.Shadow(com.insula.gramtools.core.model.Color.fromHex("#66000000"))
+        val shape = rect("s", 500f, 500f, 400f, 200f).copy(
+            shape = com.insula.gramtools.core.model.ShapeType.ELLIPSE, border = border, shadow = shadow,
+        )
+        val t = TextEdits.shapeToText("s", measure).apply(project(listOf(shape))).findNode("s") as TextNode
+        val bg = t.style.background!!
+        assertEquals(border, bg.border)
+        assertEquals(shadow, bg.shadow)
+        assertTrue(bg.ellipse)
+        assertEquals(null, t.style.shadow) // the letters themselves get no shadow
+        val noBorder = TextEdits.updateBox(listOf("s"), { it.copy(border = null) }).apply(project(listOf(t))).findNode("s") as TextNode
+        assertEquals(null, noBorder.style.background!!.border)
+    }
+
+    @Test
     fun boxCanSwitchBetweenFixedAndFitToText() {
         val shape = rect("s", 500f, 500f, 400f, 200f)
         val fixed = TextEdits.shapeToText("s", measure).apply(project(listOf(shape)))

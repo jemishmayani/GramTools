@@ -356,6 +356,9 @@ fun AdjustPanel(project: Project, ids: List<String>, store: EditorStore) = Panel
     }) { Text("Reset") }
 }
 
+private fun Project.textBoxOf(ids: List<String>) =
+    ids.firstNotNullOfOrNull { (findNode(it) as? com.insula.gramtools.core.model.TextNode)?.style?.background }
+
 private fun Project.borderOf(ids: List<String>) = ids.firstNotNullOfOrNull {
     when (val n = findNode(it)) {
         is com.insula.gramtools.core.model.ImageNode -> n.border ?: Unit
@@ -375,12 +378,15 @@ private fun Project.shadowOf(ids: List<String>) = ids.firstNotNullOfOrNull {
 } as? com.insula.gramtools.core.model.Shadow
 
 @Composable
-fun BorderPanel(project: Project, ids: List<String>, store: EditorStore) = PanelSurface {
+fun BorderPanel(project: Project, ids: List<String>, store: EditorStore, box: Boolean = false) = PanelSurface {
     // No on/off step: controls show a default border, and the first change creates it.
-    val existing = project.borderOf(ids)
+    // [box]: the border of the box behind text (a converted shape keeps its border there).
+    val existing = if (box) project.textBoxOf(ids)?.border else project.borderOf(ids)
     val border = existing ?: DefaultBorder
     val live = LiveEdit(store, "Border")
-    fun set(b: com.insula.gramtools.core.model.Border?) = com.insula.gramtools.core.editing.ImageEdits.setBorder(ids, b)
+    fun set(b: com.insula.gramtools.core.model.Border?) =
+        if (box) com.insula.gramtools.core.editing.TextEdits.updateBox(ids) { it.copy(border = b) }
+        else com.insula.gramtools.core.editing.ImageEdits.setBorder(ids, b)
     val positions = listOf(
         com.insula.gramtools.core.model.BorderPosition.INSIDE,
         com.insula.gramtools.core.model.BorderPosition.CENTER,
@@ -406,12 +412,15 @@ fun BorderPanel(project: Project, ids: List<String>, store: EditorStore) = Panel
 }
 
 @Composable
-fun ShadowPanel(project: Project, ids: List<String>, store: EditorStore) = PanelSurface {
+fun ShadowPanel(project: Project, ids: List<String>, store: EditorStore, box: Boolean = false) = PanelSurface {
     // No on/off step: controls show a default shadow, and the first change creates it.
-    val existing = project.shadowOf(ids)
+    // [box]: the shadow under the box behind text, not under the letters.
+    val existing = if (box) project.textBoxOf(ids)?.shadow else project.shadowOf(ids)
     val shadow = existing ?: DefaultShadow
     val live = LiveEdit(store, "Shadow")
-    fun set(s: com.insula.gramtools.core.model.Shadow?) = com.insula.gramtools.core.editing.ImageEdits.setShadow(ids, s)
+    fun set(s: com.insula.gramtools.core.model.Shadow?) =
+        if (box) com.insula.gramtools.core.editing.TextEdits.updateBox(ids) { it.copy(shadow = s) }
+        else com.insula.gramtools.core.editing.ImageEdits.setShadow(ids, s)
     Row(verticalAlignment = Alignment.CenterVertically) {
         Text(
             if (existing == null) "Move a slider or pick a color to add a shadow" else "Shadow",

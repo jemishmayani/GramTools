@@ -244,6 +244,17 @@ object TextEdits {
      * ellipse becomes a fully rounded box) and its shadow carries over. The padding makes the box
      * match the shape's size; the text is centered and colored to contrast with the box.
      */
+    /** Applies [change] to the box behind each text among [ids] that has one. */
+    fun updateBox(ids: Collection<String>, change: (com.insula.gramtools.core.model.TextBackground) -> com.insula.gramtools.core.model.TextBackground) = Command { p ->
+        ids.fold(p) { acc, id ->
+            acc.updateNode(id) { n ->
+                val t = n as? TextNode ?: return@updateNode n
+                val bg = t.style.background ?: return@updateNode n
+                t.copy(style = t.style.copy(background = change(bg)))
+            }
+        }
+    }
+
     fun shapeToText(id: String, measure: TextHeight, text: String = DEFAULT_TEXT) = Command { p ->
         val shape = p.findNode(id) as? com.insula.gramtools.core.model.ShapeNode ?: return@Command p
         val sc = shape.transform.scale.value
@@ -277,8 +288,12 @@ object TextEdits {
                 size = size,
                 fill = com.insula.gramtools.core.model.Fill.Solid(contrastOn(base)),
                 align = com.insula.gramtools.core.model.TextAlign.CENTER,
-                shadow = shape.shadow,
-                background = com.insula.gramtools.core.model.TextBackground(color = base, padding = padX, cornerRadius = corner, fill = gradient),
+                // The shape's look stays on the box: fill, corners or oval, border and shadow.
+                background = com.insula.gramtools.core.model.TextBackground(
+                    color = base, padding = padX, cornerRadius = corner, fill = gradient,
+                    border = shape.border, shadow = shape.shadow,
+                    ellipse = shape.shape == com.insula.gramtools.core.model.ShapeType.ELLIPSE,
+                ),
             ),
         )
         // Keeps the shape's exact size (switchable to "fit to text" in the Background panel).

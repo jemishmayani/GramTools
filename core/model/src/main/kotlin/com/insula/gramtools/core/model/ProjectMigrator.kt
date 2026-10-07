@@ -76,6 +76,8 @@ class ProjectMigrator(
                 13 to Migration { it },
                 // v15: arrow heads become shapes of their own (size per end); arrows can follow a drawn path.
                 14 to Migration { arrowHeadsAsShapes(it) as JsonObject },
+                // v16: text boxes can have a border, a shadow and an oval shape; existing boxes have none.
+                15 to Migration { it },
             ),
         )
     }

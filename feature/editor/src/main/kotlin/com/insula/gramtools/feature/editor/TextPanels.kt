@@ -228,7 +228,16 @@ fun TextBackgroundPanel(project: Project, ids: List<String>, store: EditorStore,
     } else {
         SliderRow("Padding", bg.padding, 0f..200f, { "${it.roundToInt()}" }, { v -> s.drag { it.copy(background = bg.copy(padding = v)) } }, s::finish)
     }
-    SliderRow("Corners", bg.cornerRadius, 0f..150f, { "${it.roundToInt()}" }, { v -> s.drag { it.copy(background = bg.copy(cornerRadius = v)) } }, s::finish)
+    // The box's shape: a (rounded) rectangle or an oval. Its border and shadow have their own tools.
+    com.insula.gramtools.core.ui.SegmentedToggle(
+        listOf("Rectangle", "Oval"),
+        selected = if (bg.ellipse) 1 else 0,
+        onSelect = { i -> s.set { it.copy(background = bg.copy(ellipse = i == 1)) } },
+        modifier = Modifier.padding(vertical = 6.dp),
+    )
+    if (!bg.ellipse) {
+        SliderRow("Corners", bg.cornerRadius, 0f..150f, { "${it.roundToInt()}" }, { v -> s.drag { it.copy(background = bg.copy(cornerRadius = v)) } }, s::finish)
+    }
     FillEditor(
         fill = bg.paint,
         onDrag = { f -> s.drag { it.copy(background = bg.withPaint(f)) } },

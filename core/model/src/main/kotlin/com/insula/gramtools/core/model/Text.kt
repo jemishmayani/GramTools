@@ -45,6 +45,12 @@ data class TextBackground(
      * hugging the text; the text wraps inside it, padding as margins, centered top to bottom.
      */
     val keepSize: Boolean = false,
+    /** v16: an outline around the box (like a shape's border), inside, centered or outside its edge. */
+    val border: Border? = null,
+    /** v16: a soft shadow under the box (the text's own shadow stays on the letters). */
+    val shadow: Shadow? = null,
+    /** v16: an oval box instead of a (rounded) rectangle, e.g. from a converted ellipse. */
+    val ellipse: Boolean = false,
 ) {
     val left: Float get() = paddingLeft ?: padding
     val top: Float get() = paddingTop ?: padding
