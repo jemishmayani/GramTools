@@ -1014,6 +1014,7 @@ private fun EditorCanvas(
     SideEffect { PerfProbe.count("Canvas rebuild") }
     val visualsState = vm.visuals.collectAsStateWithLifecycle()
     val interactingState = vm.interacting.collectAsStateWithLifecycle()
+    val viewGestureState = vm.viewGesture.collectAsStateWithLifecycle()
     val margin = with(density) { 24.dp.toPx() }
     val artboardEdge = MaterialTheme.colorScheme.outlineVariant
     val slideLine = MaterialTheme.colorScheme.secondary
@@ -1077,9 +1078,11 @@ private fun EditorCanvas(
             val project = slice.value ?: return@Canvas
             val v = viewportState.value ?: return@Canvas
             val gesture = interactingState.value
+            val viewGesture = viewGestureState.value
             // Reading these redraws when a photo finishes decoding or an effect is ready.
             if (imagesVersion.value < 0 || effectsVersion.intValue < 0) return@Canvas
-            if (gesture && snapshot.active) return@Canvas // panning/zooming: the snapshot below is shown instead
+            // Panning/zooming: the snapshot below is shown instead (never during an object drag).
+            if (gesture && viewGesture != 0 && snapshot.active) return@Canvas
             if (project.layers.isEmpty() && project.background == LayerSplit.Clear) return@Canvas
             val region = v.visibleRegion(size.width, size.height, project.artboardRect()) ?: return@Canvas
             drawIntoCanvas { canvas ->
@@ -1101,12 +1104,13 @@ private fun EditorCanvas(
     ) {
         Canvas(Modifier.fillMaxSize()) {
             val v = viewportState.value ?: return@Canvas
-            if (!interactingState.value) {
+            val viewGesture = viewGestureState.value
+            if (!interactingState.value || viewGesture == 0) {
                 snapshot.reset()
                 return@Canvas
             }
             if (imagesVersion.value < 0 || effectsVersion.intValue < 0) return@Canvas
-            snapshot.draw(this, projectState.value, v, renderer)
+            snapshot.draw(this, projectState.value, v, renderer, viewGesture)
         }
         DesignLayer(belowState, cached = true)
         DesignLayer(movingState, cached = false)
@@ -1537,7 +1541,11 @@ class ViewSnapshot {
         active = false
     }
 
-    fun draw(scope: androidx.compose.ui.graphics.drawscope.DrawScope, project: Project, v: Viewport, renderer: DocumentRenderer) {
+    private var gesture = 0
+
+    fun draw(scope: androidx.compose.ui.graphics.drawscope.DrawScope, project: Project, v: Viewport, renderer: DocumentRenderer, gestureId: Int) {
+        // A new pan/zoom gesture always starts from a fresh picture of the current design.
+        if (gestureId != gesture) { reset(); gesture = gestureId }
         val start = startView ?: v.also { startView = it }
         if (v == start && bitmap == null) { active = false; return } // the view hasn't moved: an object drag, not a pan/zoom
         val w = scope.size.width

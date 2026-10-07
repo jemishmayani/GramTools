@@ -111,6 +111,7 @@ class EditorGestures(
         vm.setInteracting(true)
         val id = cropping
         if (id == null) {
+            vm.beginViewGesture()
             vm.transformViewport(Vec2(centroid.x, centroid.y), pan.x, pan.y, zoom)
             return
         }
@@ -462,6 +463,7 @@ class EditorGestures(
 
     private inner class PanSession(private var last: Offset) : DragSession {
         override fun onDrag(position: Offset) {
+            vm.beginViewGesture()
             vm.panViewport(position.x - last.x, position.y - last.y)
             last = position
         }

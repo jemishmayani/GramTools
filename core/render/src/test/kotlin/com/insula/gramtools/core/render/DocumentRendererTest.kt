@@ -219,18 +219,18 @@ class DocumentRendererTest {
     }
 
     @Test
-    fun thumbnailIsFirstSlideAt360WideWithAPeekOfSlide2() {
+    fun carouselThumbnailIsTheCoverAt360WideWithSlide2StackedBehind() {
         val p = project(listOf(shape(1620f, 675f, 400f, 400f)), background = Fill.Solid(red), slides = 2, size = PixelSize(1080, 1350))
         val thumb = Thumbnails.render(p)
-        // Slide 1 at 360 px wide plus 22% of slide 2 (a swipe hint).
-        assertEquals(439, thumb.width)
+        // Slide 1 at 360 px wide, slide 2 sticking out 8% behind it.
+        assertEquals(389, thumb.width)
         assertEquals(450, thumb.height)
         assertPixel(thumb, 180, 225, red) // slide 1: the shape (centered on slide 2) isn't here
 
         val file = File(tmp.root, "thumb.webp")
         Thumbnails.write(thumb, file)
         val decoded = BitmapFactory.decodeFile(file.path)
-        assertEquals(439, decoded.width)
+        assertEquals(389, decoded.width)
         assertEquals(450, decoded.height)
     }
 

@@ -31,6 +31,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.animation.animateContentSize
+import androidx.compose.foundation.clickable
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.contentDescription
@@ -86,7 +89,8 @@ fun PanelSurface(content: @Composable () -> Unit) {
         shape = androidx.compose.foundation.shape.RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp),
         shadowElevation = 8.dp,
     ) {
-        Column(Modifier.fillMaxWidth()) {
+        // Sections that appear or disappear (e.g. a choice revealing more settings) glide instead of jumping.
+        Column(Modifier.fillMaxWidth().animateContentSize(androidx.compose.animation.core.spring(stiffness = androidx.compose.animation.core.Spring.StiffnessMediumLow))) {
             PanelGrabber(windowPx)
             Column(
                 Modifier
@@ -691,7 +695,7 @@ fun ArrowPanel(project: Project, ids: List<String>, store: EditorStore, vm: Edit
     )
     Row(Modifier.horizontalScroll(rememberScrollState()).padding(vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         shapes.forEach { h ->
-            FilterChip(selected = head.shape == h, onClick = { setHead { it.copy(shape = h) } }, label = { Text(shapeNames[h] ?: h.name) })
+            ArrowHeadTile(h, shapeNames[h] ?: h.name, atStart = editingEnd == 0, selected = head.shape == h) { setHead { it.copy(shape = h) } }
         }
     }
     if (head.shape != com.insula.gramtools.core.model.ArrowHead.NONE) {
@@ -753,3 +757,93 @@ private fun SectionLabel(text: String) = Text(
     text, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
     modifier = Modifier.padding(top = 8.dp, bottom = 2.dp),
 )
+
+/** A tile showing an arrow end's shape as a small picture (a line ending in that head), with its name under it. */
+@Composable
+private fun ArrowHeadTile(
+    shape: com.insula.gramtools.core.model.ArrowHead,
+    label: String,
+    atStart: Boolean,
+    selected: Boolean,
+    onClick: () -> Unit,
+) {
+    val colors = MaterialTheme.colorScheme
+    val tileShape = androidx.compose.foundation.shape.RoundedCornerShape(14.dp)
+    val ink = if (selected) colors.onPrimary else colors.onSurface
+    Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.width(60.dp)) {
+        androidx.compose.foundation.Canvas(
+            Modifier
+                .size(width = 56.dp, height = 44.dp)
+                .clip(tileShape)
+                .background(if (selected) colors.primary else colors.surfaceContainerHigh)
+                .then(if (selected) Modifier else Modifier.border(1.dp, colors.outlineVariant, tileShape))
+                .clickable(role = androidx.compose.ui.semantics.Role.RadioButton, onClickLabel = label, onClick = onClick)
+                .semantics { contentDescription = label },
+        ) {
+            val t = 2.5.dp.toPx()
+            val y = size.height / 2f
+            val pad = 10.dp.toPx()
+            // The line runs toward the end being edited: the start end sits on the left.
+            val tipX = if (atStart) pad else size.width - pad
+            val tailX = if (atStart) size.width - pad else pad
+            val dir = if (atStart) -1f else 1f
+            val s = 12.dp.toPx() // head length
+            val hh = s * 0.55f
+            val r = s * 0.4f
+            val c = androidx.compose.ui.graphics.SolidColor(ink)
+            val stroke = androidx.compose.ui.graphics.drawscope.Stroke(width = t, cap = androidx.compose.ui.graphics.StrokeCap.Round, join = androidx.compose.ui.graphics.StrokeJoin.Round)
+            fun x(back: Float) = tipX - dir * back
+            val lineEnd = when (shape) {
+                com.insula.gramtools.core.model.ArrowHead.NONE, com.insula.gramtools.core.model.ArrowHead.OPEN,
+                com.insula.gramtools.core.model.ArrowHead.BAR -> tipX
+                else -> x(s * 0.6f)
+            }
+            drawLine(ink, androidx.compose.ui.geometry.Offset(tailX, y), androidx.compose.ui.geometry.Offset(lineEnd, y), t, cap = androidx.compose.ui.graphics.StrokeCap.Round)
+            val path = androidx.compose.ui.graphics.Path()
+            when (shape) {
+                com.insula.gramtools.core.model.ArrowHead.NONE -> Unit
+                com.insula.gramtools.core.model.ArrowHead.TRIANGLE -> {
+                    path.moveTo(tipX, y); path.lineTo(x(s), y - hh); path.lineTo(x(s), y + hh); path.close(); drawPath(path, c)
+                }
+                com.insula.gramtools.core.model.ArrowHead.STEALTH -> {
+                    path.moveTo(tipX, y); path.lineTo(x(s), y - hh); path.lineTo(x(s * 0.7f), y); path.lineTo(x(s), y + hh); path.close(); drawPath(path, c)
+                }
+                com.insula.gramtools.core.model.ArrowHead.OPEN -> {
+                    path.moveTo(x(s), y - hh); path.lineTo(tipX, y); path.lineTo(x(s), y + hh); drawPath(path, c, style = stroke)
+                }
+                com.insula.gramtools.core.model.ArrowHead.CIRCLE -> drawCircle(ink, r, androidx.compose.ui.geometry.Offset(x(r), y))
+                com.insula.gramtools.core.model.ArrowHead.SQUARE -> drawRect(
+                    ink, androidx.compose.ui.geometry.Offset(minOf(tipX, x(2 * r)), y - r), androidx.compose.ui.geometry.Size(2 * r, 2 * r),
+                )
+                com.insula.gramtools.core.model.ArrowHead.DIAMOND -> {
+                    path.moveTo(tipX, y); path.lineTo(x(s / 2f), y - r); path.lineTo(x(s), y); path.lineTo(x(s / 2f), y + r); path.close(); drawPath(path, c)
+                }
+                com.insula.gramtools.core.model.ArrowHead.BAR -> drawLine(
+                    ink, androidx.compose.ui.geometry.Offset(tipX, y - hh), androidx.compose.ui.geometry.Offset(tipX, y + hh), t * 1.4f,
+                    cap = androidx.compose.ui.graphics.StrokeCap.Round,
+                )
+                com.insula.gramtools.core.model.ArrowHead.STAR -> {
+                    val cx = x(r * 1.2f)
+                    for (i in 0 until 10) {
+                        val rr = if (i % 2 == 0) r * 1.2f else r * 0.5f
+                        val a = Math.toRadians((i * 36 - 90).toDouble() + if (atStart) 180.0 else 0.0)
+                        val px = cx + (kotlin.math.cos(a) * rr).toFloat()
+                        val py = y + (kotlin.math.sin(a) * rr).toFloat()
+                        if (i == 0) path.moveTo(px, py) else path.lineTo(px, py)
+                    }
+                    path.close(); drawPath(path, c)
+                }
+                com.insula.gramtools.core.model.ArrowHead.HEART -> {
+                    // Two lobes and a point facing back along the line.
+                    val cx = x(r * 1.1f)
+                    val k = r * 1.1f
+                    path.moveTo(cx - dir * k, y)
+                    path.cubicTo(cx - dir * k * 0.2f, y - k * 1.3f, cx + dir * k * 1.2f, y - k * 0.9f, cx + dir * k * 0.6f, y)
+                    path.cubicTo(cx + dir * k * 1.2f, y + k * 0.9f, cx - dir * k * 0.2f, y + k * 1.3f, cx - dir * k, y)
+                    path.close(); drawPath(path, c)
+                }
+            }
+        }
+        Text(label, style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant, maxLines = 1, modifier = Modifier.padding(top = 2.dp))
+    }
+}

@@ -591,6 +591,20 @@ class EditorViewModel(
     fun setInteracting(value: Boolean) {
         PerfProbe.active = value
         if (_interacting.value != value) _interacting.value = value
+        if (!value) _viewGesture.value = 0
+    }
+
+    /**
+     * The id of the current pan/zoom gesture (moving the view, not an object), or 0. Only then may
+     * the canvas show a still picture of the design instead of drawing it live. A new id per
+     * gesture, so a picture taken during one pan is never shown during a later object drag.
+     */
+    private val _viewGesture = MutableStateFlow(0)
+    val viewGesture: StateFlow<Int> = _viewGesture.asStateFlow()
+    private var viewGestures = 0
+
+    fun beginViewGesture() {
+        if (_viewGesture.value == 0) _viewGesture.value = ++viewGestures
     }
 
     fun setVisuals(visuals: GestureVisuals) {
