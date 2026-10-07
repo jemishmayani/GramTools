@@ -27,6 +27,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.ui.res.painterResource
 
 /**
@@ -131,12 +132,15 @@ fun GtToggleButton(
     enabled: Boolean = true,
     onCheckedChange: (Boolean) -> Unit,
 ) {
+    // A tool that turns on (also from elsewhere, like after "To text box") scrolls into view in its toolbar.
+    val bring = androidx.compose.runtime.remember { androidx.compose.foundation.relocation.BringIntoViewRequester() }
+    androidx.compose.runtime.LaunchedEffect(checked) { if (checked) bring.bringIntoView() }
     Labeled(label, enabled) {
         TooltipBox(
             positionProvider = TooltipDefaults.rememberTooltipPositionProvider(TooltipAnchorPosition.Above),
             tooltip = { PlainTooltip { Text(label) } },
             state = rememberTooltipState(),
-            modifier = modifier,
+            modifier = modifier.bringIntoViewRequester(bring),
         ) {
             if (LocalToolLabels.current) {
                 ToolTile(icon, label, selected = checked, enabled = enabled, onClick = { onCheckedChange(!checked) })
