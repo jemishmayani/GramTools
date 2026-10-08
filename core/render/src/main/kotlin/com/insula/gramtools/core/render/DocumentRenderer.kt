@@ -290,14 +290,40 @@ class DocumentRenderer {
         if (fixedBox != null) {
             // The box is the layer itself; the text wraps inside it (padding as margins), centered.
             drawTextBox(canvas, fixedBox, 0f, 0f, node.size.width, node.size.height, RectF(0f, 0f, node.size.width, node.size.height), opacity, scale, node.id)
-            val innerW = (node.size.width - fixedBox.left - fixedBox.right).coerceAtLeast(1f)
-            val inner = node.copy(size = com.insula.gramtools.core.model.Size(innerW, node.size.height), style = style.copy(background = null))
+            // Padding is a margin inside the box. It can take at most 3/4 of the box, so there is always
+            // room for the words (very large padding is scaled back evenly).
+            val bw = node.size.width
+            val bh = node.size.height
+            val padX = fixedBox.left + fixedBox.right
+            val padY = fixedBox.top + fixedBox.bottom
+            val kx = if (padX > bw * 0.75f) bw * 0.75f / padX else 1f
+            val ky = if (padY > bh * 0.75f) bh * 0.75f / padY else 1f
+            val left = fixedBox.left * kx
+            val top = fixedBox.top * ky
+            val innerW = (bw - padX * kx).coerceAtLeast(1f)
+            val room = (bh - padY * ky).coerceAtLeast(1f)
             val innerBold = if (node.formats.any { it.bold }) fonts?.typeface(style.font.copy(weight = (style.font.weight + 300).coerceAtMost(900))) else null
-            val textH = textLayouts.get(inner, typeface, bold = innerBold).height
-            val room = node.size.height - fixedBox.top - fixedBox.bottom
+            fun laidHeight(width: Float) =
+                textLayouts.get(node.copy(size = com.insula.gramtools.core.model.Size(width, bh), style = style.copy(background = null)), typeface, bold = innerBold).height
+            // Text that doesn't fit is shrunk to fit (re-wrapped at the larger width it would have),
+            // so it never spills out of the box; the stored text size is unchanged.
+            var fit = 1f
+            var textH = laidHeight(innerW)
+            if (textH > room) {
+                var lo = 0.05f
+                var hi = 1f
+                repeat(7) {
+                    val mid = (lo + hi) / 2f
+                    if (laidHeight(innerW / mid) * mid <= room) lo = mid else hi = mid
+                }
+                fit = lo
+                textH = laidHeight(innerW / fit)
+            }
+            val inner = node.copy(size = com.insula.gramtools.core.model.Size(innerW / fit, textH), style = style.copy(background = null))
             val count = canvas.save()
-            canvas.translate(fixedBox.left, fixedBox.top + (room - textH) / 2f)
-            drawText(canvas, inner.copy(size = com.insula.gramtools.core.model.Size(innerW, textH)), opacity, scale)
+            canvas.translate(left, top + (room - textH * fit) / 2f)
+            if (fit < 1f) canvas.scale(fit, fit)
+            drawText(canvas, inner, opacity, scale * fit)
             canvas.restoreToCount(count)
             return
         }
