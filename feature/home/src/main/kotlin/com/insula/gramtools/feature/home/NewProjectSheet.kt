@@ -189,7 +189,7 @@ private fun SizeField(label: String, value: String, onChange: (String) -> Unit, 
     )
 }
 
-/** "Start from a template": your newest templates in a row, and a way to browse them all. */
+/** "Start from a template": your newest templates, then a few built-in ones, and a way to browse them all. */
 @Composable
 private fun TemplateStrip(templates: List<TemplateItem>, onTemplate: (String) -> Unit, onSeeAll: () -> Unit) {
     androidx.compose.foundation.layout.Row(
@@ -197,24 +197,29 @@ private fun TemplateStrip(templates: List<TemplateItem>, onTemplate: (String) ->
         verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
     ) {
         androidx.compose.material3.Text("Start from a template", style = androidx.compose.material3.MaterialTheme.typography.titleSmall, modifier = androidx.compose.ui.Modifier.weight(1f))
-        if (templates.isNotEmpty()) androidx.compose.material3.TextButton(onClick = onSeeAll) { androidx.compose.material3.Text("See all") }
+        if (templates.isNotEmpty()) androidx.compose.material3.TextButton(onClick = onSeeAll) { androidx.compose.material3.Text("See all ${templates.size}") }
     }
-    if (templates.isEmpty()) {
-        androidx.compose.material3.Text(
-            "Save any design as a template from the editor (the bookmark button), then start new posts from it here.",
-            style = androidx.compose.material3.MaterialTheme.typography.bodySmall,
-            color = androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        return
-    }
+    if (templates.isEmpty()) return
+    val mine = templates.filter { !it.builtIn }.take(STRIP_MINE)
+    // Built-ins take turns by format (post, carousel, story...), so the row shows a bit of each.
+    val byKind = templates.filter { it.builtIn }.groupBy { it.info.kind }.values.toList()
+    val mixed = (0 until (byKind.maxOfOrNull { it.size } ?: 0)).flatMap { i -> byKind.mapNotNull { it.getOrNull(i) } }
+    val shown = mine + mixed.take(STRIP_TOTAL - mine.size)
     androidx.compose.foundation.lazy.LazyRow(horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(10.dp)) {
-        items(templates.size.coerceAtMost(10)) { i ->
-            TemplateCard(templates[i], androidx.compose.ui.Modifier.width(110.dp), onClick = { onTemplate(templates[i].info.id) })
+        items(shown.size, key = { shown[it].info.id }) { i ->
+            TemplateCard(shown[i], androidx.compose.ui.Modifier.width(110.dp), onClick = { onTemplate(shown[i].info.id) })
         }
     }
 }
 
-/** Every template: search, format and category filters; tap to start, long-press to rename or delete. */
+private const val STRIP_MINE = 6
+private const val STRIP_TOTAL = 12
+private const val MINE = "Mine"
+
+/**
+ * Every template, yours and the built-in ones: search, format and category filters (Mine shows only
+ * yours); tap to start, long-press one of yours to rename or delete it.
+ */
 @Composable
 private fun TemplateBrowser(
     templates: List<TemplateItem>,
@@ -235,7 +240,8 @@ private fun TemplateBrowser(
         else -> "Post"
     }
     val shown = templates.filter { t ->
-        (format == null || formatOf(t.info) == format) && (category == null || t.info.category == category) &&
+        (format == null || formatOf(t.info) == format) &&
+            (category == null || (category == MINE && !t.builtIn) || t.info.category == category) &&
             (query.isBlank() || t.info.name.contains(query.trim(), ignoreCase = true))
     }
     androidx.compose.foundation.layout.Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
@@ -255,13 +261,13 @@ private fun TemplateBrowser(
         androidx.compose.ui.Modifier.horizontalScroll(androidx.compose.foundation.rememberScrollState()),
         horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp),
     ) {
-        (listOf<String?>(null) + com.insula.gramtools.core.storage.TemplateCategories).forEach { c ->
+        (listOf<String?>(null, MINE) + com.insula.gramtools.core.storage.TemplateCategories).forEach { c ->
             androidx.compose.material3.FilterChip(selected = category == c, onClick = { category = c }, label = { androidx.compose.material3.Text(c ?: "All") })
         }
     }
     if (shown.isEmpty()) {
         androidx.compose.material3.Text(
-            "No templates match.", style = androidx.compose.material3.MaterialTheme.typography.bodyMedium,
+            if (category == MINE && query.isBlank() && format == null) "Save any design as a template from the editor (the bookmark button) and it shows up here." else "No templates match.", style = androidx.compose.material3.MaterialTheme.typography.bodyMedium,
             color = androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant, modifier = androidx.compose.ui.Modifier.padding(16.dp),
         )
     }
@@ -271,11 +277,11 @@ private fun TemplateBrowser(
         horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(10.dp),
         verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(10.dp),
     ) {
-        items(shown.size) { i ->
+        items(shown.size, key = { shown[it].info.id }) { i ->
             val t = shown[i]
             var menu by remember { mutableStateOf(false) }
             androidx.compose.foundation.layout.Box {
-                TemplateCard(t, androidx.compose.ui.Modifier.fillMaxWidth(), onClick = { onTemplate(t.info.id) }, onLongClick = { menu = true })
+                TemplateCard(t, androidx.compose.ui.Modifier.fillMaxWidth(), onClick = { onTemplate(t.info.id) }, onLongClick = if (t.builtIn) null else ({ menu = true }))
                 androidx.compose.material3.DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                     androidx.compose.material3.DropdownMenuItem(text = { androidx.compose.material3.Text("Rename") }, onClick = { menu = false; renaming = t })
                     androidx.compose.material3.DropdownMenuItem(text = { androidx.compose.material3.Text("Delete") }, onClick = { menu = false; deleting = t })

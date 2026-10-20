@@ -52,6 +52,7 @@ fun AppNavigation(container: AppContainer) {
                 fonts = container.fonts,
                 importedFonts = container.importedFonts,
                 templates = container.templates,
+                brandKits = container.brandKits,
                 onOpenProject = { id -> nav.navigate(EditorRoute(id)) { launchSingleTop = true } },
                 onOpenSettings = { nav.navigate(SettingsRoute) { launchSingleTop = true } },
                 onOpenBrandKits = { nav.navigate(BrandKitsRoute) { launchSingleTop = true } },

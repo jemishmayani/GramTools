@@ -5,6 +5,10 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.insula.gramtools.core.editing.Brand
+import com.insula.gramtools.core.editing.BrandEdits
+import com.insula.gramtools.core.editing.BuiltInTemplates
+import com.insula.gramtools.core.editing.TextEdits
 import com.insula.gramtools.core.model.Project
 import com.insula.gramtools.core.model.newId
 import com.insula.gramtools.core.render.SyncImageSource
@@ -21,8 +25,8 @@ import kotlinx.coroutines.withContext
 
 data class ProjectItem(val meta: ProjectMeta, val thumbnail: ImageBitmap?)
 
-/** A saved template with its decoded thumbnail. */
-data class TemplateItem(val info: com.insula.gramtools.core.storage.TemplateInfo, val thumbnail: ImageBitmap?)
+/** A template (saved by you, or [builtIn] with the app) with its thumbnail. */
+data class TemplateItem(val info: com.insula.gramtools.core.storage.TemplateInfo, val thumbnail: ImageBitmap?, val builtIn: Boolean = false)
 
 data class HomeState(
     val loading: Boolean = true,
@@ -34,6 +38,7 @@ class HomeViewModel(
     private val storage: ProjectStorage,
     private val typefaces: com.insula.gramtools.core.render.TypefaceSource? = null,
     private val templates: com.insula.gramtools.core.storage.Templates? = null,
+    private val brandKits: com.insula.gramtools.core.storage.BrandKits? = null,
 ) : ViewModel() {
     private val _state = MutableStateFlow(HomeState())
     val state: StateFlow<HomeState> = _state.asStateFlow()
@@ -57,8 +62,51 @@ class HomeViewModel(
                     TemplateItem(t, runCatching { BitmapFactory.decodeFile(templates.thumbnailFile(t.id).path)?.asImageBitmap() }.getOrNull())
                 }.orEmpty()
             }
-            _state.value = HomeState(loading = false, projects = items, templates = templateItems)
+            val brand = activeBrand()
+            val builtIns = BuiltInTemplates.all.map { t -> TemplateItem(builtInInfo(t), builtInThumbs[t.id to brand], builtIn = true) }
+            _state.value = HomeState(loading = false, projects = items, templates = templateItems + builtIns)
             redrawOldCarouselThumbnails(items)
+            drawBuiltInThumbnails(brand)
+        }
+    }
+
+    /** Built-in previews drawn so far, by template and the brand they were drawn in. */
+    private val builtInThumbs = mutableMapOf<Pair<String, Brand?>, ImageBitmap?>()
+
+    private fun builtInInfo(t: com.insula.gramtools.core.editing.BuiltInTemplate) = com.insula.gramtools.core.storage.TemplateInfo(
+        id = t.id, name = t.name, category = t.category, kind = t.kind,
+        slideWidth = t.width, slideHeight = t.height, slideCount = t.slideCount, createdAt = 0L,
+    )
+
+    /** The active Brand Kit as a brand to apply, or null when there is none. */
+    private fun activeBrand(): Brand? = brandKits?.active?.value?.let { kit ->
+        Brand(
+            colors = com.insula.gramtools.core.model.ColorRole.entries.mapNotNull { r -> kit.roleColor(r)?.let { r to it } }.toMap(),
+            heading = kit.headingFont,
+            body = kit.bodyFont,
+        )
+    }
+
+    /** A built-in design ready to use: in the active brand, with text measured in its real fonts. */
+    private fun prepared(t: com.insula.gramtools.core.editing.BuiltInTemplate, brand: Brand?): Project {
+        val branded = brand?.let { BrandEdits.apply(it).apply(t.build()) } ?: t.build()
+        val measurer = com.insula.gramtools.core.render.TextMeasurer(typefaces)
+        return TextEdits.remeasureAll(branded) { measurer.height(it) }
+    }
+
+    /** Draws the built-in previews (in the active brand) a few at a time, showing each batch as it's ready. */
+    private suspend fun drawBuiltInThumbnails(brand: Brand?) {
+        val missing = BuiltInTemplates.all.filter { (it.id to brand) !in builtInThumbs }
+        missing.chunked(BUILT_IN_BATCH).forEach { batch ->
+            val drawn = withContext(Dispatchers.Default) {
+                val renderer = com.insula.gramtools.core.render.DocumentRenderer().apply { fonts = typefaces }
+                batch.associate { t ->
+                    t.id to runCatching { Thumbnails.render(prepared(t, brand), renderer = renderer).asImageBitmap() }.getOrNull()
+                }
+            }
+            drawn.forEach { (id, bmp) -> builtInThumbs[id to brand] = bmp }
+            val current = _state.value
+            _state.value = current.copy(templates = current.templates.map { item -> if (item.builtIn) drawn[item.info.id]?.let { item.copy(thumbnail = it) } ?: item else item })
         }
     }
 
@@ -94,6 +142,16 @@ class HomeViewModel(
 
     /** Starts a new project from a template (a fresh copy with its photos), then reports its id. */
     fun createFromTemplate(id: String, onCreated: (String) -> Unit) {
+        BuiltInTemplates.byId(id)?.let { builtIn ->
+            viewModelScope.launch {
+                val project = withContext(Dispatchers.IO) {
+                    val now = System.currentTimeMillis()
+                    prepared(builtIn, activeBrand()).copy(id = newId(), createdAt = now, updatedAt = now).also { saveWithThumbnail(it) }
+                }
+                onCreated(project.id)
+            }
+            return
+        }
         val t = templates ?: return
         viewModelScope.launch {
             val project = withContext(Dispatchers.IO) {
@@ -149,6 +207,10 @@ class HomeViewModel(
             }
             refresh()
         }
+    }
+
+    private companion object {
+        const val BUILT_IN_BATCH = 6
     }
 
     private fun saveWithThumbnail(project: Project) {

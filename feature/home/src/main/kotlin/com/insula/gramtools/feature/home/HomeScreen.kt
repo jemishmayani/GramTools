@@ -64,6 +64,7 @@ fun HomeScreen(
     fonts: com.insula.gramtools.core.fonts.FontLibrary? = null,
     importedFonts: com.insula.gramtools.core.fonts.ImportedFonts? = null,
     templates: com.insula.gramtools.core.storage.Templates? = null,
+    brandKits: com.insula.gramtools.core.storage.BrandKits? = null,
     onOpenProject: (String) -> Unit,
     onOpenSettings: () -> Unit,
     onOpenBrandKits: () -> Unit = {},
@@ -78,6 +79,7 @@ fun HomeScreen(
                 }
             },
             templates,
+            brandKits,
         )
     }
     val state by vm.state.collectAsStateWithLifecycle()
