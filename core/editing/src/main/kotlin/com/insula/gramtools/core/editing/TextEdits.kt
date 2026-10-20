@@ -159,8 +159,14 @@ object TextEdits {
         return out
     }
 
+    /** Adds a highlight, kept within the text; an empty one (no characters) is ignored. */
     fun addMark(id: String, mark: com.insula.gramtools.core.model.TextMark) = Command { p ->
-        p.updateNode(id) { n -> (n as? TextNode)?.copy(marks = n.marks + mark) ?: n }
+        p.updateNode(id) { n ->
+            val t = n as? TextNode ?: return@updateNode n
+            val s = mark.start.coerceIn(0, t.text.length)
+            val e = mark.end.coerceIn(0, t.text.length)
+            if (e <= s) t else t.copy(marks = t.marks + mark.copy(start = s, end = e))
+        }
     }
 
     fun updateMark(id: String, markId: String, change: (com.insula.gramtools.core.model.TextMark) -> com.insula.gramtools.core.model.TextMark) = Command { p ->

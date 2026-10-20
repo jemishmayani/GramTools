@@ -13,7 +13,6 @@ import com.insula.gramtools.core.model.Transform
 import com.insula.gramtools.core.model.Vec2
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
@@ -175,13 +174,30 @@ class EditorStoreTest {
     }
 
     @Test
-    fun misuseOfTransactionsFails() {
+    fun overlappingEditsNeverFailAndEachStaysUndoable() {
         val s = store()
-        assertFailsWith<IllegalStateException> { s.commit() }
-        assertFailsWith<IllegalStateException> { s.update(moveBoxTo(1f)) }
+        s.commit() // nothing open: ignored
+        s.cancel()
+        s.update(moveBoxTo(1f)) // no gesture open: a normal edit
+        assertEquals(1f, s.project.value.boxX())
         s.beginTransaction("Move")
-        assertFailsWith<IllegalStateException> { s.beginTransaction("Again") }
-        assertFailsWith<IllegalStateException> { s.dispatch("X", setBackground(1)) }
+        s.update(moveBoxTo(5f))
+        s.dispatch("X", setBackground(1)) // ends the open gesture first
+        assertFalse(s.isInTransaction)
+        assertEquals(5f, s.project.value.boxX())
+        assertEquals(1, s.project.value.bg())
+        s.undo()
+        assertEquals(Color.White.argb, s.project.value.bg())
+        assertEquals(5f, s.project.value.boxX())
+        s.undo()
+        assertEquals(1f, s.project.value.boxX())
+        s.beginTransaction("A")
+        s.update(moveBoxTo(7f))
+        s.beginTransaction("B") // a second gesture keeps the first as its own step
+        s.update(moveBoxTo(9f))
+        s.commit()
+        s.undo()
+        assertEquals(7f, s.project.value.boxX())
     }
 
     // --- Merging ---

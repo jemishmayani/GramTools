@@ -269,6 +269,12 @@ class EditorViewModel(
         _editingText.value = null
     }
 
+    /** Ends typing and crop mode (keeping what was done), before an action on the whole design. */
+    fun endModes() {
+        finishTextEdit()
+        finishCrop(true)
+    }
+
     fun duplicateSelection() {
         val st = store ?: return
         val ids = selected().ifEmpty { return }

@@ -283,9 +283,10 @@ private fun ReadyContent(
                 title = title,
                 onBack = onBack,
                 actions = {
-                    if (templates != null) GtIconButton(UiR.drawable.gt_bookmark_add, "Save as template", { savingTemplate = true })
-                    if (kit != null) GtIconButton(UiR.drawable.gt_palette, "Apply brand", { confirmBrand = true })
-                    GtIconButton(UiR.drawable.gt_layers, "Layers", { showLayers = true })
+                    // These act on the whole design: finish typing or cropping first, so their edits stay separate steps.
+                    if (templates != null) GtIconButton(UiR.drawable.gt_bookmark_add, "Save as template", { vm.endModes(); savingTemplate = true })
+                    if (kit != null) GtIconButton(UiR.drawable.gt_palette, "Apply brand", { vm.endModes(); confirmBrand = true })
+                    GtIconButton(UiR.drawable.gt_layers, "Layers", { vm.endModes(); showLayers = true })
                     GtIconButton(UiR.drawable.gt_undo, "Undo", store::undo, enabled = canUndo)
                     GtIconButton(UiR.drawable.gt_redo, "Redo", store::redo, enabled = canRedo)
                 },

@@ -599,8 +599,10 @@ class DocumentRenderer {
                     ?.bitmap ?: bitmap // not ready yet: sharp for a moment
             }
             src.set(
-                (node.crop.left * drawn.width).roundToInt(), (node.crop.top * drawn.height).roundToInt(),
-                (node.crop.right * drawn.width).roundToInt(), (node.crop.bottom * drawn.height).roundToInt(),
+                (node.crop.left * drawn.width).roundToInt().coerceIn(0, drawn.width - 1),
+                (node.crop.top * drawn.height).roundToInt().coerceIn(0, drawn.height - 1),
+                (node.crop.right * drawn.width).roundToInt().coerceIn(1, drawn.width),
+                (node.crop.bottom * drawn.height).roundToInt().coerceIn(1, drawn.height),
             )
             bounds.set(0f, 0f, w, h)
             paint.reset()

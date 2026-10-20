@@ -90,9 +90,13 @@ enum class BlurType { SOFT, MOTION, ZOOM, TILT_SHIFT }
 @Serializable
 data class ImageCrop(val left: Float = 0f, val top: Float = 0f, val right: Float = 1f, val bottom: Float = 1f) {
     init {
-        require(left >= 0f && top >= 0f && right <= 1f && bottom <= 1f && left < right && top < bottom) {
-            "Invalid crop $left,$top,$right,$bottom"
-        }
+        // A hair of tolerance: crop maths in floats can land a tiny bit past 0 or 1 (e.g. 0.7 + 0.3).
+        // Being strict there crashed the editor on an otherwise valid crop.
+        require(
+            left.isFinite() && top.isFinite() && right.isFinite() && bottom.isFinite() &&
+                left >= -EPSILON && top >= -EPSILON && right <= 1f + EPSILON && bottom <= 1f + EPSILON &&
+                left < right && top < bottom,
+        ) { "Invalid crop $left,$top,$right,$bottom" }
     }
 
     val width: Float get() = right - left
@@ -100,6 +104,7 @@ data class ImageCrop(val left: Float = 0f, val top: Float = 0f, val right: Float
 
     companion object {
         val Full = ImageCrop()
+        const val EPSILON = 1e-3f
     }
 }
 

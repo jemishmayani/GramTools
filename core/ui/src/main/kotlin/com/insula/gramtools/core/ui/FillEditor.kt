@@ -246,7 +246,8 @@ private fun FullFillEditor(fill: Fill, onDrag: (Fill) -> Unit, onDragEnd: () -> 
             val lo = stops.getOrNull(selected - 1)?.offset ?: 0f
             val hi = stops.getOrNull(selected + 1)?.offset ?: 1f
             SliderRow("Position", stops[selected].offset.coerceIn(lo, hi), lo..maxOf(hi, lo + 0.001f), { "${(it * 100).roundToInt()}%" },
-                { v -> onDrag(fill.withStops(stops.toMutableList().also { it[selected] = it[selected].copy(offset = v) })) }, onDragEnd)
+                // Kept between its neighbours (and within 0..1): out-of-order stops are not a valid gradient.
+                { v -> onDrag(fill.withStops(stops.toMutableList().also { it[selected] = it[selected].copy(offset = v.coerceIn(lo, hi).coerceIn(0f, 1f)) })) }, onDragEnd)
             when (fill) {
                 is Fill.LinearGradient -> AngleRow("Angle", fill.angleDegrees, { a -> onDrag(fill.rotatedTo(a)) }, onDragEnd, default = 90f)
                 is Fill.SweepGradient -> AngleRow("Rotate", fill.angleDegrees, { a -> onDrag(fill.copy(angleDegrees = a)) }, onDragEnd)

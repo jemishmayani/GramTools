@@ -61,7 +61,9 @@ class EditorStore(
      * [targetId] within the merge window become a single step (for example a slider).
      */
     fun dispatch(label: String, command: Command, targetId: String? = null) {
-        check(transaction == null) { "Commit or cancel the transaction before dispatching" }
+        // An edit while a gesture or typing session is still open ends that session first (as its own
+        // undo step) instead of failing: the app must never crash because two things overlapped.
+        if (transaction != null) commit()
         val before = _project.value
         val after = command.apply(before)
         if (after === before) return
@@ -83,18 +85,23 @@ class EditorStore(
 
     /** Starts a continuous gesture (drag, resize, rotate). Intermediate updates make no history. */
     fun beginTransaction(label: String, targetId: String? = null) {
-        check(transaction == null) { "A transaction is already active" }
+        // A new gesture while another is open (e.g. a second finger): the first one is kept as its own step.
+        if (transaction != null) commit()
         transaction = Transaction(label, targetId, _project.value, _selection.value)
     }
 
     fun update(command: Command) {
-        checkNotNull(transaction) { "No active transaction" }
+        // A late update after its gesture already ended becomes a normal, undoable edit.
+        if (transaction == null) {
+            dispatch("Edit", command)
+            return
+        }
         _project.value = command.apply(_project.value)
     }
 
     /** Ends the gesture as one undo step, or none if the document ended unchanged. */
     fun commit() {
-        val t = checkNotNull(transaction) { "No active transaction" }
+        val t = transaction ?: return
         transaction = null
         if (_project.value === t.start) return
         push(HistoryEntry(t.label, t.start, t.selection, t.targetId, clock()))
@@ -104,7 +111,7 @@ class EditorStore(
 
     /** Abandons the gesture and restores the document to how it was when it began. */
     fun cancel() {
-        val t = checkNotNull(transaction) { "No active transaction" }
+        val t = transaction ?: return
         transaction = null
         _project.value = t.start
         _selection.value = t.selection

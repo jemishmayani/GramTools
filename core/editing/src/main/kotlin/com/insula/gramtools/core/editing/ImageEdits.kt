@@ -20,6 +20,8 @@ object CropMath {
 
     /** The largest centered crop with the frame's proportions (like "cover"). */
     fun cover(assetW: Int, assetH: Int, frameW: Float, frameH: Float): ImageCrop {
+        // Unknown photo size or an empty frame: show the whole photo rather than divide by zero.
+        if (assetW <= 0 || assetH <= 0 || !(frameW > 0f) || !(frameH > 0f)) return ImageCrop.Full
         val photoAspect = assetW.toFloat() / assetH
         val frameAspect = frameW / frameH
         return if (photoAspect > frameAspect) {
