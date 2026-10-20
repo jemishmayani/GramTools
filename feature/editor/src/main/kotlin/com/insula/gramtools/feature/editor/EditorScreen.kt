@@ -792,7 +792,7 @@ private fun FramePanel(project: Project, id: String, store: EditorStore) {
     val h = node.size.height * s.y
     val x = t.position.value.x - t.pivot.x * w
     val y = t.position.value.y - t.pivot.y * h
-    var step by rememberSaveable { mutableStateOf(1f) }
+    var step by rememberSaveable { androidx.compose.runtime.mutableFloatStateOf(1f) }
     PanelSurface {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             NumberField("X", x, { store.dispatch("Position", Edits.setFrame(id, x = it)) }, Modifier.weight(1f))
@@ -862,7 +862,7 @@ private fun SizePanel(project: Project, id: String, store: EditorStore, measure:
 private fun RotatePanel(project: Project, id: String, store: EditorStore) {
     val node = project.findNode(id) ?: return
     val angle = node.transform.rotation.value
-    var step by rememberSaveable { mutableStateOf(1f) }
+    var step by rememberSaveable { androidx.compose.runtime.mutableFloatStateOf(1f) }
     fun set(a: Float) = store.dispatch("Rotate", Edits.setFrame(id, rotation = a), id)
     val live = LiveEdit(store, "Rotate")
     PanelSurface {
