@@ -42,7 +42,20 @@ jobs:
 
       # Only the release APK is kept, for 14 days: older builds piling up filled the free artifact
       # storage, which made every build fail at this step.
+      # The newest APK is always at Releases → "Latest build" (release files don't use the
+      # Actions storage quota). The artifact copy is a bonus and never fails the build.
+      - name: Publish APK to the Latest build release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          cp app/build/outputs/apk/release/app-release.apk GramTools-latest.apk
+          gh release view latest >/dev/null 2>&1 || gh release create latest --prerelease --title "Latest build" --notes "Newest build from main."
+          gh release upload latest GramTools-latest.apk --clobber
+          gh release edit latest --notes "Newest build from main: ${GITHUB_SHA::7} ($(date -u '+%Y-%m-%d %H:%M UTC'))"
+
       - uses: actions/upload-artifact@v5
+        continue-on-error: true
         with:
           name: GramTools-release-apk
           path: app/build/outputs/apk/release/app-release.apk
