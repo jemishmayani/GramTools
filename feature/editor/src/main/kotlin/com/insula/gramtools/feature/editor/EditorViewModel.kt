@@ -269,6 +269,25 @@ class EditorViewModel(
         _editingText.value = null
     }
 
+    /**
+     * Undo: in crop mode it cancels the crop (and leaves crop mode, so nothing is left half-open);
+     * while typing, the words typed so far are one step and are undone together.
+     */
+    fun undo() {
+        val st = store ?: return
+        if (_cropTarget.value != null) {
+            finishCrop(false)
+            return
+        }
+        finishTextEdit()
+        st.undo()
+    }
+
+    fun redo() {
+        endModes()
+        store?.redo()
+    }
+
     /** Ends typing and crop mode (keeping what was done), before an action on the whole design. */
     fun endModes() {
         finishTextEdit()

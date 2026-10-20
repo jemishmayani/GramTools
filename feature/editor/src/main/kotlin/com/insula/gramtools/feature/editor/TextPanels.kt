@@ -76,7 +76,12 @@ private class TextStyler(private val store: EditorStore, private val ids: List<S
 /** Typing panel above the keyboard; the canvas updates live. One editing session = one undo step. */
 @Composable
 fun TextEditPanel(project: Project, id: String, onType: (String) -> Unit, onDone: () -> Unit) = PanelSurface {
-    val node = project.findNode(id) as? TextNode ?: return@PanelSurface
+    val node = project.findNode(id) as? TextNode
+    if (node == null) {
+        // The text was removed (e.g. undone) while typing: end the typing session instead of showing nothing.
+        LaunchedEffect(id) { onDone() }
+        return@PanelSurface
+    }
     var value by remember(id) { mutableStateOf(TextFieldValue(node.text, TextRange(node.text.length))) }
     val focus = remember { FocusRequester() }
     LaunchedEffect(id) { runCatching { focus.requestFocus() } }

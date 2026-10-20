@@ -48,7 +48,12 @@ object ProjectJson {
             throw NewerSchemaVersionException(fileVersion, migrator.currentVersion)
         }
 
-        val current = if (fileVersion < migrator.currentVersion) migrator.migrate(root, fileVersion) else root
+        // A damaged older file can break a migration step: report it as unreadable, never crash.
+        val current = try {
+            if (fileVersion < migrator.currentVersion) migrator.migrate(root, fileVersion) else root
+        } catch (e: RuntimeException) {
+            throw ProjectFormatException("Invalid project file (could not update from version $fileVersion): ${e.message}", e)
+        }
         val project = try {
             json.decodeFromJsonElement(Project.serializer(), current)
         } catch (e: SerializationException) {

@@ -22,7 +22,13 @@ object FontArchives {
         val buffered = BufferedInputStream(input)
         buffered.mark(4)
         val head = ByteArray(4)
-        val n = buffered.read(head)
+        var n = 0
+        // A stream may hand over fewer bytes than asked for: keep reading until 4 or the end.
+        while (n < 4) {
+            val r = buffered.read(head, n, 4 - n)
+            if (r < 0) break
+            n += r
+        }
         buffered.reset()
         val isZip = n == 4 && head[0] == 'P'.code.toByte() && head[1] == 'K'.code.toByte() && head[2] == 3.toByte() && head[3] == 4.toByte()
         if (!isZip) return listOf(Found(name, readUpTo(buffered, FontFiles.MAX_BYTES)))

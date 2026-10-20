@@ -124,6 +124,9 @@ class ProjectStorage(
             Attempt.Failed(e.message ?: "Invalid project file")
         } catch (e: IOException) {
             Attempt.Failed(e.message ?: "Could not read ${file.name}")
+        } catch (e: RuntimeException) {
+            // Anything else unexpected in a file: treat it as unreadable (the previous save is tried next).
+            Attempt.Failed(e.message ?: "Invalid project file")
         }
     }
 

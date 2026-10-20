@@ -120,9 +120,9 @@ class DocumentRenderer {
      */
     @Volatile var onEffectReady: (() -> Unit)? = null
     private val pendingEffects: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
-    private val effectWorker: java.util.concurrent.ExecutorService by lazy {
-        java.util.concurrent.Executors.newSingleThreadExecutor { r -> Thread(r, "gramtools-effects").apply { isDaemon = true } }
-    }
+    // One shared background thread for every renderer (each editor visit used to start its own,
+    // which then stayed alive for the rest of the app's life).
+    private val effectWorker: java.util.concurrent.ExecutorService get() = SharedEffectWorker
 
     /** Blurred photos and shadow silhouettes, computed once and reused while dragging. */
     private val effectCache = object : android.util.LruCache<String, Blur.Blurred>(EFFECT_CACHE_KB) {
@@ -1021,4 +1021,9 @@ class DocumentRenderer {
             return q
         }
     }
+}
+
+/** The single background thread that computes blurs and shadows for the editor. */
+private val SharedEffectWorker: java.util.concurrent.ExecutorService by lazy {
+    java.util.concurrent.Executors.newSingleThreadExecutor { r -> Thread(r, "gramtools-effects").apply { isDaemon = true } }
 }

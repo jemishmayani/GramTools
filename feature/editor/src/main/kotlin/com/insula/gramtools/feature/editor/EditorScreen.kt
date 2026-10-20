@@ -287,8 +287,8 @@ private fun ReadyContent(
                     if (templates != null) GtIconButton(UiR.drawable.gt_bookmark_add, "Save as template", { vm.endModes(); savingTemplate = true })
                     if (kit != null) GtIconButton(UiR.drawable.gt_palette, "Apply brand", { vm.endModes(); confirmBrand = true })
                     GtIconButton(UiR.drawable.gt_layers, "Layers", { vm.endModes(); showLayers = true })
-                    GtIconButton(UiR.drawable.gt_undo, "Undo", store::undo, enabled = canUndo)
-                    GtIconButton(UiR.drawable.gt_redo, "Redo", store::redo, enabled = canRedo)
+                    GtIconButton(UiR.drawable.gt_undo, "Undo", vm::undo, enabled = canUndo || cropTarget != null)
+                    GtIconButton(UiR.drawable.gt_redo, "Redo", vm::redo, enabled = canRedo)
                 },
             )
         },
@@ -385,6 +385,10 @@ private fun ReadyContent(
                         Panel.TEXT_BOX_SHADOW -> ShadowPanel(projectState.value, ids, store, box = true)
                         Panel.NONE -> Unit
                     } }
+                }
+                // The photo being cropped no longer exists (e.g. removed from Layers): leave crop mode.
+                cropTarget?.let { id ->
+                    if (projectState.value.findNode(id) == null) LaunchedEffect(id) { vm.finishCrop(false) }
                 }
                 if (cropTarget != null) {
                     CropPanel(
