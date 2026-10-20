@@ -12,14 +12,14 @@ jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: 17
 
-      - uses: gradle/actions/setup-gradle@v4
+      - uses: gradle/actions/setup-gradle@v5
 
       - name: Install Android SDK packages
         run: '"$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.0" "build-tools;36.0.0" > /dev/null'
@@ -40,15 +40,13 @@ jobs:
           fi
           echo "Permission check passed" | tee -a build.log
 
-      - uses: actions/upload-artifact@v4
-        with:
-          name: GramTools-debug-apk
-          path: app/build/outputs/apk/debug/app-debug.apk
-
-      - uses: actions/upload-artifact@v4
+      # Only the release APK is kept, for 14 days: older builds piling up filled the free artifact
+      # storage, which made every build fail at this step.
+      - uses: actions/upload-artifact@v5
         with:
           name: GramTools-release-apk
           path: app/build/outputs/apk/release/app-release.apk
+          retention-days: 14
 
       # Publishes the build log to the ci-log branch so it can be reviewed in chat.
       - name: Publish build log
