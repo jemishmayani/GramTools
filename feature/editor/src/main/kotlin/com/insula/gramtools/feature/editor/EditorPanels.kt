@@ -852,9 +852,10 @@ private fun ArrowHeadTile(
 }
 
 /**
- * Looks: corners, border and shadow together in one tap (None, Soft card, Polaroid, Glow, Outline,
- * Floating, then the looks you saved). "Save this look" keeps the selected layer's look to reuse;
- * long-press a saved look to delete it.
+ * Looks: corners, border and shadow together in one tap, in groups (Soft, Bold, Glow, Frames, then
+ * the ones you saved). The look the layer wears is highlighted. Customise fine-tunes it, in sizes
+ * relative to the layer (so the same settings suit a sticker or a full-page photo), and applies
+ * the result to every selected layer. "Save" keeps it to reuse; long-press a saved look to delete it.
  */
 @Composable
 fun LooksPanel(
@@ -865,25 +866,113 @@ fun LooksPanel(
     onSave: (com.insula.gramtools.core.model.Look) -> Unit,
     onDelete: (String) -> Unit,
 ) = PanelSurface {
-    val targets = ids.filter { com.insula.gramtools.core.editing.LookEdits.applies(project.findNode(it)) }
+    val looks = com.insula.gramtools.core.editing.LookEdits
+    val targets = ids.filter { looks.applies(project.findNode(it)) }
     if (targets.isEmpty()) return@PanelSurface
+    val first = targets.first()
     var naming by remember { androidx.compose.runtime.mutableStateOf(false) }
     var deleting by remember { androidx.compose.runtime.mutableStateOf<com.insula.gramtools.core.model.Look?>(null) }
+    var group by rememberSaveable { androidx.compose.runtime.mutableStateOf("All") }
+    var section by rememberSaveable { mutableIntStateOf(-1) }
+    val groups = remember(project.palette) { looks.builtInGroups(project) }
+    val none = remember { com.insula.gramtools.core.model.Look(com.insula.gramtools.core.editing.LookEdits.NONE, "None") }
+
     Row(verticalAlignment = Alignment.CenterVertically) {
         Text("Looks", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
-        if (targets.size == 1) androidx.compose.material3.TextButton(onClick = { naming = true }) { Text("Save this look") }
+        androidx.compose.material3.TextButton(onClick = { naming = true }) { Text("Save look") }
     }
-    val builtIns = remember(project.palette) { com.insula.gramtools.core.editing.LookEdits.builtIns(project) }
-    Row(Modifier.horizontalScroll(rememberScrollState()).padding(vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        (builtIns + saved).forEach { look ->
+    val groupNames = listOf("All") + groups.map { it.name } + if (saved.isNotEmpty()) listOf("Saved") else emptyList()
+    if (group !in groupNames) group = "All"
+    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        groupNames.forEach { g -> FilterChip(selected = group == g, onClick = { group = g }, label = { Text(g) }) }
+    }
+    val shown = when (group) {
+        "All" -> listOf(none) + groups.flatMap { it.looks } + saved
+        "Saved" -> saved
+        else -> listOf(none) + groups.first { it.name == group }.looks
+    }
+    Row(Modifier.horizontalScroll(rememberScrollState()).padding(vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        shown.forEach { look ->
             val mine = saved.any { it.id == look.id }
-            LookTile(look, onClick = { store.dispatch("Look", com.insula.gramtools.core.editing.LookEdits.apply(targets, look)) }, onLongClick = if (mine) ({ deleting = look }) else null)
+            LookTile(
+                look,
+                selected = looks.matches(project, first, look),
+                onClick = { store.dispatch("Look", looks.apply(targets, look)) },
+                onLongClick = if (mine) ({ deleting = look }) else null,
+            )
         }
     }
-    Text(
-        "Sets corners, border and shadow together; fine-tune them with their own tools.",
-        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+
+    // Customise: the look the first selected layer wears now, in sizes relative to the layer.
+    val current = looks.capture(project, first, "", "") ?: return@PanelSurface
+    val live = LiveEdit(store, "Look")
+    fun set(l: com.insula.gramtools.core.model.Look) = live.update(looks.apply(targets, l))
+    fun setNow(l: com.insula.gramtools.core.model.Look) = store.dispatch("Look", looks.apply(targets, l))
+    fun pct(v: Float) = "%.1f%%".format(v * 100f)
+    Text("Customise", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 6.dp))
+    com.insula.gramtools.core.ui.SegmentedToggle(
+        listOf("Corners", "Border", "Shadow"), selected = section,
+        onSelect = { section = if (section == it) -1 else it },
+        modifier = Modifier.padding(vertical = 6.dp),
     )
+    when (section) {
+        0 -> {
+            val node = project.findNode(first)
+            val rounds = (node as? ShapeNode)?.shape == ShapeType.RECT ||
+                (node as? com.insula.gramtools.core.model.ImageNode)?.mask == MaskShape.RECT
+            if (rounds) {
+                SliderRow("Roundness", current.corner, 0f..0.5f, ::pct, { set(current.copy(corner = it)) }, live::finish, default = 0f)
+            } else {
+                Text("This shape has no corners to round.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+        1 -> {
+            val border = current.border ?: com.insula.gramtools.core.model.Border(0.02f, Color.White)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(if (current.border == null) "Change anything to add a border" else "Border", style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
+                if (current.border != null) RemoveButton("Remove border") { setNow(current.copy(border = null)) }
+            }
+            val positions = com.insula.gramtools.core.model.BorderPosition.entries
+            com.insula.gramtools.core.ui.SegmentedToggle(
+                listOf("Inside", "Center", "Outside"),
+                selected = if (current.border == null) -1 else positions.indexOf(border.position),
+                onSelect = { i -> setNow(current.copy(border = border.copy(position = positions[i]))) },
+                modifier = Modifier.padding(vertical = 4.dp),
+            )
+            SliderRow("Thickness", border.width, 0.002f..0.15f, ::pct, { set(current.copy(border = border.copy(width = it))) }, live::finish)
+            FillEditor(
+                fill = border.paint,
+                onDrag = { f -> set(current.copy(border = border.withPaint(f))) },
+                onDragEnd = live::finish,
+                onSet = { f -> setNow(current.copy(border = border.withPaint(f))) },
+            )
+        }
+        2 -> {
+            val shadow = current.shadow ?: com.insula.gramtools.core.model.Shadow(Color.fromHex("#40000000"), blur = 0.08f, offset = com.insula.gramtools.core.model.Vec2(0f, 0.03f))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(if (current.shadow == null) "Change anything to add a shadow" else "Shadow", style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
+                if (current.shadow != null) RemoveButton("Remove shadow") { setNow(current.copy(shadow = null)) }
+            }
+            SliderRow("Softness", shadow.blur, 0f..0.3f, ::pct, { set(current.copy(shadow = shadow.copy(blur = it))) }, live::finish)
+            val dist = kotlin.math.hypot(shadow.offset.x, shadow.offset.y)
+            val angle = shadowAngle(shadow.offset)
+            SliderRow("Distance", dist, 0f..0.2f, ::pct, { set(current.copy(shadow = shadow.copy(offset = shadowOffset(it, angle)))) }, live::finish)
+            AngleRow("Direction", angle, { set(current.copy(shadow = shadow.copy(offset = shadowOffset(maxOf(dist, 0.01f), it)))) }, live::finish, default = 90f)
+            FillEditor(
+                fill = shadow.paint,
+                onDrag = { f -> set(current.copy(shadow = shadow.withPaint(f))) },
+                onDragEnd = live::finish,
+                onSet = { f -> setNow(current.copy(shadow = shadow.withPaint(f))) },
+            )
+        }
+        else -> Text(
+            "Pick a look, then fine-tune its corners, border or shadow here.",
+            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+
     if (naming) {
         var name by remember { androidx.compose.runtime.mutableStateOf("My look ${saved.size + 1}") }
         androidx.compose.material3.AlertDialog(
@@ -893,7 +982,7 @@ fun LooksPanel(
             confirmButton = {
                 androidx.compose.material3.TextButton(onClick = {
                     naming = false
-                    com.insula.gramtools.core.editing.LookEdits.capture(project, targets.single(), name, com.insula.gramtools.core.model.newId())?.let(onSave)
+                    looks.capture(project, first, name, com.insula.gramtools.core.model.newId())?.let(onSave)
                 }) { Text("Save") }
             },
             dismissButton = { androidx.compose.material3.TextButton(onClick = { naming = false }) { Text("Cancel") } },
@@ -910,13 +999,24 @@ fun LooksPanel(
     }
 }
 
-/** A little card showing [look] on a 44 dp square: its corners, border and shadow, scaled down. */
+/** The main color of a paint (a gradient's first stop), for small previews. */
+private fun mainColor(f: Fill): Int = when (f) {
+    is Fill.Solid -> f.color.argb
+    is Fill.LinearGradient -> f.stops.first().color.argb
+    is Fill.RadialGradient -> f.stops.first().color.argb
+    is Fill.SweepGradient -> f.stops.first().color.argb
+    else -> 0xFF000000.toInt()
+}
+
+/** A little card showing [look] on a 40 dp square: its corners, border and shadow, scaled down. */
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
-private fun LookTile(look: com.insula.gramtools.core.model.Look, onClick: () -> Unit, onLongClick: (() -> Unit)?) {
-    val side = 44.dp
+private fun LookTile(look: com.insula.gramtools.core.model.Look, selected: Boolean, onClick: () -> Unit, onLongClick: (() -> Unit)?) {
+    val side = 40.dp
+    val tileShape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp)
     Column(
-        Modifier.width(64.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(12.dp))
+        Modifier.width(68.dp).clip(tileShape)
+            .background(if (selected) MaterialTheme.colorScheme.secondaryContainer else androidx.compose.ui.graphics.Color.Transparent, tileShape)
             .combinedClickable(onClick = onClick, onLongClick = onLongClick, onClickLabel = look.name)
             .padding(vertical = 6.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -924,19 +1024,19 @@ private fun LookTile(look: com.insula.gramtools.core.model.Look, onClick: () -> 
         androidx.compose.foundation.layout.Box(Modifier.size(56.dp), contentAlignment = Alignment.Center) {
             val shape = androidx.compose.foundation.shape.RoundedCornerShape(side * look.corner.coerceIn(0f, 0.5f))
             val sh = look.shadow
-            val shadowColor = androidx.compose.ui.graphics.Color(sh?.color?.argb ?: 0).copy(alpha = 1f)
+            val shadowColor = androidx.compose.ui.graphics.Color(sh?.let { mainColor(it.paint) } ?: 0).copy(alpha = 1f)
             Spacer(
                 Modifier.size(side)
                     .then(
                         if (sh != null) Modifier.shadow(
-                            elevation = (side * (sh.blur + kotlin.math.abs(sh.offset.y)) * 1.6f).coerceIn(2.dp, 14.dp),
+                            elevation = (side * (sh.blur + kotlin.math.hypot(sh.offset.x, sh.offset.y)) * 1.6f).coerceIn(2.dp, 14.dp),
                             shape = shape, clip = false, ambientColor = shadowColor, spotColor = shadowColor,
                         ) else Modifier,
                     )
                     .background(MaterialTheme.colorScheme.surfaceVariant, shape)
                     .then(
                         look.border?.let { b ->
-                            Modifier.border((side * b.width).coerceIn(1.dp, 6.dp), androidx.compose.ui.graphics.Color(b.color.argb), shape)
+                            Modifier.border((side * b.width).coerceIn(1.dp, 6.dp), androidx.compose.ui.graphics.Color(mainColor(b.paint)), shape)
                         } ?: Modifier,
                     ),
             )
@@ -944,4 +1044,3 @@ private fun LookTile(look: com.insula.gramtools.core.model.Look, onClick: () -> 
         Text(look.name, style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
     }
 }
-

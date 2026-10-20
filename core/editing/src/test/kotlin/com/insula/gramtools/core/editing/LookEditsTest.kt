@@ -63,4 +63,17 @@ class LookEditsTest {
         assertEquals(0.06f * 800f, ph.cornerRadius, 0.5f)
         assertNull(LookEdits.capture(p, "arrow", "x", "id2"))
     }
+
+    @Test
+    fun everyBuiltInLookIsRecognisedOnceApplied() {
+        val all = LookEdits.builtIns(p)
+        assertTrue(all.size >= 20)
+        assertEquals(all.size, all.map { it.id }.toSet().size, "ids are unique")
+        all.forEach { look ->
+            val q = LookEdits.apply(listOf("card"), look).apply(p)
+            assertTrue(LookEdits.matches(q, "card", look), "${look.id} is highlighted after applying it")
+            val others = all.filter { it.id != look.id && LookEdits.matches(q, "card", it) }
+            assertTrue(others.isEmpty(), "${look.id} also matches ${others.map { it.id }}")
+        }
+    }
 }
