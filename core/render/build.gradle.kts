@@ -21,6 +21,7 @@ dependencies {
     api(libs.kotlinx.coroutines.core)
     testImplementation(libs.kotlin.test.junit)
     testImplementation(libs.robolectric)
+    testImplementation(project(":core:editing"))
 }
 
 tasks.withType<Test>().configureEach {

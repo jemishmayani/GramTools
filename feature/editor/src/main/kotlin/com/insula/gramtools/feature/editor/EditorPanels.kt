@@ -35,6 +35,8 @@ import androidx.compose.foundation.border
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.clickable
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.foundation.gestures.waitForUpOrCancellation
@@ -848,3 +850,98 @@ private fun ArrowHeadTile(
         Text(label, style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant, maxLines = 1, modifier = Modifier.padding(top = 2.dp))
     }
 }
+
+/**
+ * Looks: corners, border and shadow together in one tap (None, Soft card, Polaroid, Glow, Outline,
+ * Floating, then the looks you saved). "Save this look" keeps the selected layer's look to reuse;
+ * long-press a saved look to delete it.
+ */
+@Composable
+fun LooksPanel(
+    project: Project,
+    ids: List<String>,
+    store: EditorStore,
+    saved: List<com.insula.gramtools.core.model.Look>,
+    onSave: (com.insula.gramtools.core.model.Look) -> Unit,
+    onDelete: (String) -> Unit,
+) = PanelSurface {
+    val targets = ids.filter { com.insula.gramtools.core.editing.LookEdits.applies(project.findNode(it)) }
+    if (targets.isEmpty()) return@PanelSurface
+    var naming by remember { androidx.compose.runtime.mutableStateOf(false) }
+    var deleting by remember { androidx.compose.runtime.mutableStateOf<com.insula.gramtools.core.model.Look?>(null) }
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text("Looks", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
+        if (targets.size == 1) androidx.compose.material3.TextButton(onClick = { naming = true }) { Text("Save this look") }
+    }
+    val builtIns = remember(project.palette) { com.insula.gramtools.core.editing.LookEdits.builtIns(project) }
+    Row(Modifier.horizontalScroll(rememberScrollState()).padding(vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        (builtIns + saved).forEach { look ->
+            val mine = saved.any { it.id == look.id }
+            LookTile(look, onClick = { store.dispatch("Look", com.insula.gramtools.core.editing.LookEdits.apply(targets, look)) }, onLongClick = if (mine) ({ deleting = look }) else null)
+        }
+    }
+    Text(
+        "Sets corners, border and shadow together; fine-tune them with their own tools.",
+        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+    if (naming) {
+        var name by remember { androidx.compose.runtime.mutableStateOf("My look ${saved.size + 1}") }
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { naming = false },
+            title = { Text("Save look") },
+            text = { androidx.compose.material3.OutlinedTextField(name, { name = it }, singleLine = true) },
+            confirmButton = {
+                androidx.compose.material3.TextButton(onClick = {
+                    naming = false
+                    com.insula.gramtools.core.editing.LookEdits.capture(project, targets.single(), name, com.insula.gramtools.core.model.newId())?.let(onSave)
+                }) { Text("Save") }
+            },
+            dismissButton = { androidx.compose.material3.TextButton(onClick = { naming = false }) { Text("Cancel") } },
+        )
+    }
+    deleting?.let { look ->
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { deleting = null },
+            title = { Text("Delete “${look.name}”?") },
+            text = { Text("Layers that already use it keep their look.") },
+            confirmButton = { androidx.compose.material3.TextButton(onClick = { onDelete(look.id); deleting = null }) { Text("Delete") } },
+            dismissButton = { androidx.compose.material3.TextButton(onClick = { deleting = null }) { Text("Cancel") } },
+        )
+    }
+}
+
+/** A little card showing [look] on a 44 dp square: its corners, border and shadow, scaled down. */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+@Composable
+private fun LookTile(look: com.insula.gramtools.core.model.Look, onClick: () -> Unit, onLongClick: (() -> Unit)?) {
+    val side = 44.dp
+    Column(
+        Modifier.width(64.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(12.dp))
+            .combinedClickable(onClick = onClick, onLongClick = onLongClick, onClickLabel = look.name)
+            .padding(vertical = 6.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        androidx.compose.foundation.layout.Box(Modifier.size(56.dp), contentAlignment = Alignment.Center) {
+            val shape = androidx.compose.foundation.shape.RoundedCornerShape(side * look.corner.coerceIn(0f, 0.5f))
+            val sh = look.shadow
+            val shadowColor = androidx.compose.ui.graphics.Color(sh?.color?.argb ?: 0).copy(alpha = 1f)
+            Spacer(
+                Modifier.size(side)
+                    .then(
+                        if (sh != null) Modifier.shadow(
+                            elevation = (side * (sh.blur + kotlin.math.abs(sh.offset.y)) * 1.6f).coerceIn(2.dp, 14.dp),
+                            shape = shape, clip = false, ambientColor = shadowColor, spotColor = shadowColor,
+                        ) else Modifier,
+                    )
+                    .background(MaterialTheme.colorScheme.surfaceVariant, shape)
+                    .then(
+                        look.border?.let { b ->
+                            Modifier.border((side * b.width).coerceIn(1.dp, 6.dp), androidx.compose.ui.graphics.Color(b.color.argb), shape)
+                        } ?: Modifier,
+                    ),
+            )
+        }
+        Text(look.name, style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+    }
+}
+

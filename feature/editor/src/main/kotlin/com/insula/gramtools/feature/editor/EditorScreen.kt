@@ -187,6 +187,7 @@ private fun ReadyContent(
     val guides by vm.guides.collectAsStateWithLifecycle()
     val snapping by vm.snapping.collectAsStateWithLifecycle()
     val hintSeen by settings.editorHintSeen.collectAsStateWithLifecycle(initialValue = true)
+    val savedLooks by settings.savedLooks.collectAsStateWithLifecycle(initialValue = emptyList())
     val scope = rememberCoroutineScope()
     val ids = selection.toList()
     var panel by rememberSaveable { mutableStateOf(Panel.NONE) }
@@ -368,6 +369,11 @@ private fun ReadyContent(
                         Panel.FILL -> FillPanel(projectState.value, ids, store)
                         Panel.CORNER -> CornerPanel(projectState.value, ids, store)
                         Panel.ARROW -> ArrowPanel(projectState.value, ids, store, vm)
+                        Panel.LOOKS -> LooksPanel(
+                            projectState.value, ids, store, savedLooks,
+                            onSave = { look -> scope.launch { settings.saveLook(look); snackbar.showSnackbar("Saved \u201c${look.name}\u201d") } },
+                            onDelete = { id -> scope.launch { settings.deleteLook(id) } },
+                        )
                         Panel.OPACITY -> OpacityPanel(projectState.value, ids, store)
                         Panel.ARRANGE -> ArrangePanel(vm::arrangeSelection)
                         Panel.ALIGN -> AlignPanel(ids.size, vm::alignSelection, vm::distributeSelection)
@@ -462,6 +468,7 @@ private fun ReadyContent(
                                     // How the shape or the photo's frame looks.
                                     add(ToolGroupSpec("look", if (kind == SelectionKind.IMAGE) "Frame" else if (selectedIsArrow) "Arrow" else "Shape", listOfNotNull(
                                         if (kind == SelectionKind.SHAPE && selectedIsArrow) ToolSpec("arrow") { GtToggleButton(UiR.drawable.gt_arrow_right_alt, "Arrow", panel == Panel.ARROW, onCheckedChange = toggle(Panel.ARROW)) } else null,
+                                        if (!selectedIsArrow) ToolSpec("looks") { GtToggleButton(UiR.drawable.gt_auto_awesome, "Looks", panel == Panel.LOOKS, onCheckedChange = toggle(Panel.LOOKS)) } else null,
                                         if (kind != SelectionKind.IMAGE) ToolSpec("fill") { GtToggleButton(UiR.drawable.gt_format_color_fill, if (selectedIsArrow) "Color" else "Fill", panel == Panel.FILL, onCheckedChange = toggle(Panel.FILL)) } else null,
                                         if (!selectedIsArrow) ToolSpec("border") { GtToggleButton(UiR.drawable.gt_border_style, "Border", panel == Panel.BORDER, onCheckedChange = toggle(Panel.BORDER)) } else null,
                                         if (!selectedIsArrow && hasRect) ToolSpec("corners") { GtToggleButton(UiR.drawable.gt_rounded_corner, "Corners", panel == Panel.CORNER, onCheckedChange = toggle(Panel.CORNER)) } else null,
@@ -686,9 +693,9 @@ private fun hasRectangle(project: Project, selection: Set<String>) = selection.a
 
 private fun panelsFor(kind: SelectionKind): Set<Panel> = when (kind) {
     SelectionKind.NONE -> setOf(Panel.NONE, Panel.ADD, Panel.BACKGROUND, Panel.GUIDES)
-    SelectionKind.SHAPE -> setOf(Panel.NONE, Panel.ARROW, Panel.FILL, Panel.CORNER, Panel.OPACITY, Panel.ARRANGE, Panel.ALIGN, Panel.FRAME, Panel.SIZE, Panel.ROTATE, Panel.BORDER, Panel.SHADOW)
-    SelectionKind.SHAPES -> setOf(Panel.NONE, Panel.FILL, Panel.CORNER, Panel.OPACITY, Panel.ARRANGE, Panel.ALIGN, Panel.BORDER, Panel.SHADOW)
-    SelectionKind.IMAGE -> setOf(Panel.NONE, Panel.PHOTO_BACKGROUND, Panel.MASK, Panel.FLIP, Panel.ADJUST, Panel.BLUR, Panel.BORDER, Panel.SHADOW, Panel.OPACITY, Panel.ARRANGE, Panel.ALIGN, Panel.FRAME, Panel.SIZE, Panel.ROTATE)
+    SelectionKind.SHAPE -> setOf(Panel.NONE, Panel.ARROW, Panel.LOOKS, Panel.FILL, Panel.CORNER, Panel.OPACITY, Panel.ARRANGE, Panel.ALIGN, Panel.FRAME, Panel.SIZE, Panel.ROTATE, Panel.BORDER, Panel.SHADOW)
+    SelectionKind.SHAPES -> setOf(Panel.NONE, Panel.LOOKS, Panel.FILL, Panel.CORNER, Panel.OPACITY, Panel.ARRANGE, Panel.ALIGN, Panel.BORDER, Panel.SHADOW)
+    SelectionKind.IMAGE -> setOf(Panel.NONE, Panel.LOOKS, Panel.PHOTO_BACKGROUND, Panel.MASK, Panel.FLIP, Panel.ADJUST, Panel.BLUR, Panel.BORDER, Panel.SHADOW, Panel.OPACITY, Panel.ARRANGE, Panel.ALIGN, Panel.FRAME, Panel.SIZE, Panel.ROTATE)
     SelectionKind.TEXT -> setOf(
         Panel.NONE, Panel.TEXT_FONT, Panel.TEXT_FORMAT, Panel.TEXT_MARKER, Panel.TEXT_STYLES, Panel.TEXT_SIZE, Panel.TEXT_COLOR, Panel.TEXT_ALIGN, Panel.TEXT_SPACING, Panel.TEXT_OUTLINE,
         Panel.TEXT_SHADOW, Panel.TEXT_BACKGROUND, Panel.TEXT_BOX_BORDER, Panel.TEXT_BOX_SHADOW, Panel.TEXT_CURVE,
@@ -745,7 +752,7 @@ private val RulerSize = 20.dp
 private const val MAX_PICK = 20
 
 private enum class Panel {
-    NONE, ARROW, SIZE, ROTATE, PHOTO_BACKGROUND, ADD, BACKGROUND, GUIDES, FILL, CORNER, OPACITY, ARRANGE, ALIGN, FRAME, MASK, FLIP, ADJUST, BLUR, BORDER, SHADOW,
+    NONE, ARROW, LOOKS, SIZE, ROTATE, PHOTO_BACKGROUND, ADD, BACKGROUND, GUIDES, FILL, CORNER, OPACITY, ARRANGE, ALIGN, FRAME, MASK, FLIP, ADJUST, BLUR, BORDER, SHADOW,
     TEXT_BOX_BORDER, TEXT_BOX_SHADOW, TEXT_FONT, TEXT_FORMAT, TEXT_MARKER, TEXT_STYLES, TEXT_SIZE, TEXT_COLOR, TEXT_ALIGN, TEXT_SPACING, TEXT_OUTLINE, TEXT_SHADOW, TEXT_BACKGROUND, TEXT_CURVE,
 }
 

@@ -147,6 +147,29 @@ class AppSettings(private val dataStore: DataStore<Preferences>) {
     private fun decode(raw: String?): List<String> = raw?.split('\n')?.filter { it.isNotBlank() }.orEmpty()
     private fun encode(list: List<String>): String = list.joinToString("\n")
 
+    /** Looks the user saved (Looks tool), newest first. App-wide. */
+    val savedLooks: Flow<List<com.insula.gramtools.core.model.Look>> = dataStore.data
+        .catch { e -> if (e is IOException) emit(emptyPreferences()) else throw e }
+        .map { decodeLooks(it[SAVED_LOOKS]) }
+
+    suspend fun saveLook(look: com.insula.gramtools.core.model.Look) {
+        dataStore.edit { prefs ->
+            val list = decodeLooks(prefs[SAVED_LOOKS]).filter { it.id != look.id && !it.name.equals(look.name, ignoreCase = true) }
+            prefs[SAVED_LOOKS] = encodeLooks((listOf(look) + list).take(LOOK_LIMIT))
+        }
+    }
+
+    suspend fun deleteLook(id: String) {
+        dataStore.edit { prefs -> prefs[SAVED_LOOKS] = encodeLooks(decodeLooks(prefs[SAVED_LOOKS]).filter { it.id != id }) }
+    }
+
+    private val looksSerializer = kotlinx.serialization.builtins.ListSerializer(com.insula.gramtools.core.model.Look.serializer())
+
+    private fun decodeLooks(raw: String?): List<com.insula.gramtools.core.model.Look> =
+        raw?.let { runCatching { collectionsJson.decodeFromString(looksSerializer, it) }.getOrNull() }.orEmpty()
+
+    private fun encodeLooks(list: List<com.insula.gramtools.core.model.Look>): String = collectionsJson.encodeToString(looksSerializer, list)
+
     /** How the editor's toolbar groups and tools are arranged (Settings → Toolbar order). */
     val toolOrder: Flow<ToolOrder> = dataStore.data
         .catch { e -> if (e is IOException) emit(emptyPreferences()) else throw e }
@@ -169,6 +192,8 @@ class AppSettings(private val dataStore: DataStore<Preferences>) {
         private val SAVED_STYLES = stringPreferencesKey("saved_text_styles")
         private val FONT_IMPORT_NOTICE = booleanPreferencesKey("font_import_notice_seen")
         private val TOOL_ORDER = stringPreferencesKey("tool_order")
+        private val SAVED_LOOKS = stringPreferencesKey("saved_looks")
+        const val LOOK_LIMIT = 30
         const val RECENT_LIMIT = 12
 
         fun create(context: Context) = AppSettings(

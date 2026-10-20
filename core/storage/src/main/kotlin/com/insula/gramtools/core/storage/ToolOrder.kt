@@ -22,7 +22,7 @@ object ToolCatalog {
         Group("lines", "Lines", listOf(Tool("spacing", "Spacing"), Tool("curve", "Curve"), Tool("align", "Align"))),
         Group("box", "Box (behind text)", listOf(Tool("fill", "Fill & size"), Tool("border", "Border"), Tool("shadow", "Shadow"))),
         Group("look", "Shape / Frame", listOf(
-            Tool("arrow", "Arrow"), Tool("fill", "Fill"), Tool("border", "Border"), Tool("corners", "Corners"),
+            Tool("arrow", "Arrow"), Tool("looks", "Looks"), Tool("fill", "Fill"), Tool("border", "Border"), Tool("corners", "Corners"),
             Tool("shadow", "Shadow"), Tool("to_text", "To text box"),
         )),
         Group("layout", "Layout", listOf(
