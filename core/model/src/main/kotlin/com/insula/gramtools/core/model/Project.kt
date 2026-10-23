@@ -48,7 +48,11 @@ data class Project(
 enum class ProjectKind { POST, STORY, REEL, CAROUSEL }
 
 @Serializable
-data class Slide(val id: String)
+data class Slide(
+    val id: String,
+    /** v17: this slide's own background; null shows the project's shared [Project.background]. */
+    val background: Fill? = null,
+)
 
 /** durationMs = 0 means a static design. */
 @Serializable

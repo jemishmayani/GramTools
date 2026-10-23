@@ -1,6 +1,6 @@
 package com.insula.gramtools.core.model
 
-/** Ids of assets the design actually uses: image layers (at any depth) and an image background. */
+/** Ids of assets the design actually uses: image layers (at any depth, collage cells too) and image backgrounds. */
 fun Project.usedAssetIds(): Set<String> {
     val used = mutableSetOf<String>()
     fun walk(nodes: List<Node>) {
@@ -8,12 +8,15 @@ fun Project.usedAssetIds(): Set<String> {
             when (n) {
                 is ImageNode -> used += n.assetId
                 is GroupNode -> walk(n.children)
+                is CollageNode -> walk(n.cells)
                 is ShapeNode, is TextNode -> Unit
             }
         }
     }
     walk(layers)
     (background as? Fill.ImageFill)?.let { used += it.assetId }
+    slides.forEach { slide -> (slide.background as? Fill.ImageFill)?.let { used += it.assetId } }
+    used -= "" // empty photo spots
     return used
 }
 

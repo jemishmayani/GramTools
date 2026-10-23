@@ -130,6 +130,7 @@ class DocumentRenderer {
     }
     private val strokePath = Path()
     private val shapeBox = RectF()
+    private val collageBox = RectF()
     private val srcF = RectF()
     private val shaderMatrix = android.graphics.Matrix()
 
@@ -200,6 +201,15 @@ class DocumentRenderer {
         val bg = project.background
         if (bg is Fill.ImageFill) drawImageBackground(canvas, bg, bounds)
         else if (configurePaint(bg, bounds, opacity = 1f)) canvas.drawRect(bounds, paint)
+        // Slides with their own background (v17) cover the shared one on their part of the artboard.
+        project.slides.forEachIndexed { i, slide ->
+            val own = slide.background ?: return@forEachIndexed
+            val r = project.slideRect(i)
+            if (r.right < region.left || r.left > region.right) return@forEachIndexed
+            bounds.set(r.left, r.top, r.right, r.bottom)
+            if (own is Fill.ImageFill) drawImageBackground(canvas, own, bounds)
+            else if (configurePaint(own, bounds, opacity = 1f)) canvas.drawRect(bounds, paint)
+        }
 
         for (node in project.layers) drawNode(canvas, node, timeMs, 1f)
         canvas.restoreToCount(count)
@@ -275,6 +285,16 @@ class DocumentRenderer {
                 // A group's opacity applies to its children as one image.
                 if (opacity < 1f) canvas.saveLayerAlpha(null, (opacity * 255).roundToInt())
                 for (child in node.children) drawNode(canvas, child, timeMs, parentScale * maxOf(abs(scale.x), abs(scale.y)))
+            }
+            is com.insula.gramtools.core.model.CollageNode -> {
+                // Like a group: one opacity for the whole collage; its background shows in the gaps and margin.
+                if (opacity < 1f) canvas.saveLayerAlpha(null, (opacity * 255).roundToInt())
+                node.background?.let { fill ->
+                    collageBox.set(0f, 0f, w, h)
+                    if (configurePaint(fill, collageBox, opacity = 1f)) canvas.drawRect(collageBox, paint)
+                }
+                val childScale = parentScale * maxOf(abs(scale.x), abs(scale.y))
+                for (i in node.cells.indices) drawNode(canvas, node.cellForDrawing(i), timeMs, childScale)
             }
         }
         canvas.restoreToCount(count)

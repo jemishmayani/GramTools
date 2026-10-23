@@ -78,6 +78,8 @@ class ProjectMigrator(
                 14 to Migration { arrowHeadsAsShapes(it) as JsonObject },
                 // v16: text boxes can have a border, a shadow and an oval shape; existing boxes have none.
                 15 to Migration { it },
+                // v17: slides may have their own background, and collage layers exist; existing files have neither.
+                16 to Migration { it },
             ),
         )
     }

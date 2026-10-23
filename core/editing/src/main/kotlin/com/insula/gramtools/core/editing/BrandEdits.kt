@@ -42,6 +42,10 @@ object BrandEdits {
             ),
         )
         is GroupNode -> n.copy(children = n.children.map { node(it, brand) })
+        is com.insula.gramtools.core.model.CollageNode -> n.copy(
+            background = n.background?.let { recolor(it, brand) },
+            cells = n.cells.map { node(it, brand) as ImageNode },
+        )
         is ImageNode -> n.copy(border = n.border?.let { border(it, brand) }) // the photo itself stays as it is
     }
 

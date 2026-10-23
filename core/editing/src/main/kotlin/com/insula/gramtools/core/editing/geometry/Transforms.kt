@@ -99,6 +99,9 @@ fun resized(
                 scale = t.scale.copy(value = Vec2(sx * newEw / ew, sy * newEh / eh)),
             ),
         )
+        // A collage re-flows its cells into the new size, keeping gaps even and photos uncropped.
+        is com.insula.gramtools.core.model.CollageNode ->
+            com.insula.gramtools.core.editing.CollageEdits.resized(start, Size(newEw / sx, newEh / sy)).copy(transform = t.copy(position = shifted))
     }
 }
 

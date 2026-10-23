@@ -224,8 +224,10 @@ class EditorViewModel(
                 }
                 is com.insula.gramtools.core.model.ImageNode -> n.border?.let { objects += it.color.argb }
                 is com.insula.gramtools.core.model.GroupNode -> walk(n.children)
+                is com.insula.gramtools.core.model.CollageNode -> { n.background?.let { objects += it.colors() }; walk(n.cells) }
             }
         }
+        p.slides.forEach { slide -> slide.background?.let { objects += it.colors() } }
         walk(p.layers)
         val photos = p.assets.values.map { asset ->
             photoPalettes.getOrPut(asset.fileName) {

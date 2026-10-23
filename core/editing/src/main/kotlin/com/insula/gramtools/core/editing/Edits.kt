@@ -113,6 +113,7 @@ object Edits {
         is ImageNode -> copy(id = id)
         is TextNode -> copy(id = id)
         is GroupNode -> copy(id = id, children = children.map { it.deepCopy(newId()) })
+        is com.insula.gramtools.core.model.CollageNode -> copy(id = id, cells = cells.map { it.copy(id = newId()) })
     }
 
     // --- Transform ---
@@ -153,6 +154,8 @@ object Edits {
                 is GroupNode -> node.copy(
                     transform = t.copy(scale = t.scale.copy(value = Vec2(ew / node.size.width, eh / node.size.height))),
                 )
+                // A collage re-flows its cells into the new size (gaps stay even).
+                is com.insula.gramtools.core.model.CollageNode -> CollageEdits.resized(node, Size(ew / s.x, eh / s.y))
             }
             val st = sized.transform
             val oldLeft = t.position.value.x - t.pivot.x * node.size.width * s.x
