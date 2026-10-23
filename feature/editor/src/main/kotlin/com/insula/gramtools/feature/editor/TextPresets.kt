@@ -77,6 +77,24 @@ val TextPresets: List<Pair<String, TypeStyle>> = listOf(
         font = FontRef(family = "bebasneue"), size = 120f, fill = Fill.Solid(Color.White),
         stroke = Border(6f, Color.fromHex("#FF141418"), BorderPosition.OUTSIDE),
     ),
+    "Editorial" to TypeStyle(font = FontRef(family = "instrumentserif"), size = 104f, lineHeight = 1.0f, letterSpacing = -0.01f, fill = Fill.Solid(Color.fromHex("#FF141418"))),
+    "Elegant" to TypeStyle(font = FontRef(family = "cormorantgaramond", weight = 500), size = 84f, lineHeight = 1.05f, letterSpacing = 0.02f, fill = Fill.Solid(Color.fromHex("#FF1C1917"))),
+    "Luxury" to TypeStyle(font = FontRef(family = "cinzel", weight = 500), size = 56f, letterSpacing = 0.18f, fill = Fill.Solid(Color.fromHex("#FF1C1917"))),
+    "Soft serif" to TypeStyle(font = FontRef(family = "fraunces", weight = 600), size = 88f, lineHeight = 1.05f, fill = Fill.Solid(Color.fromHex("#FF1E1B4B"))),
+    "Statement" to TypeStyle(font = FontRef(family = "unbounded", weight = 700), size = 84f, lineHeight = 1.05f, fill = Fill.Solid(Color.fromHex("#FF141418"))),
+    "Modern" to TypeStyle(font = FontRef(family = "syne", weight = 700), size = 92f, lineHeight = 1.0f, fill = Fill.Solid(Color.fromHex("#FF141418"))),
+    "Grotesk" to TypeStyle(font = FontRef(family = "bricolagegrotesque", weight = 700), size = 96f, lineHeight = 0.98f, letterSpacing = -0.02f, fill = Fill.Solid(Color.fromHex("#FF141418"))),
+    "Friendly" to TypeStyle(font = FontRef(family = "fredoka", weight = 600), size = 84f, fill = Fill.Solid(Color.fromHex("#FF1D4ED8"))),
+    "Retro" to TypeStyle(font = FontRef(family = "shrikhand"), size = 96f, fill = Fill.Solid(Color.fromHex("#FFC2410C"))),
+    "Poster" to TypeStyle(font = FontRef(family = "bigshouldersdisplay", weight = 900), size = 140f, lineHeight = 0.92f, letterSpacing = 0.01f, fill = Fill.Solid(Color.fromHex("#FF141418"))),
+    "Signature" to TypeStyle(font = FontRef(family = "yellowtail"), size = 92f, fill = Fill.Solid(Color.fromHex("#FF141418"))),
+    "Handwritten" to TypeStyle(font = FontRef(family = "gochihand"), size = 72f, lineHeight = 1.15f, fill = Fill.Solid(Color.fromHex("#FF141418"))),
+    "Marker" to TypeStyle(font = FontRef(family = "amaticsc", weight = 700), size = 104f, letterSpacing = 0.04f, fill = Fill.Solid(Color.fromHex("#FF141418"))),
+    "Typewriter" to TypeStyle(font = FontRef(family = "courierprime"), size = 40f, lineHeight = 1.4f, align = TextAlign.START, fill = Fill.Solid(Color.fromHex("#FF2A2A31"))),
+    "Neon sign" to TypeStyle(
+        font = FontRef(family = "monoton"), size = 96f, fill = Fill.Solid(Color.fromHex("#FFF0ABFC")),
+        shadow = com.insula.gramtools.core.model.Shadow(Color.fromHex("#CCC026D3"), blur = 28f, offset = com.insula.gramtools.core.model.Vec2(0f, 0f)),
+    ),
 )
 
 /** A style made on a [fromWidth]-px slide, resized for a [toWidth]-px slide (text, padding, outline, shadow). */

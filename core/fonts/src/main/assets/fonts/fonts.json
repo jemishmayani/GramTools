@@ -264,6 +264,276 @@
       ]
     },
     {
+      "id": "albertsans",
+      "name": "Albert Sans",
+      "category": "SANS",
+      "license": "OFL-1.1",
+      "copyright": "Copyright 2021 The Albert Sans Project Authors (https://github.com/usted/Albert-Sans)",
+      "source": "https://github.com/google/fonts/tree/main/ofl/albertsans",
+      "licenseFile": "licenses/albertsans.txt",
+      "files": [
+        {
+          "asset": "albertsans/AlbertSans-wght.ttf",
+          "weight": 400,
+          "variable": true,
+          "minWeight": 100,
+          "maxWeight": 900
+        }
+      ]
+    },
+    {
+      "id": "epilogue",
+      "name": "Epilogue",
+      "category": "SANS",
+      "license": "OFL-1.1",
+      "copyright": "Copyright 2020 The Epilogue Project Authors (https://github.com/Etcetera-Type-Co/Epilogue)",
+      "source": "https://github.com/google/fonts/tree/main/ofl/epilogue",
+      "licenseFile": "licenses/epilogue.txt",
+      "files": [
+        {
+          "asset": "epilogue/Epilogue-wght.ttf",
+          "weight": 400,
+          "variable": true,
+          "minWeight": 100,
+          "maxWeight": 900
+        }
+      ]
+    },
+    {
+      "id": "figtree",
+      "name": "Figtree",
+      "category": "SANS",
+      "license": "OFL-1.1",
+      "copyright": "Copyright 2022 The Figtree Project Authors (https://github.com/erikdkennedy/figtree)",
+      "source": "https://github.com/google/fonts/tree/main/ofl/figtree",
+      "licenseFile": "licenses/figtree.txt",
+      "files": [
+        {
+          "asset": "figtree/Figtree-wght.ttf",
+          "weight": 400,
+          "variable": true,
+          "minWeight": 300,
+          "maxWeight": 900
+        }
+      ]
+    },
+    {
+      "id": "hankengrotesk",
+      "name": "Hanken Grotesk",
+      "category": "SANS",
+      "license": "OFL-1.1",
+      "copyright": "Copyright 2021 The Hanken Grotesk Project Authors (https://github.com/marcologous/hanken-grotesk)",
+      "source": "https://github.com/google/fonts/tree/main/ofl/hankengrotesk",
+      "licenseFile": "licenses/hankengrotesk.txt",
+      "files": [
+        {
+          "asset": "hankengrotesk/HankenGrotesk-wght.ttf",
+          "weight": 400,
+          "variable": true,
+          "minWeight": 100,
+          "maxWeight": 900
+        }
+      ]
+    },
+    {
+      "id": "instrumentsans",
+      "name": "Instrument Sans",
+      "category": "SANS",
+      "license": "OFL-1.1",
+      "copyright": "Copyright 2022 The Instrument Sans Project Authors (https://github.com/Instrument/instrument-sans)",
+      "source": "https://github.com/google/fonts/tree/main/ofl/instrumentsans",
+      "licenseFile": "licenses/instrumentsans.txt",
+      "files": [
+        {
+          "asset": "instrumentsans/InstrumentSans-wdth-wght.ttf",
+          "weight": 400,
+          "variable": true,
+          "minWeight": 400,
+          "maxWeight": 700
+        }
+      ]
+    },
+    {
+      "id": "josefinsans",
+      "name": "Josefin Sans",
+      "category": "SANS",
+      "license": "OFL-1.1",
+      "copyright": "Copyright 2010 The Josefin Sans Project Authors (https://github.com/ThomasJockin/JosefinSansFont-master), with Reserved Font Name \\",
+      "source": "https://github.com/google/fonts/tree/main/ofl/josefinsans",
+      "licenseFile": "licenses/josefinsans.txt",
+      "files": [
+        {
+          "asset": "josefinsans/JosefinSans-wght.ttf",
+          "weight": 400,
+          "variable": true,
+          "minWeight": 100,
+          "maxWeight": 700
+        }
+      ]
+    },
+    {
+      "id": "karla",
+      "name": "Karla",
+      "category": "SANS",
+      "license": "OFL-1.1",
+      "copyright": "Copyright 2019 The Karla Project Authors (https://github.com/googlefonts/karla)",
+      "source": "https://github.com/google/fonts/tree/main/ofl/karla",
+      "licenseFile": "licenses/karla.txt",
+      "files": [
+        {
+          "asset": "karla/Karla-wght.ttf",
+          "weight": 400,
+          "variable": true,
+          "minWeight": 200,
+          "maxWeight": 800
+        }
+      ]
+    },
+    {
+      "id": "lexend",
+      "name": "Lexend",
+      "category": "SANS",
+      "license": "OFL-1.1",
+      "copyright": "Copyright 2019 The Lexend Project Authors (https://github.com/googlefonts/lexend)",
+      "source": "https://github.com/google/fonts/tree/main/ofl/lexend",
+      "licenseFile": "licenses/lexend.txt",
+      "files": [
+        {
+          "asset": "lexend/Lexend-wght.ttf",
+          "weight": 400,
+          "variable": true,
+          "minWeight": 100,
+          "maxWeight": 900
+        }
+      ]
+    },
+    {
+      "id": "mulish",
+      "name": "Mulish",
+      "category": "SANS",
+      "license": "OFL-1.1",
+      "copyright": "Copyright 2016 The Mulish Project Authors (https://github.com/googlefonts/mulish)",
+      "source": "https://github.com/google/fonts/tree/main/ofl/mulish",
+      "licenseFile": "licenses/mulish.txt",
+      "files": [
+        {
+          "asset": "mulish/Mulish-wght.ttf",
+          "weight": 400,
+          "variable": true,
+          "minWeight": 200,
+          "maxWeight": 1000
+        }
+      ]
+    },
+    {
+      "id": "onest",
+      "name": "Onest",
+      "category": "SANS",
+      "license": "OFL-1.1",
+      "copyright": "Copyright 2021 The Onest Project Authors (https://github.com/simpals/onest)",
+      "source": "https://github.com/google/fonts/tree/main/ofl/onest",
+      "licenseFile": "licenses/onest.txt",
+      "files": [
+        {
+          "asset": "onest/Onest-wght.ttf",
+          "weight": 400,
+          "variable": true,
+          "minWeight": 100,
+          "maxWeight": 900
+        }
+      ]
+    },
+    {
+      "id": "quicksand",
+      "name": "Quicksand",
+      "category": "SANS",
+      "license": "OFL-1.1",
+      "copyright": "Copyright 2019 The Quicksand Project Authors (https://github.com/andrew-paglinawan/QuicksandFamily.git), with Reserved Font Name \\",
+      "source": "https://github.com/google/fonts/tree/main/ofl/quicksand",
+      "licenseFile": "licenses/quicksand.txt",
+      "files": [
+        {
+          "asset": "quicksand/Quicksand-wght.ttf",
+          "weight": 400,
+          "variable": true,
+          "minWeight": 300,
+          "maxWeight": 700
+        }
+      ]
+    },
+    {
+      "id": "redhatdisplay",
+      "name": "Red Hat Display",
+      "category": "SANS",
+      "license": "OFL-1.1",
+      "copyright": "Copyright 2024 The Red Hat Project Authors (https://github.com/RedHatOfficial/RedHatFont)",
+      "source": "https://github.com/google/fonts/tree/main/ofl/redhatdisplay",
+      "licenseFile": "licenses/redhatdisplay.txt",
+      "files": [
+        {
+          "asset": "redhatdisplay/RedHatDisplay-wght.ttf",
+          "weight": 400,
+          "variable": true,
+          "minWeight": 300,
+          "maxWeight": 900
+        }
+      ]
+    },
+    {
+      "id": "sora",
+      "name": "Sora",
+      "category": "SANS",
+      "license": "OFL-1.1",
+      "copyright": "Copyright 2019 The Sora Project Authors (https://github.com/sora-xor/sora-font)",
+      "source": "https://github.com/google/fonts/tree/main/ofl/sora",
+      "licenseFile": "licenses/sora.txt",
+      "files": [
+        {
+          "asset": "sora/Sora-wght.ttf",
+          "weight": 400,
+          "variable": true,
+          "minWeight": 100,
+          "maxWeight": 800
+        }
+      ]
+    },
+    {
+      "id": "syne",
+      "name": "Syne",
+      "category": "SANS",
+      "license": "OFL-1.1",
+      "copyright": "Copyright 2019 The Syne Project Authors (https://gitlab.com/bonjour-monde/fonderie/syne-typeface)",
+      "source": "https://github.com/google/fonts/tree/main/ofl/syne",
+      "licenseFile": "licenses/syne.txt",
+      "files": [
+        {
+          "asset": "syne/Syne-wght.ttf",
+          "weight": 400,
+          "variable": true,
+          "minWeight": 400,
+          "maxWeight": 800
+        }
+      ]
+    },
+    {
+      "id": "urbanist",
+      "name": "Urbanist",
+      "category": "SANS",
+      "license": "OFL-1.1",
+      "copyright": "Copyright 2021 The Urbanist Project Authors (https://github.com/coreyhu/Urbanist)",
+      "source": "https://github.com/google/fonts/tree/main/ofl/urbanist",
+      "licenseFile": "licenses/urbanist.txt",
+      "files": [
+        {
+          "asset": "urbanist/Urbanist-wght.ttf",
+          "weight": 400,
+          "variable": true,
+          "minWeight": 100,
+          "maxWeight": 900
+        }
+      ]
+    },
+    {
       "id": "bebasneue",
       "name": "Bebas Neue",
       "category": "DISPLAY",
@@ -369,6 +639,236 @@
       ]
     },
     {
+      "id": "bigshouldersdisplay",
+      "name": "Big Shoulders Display",
+      "category": "DISPLAY",
+      "license": "OFL-1.1",
+      "copyright": "Copyright 2019 The Big Shoulders Project Authors (https://github.com/xotypeco/big_shoulders)",
+      "source": "https://github.com/google/fonts/tree/main/ofl/bigshouldersdisplay",
+      "licenseFile": "licenses/bigshouldersdisplay.txt",
+      "files": [
+        {
+          "asset": "bigshouldersdisplay/BigShouldersDisplay-wght.ttf",
+          "weight": 400,
+          "variable": true,
+          "minWeight": 100,
+          "maxWeight": 900
+        }
+      ]
+    },
+    {
+      "id": "bowlbyone",
+      "name": "Bowlby One",
+      "category": "DISPLAY",
+      "license": "OFL-1.1",
+      "copyright": "Copyright (c) 2011 by vernon adams (vern@newtypography.co.uk), with Reserved Font Names \\",
+      "source": "https://github.com/google/fonts/tree/main/ofl/bowlbyone",
+      "licenseFile": "licenses/bowlbyone.txt",
+      "files": [
+        {
+          "asset": "bowlbyone/BowlbyOne-Regular.ttf",
+          "weight": 400
+        }
+      ]
+    },
+    {
+      "id": "bricolagegrotesque",
+      "name": "Bricolage Grotesque",
+      "category": "DISPLAY",
+      "license": "OFL-1.1",
+      "copyright": "Copyright 2022 The Bricolage Grotesque Project Authors (https://github.com/ateliertriay/bricolage)",
+      "source": "https://github.com/google/fonts/tree/main/ofl/bricolagegrotesque",
+      "licenseFile": "licenses/bricolagegrotesque.txt",
+      "files": [
+        {
+          "asset": "bricolagegrotesque/BricolageGrotesque-opsz-wdth-wght.ttf",
+          "weight": 400,
+          "variable": true,
+          "minWeight": 200,
+          "maxWeight": 800
+        }
+      ]
+    },
+    {
+      "id": "fredoka",
+      "name": "Fredoka",
+      "category": "DISPLAY",
+      "license": "OFL-1.1",
+      "copyright": "Copyright 2016 The Fredoka Project Authors (https://github.com/hafontia/Fredoka-One)",
+      "source": "https://github.com/google/fonts/tree/main/ofl/fredoka",
+      "licenseFile": "licenses/fredoka.txt",
+      "files": [
+        {
+          "asset": "fredoka/Fredoka-wdth-wght.ttf",
+          "weight": 400,
+          "variable": true,
+          "minWeight": 300,
+          "maxWeight": 700
+        }
+      ]
+    },
+    {
+      "id": "lilitaone",
+      "name": "Lilita One",
+      "category": "DISPLAY",
+      "license": "OFL-1.1",
+      "copyright": "Copyright (c) 2011 Juan Montoreano (juan@remolacha.biz), with Reserved Font Names \\",
+      "source": "https://github.com/google/fonts/tree/main/ofl/lilitaone",
+      "licenseFile": "licenses/lilitaone.txt",
+      "files": [
+        {
+          "asset": "lilitaone/LilitaOne-Regular.ttf",
+          "weight": 400
+        }
+      ]
+    },
+    {
+      "id": "lobster",
+      "name": "Lobster",
+      "category": "DISPLAY",
+      "license": "OFL-1.1",
+      "copyright": "Copyright 2010 The Lobster Project Authors (https://github.com/impallari/The-Lobster-Font), with Reserved Font Name \\",
+      "source": "https://github.com/google/fonts/tree/main/ofl/lobster",
+      "licenseFile": "licenses/lobster.txt",
+      "files": [
+        {
+          "asset": "lobster/Lobster-Regular.ttf",
+          "weight": 400
+        }
+      ]
+    },
+    {
+      "id": "monoton",
+      "name": "Monoton",
+      "category": "DISPLAY",
+      "license": "OFL-1.1",
+      "copyright": "Copyright (c) 2011, Vernon Adams (vern@newtypography.co.uk) with Reserved Font Name \\'Monoton\\'. All rights reserved.",
+      "source": "https://github.com/google/fonts/tree/main/ofl/monoton",
+      "licenseFile": "licenses/monoton.txt",
+      "files": [
+        {
+          "asset": "monoton/Monoton-Regular.ttf",
+          "weight": 400
+        }
+      ]
+    },
+    {
+      "id": "passionone",
+      "name": "Passion One",
+      "category": "DISPLAY",
+      "license": "OFL-1.1",
+      "copyright": "Copyright (c) 2011 Fontstage (info@fontstage.com), with Reserved Font Name \\",
+      "source": "https://github.com/google/fonts/tree/main/ofl/passionone",
+      "licenseFile": "licenses/passionone.txt",
+      "files": [
+        {
+          "asset": "passionone/PassionOne-Regular.ttf",
+          "weight": 400
+        },
+        {
+          "asset": "passionone/PassionOne-Bold.ttf",
+          "weight": 700
+        },
+        {
+          "asset": "passionone/PassionOne-Black.ttf",
+          "weight": 900
+        }
+      ]
+    },
+    {
+      "id": "paytoneone",
+      "name": "Paytone One",
+      "category": "DISPLAY",
+      "license": "OFL-1.1",
+      "copyright": "Copyright 2011 The Paytone Project Authors (https://github.com/googlefonts/paytoneFont)",
+      "source": "https://github.com/google/fonts/tree/main/ofl/paytoneone",
+      "licenseFile": "licenses/paytoneone.txt",
+      "files": [
+        {
+          "asset": "paytoneone/PaytoneOne-Regular.ttf",
+          "weight": 400
+        }
+      ]
+    },
+    {
+      "id": "russoone",
+      "name": "Russo One",
+      "category": "DISPLAY",
+      "license": "OFL-1.1",
+      "copyright": "Copyright (c) 2011-2012, Jovanny Lemonad (lemonad@jovanny.ru), with Reserved Font Name \\",
+      "source": "https://github.com/google/fonts/tree/main/ofl/russoone",
+      "licenseFile": "licenses/russoone.txt",
+      "files": [
+        {
+          "asset": "russoone/RussoOne-Regular.ttf",
+          "weight": 400
+        }
+      ]
+    },
+    {
+      "id": "shrikhand",
+      "name": "Shrikhand",
+      "category": "DISPLAY",
+      "license": "OFL-1.1",
+      "copyright": "Copyright (c) 2015 Jonny Pinhorn (jonpinhorn.typedesign@gmail.com)",
+      "source": "https://github.com/google/fonts/tree/main/ofl/shrikhand",
+      "licenseFile": "licenses/shrikhand.txt",
+      "files": [
+        {
+          "asset": "shrikhand/Shrikhand-Regular.ttf",
+          "weight": 400
+        }
+      ]
+    },
+    {
+      "id": "staatliches",
+      "name": "Staatliches",
+      "category": "DISPLAY",
+      "license": "OFL-1.1",
+      "copyright": "Copyright 2018 The Staatliches Project Authors (https://github.com/googlefonts/staatliches)",
+      "source": "https://github.com/google/fonts/tree/main/ofl/staatliches",
+      "licenseFile": "licenses/staatliches.txt",
+      "files": [
+        {
+          "asset": "staatliches/Staatliches-Regular.ttf",
+          "weight": 400
+        }
+      ]
+    },
+    {
+      "id": "titanone",
+      "name": "Titan One",
+      "category": "DISPLAY",
+      "license": "OFL-1.1",
+      "copyright": "Copyright (c) 2011 Rodrigo Fuenzalida (hello@rfuenzalida.com), with Reserved Font Name \\",
+      "source": "https://github.com/google/fonts/tree/main/ofl/titanone",
+      "licenseFile": "licenses/titanone.txt",
+      "files": [
+        {
+          "asset": "titanone/TitanOne-Regular.ttf",
+          "weight": 400
+        }
+      ]
+    },
+    {
+      "id": "unbounded",
+      "name": "Unbounded",
+      "category": "DISPLAY",
+      "license": "OFL-1.1",
+      "copyright": "Copyright 2022 The Unbounded Project Authors (https://github.com/googlefonts/unbounded)",
+      "source": "https://github.com/google/fonts/tree/main/ofl/unbounded",
+      "licenseFile": "licenses/unbounded.txt",
+      "files": [
+        {
+          "asset": "unbounded/Unbounded-wght.ttf",
+          "weight": 400,
+          "variable": true,
+          "minWeight": 200,
+          "maxWeight": 900
+        }
+      ]
+    },
+    {
       "id": "playfairdisplay",
       "name": "Playfair Display",
       "category": "SERIF",
@@ -452,6 +952,234 @@
           "variable": true,
           "minWeight": 400,
           "maxWeight": 700
+        }
+      ]
+    },
+    {
+      "id": "bodonimoda",
+      "name": "Bodoni Moda",
+      "category": "SERIF",
+      "license": "OFL-1.1",
+      "copyright": "Copyright 2020 The Bodoni Moda Project Authors (https://github.com/indestructible-type/Bodoni)",
+      "source": "https://github.com/google/fonts/tree/main/ofl/bodonimoda",
+      "licenseFile": "licenses/bodonimoda.txt",
+      "files": [
+        {
+          "asset": "bodonimoda/BodoniModa-opsz-wght.ttf",
+          "weight": 400,
+          "variable": true,
+          "minWeight": 400,
+          "maxWeight": 900
+        }
+      ]
+    },
+    {
+      "id": "cinzel",
+      "name": "Cinzel",
+      "category": "SERIF",
+      "license": "OFL-1.1",
+      "copyright": "Copyright 2020 The Cinzel Project Authors (https://github.com/NDISCOVER/Cinzel)",
+      "source": "https://github.com/google/fonts/tree/main/ofl/cinzel",
+      "licenseFile": "licenses/cinzel.txt",
+      "files": [
+        {
+          "asset": "cinzel/Cinzel-wght.ttf",
+          "weight": 400,
+          "variable": true,
+          "minWeight": 400,
+          "maxWeight": 900
+        }
+      ]
+    },
+    {
+      "id": "cormorantgaramond",
+      "name": "Cormorant Garamond",
+      "category": "SERIF",
+      "license": "OFL-1.1",
+      "copyright": "Copyright 2015 The Cormorant Project Authors (github.com/CatharsisFonts/Cormorant)",
+      "source": "https://github.com/google/fonts/tree/main/ofl/cormorantgaramond",
+      "licenseFile": "licenses/cormorantgaramond.txt",
+      "files": [
+        {
+          "asset": "cormorantgaramond/CormorantGaramond-wght.ttf",
+          "weight": 400,
+          "variable": true,
+          "minWeight": 300,
+          "maxWeight": 700
+        }
+      ]
+    },
+    {
+      "id": "crimsonpro",
+      "name": "Crimson Pro",
+      "category": "SERIF",
+      "license": "OFL-1.1",
+      "copyright": "Copyright 2018 The Crimson Pro Project Authors (https://github.com/Fonthausen/CrimsonPro)",
+      "source": "https://github.com/google/fonts/tree/main/ofl/crimsonpro",
+      "licenseFile": "licenses/crimsonpro.txt",
+      "files": [
+        {
+          "asset": "crimsonpro/CrimsonPro-wght.ttf",
+          "weight": 400,
+          "variable": true,
+          "minWeight": 200,
+          "maxWeight": 900
+        }
+      ]
+    },
+    {
+      "id": "dmseriftext",
+      "name": "DM Serif Text",
+      "category": "SERIF",
+      "license": "OFL-1.1",
+      "copyright": "Copyright 2014 - 2017 Adobe Systems Incorporated (http://www.adobe.com/), with Reserved Font Name \\'Source\\'. Copyright 2019 Google LLC.",
+      "source": "https://github.com/google/fonts/tree/main/ofl/dmseriftext",
+      "licenseFile": "licenses/dmseriftext.txt",
+      "files": [
+        {
+          "asset": "dmseriftext/DMSerifText-Regular.ttf",
+          "weight": 400
+        }
+      ]
+    },
+    {
+      "id": "fraunces",
+      "name": "Fraunces",
+      "category": "SERIF",
+      "license": "OFL-1.1",
+      "copyright": "Copyright 2020 The Fraunces Project Authors (github.com/undercasetype/Fraunces)",
+      "source": "https://github.com/google/fonts/tree/main/ofl/fraunces",
+      "licenseFile": "licenses/fraunces.txt",
+      "files": [
+        {
+          "asset": "fraunces/Fraunces-SOFT-WONK-opsz-wght.ttf",
+          "weight": 400,
+          "variable": true,
+          "minWeight": 100,
+          "maxWeight": 900
+        }
+      ]
+    },
+    {
+      "id": "gloock",
+      "name": "Gloock",
+      "category": "SERIF",
+      "license": "OFL-1.1",
+      "copyright": "Copyright 2022 The Gloock Project Authors (https://github.com/duartp/gloock)",
+      "source": "https://github.com/google/fonts/tree/main/ofl/gloock",
+      "licenseFile": "licenses/gloock.txt",
+      "files": [
+        {
+          "asset": "gloock/Gloock-Regular.ttf",
+          "weight": 400
+        }
+      ]
+    },
+    {
+      "id": "instrumentserif",
+      "name": "Instrument Serif",
+      "category": "SERIF",
+      "license": "OFL-1.1",
+      "copyright": "Copyright 2022 The Instrument Serif Project Authors (https://github.com/Instrument/instrument-serif)",
+      "source": "https://github.com/google/fonts/tree/main/ofl/instrumentserif",
+      "licenseFile": "licenses/instrumentserif.txt",
+      "files": [
+        {
+          "asset": "instrumentserif/InstrumentSerif-Regular.ttf",
+          "weight": 400
+        }
+      ]
+    },
+    {
+      "id": "italiana",
+      "name": "Italiana",
+      "category": "SERIF",
+      "license": "OFL-1.1",
+      "copyright": "Copyright (c) 2011 by Santiago Orozco (hi@typemade.mx) with reserved name Italiana",
+      "source": "https://github.com/google/fonts/tree/main/ofl/italiana",
+      "licenseFile": "licenses/italiana.txt",
+      "files": [
+        {
+          "asset": "italiana/Italiana-Regular.ttf",
+          "weight": 400
+        }
+      ]
+    },
+    {
+      "id": "librecaslontext",
+      "name": "Libre Caslon Text",
+      "category": "SERIF",
+      "license": "OFL-1.1",
+      "copyright": "Copyright 2020 The Libre Caslon Text Project Authors (https://github.com/thundernixon/Libre-Caslon)",
+      "source": "https://github.com/google/fonts/tree/main/ofl/librecaslontext",
+      "licenseFile": "licenses/librecaslontext.txt",
+      "files": [
+        {
+          "asset": "librecaslontext/LibreCaslonText-wght.ttf",
+          "weight": 400,
+          "variable": true,
+          "minWeight": 400,
+          "maxWeight": 700
+        }
+      ]
+    },
+    {
+      "id": "marcellus",
+      "name": "Marcellus",
+      "category": "SERIF",
+      "license": "OFL-1.1",
+      "copyright": "Copyright (c) 2012 by Brian J. Bonislawsky DBA Astigmatic (AOETI) (astigma@astigmatic.com), with Reserved Font Name \\",
+      "source": "https://github.com/google/fonts/tree/main/ofl/marcellus",
+      "licenseFile": "licenses/marcellus.txt",
+      "files": [
+        {
+          "asset": "marcellus/Marcellus-Regular.ttf",
+          "weight": 400
+        }
+      ]
+    },
+    {
+      "id": "prata",
+      "name": "Prata",
+      "category": "SERIF",
+      "license": "OFL-1.1",
+      "copyright": "Copyright 2011 The Prata Project Authors (contact@cyreal.org)",
+      "source": "https://github.com/google/fonts/tree/main/ofl/prata",
+      "licenseFile": "licenses/prata.txt",
+      "files": [
+        {
+          "asset": "prata/Prata-Regular.ttf",
+          "weight": 400
+        }
+      ]
+    },
+    {
+      "id": "ultra",
+      "name": "Ultra",
+      "category": "SERIF",
+      "license": "Apache-2.0",
+      "copyright": "Copyright (c) 2010 by Brian J. Bonislawsky DBA Astigmatic (AOETI). All rights reserved. Available under the Apache 2.0 licence. http://www.apache.org/licenses/LICENSE-2.0.html",
+      "source": "https://github.com/google/fonts/tree/main/apache/ultra",
+      "licenseFile": "licenses/ultra.txt",
+      "files": [
+        {
+          "asset": "ultra/Ultra-Regular.ttf",
+          "weight": 400
+        }
+      ]
+    },
+    {
+      "id": "youngserif",
+      "name": "Young Serif",
+      "category": "SERIF",
+      "license": "OFL-1.1",
+      "copyright": "Copyright 2023 The Young Serif Project Authors (https://github.com/noirblancrouge/YoungSerif)",
+      "source": "https://github.com/google/fonts/tree/main/ofl/youngserif",
+      "licenseFile": "licenses/youngserif.txt",
+      "files": [
+        {
+          "asset": "youngserif/YoungSerif-Regular.ttf",
+          "weight": 400
         }
       ]
     },
@@ -567,6 +1295,190 @@
       ]
     },
     {
+      "id": "alexbrush",
+      "name": "Alex Brush",
+      "category": "HANDWRITING",
+      "license": "OFL-1.1",
+      "copyright": "Copyright 2011 The Alex Brush Project Authors (https://github.com/googlefonts/alex-brush)",
+      "source": "https://github.com/google/fonts/tree/main/ofl/alexbrush",
+      "licenseFile": "licenses/alexbrush.txt",
+      "files": [
+        {
+          "asset": "alexbrush/AlexBrush-Regular.ttf",
+          "weight": 400
+        }
+      ]
+    },
+    {
+      "id": "amaticsc",
+      "name": "Amatic SC",
+      "category": "HANDWRITING",
+      "license": "OFL-1.1",
+      "copyright": "Copyright 2015 The Amatic SC Project Authors (https://github.com/googlefonts/AmaticSC)",
+      "source": "https://github.com/google/fonts/tree/main/ofl/amaticsc",
+      "licenseFile": "licenses/amaticsc.txt",
+      "files": [
+        {
+          "asset": "amaticsc/AmaticSC-Regular.ttf",
+          "weight": 400
+        },
+        {
+          "asset": "amaticsc/AmaticSC-Bold.ttf",
+          "weight": 700
+        }
+      ]
+    },
+    {
+      "id": "architectsdaughter",
+      "name": "Architects Daughter",
+      "category": "HANDWRITING",
+      "license": "OFL-1.1",
+      "copyright": "Copyright (c) 2010, Kimberly Geswein (kimberlygeswein.com)",
+      "source": "https://github.com/google/fonts/tree/main/ofl/architectsdaughter",
+      "licenseFile": "licenses/architectsdaughter.txt",
+      "files": [
+        {
+          "asset": "architectsdaughter/ArchitectsDaughter-Regular.ttf",
+          "weight": 400
+        }
+      ]
+    },
+    {
+      "id": "gloriahallelujah",
+      "name": "Gloria Hallelujah",
+      "category": "HANDWRITING",
+      "license": "OFL-1.1",
+      "copyright": "Copyright (c) 2010, Kimberly Geswein (kimberlygeswein.com kimberlygeswein@gmail.com)",
+      "source": "https://github.com/google/fonts/tree/main/ofl/gloriahallelujah",
+      "licenseFile": "licenses/gloriahallelujah.txt",
+      "files": [
+        {
+          "asset": "gloriahallelujah/GloriaHallelujah.ttf",
+          "weight": 400
+        }
+      ]
+    },
+    {
+      "id": "gochihand",
+      "name": "Gochi Hand",
+      "category": "HANDWRITING",
+      "license": "OFL-1.1",
+      "copyright": "Copyright (c) 2011, HT Fonts (www.htfonts.com info@htfonts.com), with Reserved Font Names \\",
+      "source": "https://github.com/google/fonts/tree/main/ofl/gochihand",
+      "licenseFile": "licenses/gochihand.txt",
+      "files": [
+        {
+          "asset": "gochihand/GochiHand-Regular.ttf",
+          "weight": 400
+        }
+      ]
+    },
+    {
+      "id": "homemadeapple",
+      "name": "Homemade Apple",
+      "category": "HANDWRITING",
+      "license": "Apache-2.0",
+      "copyright": "Copyright (c) 2010 by Font Diner, Inc. All rights reserved.",
+      "source": "https://github.com/google/fonts/tree/main/apache/homemadeapple",
+      "licenseFile": "licenses/homemadeapple.txt",
+      "files": [
+        {
+          "asset": "homemadeapple/HomemadeApple-Regular.ttf",
+          "weight": 400
+        }
+      ]
+    },
+    {
+      "id": "indieflower",
+      "name": "Indie Flower",
+      "category": "HANDWRITING",
+      "license": "OFL-1.1",
+      "copyright": "Copyright 2010 The Indie Flower Authors (kimberlygeswein.com)",
+      "source": "https://github.com/google/fonts/tree/main/ofl/indieflower",
+      "licenseFile": "licenses/indieflower.txt",
+      "files": [
+        {
+          "asset": "indieflower/IndieFlower-Regular.ttf",
+          "weight": 400
+        }
+      ]
+    },
+    {
+      "id": "kaushanscript",
+      "name": "Kaushan Script",
+      "category": "HANDWRITING",
+      "license": "OFL-1.1",
+      "copyright": "Copyright (c) 2011, Pablo Impallari (www.impallari.com|impallari@gmail.com), Copyright (c) 2011, Igino Marini. (www.ikern.com|mail@iginomarini.com), with Reserved Font Name Kaushan Script.",
+      "source": "https://github.com/google/fonts/tree/main/ofl/kaushanscript",
+      "licenseFile": "licenses/kaushanscript.txt",
+      "files": [
+        {
+          "asset": "kaushanscript/KaushanScript-Regular.ttf",
+          "weight": 400
+        }
+      ]
+    },
+    {
+      "id": "parisienne",
+      "name": "Parisienne",
+      "category": "HANDWRITING",
+      "license": "OFL-1.1",
+      "copyright": "Copyright (c) 2012 by Brian J. Bonislawsky DBA Astigmatic (AOETI) (astigma@astigmatic.com), with Reserved Font Name \\",
+      "source": "https://github.com/google/fonts/tree/main/ofl/parisienne",
+      "licenseFile": "licenses/parisienne.txt",
+      "files": [
+        {
+          "asset": "parisienne/Parisienne-Regular.ttf",
+          "weight": 400
+        }
+      ]
+    },
+    {
+      "id": "pinyonscript",
+      "name": "Pinyon Script",
+      "category": "HANDWRITING",
+      "license": "OFL-1.1",
+      "copyright": "Copyright 2022 The PinyonScript Project Authors (https://github.com/SorkinType/Pinyon)",
+      "source": "https://github.com/google/fonts/tree/main/ofl/pinyonscript",
+      "licenseFile": "licenses/pinyonscript.txt",
+      "files": [
+        {
+          "asset": "pinyonscript/PinyonScript-Regular.ttf",
+          "weight": 400
+        }
+      ]
+    },
+    {
+      "id": "sacramento",
+      "name": "Sacramento",
+      "category": "HANDWRITING",
+      "license": "OFL-1.1",
+      "copyright": "Copyright (c) 2012 by Brian J. Bonislawsky DBA Astigmatic (AOETI) (astigma@astigmatic.com), with Reserved Font Name \\'Sacramento\\'",
+      "source": "https://github.com/google/fonts/tree/main/ofl/sacramento",
+      "licenseFile": "licenses/sacramento.txt",
+      "files": [
+        {
+          "asset": "sacramento/Sacramento-Regular.ttf",
+          "weight": 400
+        }
+      ]
+    },
+    {
+      "id": "yellowtail",
+      "name": "Yellowtail",
+      "category": "HANDWRITING",
+      "license": "Apache-2.0",
+      "copyright": "Copyright (c) 2011 by Brian J. Bonislawsky DBA Astigmatic (AOETI). All rights reserved. Available under the Apache 2.0 licence. http://www.apache.org/licenses/LICENSE-2.0.html",
+      "source": "https://github.com/google/fonts/tree/main/apache/yellowtail",
+      "licenseFile": "licenses/yellowtail.txt",
+      "files": [
+        {
+          "asset": "yellowtail/Yellowtail-Regular.ttf",
+          "weight": 400
+        }
+      ]
+    },
+    {
       "id": "jetbrainsmono",
       "name": "JetBrains Mono",
       "category": "MONO",
@@ -623,6 +1535,58 @@
         {
           "asset": "dmmono/DMMono-Medium.ttf",
           "weight": 500
+        }
+      ]
+    },
+    {
+      "id": "courierprime",
+      "name": "Courier Prime",
+      "category": "MONO",
+      "license": "OFL-1.1",
+      "copyright": "Copyright 2015 The Courier Prime Project Authors (https://github.com/quoteunquoteapps/CourierPrime).",
+      "source": "https://github.com/google/fonts/tree/main/ofl/courierprime",
+      "licenseFile": "licenses/courierprime.txt",
+      "files": [
+        {
+          "asset": "courierprime/CourierPrime-Regular.ttf",
+          "weight": 400
+        },
+        {
+          "asset": "courierprime/CourierPrime-Bold.ttf",
+          "weight": 700
+        }
+      ]
+    },
+    {
+      "id": "majormonodisplay",
+      "name": "Major Mono Display",
+      "category": "MONO",
+      "license": "OFL-1.1",
+      "copyright": "Copyright 2018 The Major Mono Project Authors (https://github.com/googlefonts/majormono)",
+      "source": "https://github.com/google/fonts/tree/main/ofl/majormonodisplay",
+      "licenseFile": "licenses/majormonodisplay.txt",
+      "files": [
+        {
+          "asset": "majormonodisplay/MajorMonoDisplay-Regular.ttf",
+          "weight": 400
+        }
+      ]
+    },
+    {
+      "id": "robotomono",
+      "name": "Roboto Mono",
+      "category": "MONO",
+      "license": "OFL-1.1",
+      "copyright": "Copyright 2015 The Roboto Mono Project Authors (https://github.com/googlefonts/robotomono)",
+      "source": "https://github.com/google/fonts/tree/main/ofl/robotomono",
+      "licenseFile": "licenses/robotomono.txt",
+      "files": [
+        {
+          "asset": "robotomono/RobotoMono-wght.ttf",
+          "weight": 400,
+          "variable": true,
+          "minWeight": 100,
+          "maxWeight": 700
         }
       ]
     }

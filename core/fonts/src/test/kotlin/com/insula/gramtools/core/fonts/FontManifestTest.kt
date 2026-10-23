@@ -12,7 +12,7 @@ class FontManifestTest {
 
     @Test
     fun everyFamilyHasAnAllowedLicenseAndItsFiles() {
-        assertTrue(manifest.families.size >= 30, "expected a curated library of about 30 families")
+        assertTrue(manifest.families.size >= 90, "expected a curated library of about 90 families")
         for (f in manifest.families) {
             assertTrue(f.license in FontManifest.AllowedLicenses, "${f.name}: license ${f.license} is not allowed")
             assertTrue(File(dir, f.licenseFile).length() > 100, "${f.name}: license text missing")

@@ -8,8 +8,10 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
 import androidx.compose.runtime.remember
 import androidx.compose.ui.draw.clip
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.ColumnScope
+import com.insula.gramtools.core.ui.keepSheetStill
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.combinedClickable
@@ -71,7 +73,9 @@ internal fun NewProjectSheet(
 ) {
     var mode by rememberSaveable { mutableStateOf(Mode.FORMATS) }
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
-        Column(Modifier.padding(horizontal = 20.dp).padding(bottom = 24.dp).navigationBarsPadding().imePadding()) {
+        // The full template list fills the sheet and scrolls inside it; the other pages fit their content.
+        val fill = if (mode == Mode.TEMPLATES) Modifier.fillMaxHeight() else Modifier
+        Column(fill.padding(horizontal = 20.dp).padding(bottom = 24.dp).navigationBarsPadding().imePadding()) {
             when (mode) {
                 Mode.FORMATS -> {
                     FormatGrid(
@@ -254,7 +258,7 @@ private const val MINE = "Mine"
  * yours); tap to start, long-press one of yours to rename or delete it.
  */
 @Composable
-private fun TemplateBrowser(
+private fun ColumnScope.TemplateBrowser(
     templates: List<TemplateItem>,
     onBack: () -> Unit,
     onTemplate: (String) -> Unit,
@@ -306,7 +310,8 @@ private fun TemplateBrowser(
     }
     androidx.compose.foundation.lazy.grid.LazyVerticalGrid(
         columns = androidx.compose.foundation.lazy.grid.GridCells.Adaptive(130.dp),
-        modifier = androidx.compose.ui.Modifier.fillMaxWidth().heightIn(max = 520.dp).padding(top = 8.dp),
+        // Takes the rest of the sheet; its swipes never drag the sheet itself (that made it jump).
+        modifier = androidx.compose.ui.Modifier.fillMaxWidth().weight(1f).padding(top = 8.dp).keepSheetStill(),
         horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(10.dp),
         verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(10.dp),
     ) {
