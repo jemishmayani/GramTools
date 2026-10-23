@@ -798,9 +798,15 @@ class EditorViewModel(
     /** True while the design plays on the canvas: layers animate and editing pauses. */
     val playing: StateFlow<Boolean> = _playing.asStateFlow()
 
-    private val _playhead = MutableStateFlow(0L)
+    private val _playhead = MutableStateFlow(0L).also { com.insula.gramtools.core.editing.geometry.GeometryTime.timeMs = 0L }
     /** The moment shown, in ms from the design's start. */
     val playhead: StateFlow<Long> = _playhead.asStateFlow()
+
+    /** Moves the playhead; handles and touch follow it, so keyframed layers are handled where they're drawn. */
+    private fun setPlayhead(ms: Long) {
+        _playhead.value = ms
+        com.insula.gramtools.core.editing.geometry.GeometryTime.timeMs = ms
+    }
 
     private val _moment = MutableStateFlow(false)
     /**
@@ -817,7 +823,7 @@ class EditorViewModel(
         if (designLength() <= 0L) return
         endModes()
         stopAt = null
-        if (_playhead.value >= designLength()) _playhead.value = 0L
+        if (_playhead.value >= designLength()) setPlayhead(0L)
         _moment.value = true
         _playing.value = true
     }
@@ -829,7 +835,7 @@ class EditorViewModel(
     fun playRange(fromMs: Long, toMs: Long) {
         val len = designLength()
         if (len <= 0L) return
-        _playhead.value = fromMs.coerceIn(0L, len)
+        setPlayhead(fromMs.coerceIn(0L, len))
         stopAt = toMs.coerceIn(_playhead.value, len)
         _moment.value = true
         _playing.value = true
@@ -850,14 +856,14 @@ class EditorViewModel(
             stopAt = null
             _playing.value = false
             _moment.value = false
-            _playhead.value = 0L
+            setPlayhead(0L)
             return
         }
-        _playhead.value = (_playhead.value + ms) % (len + 1)
+        setPlayhead((_playhead.value + ms) % (len + 1))
     }
 
     fun seek(ms: Long) {
-        _playhead.value = ms.coerceIn(0L, designLength().coerceAtLeast(0L))
+        setPlayhead(ms.coerceIn(0L, designLength().coerceAtLeast(0L)))
         if (designLength() > 0L) _moment.value = true
     }
 

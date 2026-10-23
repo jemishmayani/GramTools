@@ -20,7 +20,7 @@ import kotlin.math.sqrt
  * Maps a node's local box [0..width]×[0..height] into its parent's space.
  * Same order as DocumentRenderer: translate(position) · rotate · scale · translate(−pivot·size).
  */
-fun Node.localToParent(timeMs: Long = 0): Affine {
+fun Node.localToParent(timeMs: Long = GeometryTime.timeMs): Affine {
     val p = transform.position.valueAt(timeMs)
     val s = transform.scale.valueAt(timeMs)
     val r = transform.rotation.valueAt(timeMs)
@@ -31,13 +31,13 @@ fun Node.localToParent(timeMs: Long = 0): Affine {
 }
 
 /** Maps a node's parent space into the artboard (identity for top-level layers). */
-fun Project.parentToArtboard(id: String, timeMs: Long = 0): Affine {
+fun Project.parentToArtboard(id: String, timeMs: Long = GeometryTime.timeMs): Affine {
     val path = pathTo(id) ?: return Affine.Identity
     return path.dropLast(1).fold(Affine.Identity) { acc, ancestor -> acc * ancestor.localToParent(timeMs) }
 }
 
 /** Maps a node's local box into the artboard. */
-fun Project.localToArtboard(id: String, timeMs: Long = 0): Affine? {
+fun Project.localToArtboard(id: String, timeMs: Long = GeometryTime.timeMs): Affine? {
     val node = findNode(id) ?: return null
     return parentToArtboard(id, timeMs) * node.localToParent(timeMs)
 }
@@ -61,13 +61,13 @@ val Rect.centerX: Float get() = (left + right) / 2f
 val Rect.centerY: Float get() = (top + bottom) / 2f
 
 /** Axis-aligned bounds of a node on the artboard (rotation included). */
-fun Project.artboardBounds(id: String, timeMs: Long = 0): Rect? {
+fun Project.artboardBounds(id: String, timeMs: Long = GeometryTime.timeMs): Rect? {
     val node = findNode(id) ?: return null
     return boundsOf(node.corners(parentToArtboard(id, timeMs) * node.localToParent(timeMs)))
 }
 
 /** Combined artboard bounds of several nodes, or null if none exist. */
-fun Project.artboardBounds(ids: Collection<String>, timeMs: Long = 0): Rect? =
+fun Project.artboardBounds(ids: Collection<String>, timeMs: Long = GeometryTime.timeMs): Rect? =
     ids.mapNotNull { artboardBounds(it, timeMs) }.reduceOrNull(Rect::union)
 
 /**
@@ -76,7 +76,7 @@ fun Project.artboardBounds(ids: Collection<String>, timeMs: Long = 0): Rect? =
  * Hidden, locked and fully transparent objects are skipped. [tolerance] (artboard pixels) widens
  * the target for thin or small shapes.
  */
-fun Project.hitTest(point: Vec2, tolerance: Float = 0f, timeMs: Long = 0): List<Node>? =
+fun Project.hitTest(point: Vec2, tolerance: Float = 0f, timeMs: Long = GeometryTime.timeMs): List<Node>? =
     hitIn(layers, Affine.Identity, point, tolerance, timeMs)
 
 private fun hitIn(nodes: List<Node>, parent: Affine, point: Vec2, tolerance: Float, timeMs: Long): List<Node>? {
@@ -229,4 +229,12 @@ fun ShapeNode.containsLocal(p: Vec2, tolerance: Float = 0f): Boolean {
             sqrt(dx * dx + dy * dy) <= r + tolerance
         }
     }
+}
+
+/**
+ * The moment the editor's geometry (handles, touch, snapping) is worked out at: the playhead, so
+ * keyframed layers are handled where they're drawn. 0 (the start) unless the editor sets it.
+ */
+object GeometryTime {
+    @Volatile var timeMs: Long = 0L
 }
