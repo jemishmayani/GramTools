@@ -84,7 +84,7 @@ class MotionsTest {
         val pieces = Motions.stateAt(a, 500, 3000)!!.pieces!!
         assertEquals(TextSplit.LETTER, pieces.split)
         val shown = (0 until 10).map { pieces.stateOf(it, 10).opacity }
-        assertEquals(listOf(1f, 1f, 1f, 1f, 1f, 1f, 0f, 0f, 0f, 0f), shown) // letters 0..5 have started at the halfway mark
+        assertEquals(listOf(1f, 1f, 1f, 1f, 1f, 0f, 0f, 0f, 0f, 0f), shown) // half way: the first half of the letters are typed
         // Before the entrance every piece is hidden; with full overlap they all move together.
         val before = Motions.stateAt(LayerAnimation(enter = Motion("rise-words", delayMs = 200)), 100, 3000)!!.pieces!!
         assertTrue((0 until 4).all { before.stateOf(it, 4).opacity == 0f })
