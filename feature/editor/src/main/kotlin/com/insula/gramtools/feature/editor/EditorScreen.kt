@@ -462,6 +462,8 @@ private fun ReadyContent(
                                         if (kind == SelectionKind.COLLAGE) ToolSpec("collage_ungroup") { GtIconButton(UiR.drawable.gt_ad_group_off, "Ungroup into photos", vm::ungroupCollage) } else null,
                                         if (inCell) ToolSpec("collage_select") { GtIconButton(UiR.drawable.gt_collage, "Whole collage", vm::selectCollage) } else null,
                                         if (inCell) ToolSpec("collage_remove") { GtIconButton(UiR.drawable.gt_delete, "Remove photo", vm::deleteSelection) } else null,
+                                        if (inCell) ToolSpec("collage_swap") { GtIconButton(UiR.drawable.gt_swap_vert, "Swap with\u2026", vm::startSwap) } else null,
+                                        if (inCell) ToolSpec("collage_reset") { GtIconButton(UiR.drawable.gt_center_focus_strong, "Reset photo", vm::resetCellPhoto) } else null,
                                     )))
                                 }
                                 if (kind == SelectionKind.TEXT) {

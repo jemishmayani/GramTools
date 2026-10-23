@@ -69,6 +69,11 @@ class EditorGestures(
         vm.finishTextEdit() // any canvas gesture ends a typing session first
         if (cropping != null || vm.drawingArrow.value != null) return
         val path = hit(position)
+        // Swap mode: the next tap on another photo of the same collage trades their places.
+        if (vm.swapFrom.value != null) {
+            vm.finishSwap(path?.lastOrNull()?.id)
+            return
+        }
         val selection = project.liveSelection(store.selection.value)
         if (vm.multiSelect.value) {
             val id = path?.first()?.id ?: return
@@ -107,10 +112,40 @@ class EditorGestures(
         onLongPressObject(position)
     }
 
-    override fun onGestureEnd() = vm.setInteracting(false)
+    override fun onGestureEnd() {
+        if (zoomingCell) {
+            zoomingCell = false
+            if (store.isInTransaction) store.commit()
+        }
+        vm.setInteracting(false)
+    }
+
+    /** True while a pinch is zooming the photo inside a selected collage cell (one undo step). */
+    private var zoomingCell = false
 
     override fun onTransform(centroid: Offset, pan: Offset, zoom: Float) {
         vm.setInteracting(true)
+        // A selected collage cell: pinch zooms its photo and two fingers move it (the cell stays put).
+        val cell = project.liveSelection(store.selection.value).singleOrNull()?.takeIf { cropping == null && project.isCollageCell(it) }
+        if (cell != null) {
+            val v = viewport ?: return
+            val node = project.findNode(cell) as? ImageNode ?: return
+            if (node.assetId.isEmpty()) return
+            if (!zoomingCell) {
+                zoomingCell = true
+                store.beginTransaction("Zoom photo", cell)
+            }
+            val local = project.localToArtboard(cell)?.invert() ?: return
+            val d = local.mapVector(Vec2(pan.x / v.zoom, pan.y / v.zoom))
+            val focus = local.map(Vec2(centroid.x, centroid.y).let { v.toArtboard(it) })
+            val fx = (focus.x / node.size.width).coerceIn(0f, 1f).let { if (node.flipX) 1f - it else it }
+            val fy = (focus.y / node.size.height).coerceIn(0f, 1f).let { if (node.flipY) 1f - it else it }
+            val dx = if (node.flipX) -d.x else d.x
+            val dy = if (node.flipY) -d.y else d.y
+            val crop = CropMath.zoom(CropMath.pan(node.crop, node.size.width, node.size.height, dx, dy), zoom, fx, fy)
+            store.update(ImageEdits.update(listOf(cell)) { it.copy(crop = crop) })
+            return
+        }
         val id = cropping
         if (id == null) {
             vm.beginViewGesture()
@@ -212,7 +247,7 @@ class EditorGestures(
 
         val path = hit(position)
         if (path == null) return if (vm.multiSelect.value) MarqueeSession(position, selection) else PanSession(position)
-        if (cell != null && path.any { it.id == cell }) return CellSwapSession(cell)
+        if (cell != null && path.any { it.id == cell }) return CellPanSession(cell, position)
         val target = path.firstOrNull { it.id in selection }
         val ids = if (target != null) selection else setOf(path.first().id).also { store.setSelection(it) }
         return MoveSession(ids, position)
@@ -489,33 +524,22 @@ class EditorGestures(
         }
     }
 
-    /** Drags a collage cell's photo onto another cell of the same collage to swap them. */
-    private inner class CellSwapSession(private val id: String) : DragSession {
-        private val collage = project.collageOf(id)
-        private var target: String? = null
+    /** Moves the photo inside a selected collage cell with one finger (the cell stays put). */
+    private inner class CellPanSession(private val id: String, private val start: Offset) : EditSession("Move photo", id) {
+        private val startNode = project.findNode(id) as? ImageNode
+        private val toLocal = project.localToArtboard(id)?.invert()
 
         override fun onDrag(position: Offset) {
-            val c = collage ?: return
-            val over = hit(position)?.lastOrNull()?.id?.takeIf { it != id && c.cells.any { cell -> cell.id == it } }
-            if (over != target) {
-                target = over
-                vm.setCellDropTarget(over)
-            }
+            val v = viewport ?: return
+            val node = startNode ?: return
+            val m = toLocal ?: return
+            if (node.assetId.isEmpty()) return
+            val local = m.mapVector(Vec2((position.x - start.x) / v.zoom, (position.y - start.y) / v.zoom))
+            val dx = if (node.flipX) -local.x else local.x
+            val dy = if (node.flipY) -local.y else local.y
+            val crop = CropMath.pan(node.crop, node.size.width, node.size.height, dx, dy)
+            store.update(ImageEdits.update(listOf(id)) { it.copy(crop = crop) })
         }
-
-        override fun onEnd() {
-            val c = collage
-            val to = target
-            vm.setCellDropTarget(null)
-            if (c == null || to == null) return
-            val a = c.cells.indexOfFirst { it.id == id }
-            val b = c.cells.indexOfFirst { it.id == to }
-            store.dispatch("Swap photos", com.insula.gramtools.core.editing.CollageEdits.swap(c.id, a, b))
-            // The photo moved; keep it selected in its new cell.
-            store.setSelection(setOfNotNull((project.findNode(c.id) as? com.insula.gramtools.core.model.CollageNode)?.cells?.getOrNull(b)?.id))
-        }
-
-        override fun onCancel() = vm.setCellDropTarget(null)
     }
 
     private inner class PanSession(private var last: Offset) : DragSession {

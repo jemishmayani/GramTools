@@ -46,13 +46,12 @@ object CarouselMaker {
         val inset = minOf(w, h) * 0.04f
         val layers = groups.mapIndexed { slide, group ->
             val left = slide * w
-            val layout = if (group.size >= 2) CollageLayouts.forPhotos(group.size).firstOrNull()?.layout else null
-            if (layout == null) {
+            if (group.size < 2) {
                 fullPhoto(group.first(), left, 0f, w, h)
             } else {
-                val made = CollageEdits.create(newId(), Vec2(left + w / 2f, h / 2f), Size(w - 2 * inset, h - 2 * inset), layout, group, gap = w * 0.012f)
-                    .apply(p.copy(layers = emptyList()))
-                made.layers.single()
+                // The layout that suits these photos best, each photo in the cell that fits its shape.
+                SmartCollage.create(newId(), Vec2(left + w / 2f, h / 2f), Size(w - 2 * inset, h - 2 * inset), group, gap = w * 0.012f)
+                    .apply(p.copy(layers = emptyList())).layers.single()
             }
         }
         return p.copy(layers = layers, assets = photos.take(per * NewProjects.MAX_SLIDES).associateBy { it.id })

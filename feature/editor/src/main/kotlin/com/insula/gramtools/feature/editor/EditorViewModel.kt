@@ -475,6 +475,40 @@ class EditorViewModel(
         st.setSelection(emptySet())
     }
 
+    /** Swap mode: the collage cell whose photo is waiting to trade places (the next tap picks the other). */
+    private val _swapFrom = MutableStateFlow<String?>(null)
+    val swapFrom: StateFlow<String?> = _swapFrom.asStateFlow()
+
+    fun startSwap() {
+        val st = store ?: return
+        val cell = st.project.value.liveSelection(st.selection.value).singleOrNull()?.takeIf { st.project.value.collageOf(it) != null } ?: return
+        _swapFrom.value = cell
+        _cellDropTarget.value = cell
+        _notice.value = "Tap the photo to swap with"
+    }
+
+    /** Ends swap mode: if [target] is another cell of the same collage, the two photos trade places. */
+    fun finishSwap(target: String?) {
+        val st = store ?: return
+        val from = _swapFrom.value ?: return
+        _swapFrom.value = null
+        _cellDropTarget.value = null
+        val p = st.project.value
+        val c = p.collageOf(from) ?: return
+        val to = target?.takeIf { it != from && c.cells.any { cell -> cell.id == it } } ?: return
+        val a = c.cells.indexOfFirst { it.id == from }
+        val b = c.cells.indexOfFirst { it.id == to }
+        st.dispatch("Swap photos", com.insula.gramtools.core.editing.CollageEdits.swap(c.id, a, b))
+        (st.project.value.findNode(c.id) as? com.insula.gramtools.core.model.CollageNode)?.cells?.getOrNull(b)?.let { st.setSelection(setOf(it.id)) }
+    }
+
+    /** Puts the selected cell's photo back to filling its cell, centered. */
+    fun resetCellPhoto() {
+        val st = store ?: return
+        val id = st.project.value.liveSelection(st.selection.value).singleOrNull() ?: return
+        st.dispatch("Reset photo", com.insula.gramtools.core.editing.CollageEdits.recenter(id))
+    }
+
     /** From a selected cell, selects its whole collage. */
     fun selectCollage() {
         val id = selectedCollage() ?: return

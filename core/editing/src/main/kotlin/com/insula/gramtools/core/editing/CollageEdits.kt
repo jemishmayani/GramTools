@@ -118,17 +118,36 @@ object CollageEdits {
         }
     }
 
-    /** Puts [photos] into collage [id]: empty cells first, in order, then the others from the start. */
+    /**
+     * Puts [photos] into collage [id]: empty cells first, each photo in the empty cell that suits
+     * its shape; any more replace the other cells from the start.
+     */
     fun fill(id: String, photos: List<Asset>) = Command { p ->
         val c = p.findNode(id) as? CollageNode ?: return@Command p
-        val order = c.cells.indices.sortedBy { if (c.cells[it].assetId.isEmpty()) 0 else 1 }
         val cells = c.cells.toMutableList()
-        photos.take(cells.size).forEachIndexed { k, asset ->
-            val i = order[k]
-            val f = c.cellFrame(i)
-            cells[i] = filled(cells[i], asset, Size(f.width, f.height))
+        val empties = c.cells.indices.filter { c.cells[it].assetId.isEmpty() || !p.assets.containsKey(c.cells[it].assetId) }
+        val frames = c.cells.indices.map { c.cellFrame(it).let { r -> Size(r.width, r.height) } }
+        val order = SmartCollage.assign(photos, empties.map { frames[it] })
+        val placed = HashSet<Int>()
+        order.forEachIndexed { k, pi ->
+            if (pi < 0) return@forEachIndexed
+            val i = empties[k]
+            cells[i] = filled(cells[i], photos[pi], frames[i])
+            placed += pi
         }
+        val rest = photos.indices.filter { it !in placed }
+        val others = c.cells.indices.filter { it !in empties }
+        rest.zip(others).forEach { (pi, i) -> cells[i] = filled(cells[i], photos[pi], frames[i]) }
         p.copy(assets = p.assets + photos.associateBy { it.id }).updateCollage(id) { it.copy(cells = cells).withCellFrames() }
+    }
+
+    /** Photo [cellId] fills its cell again, centered (undoes zooming and moving it). */
+    fun recenter(cellId: String) = Command { p ->
+        p.updateNode(cellId) { n ->
+            val img = n as? ImageNode ?: return@updateNode n
+            val asset = p.assets[img.assetId] ?: return@updateNode n
+            img.copy(crop = CropMath.cover(asset.width, asset.height, img.size.width, img.size.height))
+        }
     }
 
     /**

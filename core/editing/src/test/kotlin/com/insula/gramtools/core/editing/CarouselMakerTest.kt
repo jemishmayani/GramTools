@@ -34,7 +34,7 @@ class CarouselMakerTest {
         assertEquals(3, p.slides.size)
         val collages = p.layers.filterIsInstance<CollageNode>()
         assertEquals(listOf(4, 4, 2), collages.map { it.cells.size })
-        assertEquals((1..10).map { "p$it" }, collages.flatMap { c -> c.cells.map { it.assetId } })
+        assertEquals((1..10).map { "p$it" }.toSet(), collages.flatMap { c -> c.cells.map { it.assetId } }.toSet())
         assertTrue(collages.all { SlideEdits.slideOf(p, it.id) == collages.indexOf(it) })
     }
 
