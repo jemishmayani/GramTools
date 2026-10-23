@@ -41,7 +41,7 @@ object SmartCollage {
             .sortedByDescending { abs(ln(aspect(photos[it]))) }
             .forEach { pi ->
                 val pa = aspect(photos[pi])
-                val best = free.maxWithOrNull(compareBy<Int> { kept(pa, aspect(cells[it])) }.thenByDescending { -it }) ?: return@forEach
+                val best = free.maxWithOrNull(compareBy<Int> { kept(pa, aspect(cells[it])) }.thenBy { -it }) ?: return@forEach // ties: the earlier cell
                 result[best] = pi
                 free -= best
             }
