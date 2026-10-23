@@ -37,7 +37,7 @@ data class Motion(
     val durationMs: Long = 600,
     val delayMs: Long = 0,
     val easing: Easing = Easing.SMOOTH,
-    /** For presets that travel (slide, wipe): where from (enter) or where to (exit). */
+    /** For presets that travel (rise, slide, wipe, spin): which way the layer moves; null = the preset's own. */
     val direction: MotionDirection? = null,
     /** Distance, zoom or wobble amount, 0..2 (1 = the preset's natural amount). */
     val strength: Float = 1f,
