@@ -33,7 +33,7 @@ class BuiltInTemplate(
 object BuiltInTemplates {
     const val ID_PREFIX = "builtin-"
 
-    val all: List<BuiltInTemplate> by lazy { posts() + carousels() + stories() }
+    val all: List<BuiltInTemplate> by lazy { posts() + carousels() + stories() + animated() }
 
     fun byId(id: String): BuiltInTemplate? = all.firstOrNull { it.id == id }
 
@@ -305,6 +305,38 @@ object BuiltInTemplates {
             }
         },
     )
+
+    // endregion
+
+    // region Animated stories (Phase 6): story designs with motion added, ready to play
+
+    private fun animated(): List<BuiltInTemplate> {
+        val base = stories().associateBy { it.id.removePrefix(ID_PREFIX) }
+        fun motion(slug: String, from: String, name: String, style: AnimationEdits.DesignStyle, extra: (Project) -> Project = { it }) =
+            base.getValue(from).let { b ->
+                BuiltInTemplate(ID_PREFIX + slug, name, ANIMATED, b.kind, b.width, b.height, b.slideCount) {
+                    extra(AnimationEdits.animateDesign(style).apply(b.build()).copy(name = name))
+                }
+            }
+        return listOf(
+            motion("motion-announcement", "story-announcement", "Announcement in motion", AnimationEdits.DesignStyle.SNAPPY) { loopBiggestText(it, "pulse") },
+            motion("motion-countdown", "story-countdown", "Countdown in motion", AnimationEdits.DesignStyle.BOUNCY) { loopBiggestText(it, "heartbeat") },
+            motion("motion-quote", "story-quote", "Quote in motion", AnimationEdits.DesignStyle.EDITORIAL),
+            motion("motion-new-post", "story-new-post", "New post in motion", AnimationEdits.DesignStyle.BOUNCY),
+            motion("motion-product-drop", "story-product-drop", "Product drop in motion", AnimationEdits.DesignStyle.SNAPPY),
+            motion("motion-question", "story-question", "Ask me in motion", AnimationEdits.DesignStyle.CALM) { loopBiggestText(it, "float") },
+        )
+    }
+
+    /** The category animated templates are listed under. */
+    const val ANIMATED = "Animated"
+
+    /** The largest text keeps moving gently once it has arrived. */
+    private fun loopBiggestText(p: Project, preset: String): Project {
+        val big = p.layers.filterIsInstance<com.insula.gramtools.core.model.TextNode>().maxByOrNull { it.style.size } ?: return p
+        val loop = MotionCatalog.preset(preset)?.defaults ?: return p
+        return AnimationEdits.set(listOf(big.id), MotionSlot.LOOP, loop.copy(strength = 0.6f)).apply(p)
+    }
 
     // endregion
 

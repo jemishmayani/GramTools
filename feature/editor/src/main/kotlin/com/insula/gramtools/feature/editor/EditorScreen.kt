@@ -396,6 +396,10 @@ private fun ReadyContent(
                                 styleContext?.let { (behind, theme) -> com.insula.gramtools.core.editing.StyleFit.fit(style, behind, theme) } ?: style
                             },
                             backdrop = styleContext?.first?.argb,
+                            onAnimated = { m ->
+                                val start = ids.firstOrNull()?.let { store.project.value.findNode(it) }?.animation?.startMs ?: 0L
+                                vm.playRange(start, start + m.delayMs + m.durationMs + 500L)
+                            },
                             onEditTextColor = { panel = Panel.TEXT_COLOR },
                             onEditBox = { panel = Panel.TEXT_BACKGROUND },
                             onEditOutline = { panel = Panel.TEXT_OUTLINE },
@@ -764,7 +768,7 @@ private fun ReadyContent(
                     }
                     if (savingTemplate && templates != null) {
                         var name by remember { mutableStateOf(projectState.value.name) }
-                        var category by remember { mutableStateOf(com.insula.gramtools.core.storage.TemplateCategories.first()) }
+                        var category by remember { mutableStateOf(com.insula.gramtools.core.storage.TemplateCategories.first { it != "Animated" }) }
                         AlertDialog(
                             onDismissRequest = { savingTemplate = false },
                             title = { Text("Save as template") },

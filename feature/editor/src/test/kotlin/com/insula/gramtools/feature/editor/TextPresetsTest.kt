@@ -21,7 +21,7 @@ class TextPresetsTest {
     @Test
     fun everyPresetUsesABundledFont() {
         assertTrue(bundledIds.size > 20, "manifest should list the bundled families")
-        TextPresets.forEach { (name, style) ->
+        (TextPresets + AnimatedTextPresets.map { it.first to it.second }).forEach { (name, style) ->
             assertEquals(FontSource.BUNDLED, style.font.source, name)
             assertTrue(style.font.family in bundledIds, "$name uses '${style.font.family}', which isn't bundled")
         }

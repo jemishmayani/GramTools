@@ -96,3 +96,16 @@ class AnimationEditsTest {
         assertEquals(MotionCatalog.loops, MotionCatalog.presetsFor(MotionSlot.LOOP, text = true))
     }
 }
+
+class AnimatedTemplatesTest {
+    @Test
+    fun animatedTemplatesArriveAndPlay() {
+        val animated = BuiltInTemplates.all.filter { it.category == BuiltInTemplates.ANIMATED }
+        assertEquals(6, animated.size)
+        for (t in animated) {
+            val p = t.build()
+            assertTrue(p.timeline.durationMs >= AnimationEdits.MIN_LENGTH_MS, "${t.name} has a length")
+            assertTrue(p.layers.all { it.animation?.enter != null }, "${t.name}: every layer arrives")
+        }
+    }
+}

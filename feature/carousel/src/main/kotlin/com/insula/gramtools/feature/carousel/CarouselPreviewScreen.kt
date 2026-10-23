@@ -35,6 +35,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.nativeCanvas
+import androidx.core.graphics.withScale
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.dp
 import com.insula.gramtools.core.model.Project
@@ -186,11 +187,9 @@ private fun LiveSlide(p: Preview, index: Int, time: androidx.compose.runtime.Sta
         val r = p.project.slideRect(index)
         val k = size.width / r.width
         drawIntoCanvas { c ->
-            val n = c.nativeCanvas
-            val count = n.save()
-            n.scale(k, k)
-            p.renderer.render(n, p.project, r, timeMs = time.value, pixelScale = k, interactive = true, animate = true)
-            n.restoreToCount(count)
+            c.nativeCanvas.withScale(k, k) {
+                p.renderer.render(this, p.project, r, timeMs = time.value, pixelScale = k, interactive = true, animate = true)
+            }
         }
     }
 }

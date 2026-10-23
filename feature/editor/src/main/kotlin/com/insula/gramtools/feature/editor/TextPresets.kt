@@ -97,6 +97,41 @@ val TextPresets: List<Pair<String, TypeStyle>> = listOf(
     ),
 )
 
+/** Text styles that come with an entrance: the look and how the words arrive. Designed on a 1080-px-wide slide. */
+val AnimatedTextPresets: List<Triple<String, TypeStyle, com.insula.gramtools.core.model.Motion>> = listOf(
+    Triple(
+        "Typed", TypeStyle(font = FontRef(family = "courierprime", weight = 700), size = 56f, lineHeight = 1.3f, fill = Fill.Solid(Color.fromHex("#FF141418"))),
+        com.insula.gramtools.core.model.Motion("typewriter", durationMs = 1400, easing = com.insula.gramtools.core.model.Easing.LINEAR, stagger = 0f),
+    ),
+    Triple(
+        "Big reveal", TypeStyle(font = FontRef(family = "unbounded", weight = 800), size = 96f, lineHeight = 1.0f, fill = Fill.Solid(Color.fromHex("#FF141418"))),
+        com.insula.gramtools.core.model.Motion("rise-words", durationMs = 900, stagger = 0.6f, strength = 1.2f),
+    ),
+    Triple(
+        "Pop letters", TypeStyle(font = FontRef(family = "fredoka", weight = 700), size = 104f, fill = Fill.Solid(Color.fromHex("#FF1D4ED8"))),
+        com.insula.gramtools.core.model.Motion("pop-letters", durationMs = 900, easing = com.insula.gramtools.core.model.Easing.BACK_OUT, stagger = 0.75f),
+    ),
+    Triple(
+        "Editorial fade", TypeStyle(font = FontRef(family = "instrumentserif"), size = 96f, lineHeight = 1.05f, fill = Fill.Solid(Color.fromHex("#FF141418"))),
+        com.insula.gramtools.core.model.Motion("fade-lines", durationMs = 1100, stagger = 0.5f),
+    ),
+    Triple(
+        "Wave", TypeStyle(font = FontRef(family = "shrikhand"), size = 92f, fill = Fill.Solid(Color.fromHex("#FFC2410C"))),
+        com.insula.gramtools.core.model.Motion("wave", durationMs = 1100, easing = com.insula.gramtools.core.model.Easing.SPRING, stagger = 0.8f),
+    ),
+    Triple(
+        "Neon on", TypeStyle(
+            font = FontRef(family = "monoton"), size = 96f, fill = Fill.Solid(Color.fromHex("#FFF0ABFC")),
+            shadow = com.insula.gramtools.core.model.Shadow(Color.fromHex("#CCC026D3"), blur = 28f, offset = com.insula.gramtools.core.model.Vec2(0f, 0f)),
+        ),
+        com.insula.gramtools.core.model.Motion("flicker", durationMs = 1100, easing = com.insula.gramtools.core.model.Easing.LINEAR),
+    ),
+    Triple(
+        "Sweep", TypeStyle(font = FontRef(family = "bricolagegrotesque", weight = 700), size = 96f, lineHeight = 0.98f, fill = Fill.Solid(Color.fromHex("#FF141418"))),
+        com.insula.gramtools.core.model.Motion("sweep", durationMs = 1000, stagger = 0.4f, direction = com.insula.gramtools.core.model.MotionDirection.RIGHT),
+    ),
+)
+
 /** A style made on a [fromWidth]-px slide, resized for a [toWidth]-px slide (text, padding, outline, shadow). */
 fun TypeStyle.scaledFor(fromWidth: Int, toWidth: Int): TypeStyle {
     val k = toWidth.toFloat() / fromWidth.coerceAtLeast(1)
@@ -135,6 +170,8 @@ fun TextStylesPanel(
     fit: (TypeStyle) -> TypeStyle = { it },
     /** The color behind the selected text (ARGB), so the cards preview the styles on it. */
     backdrop: Int? = null,
+    /** Plays an animated style just applied. */
+    onAnimated: (com.insula.gramtools.core.model.Motion) -> Unit = {},
     onEditTextColor: () -> Unit,
     onEditBox: () -> Unit,
     onEditOutline: () -> Unit,
@@ -203,6 +240,25 @@ fun TextStylesPanel(
                     )
                 }
             }
+        }
+    }
+    Text("In motion", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 6.dp))
+    Row(Modifier.horizontalScroll(rememberScrollState()).padding(vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        AnimatedTextPresets.forEach { (name, style, motion) ->
+            val scaled = fit(style.scaledFor(1080, slideWidth))
+            StyleCard(
+                name, fit(style), typeface, selected = active == name,
+                onClick = {
+                    active = name
+                    // The look and the entrance together, as one undo step.
+                    store.dispatch("Text style: $name", com.insula.gramtools.core.editing.Command { p ->
+                        com.insula.gramtools.core.editing.AnimationEdits.set(ids, com.insula.gramtools.core.editing.MotionSlot.IN, motion)
+                            .apply(TextEdits.setStyle(ids, measure) { scaled }.apply(p))
+                    })
+                    onAnimated(motion)
+                },
+                backdrop = backdrop,
+            )
         }
     }
     Row(verticalAlignment = Alignment.CenterVertically) {
