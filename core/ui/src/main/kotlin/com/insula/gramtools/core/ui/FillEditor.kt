@@ -98,11 +98,6 @@ fun FillEditor(fill: Fill, onDrag: (Fill) -> Unit, onDragEnd: () -> Unit, onSet:
     }
 }
 
-/**
- * The current color, then quick picks: brand colors, colors from the design, common colors and a
- * few gradients. The arrow at the end opens (or closes) the full Solid/Gradient editor.
- */
-@Composable
 /** One color to pick; see-through suggestions (e.g. shadows) keep their transparency. */
 @Composable
 private fun SwatchDot(c: Int, onSet: (Fill) -> Unit) {
@@ -113,6 +108,10 @@ private fun SwatchDot(c: Int, onSet: (Fill) -> Unit) {
     )
 }
 
+/**
+ * The current color, then quick picks: suggestions for this tool and spot, the Brand Kit's colors
+ * when one is on, a few basics and gradients. The arrow at the end opens the full editor.
+ */
 @Composable
 private fun QuickColorRow(fill: Fill, expanded: Boolean, onToggle: () -> Unit, onSet: (Fill) -> Unit) {
     val brand = LocalBrandSwatches.current
