@@ -20,8 +20,9 @@ object CarouselMaker {
 
     private fun base(aspect: CarouselAspect, slides: Int, nowMs: Long, name: String, brand: Brand?): Project {
         val p = NewProjects.carousel(aspect, slides.coerceIn(NewProjects.MIN_SLIDES, NewProjects.MAX_SLIDES), nowMs, name)
-        val bg = brand?.colors?.get(ColorRole.BACKGROUND)?.let { Fill.Solid(it, role = ColorRole.BACKGROUND) }
-        return if (bg != null && brand != null) p.copy(background = bg, palette = brand.colors) else p
+        if (brand == null) return p
+        val bg = brand.colors[ColorRole.BACKGROUND] ?: return p.copy(palette = brand.colors)
+        return p.copy(background = Fill.Solid(bg, role = ColorRole.BACKGROUND), palette = brand.colors)
     }
 
     /** A photo filling [frame] (artboard rect left/top/width/height), cropped to cover it. */

@@ -1,6 +1,7 @@
 package com.insula.gramtools
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.currentStateAsState
@@ -99,7 +100,7 @@ fun AppNavigation(container: AppContainer) {
         }
         composable<CarouselMakerRoute> { entry ->
             OnlyWhenActive(entry) {
-                val kit = container.brandKits.active.value
+                val kit by container.brandKits.active.collectAsState()
                 val brand = kit?.let { k ->
                     com.insula.gramtools.core.editing.Brand(
                         colors = com.insula.gramtools.core.model.ColorRole.entries.mapNotNull { r -> k.roleColor(r)?.let { r to it } }.toMap(),
