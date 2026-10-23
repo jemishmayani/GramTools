@@ -5,11 +5,13 @@ import com.insula.gramtools.core.model.TextSplit
 import java.text.BreakIterator
 
 /**
- * Where each letter, word or line of laid-out text sits, for animating them one by one:
- * characters [start, end) and their extent [glyphs] (for turning, scaling and wiping the piece).
- * Pieces are drawn by showing only their characters, so no letter is ever cut.
+ * Where each letter, word or line of laid-out text sits, for animating them one by one.
+ * A piece is drawn by showing only its line (characters [lineStart, lineEnd)) between [left] and
+ * [right]: neighbours on the same line meet half way between them, so letters keep their kerning
+ * and nothing is cut above or below (tall letters on tight lines stay whole). [glyphs] is the
+ * piece's own extent, for turning, scaling and wiping it.
  */
-class TextPieceWindow(val start: Int, val end: Int, val glyphs: RectF)
+class TextPieceWindow(val lineStart: Int, val lineEnd: Int, val left: Float, val right: Float, val glyphs: RectF)
 
 object TextPieceWindows {
     /** Per laid-out text (dropped with it): the pieces for each way of splitting it. */
@@ -53,8 +55,19 @@ object TextPieceWindows {
                 }
             }
         }
-        return pieces.map { p ->
-            TextPieceWindow(p.start, p.end, RectF(p.left, layout.getLineTop(p.line).toFloat(), p.right, layout.getLineBottom(p.line).toFloat()))
+        val far = 1e6f
+        return pieces.mapIndexed { i, p ->
+            val sameLine = pieces.withIndex().filter { it.value.line == p.line }.sortedBy { it.value.left }
+            val at = sameLine.indexOfFirst { it.index == i }
+            val prev = sameLine.getOrNull(at - 1)?.value
+            val next = sameLine.getOrNull(at + 1)?.value
+            TextPieceWindow(
+                lineStart = layout.getLineStart(p.line),
+                lineEnd = layout.getLineEnd(p.line),
+                left = prev?.let { (it.right + p.left) / 2f } ?: -far,
+                right = next?.let { (p.right + it.left) / 2f } ?: far,
+                glyphs = RectF(p.left, layout.getLineTop(p.line).toFloat(), p.right, layout.getLineBottom(p.line).toFloat()),
+            )
         }
     }
 }

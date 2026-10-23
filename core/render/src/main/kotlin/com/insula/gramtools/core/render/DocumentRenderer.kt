@@ -528,8 +528,8 @@ class DocumentRenderer {
             if (shown > 0f) drawText(canvas, node, opacity * shown, scale)
             textPass = TextPass.LETTERS
             windows.forEachIndexed { k, win ->
-                laid.showOnly(win.start, win.end)
-                drawPiece(canvas, node, opacity, scale, states[k], win.glyphs)
+                laid.showOnly(win.lineStart, win.lineEnd)
+                drawPiece(canvas, node, opacity, scale, states[k], win.glyphs, win.left, win.right)
             }
         } finally {
             laid.showAll()
@@ -537,7 +537,10 @@ class DocumentRenderer {
         }
     }
 
-    private fun drawPiece(canvas: Canvas, node: TextNode, opacity: Float, scale: Float, st: com.insula.gramtools.core.model.MotionState, glyphs: RectF) {
+    private fun drawPiece(
+        canvas: Canvas, node: TextNode, opacity: Float, scale: Float, st: com.insula.gramtools.core.model.MotionState, glyphs: RectF,
+        left: Float = -1e6f, right: Float = 1e6f,
+    ) {
         val o = opacity * st.opacity
         if (o <= 0f) return
         val count = canvas.save()
@@ -561,6 +564,8 @@ class DocumentRenderer {
                 com.insula.gramtools.core.model.MotionDirection.UP -> canvas.clipRect(-far, glyphs.bottom - glyphs.height() * f, far, far)
             }
         }
+        // Neighbours on the same line meet half way; nothing is cut above or below.
+        if (left > -1e6f || right < 1e6f) canvas.clipRect(left, -1e6f, right, 1e6f)
         drawText(canvas, node, o, scale)
         canvas.restoreToCount(count)
     }
