@@ -4,7 +4,9 @@ import com.insula.gramtools.core.editing.Edits.deepCopy
 import com.insula.gramtools.core.editing.geometry.artboardBounds
 import com.insula.gramtools.core.editing.geometry.centerX
 import com.insula.gramtools.core.editing.geometry.updateNode
+import com.insula.gramtools.core.model.Asset
 import com.insula.gramtools.core.model.Fill
+import com.insula.gramtools.core.model.PixelSize
 import com.insula.gramtools.core.model.Node
 import com.insula.gramtools.core.model.Project
 import com.insula.gramtools.core.model.ProjectKind
@@ -126,6 +128,42 @@ object SlideEdits {
     fun setSlideBackground(index: Int, fill: Fill?) = Command { p ->
         if (index !in p.slides.indices) return@Command p
         p.copy(slides = p.slides.mapIndexed { i, s -> if (i == index) s.copy(background = fill) else s })
+    }
+
+    /**
+     * The layers of [p]'s slide [index], placed as if on a first slide of [into] size: moved to the
+     * left edge, and when sizes differ, scaled to fit and centered (inside one group, so the design
+     * keeps its proportions). Layers across slide edges are left out.
+     */
+    fun layersOfSlide(p: Project, index: Int, into: PixelSize): List<Node> {
+        if (index !in p.slides.indices) return emptyList()
+        val w = p.slideSize.width.toFloat()
+        val h = p.slideSize.height.toFloat()
+        val own = p.layers.filter { !spans(p, it.id) && slideOf(p, it.id) == index }.map { shifted(it, -index * w) }
+        if (own.isEmpty() || (into.width == p.slideSize.width && into.height == p.slideSize.height)) return own
+        val k = minOf(into.width / w, into.height / h)
+        return listOf(
+            com.insula.gramtools.core.model.GroupNode(
+                id = newId(), name = "Slide design", size = com.insula.gramtools.core.model.Size(w, h),
+                transform = com.insula.gramtools.core.model.Transform(
+                    position = com.insula.gramtools.core.model.Animatable(Vec2(into.width / 2f, into.height / 2f)),
+                    scale = com.insula.gramtools.core.model.Animatable(Vec2(k, k)),
+                ),
+                children = own,
+            ),
+        )
+    }
+
+    /**
+     * A new slide at [index] holding copies of [layers] (placed as on a first slide; fresh ids) and
+     * the photos they use. Nothing happens at [MAX_SLIDES].
+     */
+    fun insertWith(index: Int, slide: Slide, layers: List<Node>, assets: Map<String, Asset> = emptyMap()) = Command { p ->
+        if (p.slides.size >= MAX_SLIDES) return@Command p
+        val at = index.coerceIn(0, p.slides.size)
+        val opened = insert(at, slide).apply(p)
+        val dx = at * p.slideSize.width.toFloat()
+        opened.copy(layers = opened.layers + layers.map { shifted(it.deepCopy(newId()), dx) }, assets = opened.assets + assets)
     }
 
     /** One background for every slide: the shared one, with every slide's own background cleared. */

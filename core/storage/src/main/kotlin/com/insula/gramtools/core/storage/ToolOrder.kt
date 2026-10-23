@@ -31,7 +31,7 @@ object ToolCatalog {
         )),
         Group("object", "Object", listOf(
             Tool("group", "Group"), Tool("ungroup", "Ungroup"), Tool("duplicate", "Duplicate"), Tool("delete", "Delete"),
-            Tool("select_multiple", "Select multiple"),
+            Tool("select_multiple", "Select multiple"), Tool("copy", "Copy"), Tool("move_slide", "Move to slide"),
         )),
         Group("template", "Template", listOf(Tool("use_background", "Use as background"), Tool("placeholder", "Placeholder"))),
     )

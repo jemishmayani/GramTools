@@ -5,6 +5,7 @@ import androidx.lifecycle.ViewModel
 import com.insula.gramtools.core.model.Vec2
 import com.insula.gramtools.core.editing.geometry.artboardBounds
 import com.insula.gramtools.core.editing.geometry.findNode
+import com.insula.gramtools.core.editing.geometry.pathTo
 import androidx.lifecycle.viewModelScope
 import com.insula.gramtools.core.editing.EditorStore
 import com.insula.gramtools.core.model.Color
@@ -93,6 +94,7 @@ class EditorViewModel(
                 _state.value = EditorState.Ready(store)
                 trackSelection(store)
                 trackSuggestions(store)
+                trackSlideThumbs(store)
                 performance?.recordProjectOpen(android.os.SystemClock.elapsedRealtime() - openStartedAt)
                 if (result.recoveredFromPrevious || crashedHere) _notice.value = "Recovered your last edits"
             }
@@ -421,11 +423,22 @@ class EditorViewModel(
         }
     }
 
+    /** Which background the Background panel changes: a slide's own (its index), or null for the shared one. */
+    var backgroundSlide: Int? = null
+
     fun setBackgroundImage(uri: android.net.Uri, resolver: android.content.ContentResolver) {
         val st = store ?: return
+        val slide = backgroundSlide
         viewModelScope.launch {
             val asset = importAssets(listOf(uri), resolver).firstOrNull() ?: return@launch
-            st.dispatch("Background", com.insula.gramtools.core.editing.ImageEdits.setBackgroundImage(asset))
+            if (slide != null && st.project.value.slides.size > 1) {
+                st.dispatch("Background", com.insula.gramtools.core.editing.Command { p ->
+                    com.insula.gramtools.core.editing.SlideEdits.setSlideBackground(slide, com.insula.gramtools.core.model.Fill.ImageFill(asset.id))
+                        .apply(p.copy(assets = p.assets + (asset.id to asset)))
+                })
+            } else {
+                st.dispatch("Background", com.insula.gramtools.core.editing.ImageEdits.setBackgroundImage(asset))
+            }
         }
     }
 
@@ -700,6 +713,154 @@ class EditorViewModel(
     fun nextSlide() = fitSlide(slideAtCenter(_viewport.value) + 1)
     fun previousSlide() = fitSlide(slideAtCenter(_viewport.value) - 1)
 
+    // --- Carousel Studio: slides (each action is one undo step) ---
+
+    /** The slide in the middle of the view now. */
+    fun currentSlide(): Int = slideAtCenter(_viewport.value)
+
+    private fun slideAction(label: String, command: com.insula.gramtools.core.editing.Command, thenShow: Int?) {
+        val st = store ?: return
+        endModes()
+        st.dispatch(label, command)
+        // Layers on removed slides vanish; drop them from the selection.
+        st.setSelection(st.project.value.liveSelection(st.selection.value))
+        thenShow?.let { fitSlide(it) }
+    }
+
+    fun addBlankSlide(at: Int) = slideAction("Add slide", com.insula.gramtools.core.editing.SlideEdits.insert(at), at)
+    fun duplicateSlide(index: Int) = slideAction("Duplicate slide", com.insula.gramtools.core.editing.SlideEdits.duplicate(index), index + 1)
+    fun deleteSlide(index: Int) = slideAction("Delete slide", com.insula.gramtools.core.editing.SlideEdits.delete(index), (index - 1).coerceAtLeast(0))
+    fun moveSlide(from: Int, to: Int) = slideAction("Move slide", com.insula.gramtools.core.editing.SlideEdits.move(from, to), to)
+
+    /**
+     * Adds a slide at [at] made from slide [index] of [design] (a template, already in the active
+     * brand), copying the photos it uses from [assetsFrom].
+     */
+    fun addSlideFrom(design: Project, index: Int, at: Int, assetsFrom: java.io.File?) {
+        val p = currentProject() ?: return
+        viewModelScope.launch {
+            val measured = com.insula.gramtools.core.editing.TextEdits.remeasureAll(design, measure)
+            val layers = com.insula.gramtools.core.editing.SlideEdits.layersOfSlide(measured, index, p.slideSize)
+            val used = buildSet {
+                fun walk(nodes: List<com.insula.gramtools.core.model.Node>) {
+                    nodes.forEach { n ->
+                        when (n) {
+                            is com.insula.gramtools.core.model.ImageNode -> add(n.assetId)
+                            is com.insula.gramtools.core.model.GroupNode -> walk(n.children)
+                            is com.insula.gramtools.core.model.CollageNode -> walk(n.cells)
+                            else -> Unit
+                        }
+                    }
+                }
+                walk(layers)
+            }
+            val assets = design.assets.filterKeys { it in used }
+            withContext(Dispatchers.IO) {
+                val target = storage.assetsDir(projectId).apply { mkdirs() }
+                assets.values.forEach { a ->
+                    val from = assetsFrom?.let { java.io.File(it, a.fileName) }
+                    if (from != null && from.isFile) from.copyTo(java.io.File(target, a.fileName), overwrite = true)
+                }
+            }
+            val background = design.slides.getOrNull(index)?.background ?: design.background.takeIf { it != p.background }
+            slideAction(
+                "Add slide",
+                com.insula.gramtools.core.editing.SlideEdits.insertWith(at, com.insula.gramtools.core.model.Slide(com.insula.gramtools.core.model.newId(), background), layers, assets),
+                at,
+            )
+        }
+    }
+
+    fun setSlideBackground(index: Int, fill: com.insula.gramtools.core.model.Fill?) {
+        store?.dispatch("Slide background", com.insula.gramtools.core.editing.SlideEdits.setSlideBackground(index, fill))
+    }
+
+    /** What Copy holds: top-level layers and the slide they were copied from. */
+    private var clipboard: Pair<List<com.insula.gramtools.core.model.Node>, Int>? = null
+    private val _canPaste = MutableStateFlow(false)
+    val canPaste: StateFlow<Boolean> = _canPaste.asStateFlow()
+
+    /** The selected layers' top-level layers (a child inside a group copies or moves its whole group). */
+    private fun selectedTopLevel(p: Project): List<String> {
+        val st = store ?: return emptyList()
+        return p.liveSelection(st.selection.value).mapNotNull { p.pathTo(it)?.firstOrNull()?.id }.distinct()
+            .sortedBy { id -> p.layers.indexOfFirst { it.id == id } }
+    }
+
+    fun copySelection() {
+        val p = currentProject() ?: return
+        val ids = selectedTopLevel(p).ifEmpty { return }
+        val nodes = ids.mapNotNull { id -> p.layers.firstOrNull { it.id == id } }
+        clipboard = nodes to com.insula.gramtools.core.editing.SlideEdits.slideOf(p, ids.first())
+        _canPaste.value = true
+    }
+
+    /** Pastes what was copied onto the slide in view, at the same place on it, and selects it. */
+    fun paste() {
+        val st = store ?: return
+        val (nodes, from) = clipboard ?: return
+        endModes()
+        val newIds = nodes.map { com.insula.gramtools.core.model.newId() }
+        st.dispatch("Paste", com.insula.gramtools.core.editing.SlideEdits.paste(nodes, from, currentSlide(), newIds))
+        st.setSelection(newIds.toSet())
+    }
+
+    /** Sends the selection to slide [target] (same place on it), and shows that slide. */
+    fun moveSelectionToSlide(target: Int) {
+        val st = store ?: return
+        val ids = selectedTopLevel(st.project.value).ifEmpty { return }
+        endModes()
+        st.dispatch("Move to slide", com.insula.gramtools.core.editing.SlideEdits.moveToSlide(ids, target))
+        fitSlide(target)
+    }
+
+    /** Small pictures of every slide for the slide strip, redrawn in the background shortly after changes. */
+    private val _slideThumbs = MutableStateFlow<List<android.graphics.Bitmap?>>(emptyList())
+    val slideThumbs: StateFlow<List<android.graphics.Bitmap?>> = _slideThumbs.asStateFlow()
+    private val stripImages by lazy { SyncImageSource(storage.assetsDir(projectId)) }
+    private val stripRenderer by lazy { com.insula.gramtools.core.render.DocumentRenderer().apply { fonts = typefaces; images = stripImages } }
+    /** What each drawn thumbnail showed (slide and the layers over it), so unchanged slides aren't redrawn. */
+    private var stripKeys: List<Any?> = emptyList()
+
+    @OptIn(kotlinx.coroutines.FlowPreview::class)
+    private fun trackSlideThumbs(st: com.insula.gramtools.core.editing.EditorStore) {
+        viewModelScope.launch(Dispatchers.Default) {
+            st.project.debounce(300).collect { p ->
+                if (p.slides.size < 2 && p.kind != com.insula.gramtools.core.model.ProjectKind.CAROUSEL) {
+                    _slideThumbs.value = emptyList()
+                    return@collect
+                }
+                val w = p.slideSize.width.toFloat()
+                val keys = p.slides.indices.map { i ->
+                    // Layers reaching onto slide i (by their bounds), compared by identity: unchanged layers are shared.
+                    val over = p.layers.filter { n ->
+                        val b = p.artboardBounds(n.id) ?: return@filter false
+                        b.right > i * w && b.left < (i + 1) * w
+                    }
+                    listOf(p.slides[i].background, p.background, p.slideSize, over)
+                }
+                val old = _slideThumbs.value
+                val thumbs = p.slides.indices.map { i ->
+                    val reuse = stripKeys.indexOfFirst { it == keys[i] }
+                    if (reuse >= 0 && reuse < old.size && old[reuse] != null) old[reuse]
+                    else runCatching { drawSlide(p, i) }.getOrNull()
+                }
+                stripKeys = keys
+                _slideThumbs.value = thumbs
+            }
+        }
+    }
+
+    private fun drawSlide(p: Project, index: Int): android.graphics.Bitmap {
+        val r = p.slideRect(index)
+        val scale = STRIP_THUMB_PX / r.height
+        val bmp = android.graphics.Bitmap.createBitmap((r.width * scale).toInt().coerceAtLeast(1), STRIP_THUMB_PX.toInt(), android.graphics.Bitmap.Config.ARGB_8888)
+        val c = android.graphics.Canvas(bmp)
+        c.scale(scale, scale)
+        stripRenderer.render(c, p, r, pixelScale = scale)
+        return bmp
+    }
+
     /** Zooms to the selected objects, with room around them. */
     fun zoomToSelection() {
         val st = store ?: return
@@ -804,6 +965,8 @@ class EditorViewModel(
     }
 
     private companion object {
+        /** Height of a slide strip thumbnail, in pixels. */
+        const val STRIP_THUMB_PX = 180f
         val NewShapeColor = Color.fromHex("#FF4F7CFF")
         const val KEY_VIEWPORT = "viewport"
         const val KEY_FITTED = "fitted"

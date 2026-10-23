@@ -39,6 +39,9 @@ class Templates(root: File) {
 
     fun thumbnailFile(id: String) = File(File(dir, id), THUMB)
 
+    /** Where template [id]'s own copies of its photos are kept. */
+    fun assetsDir(id: String) = File(File(dir, id), ASSETS)
+
     /** Saves [project] as a template named [name]; its photos are copied from [assetsFrom]. */
     fun save(project: Project, name: String, category: String, assetsFrom: File, now: Long): TemplateInfo {
         val id = newId()

@@ -220,33 +220,72 @@ private enum class BgMode(val label: String) { SOLID("Solid"), LINEAR("Linear"),
 
 /** Canvas background: solid, linear or radial gradient (two colors). */
 @Composable
-fun BackgroundPanel(project: Project, store: EditorStore, onPickImage: () -> Unit) = PanelSurface {
-    val bg = project.background
+fun BackgroundPanel(
+    project: Project,
+    store: EditorStore,
+    /** For carousels: the slide being given its own background, or null for the shared one (all slides). */
+    slide: Int? = null,
+    onTarget: (Int?) -> Unit = {},
+    onPickImage: () -> Unit,
+) = PanelSurface {
+    val target = slide?.takeIf { it in project.slides.indices && project.slides.size > 1 }
+    val own = target?.let { project.slides[it].background }
+    val bg = own ?: project.background
     val live = LiveEdit(store, "Background")
+    fun set(f: Fill) = if (target != null) com.insula.gramtools.core.editing.SlideEdits.setSlideBackground(target, f) else Edits.setBackground(f)
+    if (project.slides.size > 1) {
+        // Which background this changes: the one every slide shares, or just the slide in view.
+        val current = slide?.coerceIn(0, project.slides.lastIndex) ?: 0
+        com.insula.gramtools.core.ui.SegmentedToggle(
+            listOf("All slides", "Slide ${current + 1} only"),
+            selected = if (target == null) 0 else 1,
+            onSelect = { i -> onTarget(if (i == 0) null else current) },
+            modifier = Modifier.padding(bottom = 6.dp),
+        )
+        if (target != null && own == null) {
+            Text("Slide ${target + 1} shows the shared background. Change anything to give it its own.",
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        if (target != null && own != null) {
+            androidx.compose.material3.TextButton(onClick = { store.dispatch("Background", com.insula.gramtools.core.editing.SlideEdits.setSlideBackground(target, null)) }) {
+                Text("Use the shared background")
+            }
+        }
+        val others = project.slides.count { it.background != null }
+        if (target == null && others > 0) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("$others slide${if (others == 1) " has" else "s have"} its own background.", style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
+                androidx.compose.material3.TextButton(onClick = { store.dispatch("Background", com.insula.gramtools.core.editing.SlideEdits.setAllBackgrounds(project.background)) }) {
+                    Text("Use shared on all")
+                }
+            }
+        }
+    }
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
         FilterChip(selected = bg !is Fill.ImageFill, onClick = {
-            if (bg is Fill.ImageFill) store.dispatch("Background", Edits.setBackground(Fill.Solid(Color.White)))
+            if (bg is Fill.ImageFill) store.dispatch("Background", set(Fill.Solid(Color.White)))
         }, label = { Text("Color") })
         FilterChip(selected = bg is Fill.ImageFill, onClick = onPickImage, label = { Text("Photo") })
     }
     if (bg is Fill.ImageFill) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             FilterChip(selected = bg.fit == com.insula.gramtools.core.model.ImageFit.COVER, onClick = {
-                store.dispatch("Background", Edits.setBackground(bg.copy(fit = com.insula.gramtools.core.model.ImageFit.COVER)))
+                store.dispatch("Background", set(bg.copy(fit = com.insula.gramtools.core.model.ImageFit.COVER)))
             }, label = { Text("Fill") })
             FilterChip(selected = bg.fit == com.insula.gramtools.core.model.ImageFit.CONTAIN, onClick = {
-                store.dispatch("Background", Edits.setBackground(bg.copy(fit = com.insula.gramtools.core.model.ImageFit.CONTAIN)))
+                store.dispatch("Background", set(bg.copy(fit = com.insula.gramtools.core.model.ImageFit.CONTAIN)))
             }, label = { Text("Fit") })
         }
-        SliderRow("Blur", bg.blurRadius, 0f..120f, { "${it.roundToInt()}" }, { live.update(Edits.setBackground(bg.copy(blurRadius = it))) }, live::finish)
+        SliderRow("Blur", bg.blurRadius, 0f..120f, { "${it.roundToInt()}" }, { live.update(set(bg.copy(blurRadius = it))) }, live::finish)
         return@PanelSurface
     }
     androidx.compose.foundation.layout.Spacer(Modifier.height(8.dp))
     FillEditor(
         fill = bg,
-        onDrag = { live.update(Edits.setBackground(it)) },
+        onDrag = { live.update(set(it)) },
         onDragEnd = live::finish,
-        onSet = { store.dispatch("Background", Edits.setBackground(it)) },
+        onSet = { store.dispatch("Background", set(it)) },
     )
 }
 

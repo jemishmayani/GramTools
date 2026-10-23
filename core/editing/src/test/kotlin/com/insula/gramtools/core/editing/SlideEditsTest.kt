@@ -110,4 +110,22 @@ class SlideEditsTest {
         assertTrue(all.slides.all { it.background == null })
         assertNotEquals(p.background, all.background)
     }
+
+    @Test
+    fun aSlideFromAnotherDesignArrivesInPlaceAndFitted() {
+        // Slide 1 of p (1000 x 1000) into a 500 x 1000 design: scaled by 0.5 inside one group, centered.
+        val layers = SlideEdits.layersOfSlide(p, 1, com.insula.gramtools.core.model.PixelSize(500, 1000))
+        val group = layers.single() as com.insula.gramtools.core.model.GroupNode
+        assertEquals(listOf("b"), group.children.map { it.id })
+        assertEquals(500f, group.children.single().transform.position.value.x) // moved to the left edge
+        assertEquals(0.5f, group.transform.scale.value.x)
+        // Same size: the layers themselves, moved to the left edge.
+        val same = SlideEdits.layersOfSlide(p, 2, p.slideSize)
+        assertEquals(500f, same.single().transform.position.value.x)
+        val q = SlideEdits.insertWith(3, Slide("t"), same).apply(p)
+        assertEquals(4, q.slides.size)
+        val added = q.layers.last()
+        assertNotEquals("c", added.id)
+        assertEquals(3500f, added.transform.position.value.x)
+    }
 }

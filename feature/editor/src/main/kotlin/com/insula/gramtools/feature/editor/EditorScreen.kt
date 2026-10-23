@@ -200,6 +200,13 @@ private fun ReadyContent(
         kit?.namedColors?.map { com.insula.gramtools.core.ui.BrandSwatch(it.name, it.paint, it.role) }.orEmpty()
     }
     var confirmBrand by remember { mutableStateOf(false) }
+    // Carousel Studio.
+    val canPaste by vm.canPaste.collectAsStateWithLifecycle()
+    var movingToSlide by remember { mutableStateOf(false) }
+    var pickTemplateAt by remember { mutableStateOf<Int?>(null) }
+    var showStrip by rememberSaveable { mutableStateOf(true) }
+    var backgroundSlide by rememberSaveable { mutableStateOf<Int?>(null) }
+    SideEffect { vm.backgroundSlide = backgroundSlide }
     // Read through derived state: these update only when their answer changes, never on every
     // drag frame (reading projectState directly here would rebuild the whole toolbar per frame).
     val slideCount by remember { androidx.compose.runtime.derivedStateOf { projectState.value.slides.size } }
@@ -362,7 +369,7 @@ private fun ReadyContent(
                             onPhotoSpot = { panel = Panel.NONE; vm.addPhotoSpot() },
                                 onText = { panel = Panel.NONE; vm.addText() },
                         )
-                        Panel.BACKGROUND -> BackgroundPanel(projectState.value, store) {
+                        Panel.BACKGROUND -> BackgroundPanel(projectState.value, store, slide = backgroundSlide, onTarget = { backgroundSlide = it }) {
                             pickBackground.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
                         }
                         Panel.GUIDES -> GuidesPanel(guides, snapping, vm::setGuides, vm::setSnapping)
@@ -410,6 +417,7 @@ private fun ReadyContent(
                         SelectionKind.NONE -> {
                             GtToggleButton(UiR.drawable.gt_add, "Add shape", panel == Panel.ADD, onCheckedChange = toggle(Panel.ADD))
                             GtToggleButton(UiR.drawable.gt_wallpaper, "Background", panel == Panel.BACKGROUND, onCheckedChange = toggle(Panel.BACKGROUND))
+                            if (canPaste) GtIconButton(UiR.drawable.gt_content_paste, "Paste", vm::paste)
                             GtToggleButton(UiR.drawable.gt_grid_on, "Grid and guides", panel == Panel.GUIDES, onCheckedChange = toggle(Panel.GUIDES))
                             GtToggleButton(
                                 if (multiSelect) UiR.drawable.gt_check_box else UiR.drawable.gt_check_box_outline_blank,
@@ -496,6 +504,8 @@ private fun ReadyContent(
                                             "Select multiple", multiSelect, onCheckedChange = vm::setMultiSelect,
                                         )
                                     },
+                                    ToolSpec("copy") { GtIconButton(UiR.drawable.gt_content_paste, "Copy (paste on any slide)", vm::copySelection) },
+                                    if (slideCount > 1) ToolSpec("move_slide") { GtIconButton(UiR.drawable.gt_view_carousel, "Move to slide", { movingToSlide = true }) } else null,
                                 )))
                                 if (kind == SelectionKind.TEXT || kind == SelectionKind.IMAGE) {
                                     add(ToolGroupSpec("template", "Template", listOfNotNull(
@@ -567,6 +577,9 @@ private fun ReadyContent(
                                 onLock = vm::lockSelection,
                                 onHide = vm::hideSelection,
                                 onArrange = vm::arrangeSelection,
+                                onCopy = vm::copySelection,
+                                onPaste = if (canPaste) vm::paste else null,
+                                onMoveToSlide = if (slideCount > 1) ({ movingToSlide = true }) else null,
                             )
                         }
                     }
@@ -576,7 +589,63 @@ private fun ReadyContent(
                             viewport = viewportState,
                             vm = vm,
                             hasSelection = selection.isNotEmpty(),
+                            stripShown = showStrip,
+                            onToggleStrip = if (slideCount > 1 || projectState.value.kind == com.insula.gramtools.core.model.ProjectKind.CAROUSEL) ({ showStrip = !showStrip }) else null,
                             modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 12.dp),
+                        )
+                    }
+                    if (movingToSlide) {
+                        val from = remember { vm.currentSlide() }
+                        AlertDialog(
+                            onDismissRequest = { movingToSlide = false },
+                            title = { Text("Move to slide") },
+                            text = {
+                                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    (0 until slideCount).forEach { i ->
+                                        androidx.compose.material3.FilterChip(
+                                            selected = i == from, enabled = i != from,
+                                            onClick = { movingToSlide = false; vm.moveSelectionToSlide(i) },
+                                            label = { Text("${i + 1}") },
+                                        )
+                                    }
+                                }
+                            },
+                            confirmButton = {},
+                            dismissButton = { TextButton(onClick = { movingToSlide = false }) { Text("Cancel") } },
+                        )
+                    }
+                    pickTemplateAt?.let { at ->
+                        val brand = kit?.let { k ->
+                            com.insula.gramtools.core.editing.Brand(
+                                colors = com.insula.gramtools.core.model.ColorRole.entries.mapNotNull { r -> k.roleColor(r)?.let { r to it } }.toMap(),
+                                heading = k.headingFont, body = k.bodyFont,
+                            )
+                        }
+                        fun branded(p: com.insula.gramtools.core.model.Project) = brand?.let { com.insula.gramtools.core.editing.BrandEdits.apply(it).apply(p) } ?: p
+                        val choices = remember(templates, brand) {
+                            val saved = templates?.list().orEmpty().map { t ->
+                                TemplateChoice(t.id, t.name, t.slideCount) { templates.load(t.id)?.let { branded(it) to templates.assetsDir(t.id) } }
+                            }
+                            saved + com.insula.gramtools.core.editing.BuiltInTemplates.all.map { t ->
+                                TemplateChoice(t.id, t.name, t.slideCount) { branded(t.build()) to null }
+                            }
+                        }
+                        val previewRenderer = remember { com.insula.gramtools.core.render.DocumentRenderer().apply { fonts = vm.typefaces } }
+                        TemplateSlidePicker(
+                            choices = choices,
+                            draw = { design, i ->
+                                runCatching {
+                                    val r = design.slideRect(i)
+                                    val k = 240f / r.height
+                                    android.graphics.Bitmap.createBitmap((r.width * k).toInt().coerceAtLeast(1), 240, android.graphics.Bitmap.Config.ARGB_8888).also { bmp ->
+                                        val c = android.graphics.Canvas(bmp)
+                                        c.scale(k, k)
+                                        synchronized(previewRenderer) { previewRenderer.render(c, design, r, pixelScale = k) }
+                                    }
+                                }.getOrNull()
+                            },
+                            onPick = { design, slide, assetsDir -> pickTemplateAt = null; vm.addSlideFrom(design, slide, at, assetsDir) },
+                            onDismiss = { pickTemplateAt = null },
                         )
                     }
                     if (savingTemplate && templates != null) {
@@ -668,6 +737,37 @@ private fun ReadyContent(
                     }
                 }
             }
+            // Carousel Studio: the slide strip (carousels only; folds away from the slide navigator).
+            if (showStrip && (slideCount > 1 || projectState.value.kind == com.insula.gramtools.core.model.ProjectKind.CAROUSEL)) {
+                val thumbs by vm.slideThumbs.collectAsStateWithLifecycle()
+                val currentSlide by remember { derivedStateOf { vm.slideAtCenter(viewportState.value) } }
+                val aspect by remember { derivedStateOf { projectState.value.slideSize.let { it.width.toFloat() / it.height } } }
+                SlideStrip(
+                    thumbs = thumbs,
+                    slideCount = slideCount,
+                    current = currentSlide,
+                    aspect = aspect,
+                    actions = SlideActions(
+                        go = vm::fitSlide,
+                        move = vm::moveSlide,
+                        duplicate = vm::duplicateSlide,
+                        addBlank = vm::addBlankSlide,
+                        delete = { i ->
+                            val crossing = com.insula.gramtools.core.editing.SlideEdits.spanningLayers(projectState.value)
+                            vm.deleteSlide(i)
+                            scope.launch {
+                                val r = snackbar.showSnackbar(
+                                    "Slide ${i + 1} deleted" + if (crossing.isNotEmpty()) " (layers across slides kept)" else "",
+                                    actionLabel = "Undo", duration = androidx.compose.material3.SnackbarDuration.Short,
+                                )
+                                if (r == androidx.compose.material3.SnackbarResult.ActionPerformed) vm.undo()
+                            }
+                        },
+                        background = { i -> backgroundSlide = i; store.setSelection(emptySet()); panel = Panel.BACKGROUND },
+                        fromTemplate = { at -> pickTemplateAt = at },
+                    ),
+                )
+            }
         }
     }
 }
@@ -713,6 +813,9 @@ private fun ObjectMenu(
     onLock: () -> Unit,
     onHide: () -> Unit,
     onArrange: (Arrange) -> Unit,
+    onCopy: () -> Unit = {},
+    onPaste: (() -> Unit)? = null,
+    onMoveToSlide: (() -> Unit)? = null,
 ) {
     DropdownMenu(expanded = true, onDismissRequest = onDismiss) {
         @Composable
@@ -722,6 +825,9 @@ private fun ObjectMenu(
             onClick = { onDismiss(); action() },
         )
         item("Duplicate", UiR.drawable.gt_content_copy, onDuplicate)
+        item("Copy", UiR.drawable.gt_content_paste, onCopy)
+        onPaste?.let { item("Paste", UiR.drawable.gt_content_paste, it) }
+        onMoveToSlide?.let { item("Move to slide\u2026", UiR.drawable.gt_view_carousel, it) }
         item("Bring forward", UiR.drawable.gt_arrow_upward) { onArrange(Arrange.FORWARD) }
         item("Send backward", UiR.drawable.gt_arrow_downward) { onArrange(Arrange.BACKWARD) }
         item("Lock", UiR.drawable.gt_lock, onLock)
@@ -1285,6 +1391,8 @@ private fun SlideNavigator(
     viewport: State<Viewport?>,
     vm: EditorViewModel,
     hasSelection: Boolean,
+    stripShown: Boolean = false,
+    onToggleStrip: (() -> Unit)? = null,
     modifier: Modifier,
 ) {
     val current = vm.slideAtCenter(viewport.value)
@@ -1307,6 +1415,7 @@ private fun SlideNavigator(
             GtIconButton(UiR.drawable.gt_fit_page, "Fit this slide", { vm.fitSlide(current) })
             if (slideCount > 1) GtIconButton(UiR.drawable.gt_fit_screen, "Show all slides", vm::fit)
             if (hasSelection) GtIconButton(UiR.drawable.gt_center_focus_strong, "Zoom to selection", vm::zoomToSelection)
+            onToggleStrip?.let { GtToggleButton(UiR.drawable.gt_view_carousel, if (stripShown) "Hide slides" else "Show slides", stripShown, onCheckedChange = { _ -> it() }) }
         }
     }
 }
