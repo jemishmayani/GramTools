@@ -623,14 +623,15 @@ private fun ReadyContent(
                         }
                         fun branded(p: com.insula.gramtools.core.model.Project) = brand?.let { com.insula.gramtools.core.editing.BrandEdits.apply(it).apply(p) } ?: p
                         val choices = remember(templates, brand) {
-                            val saved = templates?.list().orEmpty().map { t ->
-                                TemplateChoice(t.id, t.name, t.slideCount) { templates.load(t.id)?.let { branded(it) to templates.assetsDir(t.id) } }
+                            val store = templates
+                            val saved = store?.list().orEmpty().map { t ->
+                                TemplateChoice(t.id, t.name, t.slideCount) { store?.load(t.id)?.let { branded(it) to store.assetsDir(t.id) } }
                             }
                             saved + com.insula.gramtools.core.editing.BuiltInTemplates.all.map { t ->
                                 TemplateChoice(t.id, t.name, t.slideCount) { branded(t.build()) to null }
                             }
                         }
-                        val previewRenderer = remember { com.insula.gramtools.core.render.DocumentRenderer().apply { fonts = vm.typefaces } }
+                        val previewRenderer = remember { com.insula.gramtools.core.render.DocumentRenderer().apply { this.fonts = vm.typefaces } }
                         TemplateSlidePicker(
                             choices = choices,
                             draw = { design, i ->
