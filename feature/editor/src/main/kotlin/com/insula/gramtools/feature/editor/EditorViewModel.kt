@@ -788,11 +788,52 @@ class EditorViewModel(
         savedState[KEY_SNAPPING] = enabled
     }
 
+    // --- Playback (Phase 6) ---
+
+    private val _playing = MutableStateFlow(false)
+    /** True while the design plays on the canvas: layers animate and editing pauses. */
+    val playing: StateFlow<Boolean> = _playing.asStateFlow()
+
+    private val _playhead = MutableStateFlow(0L)
+    /** The moment shown, in ms from the design's start. */
+    val playhead: StateFlow<Long> = _playhead.asStateFlow()
+
+    /** The design's length (0 = a still design). */
+    fun designLength(): Long = store?.project?.value?.timeline?.durationMs ?: 0L
+
+    /** Plays from the playhead (from the start once it has reached the end), looping. */
+    fun play() {
+        if (designLength() <= 0L) return
+        endModes()
+        store?.setSelection(emptySet())
+        if (_playhead.value >= designLength()) _playhead.value = 0L
+        _playing.value = true
+    }
+
+    fun pause() {
+        _playing.value = false
+    }
+
+    fun togglePlay() = if (_playing.value) pause() else play()
+
+    /** Moves the playback on by [ms] (one display frame), looping at the end. */
+    fun advance(ms: Long) {
+        val len = designLength()
+        if (!_playing.value || len <= 0L) return
+        _playhead.value = (_playhead.value + ms) % (len + 1)
+    }
+
+    fun seek(ms: Long) {
+        _playhead.value = ms.coerceIn(0L, designLength().coerceAtLeast(0L))
+    }
+
     /** True while a finger is on the canvas; the renderer then skips expensive effect work. */
     private val _interacting = MutableStateFlow(false)
     val interacting: StateFlow<Boolean> = _interacting.asStateFlow()
 
     fun setInteracting(value: Boolean) {
+        // Touching the canvas stops playback, back to editing.
+        if (value) pause()
         PerfProbe.active = value
         if (_interacting.value != value) _interacting.value = value
         if (!value) _viewGesture.value = 0

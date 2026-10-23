@@ -33,6 +33,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.dp
 import com.insula.gramtools.core.model.Project
@@ -50,7 +52,9 @@ import com.insula.gramtools.core.ui.R as UiR
 /** Slides drawn for the preview, at most this wide (pixels). */
 private const val PREVIEW_PX = 1080f
 
-private class Preview(val project: Project, val slides: List<Bitmap?>)
+private class Preview(val project: Project, val slides: List<Bitmap?>, val renderer: DocumentRenderer) {
+    val animated: Boolean get() = project.timeline.durationMs > 0L
+}
 
 /**
  * Swipe preview: the carousel as Instagram shows it, one slide at a time with page dots, drawn
@@ -73,7 +77,7 @@ fun CarouselPreviewScreen(
                 images = SyncImageSource(storage.assetsDir(projectId))
                 showPlaceholders = false
             }
-            Preview(project, project.slides.indices.map { i -> runCatching { draw(renderer, project, i) }.getOrNull() })
+            Preview(project, project.slides.indices.map { i -> runCatching { draw(renderer, project, i) }.getOrNull() }, renderer)
         }
     }
     var tab by rememberSaveable { mutableIntStateOf(0) }
@@ -113,8 +117,31 @@ private fun draw(renderer: DocumentRenderer, project: Project, index: Int): Bitm
 private fun SwipeView(p: Preview, aspect: Float) {
     val pager = rememberPagerState { p.slides.size }
     Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
+        // Animated designs play live, from the start each time a slide comes into view, looping.
+        val time = remember { androidx.compose.runtime.mutableLongStateOf(0L) }
+        var paused by remember { androidx.compose.runtime.mutableStateOf(false) }
+        if (p.animated) {
+            androidx.compose.runtime.LaunchedEffect(pager.currentPage, paused) {
+                if (paused) return@LaunchedEffect
+                var last = androidx.compose.runtime.withFrameNanos { it }
+                while (true) {
+                    androidx.compose.runtime.withFrameNanos { now ->
+                        time.longValue = (time.longValue + (now - last) / 1_000_000L) % (p.project.timeline.durationMs + 1)
+                        last = now - (now - last) % 1_000_000L
+                    }
+                }
+            }
+            androidx.compose.runtime.LaunchedEffect(pager.currentPage) { time.longValue = 0L }
+        }
         HorizontalPager(state = pager, modifier = Modifier.fillMaxWidth().aspectRatio(aspect)) { i ->
-            SlideImage(p.slides.getOrNull(i), "Slide ${i + 1}", Modifier.fillMaxSize())
+            if (p.animated && i == pager.currentPage) LiveSlide(p, i, time, Modifier.fillMaxSize())
+            else SlideImage(p.slides.getOrNull(i), "Slide ${i + 1}", Modifier.fillMaxSize())
+        }
+        if (p.animated) {
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 4.dp)) {
+                GtIconButton(if (paused) UiR.drawable.gt_play_arrow else UiR.drawable.gt_pause, if (paused) "Play" else "Pause", { paused = !paused })
+                GtIconButton(UiR.drawable.gt_replay, "Play from the start", { time.longValue = 0L; paused = false })
+            }
         }
         Spacer(Modifier.height(12.dp))
         // Page dots, as on Instagram.
@@ -149,6 +176,22 @@ private fun GridView(p: Preview, aspect: Float) {
     Text("Full first slide (${if (aspect > 0.75f) "sides" else "top and bottom"} trimmed in the grid)", style = MaterialTheme.typography.labelMedium)
     Box(Modifier.padding(top = 6.dp).fillMaxWidth(0.6f).aspectRatio(aspect)) {
         SlideImage(p.slides.firstOrNull(), "First slide", Modifier.fillMaxSize())
+    }
+}
+
+/** One slide drawn live at [time] (animation playing). */
+@Composable
+private fun LiveSlide(p: Preview, index: Int, time: androidx.compose.runtime.State<Long>, modifier: Modifier) {
+    androidx.compose.foundation.Canvas(modifier) {
+        val r = p.project.slideRect(index)
+        val k = size.width / r.width
+        drawIntoCanvas { c ->
+            val n = c.nativeCanvas
+            val count = n.save()
+            n.scale(k, k)
+            p.renderer.render(n, p.project, r, timeMs = time.value, pixelScale = k, interactive = true, animate = true)
+            n.restoreToCount(count)
+        }
     }
 }
 

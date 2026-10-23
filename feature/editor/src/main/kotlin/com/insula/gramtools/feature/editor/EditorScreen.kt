@@ -304,6 +304,20 @@ private fun ReadyContent(
     if ((panel == Panel.TEXT_BOX_BORDER || panel == Panel.TEXT_BOX_SHADOW) && !selectedHasBox) panel = Panel.NONE
     fun toggle(p: Panel) = { on: Boolean -> panel = if (on) p else Panel.NONE }
 
+    val playing by vm.playing.collectAsStateWithLifecycle()
+    val animated by remember { derivedStateOf { projectState.value.timeline.durationMs > 0L } }
+    // Playback clock: moves the playhead on by each display frame's time while playing.
+    LaunchedEffect(playing) {
+        if (!playing) return@LaunchedEffect
+        var last = androidx.compose.runtime.withFrameNanos { it }
+        while (true) {
+            androidx.compose.runtime.withFrameNanos { now ->
+                vm.advance((now - last) / 1_000_000L)
+                last = now - (now - last) % 1_000_000L
+            }
+        }
+    }
+
     Scaffold(
         topBar = {
             EditorTopBar(
@@ -314,7 +328,9 @@ private fun ReadyContent(
                     if (templates != null) GtIconButton(UiR.drawable.gt_bookmark_add, "Save as template", { vm.endModes(); savingTemplate = true })
                     if (kit != null) GtIconButton(UiR.drawable.gt_palette, "Apply brand", { vm.endModes(); confirmBrand = true })
                     // Swipe preview: saved first, so it shows the latest edits.
-                    if (onPreview != null && slideCount > 1) GtIconButton(UiR.drawable.gt_visibility, "Preview", { vm.endModes(); vm.flushThen(onPreview) })
+                    // Play the design's animation on the canvas (any touch stops it).
+                    if (animated) GtIconButton(if (playing) UiR.drawable.gt_pause else UiR.drawable.gt_play_arrow, if (playing) "Pause" else "Play", vm::togglePlay)
+                    if (onPreview != null && (slideCount > 1 || animated)) GtIconButton(UiR.drawable.gt_visibility, "Preview", { vm.pause(); vm.endModes(); vm.flushThen(onPreview) })
                     GtIconButton(UiR.drawable.gt_layers, "Layers", { vm.endModes(); showLayers = true })
                     GtIconButton(UiR.drawable.gt_undo, "Undo", vm::undo, enabled = canUndo || cropTarget != null)
                     GtIconButton(UiR.drawable.gt_redo, "Redo", vm::redo, enabled = canRedo)
@@ -1246,6 +1262,8 @@ private fun EditorCanvas(
     val dropTargetState = vm.cellDropTarget.collectAsStateWithLifecycle()
     val interactingState = vm.interacting.collectAsStateWithLifecycle()
     val viewGestureState = vm.viewGesture.collectAsStateWithLifecycle()
+    val playingState = vm.playing.collectAsStateWithLifecycle()
+    val playheadState = vm.playhead.collectAsStateWithLifecycle()
     val margin = with(density) { 24.dp.toPx() }
     val artboardEdge = MaterialTheme.colorScheme.outlineVariant
     val slideLine = MaterialTheme.colorScheme.secondary
@@ -1323,7 +1341,14 @@ private fun EditorCanvas(
                 val count = native.save()
                 native.translate(v.panX + region.left * v.zoom, v.panY + region.top * v.zoom)
                 native.scale(v.zoom, v.zoom)
-                PerfProbe.time("Render") { renderer.render(native, project, region, pixelScale = v.zoom, interactive = interactingState.value) }
+                // Playing: layers animate at the playhead. Editing: everything at rest (keyframes at the playhead).
+                val playing = playingState.value
+                PerfProbe.time("Render") {
+                    renderer.render(
+                        native, project, region, timeMs = playheadState.value, pixelScale = v.zoom,
+                        interactive = interactingState.value || playing, animate = playing,
+                    )
+                }
                 native.restoreToCount(count)
             }
         }
