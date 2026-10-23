@@ -17,7 +17,11 @@ class PlaceholderTest {
 
     @Test
     fun fillingAPhotoSpotKeepsItsLookAndPlace() {
-        val spot = ImageEdits.photoSpot(Vec2(500f, 500f), 400f, id = "s").copy(mask = MaskShape.ELLIPSE)
+        val spot = ImageEdits.photoSpot(Vec2(500f, 500f), 400f, id = "s").copy(
+            mask = MaskShape.ELLIPSE,
+            border = com.insula.gramtools.core.model.Border(12f, com.insula.gramtools.core.model.Color.White),
+            shadow = com.insula.gramtools.core.model.Shadow(com.insula.gramtools.core.model.Color.Black, blur = 30f),
+        )
         assertTrue(spot.placeholder)
         val asset = Asset("a", AssetType.IMAGE, "a.jpg", "a", 1200, 800)
         val filled = ImageEdits.replace("s", asset).apply(project(listOf(spot))).findNode("s") as ImageNode
@@ -25,6 +29,9 @@ class PlaceholderTest {
         assertEquals("a", filled.assetId)
         assertEquals(MaskShape.ELLIPSE, filled.mask) // mask kept
         assertEquals(spot.transform, filled.transform) // same place and size
+        assertEquals(spot.size, filled.size)
+        assertEquals(spot.border, filled.border) // border kept
+        assertEquals(spot.shadow, filled.shadow) // shadow kept
     }
 
     @Test

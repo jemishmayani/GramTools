@@ -51,6 +51,21 @@ class TemplatesTest {
     }
 
     @Test
+    fun importedFontsAreNeverCopiedIntoATemplate() {
+        val templates = Templates(tmp.root)
+        val (design, assets) = designWithPhoto()
+        File(assets, "MyFont.ttf").writeBytes(byteArrayOf(0, 1, 0, 0)) // an imported font lying around
+        val text = com.insula.gramtools.core.model.TextNode(
+            id = "t", size = Size(100f, 40f), transform = Transform(position = Animatable(Vec2(50f, 20f))), text = "Hi",
+            style = com.insula.gramtools.core.model.TypeStyle(font = com.insula.gramtools.core.model.FontRef(source = com.insula.gramtools.core.model.FontSource.IMPORTED, family = "MyFont")),
+        )
+        val info = templates.save(design.copy(layers = design.layers + text), "Fonts", "Other", assets, now = 1L)
+        val files = File(tmp.root, "templates/${info.id}").walkTopDown().filter { it.isFile }.map { it.name }.toSet()
+        assertTrue(files.none { it.endsWith(".ttf") || it.endsWith(".otf") }, "no font files in $files")
+        assertEquals(setOf("info.json", "design.json", "a.jpg"), files)
+    }
+
+    @Test
     fun renameAndDelete() {
         val templates = Templates(tmp.root)
         val (design, assets) = designWithPhoto()

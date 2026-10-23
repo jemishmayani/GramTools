@@ -129,6 +129,9 @@ class DocumentRenderer {
         override fun sizeOf(key: String, value: Blur.Blurred) = value.bitmap.byteCount / 1024
     }
     private val strokePath = Path()
+    private val shapeBox = RectF()
+    private val srcF = RectF()
+    private val shaderMatrix = android.graphics.Matrix()
 
     /**
      * Whether template placeholders look like placeholders (empty photo spots show a photo symbol,
@@ -563,8 +566,10 @@ class DocumentRenderer {
         val h = node.size.height
         node.shadow?.let { drawShadow(canvas, it, node.mask, w, h, node.cornerRadius, opacity, scale, node.maskSides, node.maskInner, node.maskSquare, slot = node.id) }
         val count = canvas.save()
-        if (node.mask == MaskShape.RECT && node.cornerRadius <= 0f && !node.maskSquare) {
-            // Plain rectangle: a rectangle clip is almost free on the GPU; a shape clip is not.
+        // Rectangles (rounded or not) and ovals are painted as that shape filled with the photo, so
+        // only a rectangle clip is needed (almost free on the GPU); other shapes need a shape clip.
+        val simple = simpleShape(node.mask, w, h, node.cornerRadius, node.maskSquare, shapeBox)
+        if (simple != null) {
             canvas.clipRect(0f, 0f, w, h)
         } else {
             canvas.clipPath(maskPath(node.mask, w, h, node.cornerRadius, maskPath, node.maskSides, node.maskInner, node.maskSquare))
@@ -585,7 +590,8 @@ class DocumentRenderer {
             paint.reset()
             paint.color = PLACEHOLDER
             paint.alpha = (opacity * 255).roundToInt()
-            canvas.drawRect(0f, 0f, w, h, paint)
+            paint.isAntiAlias = true
+            if (simple != null) drawSimpleShape(canvas, node.mask, simple, shapeBox, paint) else canvas.drawRect(0f, 0f, w, h, paint)
             if (node.placeholder && asset == null && showPlaceholders) drawPhotoSymbol(canvas, w, h, opacity)
         } else {
             if (node.flipX || node.flipY) canvas.scale(if (node.flipX) -1f else 1f, if (node.flipY) -1f else 1f, w / 2f, h / 2f)
@@ -610,10 +616,31 @@ class DocumentRenderer {
             paint.isAntiAlias = true
             paint.alpha = (opacity * 255).roundToInt()
             paint.colorFilter = filterFor(node.adjust)
-            canvas.drawBitmap(drawn, src, bounds, paint)
+            val plainRect = simple == 0f && node.mask == MaskShape.RECT && !(node.maskSquare && w != h)
+            if (simple == null || plainRect) {
+                canvas.drawBitmap(drawn, src, bounds, paint)
+            } else {
+                // The photo as the shape's paint: crop area mapped onto the frame.
+                val shader = android.graphics.BitmapShader(drawn, android.graphics.Shader.TileMode.CLAMP, android.graphics.Shader.TileMode.CLAMP)
+                srcF.set(src)
+                shaderMatrix.setRectToRect(srcF, bounds, android.graphics.Matrix.ScaleToFit.FILL)
+                shader.setLocalMatrix(shaderMatrix)
+                paint.shader = shader
+                drawSimpleShape(canvas, node.mask, simple, shapeBox, paint)
+                paint.shader = null
+            }
         }
         canvas.restoreToCount(count)
         node.border?.let { drawBorder(canvas, it, node.mask, w, h, node.cornerRadius, opacity, node.maskSides, node.maskInner, node.maskSquare) }
+    }
+
+    /** Fills an oval, or a rectangle with corner radius [r], over [box]. */
+    private fun drawSimpleShape(canvas: Canvas, mask: MaskShape, r: Float, box: RectF, p: Paint) {
+        when {
+            mask == MaskShape.ELLIPSE -> canvas.drawOval(box, p)
+            r > 0f -> canvas.drawRoundRect(box, r, r, p)
+            else -> canvas.drawRect(box, p)
+        }
     }
 
     /** [bitmap] blurred by [radius] (its own pixels), cached; or the bitmap itself when no blur. */
@@ -634,6 +661,28 @@ class DocumentRenderer {
         sides: Int = 5, inner: Float = 0.45f, square: Boolean = false,
     ) {
         if (border.width <= 0f) return
+        // Rectangles and circles: an inside or outside border is the same as a centered stroke on
+        // the outline moved in or out by half the width, with no clip (clips are slow on the GPU).
+        val r = simpleShape(mask, w, h, corner, square, shapeBox)
+        val half = border.width / 2f
+        val circle = mask == MaskShape.ELLIPSE && kotlin.math.abs(shapeBox.width() - shapeBox.height()) < 0.5f
+        if (r != null && (mask == MaskShape.RECT || circle) && border.position != BorderPosition.CENTER &&
+            (border.position == BorderPosition.OUTSIDE ||
+                (border.width < minOf(shapeBox.width(), shapeBox.height()) / 2f && (r == 0f || r >= half)))
+        ) {
+            if (!configurePaint(border.paint, RectF(0f, 0f, w, h), opacity)) return
+            val d = if (border.position == BorderPosition.INSIDE) half else -half
+            shapeBox.inset(d, d)
+            paint.style = Paint.Style.STROKE
+            paint.strokeWidth = border.width
+            if (circle) {
+                canvas.drawOval(shapeBox, paint)
+            } else {
+                val radius = if (r > 0f) maxOf(0f, r - d) else 0f
+                if (radius > 0f) canvas.drawRoundRect(shapeBox, radius, radius, paint) else canvas.drawRect(shapeBox, paint)
+            }
+            return
+        }
         val path = maskPath(mask, w, h, corner, strokePath, sides, inner, square)
         val count = canvas.save()
         when (border.position) {
@@ -1013,6 +1062,21 @@ class DocumentRenderer {
         const val EFFECT_CACHE_KB = 24 * 1024
         /** Longest side of a shadow silhouette, in pixels. */
         const val MAX_SHADOW_PX = 512f
+
+        /**
+         * For a rectangle (any corners) or oval [mask]: puts the shape's box in [box] and returns the
+         * corner radius (0 for an oval or a square-cornered rectangle); null for other shapes.
+         */
+        fun simpleShape(mask: MaskShape, w: Float, h: Float, corner: Float, square: Boolean, box: RectF): Float? {
+            if (mask != MaskShape.RECT && mask != MaskShape.ELLIPSE) return null
+            if (square && w != h) {
+                val side = minOf(w, h)
+                box.set((w - side) / 2f, (h - side) / 2f, (w + side) / 2f, (h + side) / 2f)
+            } else {
+                box.set(0f, 0f, w, h)
+            }
+            return if (mask == MaskShape.RECT) minOf(corner.coerceAtLeast(0f), minOf(box.width(), box.height()) / 2f) else 0f
+        }
 
         /** Rounds a resolution factor up to a power of two, so effects are rebuilt only at 2× zoom steps. */
         fun quantize(px: Float): Float {

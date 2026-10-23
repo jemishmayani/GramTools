@@ -39,6 +39,7 @@ jobs:
             echo "Unexpected permission found" | tee -a build.log; exit 1
           fi
           echo "Permission check passed" | tee -a build.log
+          echo "APK size (release): $(stat -c %s app/build/outputs/apk/release/app-release.apk) bytes" | tee -a build.log
 
       # Only the release APK is kept, for 14 days: older builds piling up filled the free artifact
       # storage, which made every build fail at this step.
