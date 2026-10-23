@@ -65,7 +65,7 @@ class BuiltInTemplatesTest {
                     }
                     is ShapeNode -> assertTagged(n.fill, t.id)
                     is ImageNode -> assertTrue(n.placeholder && n.assetId.isEmpty(), "${t.id}: photos are spots")
-                    is GroupNode -> Unit
+                    is GroupNode, is com.insula.gramtools.core.model.CollageNode -> Unit
                 }
             }
         }
