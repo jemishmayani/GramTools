@@ -179,6 +179,11 @@ private fun ReadyContent(
     // State and read where they're drawn, so a drag redraws the canvas without rebuilding the screen.
     SideEffect { PerfProbe.count("Editor screen rebuild") }
     val projectState = store.project.collectAsStateWithLifecycle()
+    val gestureState = vm.interacting.collectAsStateWithLifecycle()
+    val panelProject = remember {
+        var held: Project? = null
+        derivedStateOf { held.takeIf { gestureState.value } ?: projectState.value.also { held = it } }
+    }
     val rawSelectionState = store.selection.collectAsStateWithLifecycle()
     val viewportState = vm.viewport.collectAsStateWithLifecycle()
     val title by remember { derivedStateOf { projectState.value.name } }
@@ -319,12 +324,14 @@ private fun ReadyContent(
         bottomBar = {
             // Lift the panels and toolbar above the keyboard (the app draws edge to edge).
             Column(Modifier.imePadding()) {
+              // Panels and the toolbar show the design as it was when a canvas drag began and catch up
+              // when the finger lifts, so nothing here is worked out again on every frame of a drag.
               val designColors by vm.suggestions.collectAsStateWithLifecycle()
               // Smart suggestions first: fitted to the open tool (text, box, outline, shadow, fill,
               // background) and to what the selection sits on, from the colors of its slide.
               val purpose = colorPurposeFor(panel)
               val smart by remember(panel, ids) {
-                  derivedStateOf { if (panel == Panel.NONE) emptyList() else vm.smartColors(projectState.value, ids, purpose) }
+                  derivedStateOf { if (panel == Panel.NONE) emptyList() else vm.smartColors(panelProject.value, ids, purpose) }
               }
               val suggestions = remember(smart, designColors) { (smart + designColors).distinct() }
               CompositionLocalProvider(
@@ -337,7 +344,7 @@ private fun ReadyContent(
                 PanelHost {
                     val editingId = vm.editingText.collectAsStateWithLifecycle().value
                     if (editingId != null) {
-                        TextEditPanel(projectState.value, editingId, vm::typeText, vm::finishTextEdit)
+                        TextEditPanel(panelProject.value, editingId, vm::typeText, vm::finishTextEdit)
                     } else AnimatedContent(
                         targetState = panel,
                         // Opening a tool slides its panel up; switching tools crossfades; height changes glide.
@@ -347,7 +354,7 @@ private fun ReadyContent(
                         },
                         label = "panel",
                     ) { target -> when (target) {
-                        Panel.TEXT_FONT -> projectState.value.findNode(ids.first()).let { n ->
+                        Panel.TEXT_FONT -> panelProject.value.findNode(ids.first()).let { n ->
                             if (n is com.insula.gramtools.core.model.TextNode) FontBrowserPanel(
                                 fonts = fonts, imported = importedFonts, settings = settings, current = n.style.font, sample = n.text,
                                 brandFonts = kit?.let {
@@ -360,32 +367,33 @@ private fun ReadyContent(
                                 onMessage = { msg -> scope.launch { snackbar.showSnackbar(msg) } },
                             )
                         }
-                        Panel.TEXT_STYLES -> TextStylesPanel(
-                            projectState.value, ids, store, vm.measure, fonts, { vm.typefaces?.typeface(it) }, settings,
+                        Panel.TEXT_STYLES -> {
+                          val p = panelProject.value
+                          val styleContext = remember(p.layers, p.background, p.slides, ids) { ids.firstOrNull()?.let { vm.styleContext(p, it) } }
+                          TextStylesPanel(
+                            panelProject.value, ids, store, vm.measure, fonts, { vm.typefaces?.typeface(it) }, settings,
                             brandStyles = kit?.let { brandTextStyles(it) }.orEmpty(),
                             fit = { style ->
                                 // Styles fit where they land: readable on what's behind, boxes that stand out.
-                                ids.firstOrNull()?.let { id ->
-                                    val (behind, theme) = vm.styleContext(projectState.value, id)
-                                    com.insula.gramtools.core.editing.StyleFit.fit(style, behind, theme)
-                                } ?: style
+                                styleContext?.let { (behind, theme) -> com.insula.gramtools.core.editing.StyleFit.fit(style, behind, theme) } ?: style
                             },
-                            backdrop = ids.firstOrNull()?.let { vm.styleContext(projectState.value, it).first.argb },
+                            backdrop = styleContext?.first?.argb,
                             onEditTextColor = { panel = Panel.TEXT_COLOR },
                             onEditBox = { panel = Panel.TEXT_BACKGROUND },
                             onEditOutline = { panel = Panel.TEXT_OUTLINE },
                             onEditFont = { panel = Panel.TEXT_FONT },
                         )
-                        Panel.TEXT_MARKER -> if (ids.size == 1) HighlightPanel(projectState.value, ids.single(), store)
-                        Panel.TEXT_FORMAT -> if (ids.size == 1) FormatPanel(projectState.value, ids.single(), store)
-                        Panel.TEXT_SIZE -> TextSizePanel(projectState.value, ids, store, vm.measure)
-                        Panel.TEXT_COLOR -> TextColorPanel(projectState.value, ids, store, vm.measure)
-                        Panel.TEXT_ALIGN -> TextAlignPanel(projectState.value, ids, store, vm.measure)
-                        Panel.TEXT_SPACING -> TextSpacingPanel(projectState.value, ids, store, vm.measure)
-                        Panel.TEXT_OUTLINE -> TextOutlinePanel(projectState.value, ids, store, vm.measure)
-                        Panel.TEXT_SHADOW -> TextShadowPanel(projectState.value, ids, store, vm.measure)
-                        Panel.TEXT_BACKGROUND -> TextBackgroundPanel(projectState.value, ids, store, vm.measure)
-                        Panel.TEXT_CURVE -> TextCurvePanel(projectState.value, ids, store, vm.measure)
+                        }
+                        Panel.TEXT_MARKER -> if (ids.size == 1) HighlightPanel(panelProject.value, ids.single(), store)
+                        Panel.TEXT_FORMAT -> if (ids.size == 1) FormatPanel(panelProject.value, ids.single(), store)
+                        Panel.TEXT_SIZE -> TextSizePanel(panelProject.value, ids, store, vm.measure)
+                        Panel.TEXT_COLOR -> TextColorPanel(panelProject.value, ids, store, vm.measure)
+                        Panel.TEXT_ALIGN -> TextAlignPanel(panelProject.value, ids, store, vm.measure)
+                        Panel.TEXT_SPACING -> TextSpacingPanel(panelProject.value, ids, store, vm.measure)
+                        Panel.TEXT_OUTLINE -> TextOutlinePanel(panelProject.value, ids, store, vm.measure)
+                        Panel.TEXT_SHADOW -> TextShadowPanel(panelProject.value, ids, store, vm.measure)
+                        Panel.TEXT_BACKGROUND -> TextBackgroundPanel(panelProject.value, ids, store, vm.measure)
+                        Panel.TEXT_CURVE -> TextCurvePanel(panelProject.value, ids, store, vm.measure)
                         Panel.ADD -> AddPanel(
                             onAdd = { vm.addShape(it); panel = Panel.NONE },
                             onGallery = { panel = Panel.NONE; pickPhotos.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
@@ -400,22 +408,22 @@ private fun ReadyContent(
                             onPhotoSpot = { panel = Panel.NONE; vm.addPhotoSpot() },
                             onCollage = { panel = Panel.NONE; vm.requestCollageFill(EditorViewModel.CollagePick.NEW) },
                             onCollageLayout = { panel = Panel.COLLAGE_ADD },
-                            onCollageAcross = if (slideCount > 1 || projectState.value.kind == com.insula.gramtools.core.model.ProjectKind.CAROUSEL) ({
+                            onCollageAcross = if (slideCount > 1 || panelProject.value.kind == com.insula.gramtools.core.model.ProjectKind.CAROUSEL) ({
                                 panel = Panel.NONE
                                 vm.requestCollageFill(EditorViewModel.CollagePick.ACROSS_SLIDES)
                             }) else null,
                                 onText = { panel = Panel.NONE; vm.addText() },
                         )
-                        Panel.BACKGROUND -> BackgroundPanel(projectState.value, store, slide = backgroundSlide, onTarget = { backgroundSlide = it }) {
+                        Panel.BACKGROUND -> BackgroundPanel(panelProject.value, store, slide = backgroundSlide, onTarget = { backgroundSlide = it }) {
                             pickBackground.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
                         }
                         Panel.GUIDES -> GuidesPanel(guides, snapping, vm::setGuides, vm::setSnapping)
-                        Panel.FILL -> FillPanel(projectState.value, ids, store)
-                        Panel.CORNER -> CornerPanel(projectState.value, ids, store)
-                        Panel.ARROW -> ArrowPanel(projectState.value, ids, store, vm)
+                        Panel.FILL -> FillPanel(panelProject.value, ids, store)
+                        Panel.CORNER -> CornerPanel(panelProject.value, ids, store)
+                        Panel.ARROW -> ArrowPanel(panelProject.value, ids, store, vm)
                         Panel.COLLAGE_ADD -> CollageLayoutPanel(null) { layout -> panel = Panel.NONE; vm.addCollage(layout) }
                         Panel.COLLAGE_LAYOUT -> {
-                            val p = projectState.value
+                            val p = panelProject.value
                             val collage = vm.selectedCollage()?.let { p.findNode(it) } as? com.insula.gramtools.core.model.CollageNode
                             // Layouts ranked for the photos in this collage (seamless ones too when it spans slides).
                             val suggested = remember(collage?.cells, collage?.size, p.assets) {
@@ -430,41 +438,41 @@ private fun ReadyContent(
                             CollageLayoutPanel(collage?.layout, suggested) { vm.setCollageLayout(it) }
                         }
                         Panel.COLLAGE_SPACING -> vm.selectedCollage()?.let { id ->
-                            val p = projectState.value
+                            val p = panelProject.value
                             val theme = remember(p.layers, p.background, id) { vm.slideTheme(p, com.insula.gramtools.core.editing.SlideEdits.slideOf(p, id)) }
                             CollageStylePanel(p, id, store, theme)
                         }
                         Panel.LOOKS -> LooksPanel(
-                            projectState.value, ids, store, savedLooks,
-                            theme = ids.firstOrNull()?.let { id -> remember(projectState.value.layers, id) { vm.slideTheme(projectState.value, com.insula.gramtools.core.editing.SlideEdits.slideOf(projectState.value, id)) } }.orEmpty(),
+                            panelProject.value, ids, store, savedLooks,
+                            theme = ids.firstOrNull()?.let { id -> remember(panelProject.value.layers, id) { vm.slideTheme(panelProject.value, com.insula.gramtools.core.editing.SlideEdits.slideOf(panelProject.value, id)) } }.orEmpty(),
                             onSave = { look -> scope.launch { settings.saveLook(look); snackbar.showSnackbar("Saved \u201c${look.name}\u201d") } },
                             onDelete = { id -> scope.launch { settings.deleteLook(id) } },
                         )
-                        Panel.OPACITY -> OpacityPanel(projectState.value, ids, store)
+                        Panel.OPACITY -> OpacityPanel(panelProject.value, ids, store)
                         Panel.ARRANGE -> ArrangePanel(vm::arrangeSelection)
                         Panel.ALIGN -> AlignPanel(ids.size, vm::alignSelection, vm::distributeSelection)
-                        Panel.FRAME -> if (ids.size == 1) FramePanel(projectState.value, ids.single(), store)
-                        Panel.PHOTO_BACKGROUND -> PhotoBackgroundPanel(projectState.value, ids, store, vm::setPhotoBackground)
-                        Panel.SIZE -> if (ids.size == 1) SizePanel(projectState.value, ids.single(), store, vm.measure)
-                        Panel.ROTATE -> if (ids.size == 1) RotatePanel(projectState.value, ids.single(), store)
-                        Panel.MASK -> MaskPanel(projectState.value, ids, store)
+                        Panel.FRAME -> if (ids.size == 1) FramePanel(panelProject.value, ids.single(), store)
+                        Panel.PHOTO_BACKGROUND -> PhotoBackgroundPanel(panelProject.value, ids, store, vm::setPhotoBackground)
+                        Panel.SIZE -> if (ids.size == 1) SizePanel(panelProject.value, ids.single(), store, vm.measure)
+                        Panel.ROTATE -> if (ids.size == 1) RotatePanel(panelProject.value, ids.single(), store)
+                        Panel.MASK -> MaskPanel(panelProject.value, ids, store)
                         Panel.FLIP -> FlipPanel(ids, store)
-                        Panel.BLUR -> BlurPanel(projectState.value, ids, store)
-                        Panel.ADJUST -> AdjustPanel(projectState.value, ids, store)
-                        Panel.BORDER -> BorderPanel(projectState.value, ids, store)
-                        Panel.SHADOW -> ShadowPanel(projectState.value, ids, store)
-                        Panel.TEXT_BOX_BORDER -> BorderPanel(projectState.value, ids, store, box = true)
-                        Panel.TEXT_BOX_SHADOW -> ShadowPanel(projectState.value, ids, store, box = true)
+                        Panel.BLUR -> BlurPanel(panelProject.value, ids, store)
+                        Panel.ADJUST -> AdjustPanel(panelProject.value, ids, store)
+                        Panel.BORDER -> BorderPanel(panelProject.value, ids, store)
+                        Panel.SHADOW -> ShadowPanel(panelProject.value, ids, store)
+                        Panel.TEXT_BOX_BORDER -> BorderPanel(panelProject.value, ids, store, box = true)
+                        Panel.TEXT_BOX_SHADOW -> ShadowPanel(panelProject.value, ids, store, box = true)
                         Panel.NONE -> Unit
                     } }
                 }
                 // The photo being cropped no longer exists (e.g. removed from Layers): leave crop mode.
                 cropTarget?.let { id ->
-                    if (projectState.value.findNode(id) == null) LaunchedEffect(id) { vm.finishCrop(false) }
+                    if (panelProject.value.findNode(id) == null) LaunchedEffect(id) { vm.finishCrop(false) }
                 }
                 if (cropTarget != null) {
                     CropPanel(
-                        node = projectState.value.findNode(cropTarget!!) as? com.insula.gramtools.core.model.ImageNode,
+                        node = panelProject.value.findNode(cropTarget!!) as? com.insula.gramtools.core.model.ImageNode,
                         onTrim = vm::cropTrim,
                         onAspect = vm::cropAspect,
                         onCancel = { vm.finishCrop(false) },
@@ -1272,11 +1280,13 @@ private fun EditorCanvas(
         }
     }
 
-    // While objects are dragged, the design is drawn as three stacked layers: what's below the
-    // moving objects, the moving objects, and what's above. The still layers don't change during the
-    // drag, so the graphics chip keeps each as one picture and redraws only the moving objects.
+    // While something is selected, the design is drawn as three stacked layers: what's below the
+    // selection, the selection, and what's above. The still layers don't change while the selection
+    // is dragged or restyled, so the graphics chip keeps each as one picture and redraws only the
+    // selection. The split is ready before a drag starts, so the first frame of a drag doesn't
+    // redraw the whole design two more times (that frame used to be slow).
     val split by remember(selection) {
-        derivedStateOf { if (interactingState.value && selection.isNotEmpty()) LayerSplit.of(projectState.value, selection) else null }
+        derivedStateOf { if (selection.isNotEmpty()) LayerSplit.of(projectState.value, selection) else null }
     }
     val belowState = remember(selection) { derivedStateOf { split?.below(projectState.value) ?: projectState.value } }
     val movingState = remember(selection) { derivedStateOf { split?.moving(projectState.value) } }
@@ -1419,7 +1429,19 @@ private fun FrameMetricsRecorder(performance: PerformanceLog, isGesture: () -> B
             }
         }
         window?.addOnFrameMetricsAvailableListener(listener, android.os.Handler(android.os.Looper.getMainLooper()))
+        // Main-thread work outside drawing that holds up a frame during a canvas gesture ("Waiting"
+        // in the readout): anything over 8 ms is timed under its own name.
+        val looper = android.os.Looper.getMainLooper()
+        var taskStart = 0L
+        looper.setMessageLogging { line ->
+            if (line.startsWith(">")) taskStart = System.nanoTime()
+            else if (taskStart != 0L && PerfProbe.active) {
+                val ns = System.nanoTime() - taskStart
+                if (ns > STALL_NS) StallNames.of(line)?.let { PerfProbe.addTime("Stall $it", ns) }
+            }
+        }
         onDispose {
+            looper.setMessageLogging(null)
             runCatching { window?.removeOnFrameMetricsAvailableListener(listener) }
             if (total > 0) {
                 val (probeCounts, probeNanos) = PerfProbe.drain()
@@ -1431,6 +1453,19 @@ private fun FrameMetricsRecorder(performance: PerformanceLog, isGesture: () -> B
                 )
             }
         }
+    }
+}
+
+private const val STALL_NS = 8_000_000L
+
+/** A short name for the main-thread task in a Looper log line, or null for drawing frames (timed separately). */
+internal object StallNames {
+    fun of(line: String): String? {
+        // "<<<<< Finished to Handler (android.view.Choreographer$FrameHandler) {..} com.example.Task@1a2b"
+        if ("Choreographer" in line) return null
+        val handler = line.substringAfter("(", "").substringBefore(")").substringAfterLast('.')
+        val callback = line.substringAfter("} ", "").substringBefore('@').substringBefore(':').trim().substringAfterLast('.')
+        return listOf(handler, callback).filter { it.isNotEmpty() && it != "null" }.joinToString("/").ifEmpty { null }
     }
 }
 
