@@ -188,8 +188,15 @@ class DocumentRenderer {
         pixelScale: Float = 1f,
         /** True while a finger is moving the view or an object: reuse cached effects instead of computing new ones. */
         interactive: Boolean = false,
+        /**
+         * Play layer animations (v19) at [timeMs]: presets move, wipe and fade layers, and layers
+         * outside their time on screen are left out. False draws every layer at rest (editing).
+         */
+        animate: Boolean = false,
     ) {
         this.project = project
+        this.animate = animate && project.timeline.durationMs > 0
+        this.motionUnit = project.slideSize.width / 1080f
         images?.beginFrame()
         this.pixelScale = if (quality == RenderQuality.EXPORT) maxOf(pixelScale, 1f) else pixelScale
         this.interactive = interactive && quality != RenderQuality.EXPORT
@@ -255,23 +262,61 @@ class DocumentRenderer {
         return p
     }
 
+    private var animate = false
+    private var motionUnit = 1f
+
     private fun drawNode(canvas: Canvas, node: Node, timeMs: Long, parentScale: Float) {
         if (node.hidden) return
-        val opacity = node.opacity.valueAt(timeMs).coerceIn(0f, 1f)
+        // v19 animation on top of the layer's own pose; null = not on screen at this moment.
+        val motion = if (animate && node.animation != null) {
+            com.insula.gramtools.core.model.Motions.stateAt(node.animation, timeMs, project?.timeline?.durationMs ?: 0L, motionUnit) ?: return
+        } else null
+        if (motion != null && motion.blur > 0.5f) {
+            drawBlurred(canvas, node, timeMs, parentScale, motion)
+            return
+        }
+        drawPosed(canvas, node, timeMs, parentScale, motion, 1f)
+    }
+
+    /** Blur-in/out: soft copies around the layer (cheap on the GPU, and only for a moment). */
+    private fun drawBlurred(canvas: Canvas, node: Node, timeMs: Long, parentScale: Float, motion: com.insula.gramtools.core.model.MotionState) {
+        val r = motion.blur * 0.6f
+        val still = motion.copy(blur = 0f)
+        drawPosed(canvas, node, timeMs, parentScale, still, 0.35f)
+        for (i in 0 until BLUR_COPIES) {
+            val a = 2.0 * Math.PI * i / BLUR_COPIES
+            drawPosed(canvas, node, timeMs, parentScale, still.copy(dx = still.dx + (r * kotlin.math.cos(a)).toFloat(), dy = still.dy + (r * kotlin.math.sin(a)).toFloat()), 0.22f)
+        }
+    }
+
+    private fun drawPosed(canvas: Canvas, node: Node, timeMs: Long, parentScale: Float, motion: com.insula.gramtools.core.model.MotionState?, alpha: Float) {
+        val opacity = (node.opacity.valueAt(timeMs) * (motion?.opacity ?: 1f) * alpha).coerceIn(0f, 1f)
         if (opacity <= 0f) return
 
         val t = node.transform
         val position = t.position.valueAt(timeMs)
-        val scale = t.scale.valueAt(timeMs)
-        val rotation = t.rotation.valueAt(timeMs)
+        val scale = t.scale.valueAt(timeMs).let { if (motion == null) it else com.insula.gramtools.core.model.Vec2(it.x * motion.scaleX, it.y * motion.scaleY) }
+        val rotation = t.rotation.valueAt(timeMs) + (motion?.rotation ?: 0f)
         val w = node.size.width
         val h = node.size.height
 
         val count = canvas.save()
-        canvas.translate(position.x, position.y)
+        canvas.translate(position.x + (motion?.dx ?: 0f), position.y + (motion?.dy ?: 0f))
         canvas.rotate(rotation)
         canvas.scale(scale.x, scale.y)
         canvas.translate(-t.pivot.x * w, -t.pivot.y * h)
+        motion?.reveal?.takeIf { it.fraction < 1f }?.let { wipe ->
+            // A wipe shows the part of the layer the edge has passed; room is left for outlines and shadows.
+            val f = wipe.fraction.coerceIn(0f, 1f)
+            val big = maxOf(w, h)
+            when (wipe.direction) {
+                com.insula.gramtools.core.model.MotionDirection.RIGHT -> canvas.clipRect(-big, -big, f * w, h + big)
+                com.insula.gramtools.core.model.MotionDirection.LEFT -> canvas.clipRect(w - f * w, -big, w + big, h + big)
+                com.insula.gramtools.core.model.MotionDirection.DOWN -> canvas.clipRect(-big, -big, w + big, f * h)
+                com.insula.gramtools.core.model.MotionDirection.UP -> canvas.clipRect(-big, h - f * h, w + big, h + big)
+            }
+        }
+        val split = motion?.pieces
 
         // Blend modes: draw the layer into its own buffer, then mix it with what's beneath.
         if (node.blend != com.insula.gramtools.core.model.BlendMode.NORMAL) {
@@ -280,7 +325,10 @@ class DocumentRenderer {
         when (node) {
             is ShapeNode -> drawShape(canvas, node, opacity, parentScale * maxOf(abs(scale.x), abs(scale.y)))
             is ImageNode -> drawImage(canvas, node, opacity, parentScale * maxOf(abs(scale.x), abs(scale.y)))
-            is TextNode -> drawText(canvas, node, opacity, parentScale * maxOf(abs(scale.x), abs(scale.y)))
+            is TextNode -> {
+                if (split != null) drawTextPieces(canvas, node, opacity, parentScale * maxOf(abs(scale.x), abs(scale.y)), split)
+                else drawText(canvas, node, opacity, parentScale * maxOf(abs(scale.x), abs(scale.y)))
+            }
             is GroupNode -> {
                 // A group's opacity applies to its children as one image.
                 if (opacity < 1f) canvas.saveLayerAlpha(null, (opacity * 255).roundToInt())
@@ -417,6 +465,56 @@ class DocumentRenderer {
             drawFormatLines(canvas, node, laid, opacity)
             drawMarks(canvas, node, laid, opacity, onTop = true)
         }
+    }
+
+    /**
+     * Text animated letter by letter, word by word or line by line: each piece is the text drawn
+     * through its own window (the box, outline and shadow come along), with its own move and fade.
+     * Curved text and fixed-size text boxes animate as one piece.
+     */
+    private fun drawTextPieces(canvas: Canvas, node: TextNode, opacity: Float, scale: Float, pieces: com.insula.gramtools.core.model.TextPieces) {
+        val style = node.style
+        val fixed = style.background?.keepSize == true && style.curve == 0f
+        val laid = if (fixed) null else {
+            val typeface = fonts?.typeface(style.font) ?: Typeface.DEFAULT
+            val boldFace = if (node.formats.any { it.bold }) fonts?.typeface(style.font.copy(weight = (style.font.weight + 300).coerceAtMost(900))) else null
+            textLayouts.get(node, typeface, bold = boldFace)
+        }
+        val windows = if (laid == null || laid.curved) emptyList() else TextPieceWindows.of(laid, pieces.split, maxOf(node.size.width, node.size.height) * 2f)
+        if (windows.isEmpty()) {
+            val st = pieces.stateOf(0, 1)
+            drawPiece(canvas, node, opacity, scale, st, node.size.width / 2f, node.size.height / 2f, null, RectF(0f, 0f, node.size.width, node.size.height))
+            return
+        }
+        windows.forEachIndexed { k, win -> drawPiece(canvas, node, opacity, scale, pieces.stateOf(k, windows.size), win.glyphs.centerX(), win.glyphs.centerY(), win.clip, win.glyphs) }
+    }
+
+    private fun drawPiece(canvas: Canvas, node: TextNode, opacity: Float, scale: Float, st: com.insula.gramtools.core.model.MotionState, cx: Float, cy: Float, clip: RectF?, glyphs: RectF?) {
+        val o = opacity * st.opacity
+        if (o <= 0f) return
+        val count = canvas.save()
+        canvas.translate(st.dx, st.dy)
+        if (st.rotation != 0f || st.scaleX != 1f || st.scaleY != 1f) {
+            canvas.translate(cx, cy)
+            canvas.rotate(st.rotation)
+            canvas.scale(st.scaleX, st.scaleY)
+            canvas.translate(-cx, -cy)
+        }
+        st.reveal?.takeIf { it.fraction < 1f && glyphs != null }?.let { wipe ->
+            // A wipe runs across this piece's own letters.
+            val g = glyphs!!
+            val f = wipe.fraction.coerceIn(0f, 1f)
+            val far = 1e6f
+            when (wipe.direction) {
+                com.insula.gramtools.core.model.MotionDirection.RIGHT -> canvas.clipRect(-far, -far, g.left + g.width() * f, far)
+                com.insula.gramtools.core.model.MotionDirection.LEFT -> canvas.clipRect(g.right - g.width() * f, -far, far, far)
+                com.insula.gramtools.core.model.MotionDirection.DOWN -> canvas.clipRect(-far, -far, far, g.top + g.height() * f)
+                com.insula.gramtools.core.model.MotionDirection.UP -> canvas.clipRect(-far, g.bottom - g.height() * f, far, far)
+            }
+        }
+        clip?.let { canvas.clipRect(it) }
+        drawText(canvas, node, o, scale)
+        canvas.restoreToCount(count)
     }
 
     /** Highlights on parts of the text: a band behind (or over) exactly those characters on each line. */
@@ -1081,6 +1179,7 @@ class DocumentRenderer {
         const val PLACEHOLDER_SYMBOL = 0xFF9A9AA5.toInt()
         /** How strongly sample (placeholder) text shows. */
         const val PLACEHOLDER_TEXT_ALPHA = 0.45f
+        const val BLUR_COPIES = 6
         const val EFFECT_CACHE_KB = 24 * 1024
         /** Longest side of a shadow silhouette, in pixels. */
         const val MAX_SHADOW_PX = 512f
