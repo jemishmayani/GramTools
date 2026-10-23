@@ -83,12 +83,12 @@ object BuiltInTemplates {
             listOf("Post at the same time every day", "Reply to every comment in the first hour", "Save your best hooks in a swipe file").forEachIndexed { i, tip ->
                 val top = 430f + i * 290f
                 rect(0, 90f, top, 120f, 120f, solid(SECONDARY), ellipse = true)
-                text(0, 90f, top + 26f, 120f, "${i + 1}", 56f, color = TEXT, sample = false)
+                text(0, 90f, top + 26f, 120f, "${i + 1}", 56f, color = BACKGROUND, sample = false)
                 text(0, 250f, top + 18f, 740f, tip, 44f, heading = false, align = TextAlign.START, lineHeight = 1.25f)
             }
         },
         post("product", "Product spotlight", "Product", TemplatePalette.Pastel, TemplateFonts.Clean) {
-            background = gradient(BACKGROUND, SECONDARY, 160f)
+            background = gradient(BACKGROUND, ACCENT, 160f)
             rect(0, 190f, 120f, 700f, 700f, solid(PRIMARY, 60), ellipse = true)
             photo(0, 290f, 200f, 500f, 540f, corner = 40f, shadow = softShadow())
             text(0, 90f, 820f, 900f, "Meet the new classic", 70f)
@@ -97,7 +97,7 @@ object BuiltInTemplates {
         post("event", "Event invite", "Event", TemplatePalette.Berry, TemplateFonts.Fashion, tall = true) {
             background = gradient(SECONDARY, PRIMARY, 90f)
             rect(0, 70f, 70f, 940f, 1210f, solid(BACKGROUND, 0), border = outline(ACCENT, 4f))
-            text(0, 140f, 200f, 800f, "YOU'RE INVITED", 40f, heading = false, color = ACCENT, letterSpacing = 0.35f)
+            text(0, 140f, 200f, 800f, "YOU'RE INVITED", 40f, heading = false, color = BACKGROUND, letterSpacing = 0.35f)
             text(0, 120f, 330f, 840f, "Summer Launch Party", 120f, color = BACKGROUND, lineHeight = 1.0f)
             rect(0, 490f, 740f, 100f, 4f, solid(ACCENT))
             text(0, 140f, 800f, 800f, "Saturday, 14 June · 7 PM", 48f, heading = false, color = BACKGROUND)
@@ -116,12 +116,12 @@ object BuiltInTemplates {
             photo(0, 340f, 300f, 400f, 400f, mask = MaskShape.ELLIPSE, border = outline(BACKGROUND, 14f))
             text(0, 90f, 760f, 900f, "Hi, I'm Alex", 84f)
             text(0, 140f, 880f, 800f, "Designer, coffee nerd and weekend hiker. Here's a little about me.", 40f, heading = false, lineHeight = 1.35f)
-            text(0, 340f, 1130f, 400f, "Say hello", 36f, heading = false, color = TEXT, box = SECONDARY)
+            text(0, 340f, 1130f, 400f, "Say hello", 36f, heading = false, color = BACKGROUND, box = SECONDARY)
         },
         post("sale", "Sale", "Product", TemplatePalette.Neon, TemplateFonts.Loud) {
             rect(0, -100f, 160f, 1280f, 240f, solid(PRIMARY), rotation = -8f)
             text(0, 0f, 200f, 1080f, "FLASH SALE", 150f, color = BACKGROUND, rotation = -8f)
-            text(0, 90f, 470f, 900f, "50% OFF", 230f, color = ACCENT)
+            text(0, 90f, 470f, 900f, "50% OFF", 230f, color = PRIMARY)
             text(0, 140f, 780f, 800f, "Everything in store · this weekend only", 40f, heading = false)
             text(0, 340f, 900f, 400f, "Shop the sale", 38f, heading = false, color = BACKGROUND, box = SECONDARY)
         },
@@ -133,7 +133,7 @@ object BuiltInTemplates {
         post("testimonial", "Testimonial", "Quote", TemplatePalette.Ocean, TemplateFonts.Clean, tall = true) {
             rect(0, 80f, 140f, 920f, 1000f, solid(BACKGROUND), corner = 48f, shadow = softShadow())
             background = solid(PRIMARY)
-            text(0, 140f, 220f, 800f, "★★★★★", 64f, heading = false, color = ACCENT, sample = false)
+            text(0, 140f, 220f, 800f, "★★★★★", 64f, heading = false, color = PRIMARY, sample = false)
             text(0, 150f, 360f, 780f, "“The best decision we made this year. Our team saves hours every week.”", 56f, lineHeight = 1.25f)
             photo(0, 470f, 840f, 140f, 140f, mask = MaskShape.ELLIPSE)
             text(0, 190f, 1000f, 700f, "Jamie Rivera, Studio North", 36f, heading = false, color = SECONDARY)
@@ -176,7 +176,7 @@ object BuiltInTemplates {
                 text(s, 100f, 160f, 400f, "0${i + 1}", 200f, color = PRIMARY, align = TextAlign.START, sample = false)
                 text(s, 100f, 470f, 880f, step, 76f, align = TextAlign.START)
                 text(s, 100f, 700f, 880f, "Explain this step in a sentence or two so it's easy to follow.", 42f, heading = false, color = SECONDARY, align = TextAlign.START, lineHeight = 1.35f)
-                pageMarks(s, PRIMARY)
+                pageMarks(s, if (dark) ACCENT else PRIMARY)
             }
         },
         carousel("listicle", "Top 5 list", "Tips", 7, TemplatePalette.Sunset, TemplateFonts.Poster) {
@@ -200,7 +200,7 @@ object BuiltInTemplates {
             rect(0, 90f, 330f, 120f, 10f, solid(ACCENT))
             swipe(0, TEXT)
             for (i in 1..3) {
-                text(i, 90f, 140f, 320f, "MYTH", 40f, heading = false, color = BACKGROUND, box = ACCENT, boxCorner = 10f, letterSpacing = 0.2f)
+                text(i, 90f, 140f, 320f, "MYTH", 40f, heading = false, color = TEXT, box = ACCENT, boxCorner = 10f, letterSpacing = 0.2f)
                 text(i, 90f, 260f, 900f, "You need to post every single day.", 64f, align = TextAlign.START, color = SECONDARY)
                 rect(i, 90f, 640f, 900f, 4f, solid(SECONDARY, 80))
                 text(i, 90f, 720f, 320f, "FACT", 40f, heading = false, color = BACKGROUND, box = TEXT, boxCorner = 10f, letterSpacing = 0.2f)
@@ -209,10 +209,10 @@ object BuiltInTemplates {
             }
             rect(4, 0f, 0f, 1080f, 1350f, solid(TEXT))
             text(4, 90f, 520f, 900f, "Which myth surprised you?", 90f, color = BACKGROUND)
-            text(4, 290f, 860f, 500f, "Tell me below", 40f, heading = false, color = BACKGROUND, box = ACCENT)
+            text(4, 290f, 860f, 500f, "Tell me below", 40f, heading = false, color = TEXT, box = ACCENT)
         },
         carousel("features", "Product features", "Product", 4, TemplatePalette.Pastel, TemplateFonts.Clean) {
-            background = gradient(BACKGROUND, SECONDARY, 120f)
+            background = gradient(BACKGROUND, ACCENT, 120f)
             photo(0, 190f, 160f, 700f, 760f, corner = 48f, shadow = softShadow())
             text(0, 90f, 1000f, 900f, "Why you'll love it", 84f)
             listOf("Lightweight", "Water resistant", "Lasts all day").forEachIndexed { i, f ->
@@ -222,12 +222,12 @@ object BuiltInTemplates {
                 text(s, 160f, 270f, 160f, "${i + 1}", 80f, color = BACKGROUND, sample = false)
                 text(s, 160f, 480f, 760f, f, 80f, align = TextAlign.START)
                 text(s, 160f, 620f, 760f, "One or two lines on what this feature means for your customer.", 42f, heading = false, align = TextAlign.START, lineHeight = 1.35f)
-                pageMarks(s, PRIMARY)
+                pageMarks(s, if (dark) ACCENT else PRIMARY)
             }
         },
         carousel("case-study", "Case study", "Announcement", 5, TemplatePalette.Forest, TemplateFonts.Editorial) {
             rect(0, 0f, 0f, 1080f, 1350f, solid(PRIMARY))
-            text(0, 90f, 200f, 600f, "CASE STUDY", 36f, heading = false, color = SECONDARY, align = TextAlign.START, letterSpacing = 0.3f)
+            text(0, 90f, 200f, 600f, "CASE STUDY", 36f, heading = false, color = BACKGROUND, align = TextAlign.START, letterSpacing = 0.3f)
             text(0, 90f, 330f, 900f, "How a small bakery tripled its reach", 104f, color = BACKGROUND, align = TextAlign.START, lineHeight = 1.05f)
             swipe(0, BACKGROUND)
             listOf("The challenge", "What we did", "The result").forEachIndexed { i, h ->
@@ -236,12 +236,12 @@ object BuiltInTemplates {
                 rect(s, 90f, 280f, 120f, 8f, solid(SECONDARY))
                 text(s, 90f, 360f, 900f, "Describe this part of the story in a short paragraph. Keep it specific and easy to skim on a phone.", 44f, heading = false, align = TextAlign.START, lineHeight = 1.4f)
                 photo(s, 90f, 720f, 900f, 480f, corner = 24f)
-                pageMarks(s, PRIMARY)
+                pageMarks(s, if (dark) ACCENT else PRIMARY)
             }
             rect(4, 0f, 0f, 1080f, 1350f, solid(SECONDARY))
-            text(4, 90f, 420f, 900f, "+212%", 220f, color = PRIMARY)
-            text(4, 140f, 720f, 800f, "more profile visits in 60 days", 48f, heading = false)
-            text(4, 290f, 960f, 500f, "Work with us", 40f, heading = false, color = BACKGROUND, box = PRIMARY)
+            text(4, 90f, 420f, 900f, "+212%", 220f, color = BACKGROUND)
+            text(4, 140f, 720f, 800f, "more profile visits in 60 days", 48f, heading = false, color = BACKGROUND)
+            text(4, 290f, 960f, 500f, "Work with us", 40f, heading = false, color = TEXT, box = BACKGROUND)
         },
         carousel("photo-dump", "Photo dump", "Personal", 4, TemplatePalette.Sand, TemplateFonts.Fashion) {
             photo(0, 90f, 120f, 900f, 900f, corner = 12f, border = outline(BACKGROUND, 24f, BorderPosition.INSIDE), shadow = softShadow(), rotation = -3f)
@@ -254,7 +254,7 @@ object BuiltInTemplates {
             text(3, 90f, 1140f, 900f, "Until next month ♡", 52f, heading = false)
         },
         carousel("checklist", "Checklist", "Tips", 3, TemplatePalette.Berry, TemplateFonts.Friendly) {
-            background = gradient(BACKGROUND, SECONDARY, 160f)
+            background = gradient(BACKGROUND, ACCENT, 160f)
             text(0, 90f, 440f, 900f, "Launch day checklist", 110f, color = PRIMARY, lineHeight = 1.05f)
             text(0, 190f, 800f, 700f, "Save it for your next launch", 42f, heading = false)
             swipe(0, PRIMARY)
@@ -272,11 +272,11 @@ object BuiltInTemplates {
         carousel("quote-series", "Quote series", "Quote", 4, TemplatePalette.Sunset, TemplateFonts.Elegant) {
             listOf("On starting", "On patience", "On doing the work", "On rest").forEachIndexed { s, topic ->
                 val dark = s % 2 == 0
-                rect(s, 0f, 0f, 1080f, 1350f, if (dark) solid(ACCENT) else solid(BACKGROUND))
-                text(s, 90f, 160f, 900f, topic.uppercase(), 36f, heading = false, color = PRIMARY, letterSpacing = 0.3f)
+                rect(s, 0f, 0f, 1080f, 1350f, if (dark) solid(TEXT) else solid(BACKGROUND))
+                text(s, 90f, 160f, 900f, topic.uppercase(), 36f, heading = false, color = if (dark) ACCENT else PRIMARY, letterSpacing = 0.3f)
                 text(s, 120f, 420f, 840f, "“Start where you are. Use what you have. Do what you can.”", 78f, color = if (dark) BACKGROUND else TEXT, lineHeight = 1.2f)
-                text(s, 140f, 1000f, 800f, "— Arthur Ashe", 40f, heading = false, color = PRIMARY)
-                pageMarks(s, PRIMARY)
+                text(s, 140f, 1000f, 800f, "— Arthur Ashe", 40f, heading = false, color = if (dark) ACCENT else PRIMARY)
+                pageMarks(s, if (dark) ACCENT else PRIMARY)
             }
         },
         carousel("schedule", "Weekly schedule", "Event", 3, TemplatePalette.Neon, TemplateFonts.Tech) {
@@ -290,8 +290,8 @@ object BuiltInTemplates {
                 text(1, 400f, top + 70f, 560f, what, 56f, heading = false, align = TextAlign.START)
             }
             pageMarks(1, PRIMARY)
-            text(2, 90f, 480f, 900f, "Turn on notifications", 100f, color = ACCENT)
-            text(2, 290f, 860f, 500f, "So you don't miss it", 40f, heading = false, color = BACKGROUND, box = PRIMARY)
+            text(2, 90f, 480f, 900f, "Turn on notifications", 100f, color = PRIMARY)
+            text(2, 290f, 860f, 500f, "So you don't miss it", 40f, heading = false, color = TEXT, box = ACCENT)
         },
         carousel("transformation", "Before / after story", "Before/after", 4, TemplatePalette.Ocean, TemplateFonts.Loud) {
             rect(0, 0f, 0f, 1080f, 1350f, solid(TEXT))
@@ -312,8 +312,8 @@ object BuiltInTemplates {
 
     private fun stories() = listOf(
         story("story-announcement", "Announcement story", "Announcement", TemplatePalette.Sunset, TemplateFonts.Modern) {
-            background = gradient(PRIMARY, ACCENT, 160f)
-            rect(0, 640f, -160f, 600f, 600f, solid(SECONDARY, 160), ellipse = true)
+            background = gradient(PRIMARY, SECONDARY, 160f)
+            rect(0, 640f, -160f, 600f, 600f, solid(ACCENT, 90), ellipse = true)
             rect(0, -200f, 1500f, 620f, 620f, solid(SECONDARY, 120), ellipse = true)
             text(0, 340f, 640f, 400f, "IT'S HERE", 40f, heading = false, color = TEXT, box = BACKGROUND, letterSpacing = 0.2f)
             text(0, 90f, 760f, 900f, "Our new collection", 120f, color = BACKGROUND, lineHeight = 1.0f)
@@ -331,7 +331,7 @@ object BuiltInTemplates {
             text(0, 40f, 520f, 1000f, "3 DAYS", 280f, color = PRIMARY)
             rect(0, 140f, 1000f, 800f, 260f, solid(SECONDARY, 30), corner = 40f, border = outline(SECONDARY, 4f))
             text(0, 190f, 1100f, 700f, "Add a countdown sticker", 38f, heading = false)
-            text(0, 190f, 1500f, 700f, "Set a reminder ↓", 44f, heading = false, color = ACCENT)
+            text(0, 190f, 1500f, 700f, "Set a reminder ↓", 44f, heading = false, color = PRIMARY)
         },
         story("story-quote", "Quote story", "Quote", TemplatePalette.Forest, TemplateFonts.Editorial) {
             rect(0, 80f, 80f, 920f, 1760f, solid(BACKGROUND, 0), border = outline(PRIMARY, 4f))

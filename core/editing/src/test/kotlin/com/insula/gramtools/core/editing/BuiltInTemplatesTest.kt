@@ -78,9 +78,27 @@ class BuiltInTemplatesTest {
     }
 
     @Test
-    fun applyingABrandRestylesATemplate() {
+    fun everyTextIsReadableOnWhatsBehindIt() {
+        val problems = all.flatMap { t ->
+            val p = t.build()
+            flat(p.layers).filterIsInstance<TextNode>().filterNot { Legibility.isReadable(p, it) }.map { n ->
+                val back = Legibility.textBackdrop(p, n)!!
+                val c = ColorTheory.average(n.style.fill)!!
+                "${t.id} \"${n.text.take(18)}\" ${"%.1f".format(ColorTheory.contrast(c, back))}"
+            }
+        }
+        assertTrue(problems.isEmpty(), "Hard to read: $problems")
+    }
+
+    @Test
+    fun applyingABrandRestylesATemplateAndKeepsTextReadable() {
+        // A deliberately awkward brand: pale background, pale accent, mid-tone primary.
         val brand = Brand(
-            colors = ColorRole.entries.associateWith { Color.fromHex("#FF123456") },
+            colors = mapOf(
+                ColorRole.PRIMARY to Color.fromHex("#FF2F6BFF"), ColorRole.SECONDARY to Color.fromHex("#FF0F766E"),
+                ColorRole.ACCENT to Color.fromHex("#FFFACC15"), ColorRole.BACKGROUND to Color.fromHex("#FFFFFFFF"),
+                ColorRole.TEXT to Color.fromHex("#FFFACC15"),
+            ),
             heading = FontRef(family = "oswald", weight = 700),
             body = FontRef(family = "nunito"),
         )
@@ -88,9 +106,7 @@ class BuiltInTemplatesTest {
             val p = BrandEdits.apply(brand).apply(t.build())
             flat(p.layers).filterIsInstance<TextNode>().forEach { n ->
                 assertTrue(n.style.font.family in setOf("oswald", "nunito"))
-                val c = (n.style.fill as Fill.Solid).color
-                assertEquals(0xFF123456.toInt(), c.argb or 0xFF000000.toInt(), "${t.id}: text recolored")
-                n.style.background?.let { b -> assertEquals(0xFF123456.toInt(), b.color.argb or 0xFF000000.toInt(), "${t.id}: text box recolored") }
+                assertTrue(Legibility.isReadable(p, n), "${t.id}: \"${n.text.take(18)}\" readable after Apply brand")
             }
         }
     }

@@ -48,14 +48,18 @@ data class TemplatePalette(
     fun color(role: ColorRole): Color = Color.fromHex("#FF" + hex(role))
 
     companion object {
-        val Sunset = TemplatePalette("FF6B4A", "FFB347", "2D1B4E", "FFF4EC", "2D1B4E")
-        val Ocean = TemplatePalette("1E5EFF", "00C2D1", "FFD166", "F2F7FF", "0B1B3F")
-        val Forest = TemplatePalette("2F6F4E", "A7C957", "E9C46A", "FAF7F0", "1B2A21")
-        val Mono = TemplatePalette("111111", "4A4A4A", "FF3B30", "FFFFFF", "111111")
-        val Berry = TemplatePalette("C2185B", "7B1FA2", "FFC107", "FFF0F6", "2A0A1F")
-        val Sand = TemplatePalette("C08552", "8C5A3C", "E07A5F", "FFF9F2", "3B2A20")
-        val Neon = TemplatePalette("7CFF6B", "00E5FF", "FF2BD6", "0D0D12", "FFFFFF")
-        val Pastel = TemplatePalette("7B9CFF", "FFB4E6", "FFD166", "FFFFFF", "2B2D42")
+        // Every palette follows the same rules, so roles combine safely in any template (and the
+        // readability test checks every text): ink TEXT on a light BACKGROUND; deep PRIMARY and
+        // SECONDARY that carry BACKGROUND-colored text and read as text on the BACKGROUND; a light
+        // ACCENT that carries TEXT-colored text. Neon is the dark version of the same rules.
+        val Sunset = TemplatePalette("C2410C", "B45309", "FDBA74", "FFF7ED", "1C1917")
+        val Ocean = TemplatePalette("1D4ED8", "0F766E", "7DD3FC", "F0F9FF", "0B1120")
+        val Forest = TemplatePalette("2F5D46", "6B7F3A", "D9C27A", "F7F4EC", "1A231D")
+        val Mono = TemplatePalette("18181B", "52525B", "E4E4E7", "FFFFFF", "0A0A0A")
+        val Berry = TemplatePalette("9D174D", "6D28D9", "F9A8D4", "FDF2F8", "1F0A16")
+        val Sand = TemplatePalette("8A5A3B", "A0522D", "E9C9A1", "FBF6EF", "2B1D14")
+        val Neon = TemplatePalette("A3E635", "22D3EE", "C026D3", "0B0B12", "F8FAFC")
+        val Pastel = TemplatePalette("4F46E5", "BE185D", "FDE68A", "FAFAFF", "1E1B4B")
     }
 }
 

@@ -25,11 +25,15 @@ data class Brand(val colors: Map<ColorRole, Color>, val heading: FontRef, val bo
 object BrandEdits {
 
     fun apply(brand: Brand) = Command { p ->
-        p.copy(
+        val branded = p.copy(
             background = recolor(p.background, brand),
+            slides = p.slides.map { s -> s.copy(background = s.background?.let { recolor(it, brand) }) },
             layers = p.layers.map { node(it, brand) },
             palette = p.palette + brand.colors,
         )
+        // Brand colors can land text on a background it can't be read on: those texts take the
+        // most fitting readable brand color instead.
+        Legibility.ensureReadable(branded)
     }
 
     private fun node(n: Node, brand: Brand): Node = when (n) {
