@@ -25,7 +25,7 @@ class BuiltInTemplatesTest {
     fun theLibraryHasPostsCarouselsAndStories() {
         assertEquals(12, all.count { it.kind == ProjectKind.POST })
         assertEquals(10, all.count { it.kind == ProjectKind.CAROUSEL })
-        assertEquals(8, all.count { it.kind == ProjectKind.STORY })
+        assertEquals(14, all.count { it.kind == ProjectKind.STORY }) // 8 stills + 6 in motion
         assertEquals(all.size, all.map { it.id }.toSet().size, "ids are unique")
         assertTrue(all.all { BuiltInTemplates.isBuiltIn(it.id) })
         assertTrue(all.any { it.kind == ProjectKind.POST && it.height == 1080 } && all.any { it.kind == ProjectKind.POST && it.height == 1350 })
