@@ -80,6 +80,10 @@ class EditorViewModel(
         when (result) {
             is LoadResult.Loaded -> {
                 val store = EditorStore(result.project)
+                // Edits to keyframed layers land on the keyframe at the playhead.
+                store.adjust = { label, before, after ->
+                    if (before.timeline.durationMs > 0L) com.insula.gramtools.core.editing.KeyframeEdits.keep(label, before, after, _playhead.value) else after
+                }
                 val saver = Autosaver(
                     scope = viewModelScope,
                     ioDispatcher = Dispatchers.IO,
@@ -798,6 +802,13 @@ class EditorViewModel(
     /** The moment shown, in ms from the design's start. */
     val playhead: StateFlow<Long> = _playhead.asStateFlow()
 
+    private val _moment = MutableStateFlow(false)
+    /**
+     * True while the canvas shows the design at the playhead (playing, or scrubbing the Timeline)
+     * instead of every layer at rest. Touching the canvas goes back to editing at rest.
+     */
+    val moment: StateFlow<Boolean> = _moment.asStateFlow()
+
     /** The design's length (0 = a still design). */
     fun designLength(): Long = store?.project?.value?.timeline?.durationMs ?: 0L
 
@@ -807,6 +818,7 @@ class EditorViewModel(
         endModes()
         stopAt = null
         if (_playhead.value >= designLength()) _playhead.value = 0L
+        _moment.value = true
         _playing.value = true
     }
 
@@ -819,6 +831,7 @@ class EditorViewModel(
         if (len <= 0L) return
         _playhead.value = fromMs.coerceIn(0L, len)
         stopAt = toMs.coerceIn(_playhead.value, len)
+        _moment.value = true
         _playing.value = true
     }
 
@@ -836,6 +849,7 @@ class EditorViewModel(
         if (end != null && _playhead.value + ms >= end) {
             stopAt = null
             _playing.value = false
+            _moment.value = false
             _playhead.value = 0L
             return
         }
@@ -844,6 +858,13 @@ class EditorViewModel(
 
     fun seek(ms: Long) {
         _playhead.value = ms.coerceIn(0L, designLength().coerceAtLeast(0L))
+        if (designLength() > 0L) _moment.value = true
+    }
+
+    /** Back to editing with every layer at rest. */
+    fun leaveMoment() {
+        pause()
+        _moment.value = false
     }
 
     /** True while a finger is on the canvas; the renderer then skips expensive effect work. */
@@ -851,8 +872,8 @@ class EditorViewModel(
     val interacting: StateFlow<Boolean> = _interacting.asStateFlow()
 
     fun setInteracting(value: Boolean) {
-        // Touching the canvas stops playback, back to editing.
-        if (value) pause()
+        // Touching the canvas stops playback, back to editing at rest.
+        if (value) leaveMoment()
         PerfProbe.active = value
         if (_interacting.value != value) _interacting.value = value
         if (!value) _viewGesture.value = 0

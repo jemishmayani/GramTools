@@ -52,6 +52,13 @@ class EditorStore(
         require(historyLimit > 0) { "History limit must be positive" }
     }
 
+    /**
+     * Applied to every edit before it lands: (label, before, after) -> what to keep. The editor
+     * uses it to turn moves, resizes, turns and fades of keyframed layers into a keyframe at the
+     * playhead. Undo and redo don't pass through it.
+     */
+    var adjust: ((String, Project, Project) -> Project)? = null
+
     fun setSelection(ids: Set<String>) {
         _selection.value = ids
     }
@@ -65,7 +72,7 @@ class EditorStore(
         // undo step) instead of failing: the app must never crash because two things overlapped.
         if (transaction != null) commit()
         val before = _project.value
-        val after = command.apply(before)
+        val after = command.apply(before).let { a -> if (a === before) a else adjust?.invoke(label, before, a) ?: a }
         if (after === before) return
 
         val now = clock()
@@ -96,7 +103,9 @@ class EditorStore(
             dispatch("Edit", command)
             return
         }
-        _project.value = command.apply(_project.value)
+        val before = _project.value
+        val applied = command.apply(before)
+        _project.value = if (applied === before) applied else adjust?.invoke(transaction!!.label, before, applied) ?: applied
     }
 
     /** Ends the gesture as one undo step, or none if the document ended unchanged. */

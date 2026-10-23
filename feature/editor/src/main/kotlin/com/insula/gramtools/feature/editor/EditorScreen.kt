@@ -108,6 +108,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.insula.gramtools.core.editing.EditorStore
 import com.insula.gramtools.core.model.Project
+import com.insula.gramtools.core.model.valueAt
 import com.insula.gramtools.core.render.DocumentRenderer
 import com.insula.gramtools.core.storage.PerformanceLog
 import com.insula.gramtools.core.storage.ProjectStorage
@@ -330,6 +331,7 @@ private fun ReadyContent(
                     // Swipe preview: saved first, so it shows the latest edits.
                     // Play the design's animation on the canvas (any touch stops it).
                     if (animated) GtIconButton(if (playing) UiR.drawable.gt_pause else UiR.drawable.gt_play_arrow, if (playing) "Pause" else "Play", vm::togglePlay)
+                    if (animated) GtToggleButton(UiR.drawable.gt_timeline, "Timeline", panel == Panel.TIMELINE, onCheckedChange = { on -> panel = if (on) Panel.TIMELINE else Panel.NONE })
                     if (onPreview != null && (slideCount > 1 || animated)) GtIconButton(UiR.drawable.gt_visibility, "Preview", { vm.pause(); vm.endModes(); vm.flushThen(onPreview) })
                     GtIconButton(UiR.drawable.gt_layers, "Layers", { vm.endModes(); showLayers = true })
                     GtIconButton(UiR.drawable.gt_undo, "Undo", vm::undo, enabled = canUndo || cropTarget != null)
@@ -466,6 +468,7 @@ private fun ReadyContent(
                         )
                         Panel.OPACITY -> OpacityPanel(panelProject.value, ids, store)
                         Panel.ANIMATE -> AnimatePanel(panelProject.value, ids, store, vm)
+                        Panel.TIMELINE -> TimelinePanel(panelProject.value, ids, store, vm)
                         Panel.ARRANGE -> ArrangePanel(vm::arrangeSelection)
                         Panel.ALIGN -> AlignPanel(ids.size, vm::alignSelection, vm::distributeSelection)
                         Panel.FRAME -> if (ids.size == 1) FramePanel(panelProject.value, ids.single(), store)
@@ -904,18 +907,18 @@ private fun hasRectangle(project: Project, selection: Set<String>) = selection.a
 }
 
 private fun panelsFor(kind: SelectionKind): Set<Panel> = when (kind) {
-    SelectionKind.NONE -> setOf(Panel.NONE, Panel.ANIMATE, Panel.ADD, Panel.COLLAGE_ADD, Panel.BACKGROUND, Panel.GUIDES)
-    SelectionKind.COLLAGE -> setOf(Panel.NONE, Panel.ANIMATE, Panel.COLLAGE_LAYOUT, Panel.COLLAGE_SPACING, Panel.OPACITY, Panel.ARRANGE, Panel.ALIGN, Panel.FRAME, Panel.SIZE, Panel.ROTATE)
-    SelectionKind.SHAPE -> setOf(Panel.NONE, Panel.ANIMATE, Panel.ARROW, Panel.LOOKS, Panel.FILL, Panel.CORNER, Panel.OPACITY, Panel.ARRANGE, Panel.ALIGN, Panel.FRAME, Panel.SIZE, Panel.ROTATE, Panel.BORDER, Panel.SHADOW)
-    SelectionKind.SHAPES -> setOf(Panel.NONE, Panel.ANIMATE, Panel.LOOKS, Panel.FILL, Panel.CORNER, Panel.OPACITY, Panel.ARRANGE, Panel.ALIGN, Panel.BORDER, Panel.SHADOW)
-    SelectionKind.IMAGE -> setOf(Panel.NONE, Panel.ANIMATE, Panel.LOOKS, Panel.COLLAGE_LAYOUT, Panel.COLLAGE_SPACING, Panel.PHOTO_BACKGROUND, Panel.MASK, Panel.FLIP, Panel.ADJUST, Panel.BLUR, Panel.BORDER, Panel.SHADOW, Panel.OPACITY, Panel.ARRANGE, Panel.ALIGN, Panel.FRAME, Panel.SIZE, Panel.ROTATE)
+    SelectionKind.NONE -> setOf(Panel.NONE, Panel.ANIMATE, Panel.TIMELINE, Panel.ADD, Panel.COLLAGE_ADD, Panel.BACKGROUND, Panel.GUIDES)
+    SelectionKind.COLLAGE -> setOf(Panel.NONE, Panel.ANIMATE, Panel.TIMELINE, Panel.COLLAGE_LAYOUT, Panel.COLLAGE_SPACING, Panel.OPACITY, Panel.ARRANGE, Panel.ALIGN, Panel.FRAME, Panel.SIZE, Panel.ROTATE)
+    SelectionKind.SHAPE -> setOf(Panel.NONE, Panel.ANIMATE, Panel.TIMELINE, Panel.ARROW, Panel.LOOKS, Panel.FILL, Panel.CORNER, Panel.OPACITY, Panel.ARRANGE, Panel.ALIGN, Panel.FRAME, Panel.SIZE, Panel.ROTATE, Panel.BORDER, Panel.SHADOW)
+    SelectionKind.SHAPES -> setOf(Panel.NONE, Panel.ANIMATE, Panel.TIMELINE, Panel.LOOKS, Panel.FILL, Panel.CORNER, Panel.OPACITY, Panel.ARRANGE, Panel.ALIGN, Panel.BORDER, Panel.SHADOW)
+    SelectionKind.IMAGE -> setOf(Panel.NONE, Panel.ANIMATE, Panel.TIMELINE, Panel.LOOKS, Panel.COLLAGE_LAYOUT, Panel.COLLAGE_SPACING, Panel.PHOTO_BACKGROUND, Panel.MASK, Panel.FLIP, Panel.ADJUST, Panel.BLUR, Panel.BORDER, Panel.SHADOW, Panel.OPACITY, Panel.ARRANGE, Panel.ALIGN, Panel.FRAME, Panel.SIZE, Panel.ROTATE)
     SelectionKind.TEXT -> setOf(
-        Panel.NONE, Panel.ANIMATE, Panel.TEXT_FONT, Panel.TEXT_FORMAT, Panel.TEXT_MARKER, Panel.TEXT_STYLES, Panel.TEXT_SIZE, Panel.TEXT_COLOR, Panel.TEXT_ALIGN, Panel.TEXT_SPACING, Panel.TEXT_OUTLINE,
+        Panel.NONE, Panel.ANIMATE, Panel.TIMELINE, Panel.TEXT_FONT, Panel.TEXT_FORMAT, Panel.TEXT_MARKER, Panel.TEXT_STYLES, Panel.TEXT_SIZE, Panel.TEXT_COLOR, Panel.TEXT_ALIGN, Panel.TEXT_SPACING, Panel.TEXT_OUTLINE,
         Panel.TEXT_SHADOW, Panel.TEXT_BACKGROUND, Panel.TEXT_BOX_BORDER, Panel.TEXT_BOX_SHADOW, Panel.TEXT_CURVE,
         Panel.OPACITY, Panel.ARRANGE, Panel.ALIGN, Panel.FRAME, Panel.SIZE, Panel.ROTATE,
     )
-    SelectionKind.GROUP -> setOf(Panel.NONE, Panel.ANIMATE, Panel.OPACITY, Panel.ARRANGE, Panel.ALIGN, Panel.FRAME, Panel.SIZE, Panel.ROTATE)
-    SelectionKind.MIXED -> setOf(Panel.NONE, Panel.ANIMATE, Panel.OPACITY, Panel.ARRANGE, Panel.ALIGN)
+    SelectionKind.GROUP -> setOf(Panel.NONE, Panel.ANIMATE, Panel.TIMELINE, Panel.OPACITY, Panel.ARRANGE, Panel.ALIGN, Panel.FRAME, Panel.SIZE, Panel.ROTATE)
+    SelectionKind.MIXED -> setOf(Panel.NONE, Panel.ANIMATE, Panel.TIMELINE, Panel.OPACITY, Panel.ARRANGE, Panel.ALIGN)
 }
 
 @Composable
@@ -971,7 +974,7 @@ private val RulerSize = 20.dp
 private const val MAX_PICK = 20
 
 private enum class Panel {
-    NONE, ANIMATE, ARROW, LOOKS, COLLAGE_ADD, COLLAGE_LAYOUT, COLLAGE_SPACING, SIZE, ROTATE, PHOTO_BACKGROUND, ADD, BACKGROUND, GUIDES, FILL, CORNER, OPACITY, ARRANGE, ALIGN, FRAME, MASK, FLIP, ADJUST, BLUR, BORDER, SHADOW,
+    NONE, ANIMATE, TIMELINE, ARROW, LOOKS, COLLAGE_ADD, COLLAGE_LAYOUT, COLLAGE_SPACING, SIZE, ROTATE, PHOTO_BACKGROUND, ADD, BACKGROUND, GUIDES, FILL, CORNER, OPACITY, ARRANGE, ALIGN, FRAME, MASK, FLIP, ADJUST, BLUR, BORDER, SHADOW,
     TEXT_BOX_BORDER, TEXT_BOX_SHADOW, TEXT_FONT, TEXT_FORMAT, TEXT_MARKER, TEXT_STYLES, TEXT_SIZE, TEXT_COLOR, TEXT_ALIGN, TEXT_SPACING, TEXT_OUTLINE, TEXT_SHADOW, TEXT_BACKGROUND, TEXT_CURVE,
 }
 
@@ -1269,6 +1272,7 @@ private fun EditorCanvas(
     val viewGestureState = vm.viewGesture.collectAsStateWithLifecycle()
     val playingState = vm.playing.collectAsStateWithLifecycle()
     val playheadState = vm.playhead.collectAsStateWithLifecycle()
+    val momentState = vm.moment.collectAsStateWithLifecycle()
     val margin = with(density) { 24.dp.toPx() }
     val artboardEdge = MaterialTheme.colorScheme.outlineVariant
     val slideLine = MaterialTheme.colorScheme.secondary
@@ -1348,10 +1352,11 @@ private fun EditorCanvas(
                 native.scale(v.zoom, v.zoom)
                 // Playing: layers animate at the playhead. Editing: everything at rest (keyframes at the playhead).
                 val playing = playingState.value
+                val moment = momentState.value
                 PerfProbe.time("Render") {
                     renderer.render(
                         native, project, region, timeMs = playheadState.value, pixelScale = v.zoom,
-                        interactive = interactingState.value || playing, animate = playing,
+                        interactive = interactingState.value || playing, animate = playing || moment,
                     )
                 }
                 native.restoreToCount(count)
@@ -1393,13 +1398,27 @@ private fun EditorCanvas(
             drawLine(slideLine, Offset(x, tl.y), Offset(x, tl.y + artSize.height), strokeWidth = 1.5f, pathEffect = style.dash)
         }
         // While playing, only the design shows: no handles or guides over the moving layers.
-        if (playingState.value) return@Canvas
+        if (playingState.value || momentState.value) return@Canvas
         drawGuides(project, guides, v, gridColor, zoneColor, cropColor, style, textMeasurer, cropLabelStyle)
         drawGestureVisuals(project, visuals, v, style)
         vm.cropTarget.value?.let { id -> drawCropGhost(project, id, v, vm.images) }
         // In crop mode the handles crop (no rotation handle); otherwise they resize and rotate.
         drawSelection(project, selection, v, style, showHandles = true, rotationHandle = vm.cropTarget.value == null, dropTarget = dropTargetState.value)
         drawPlaceholderOutlines(project, v, style)
+        // Keyframed movement: the path the selected layer follows, with a dot per keyframe.
+        selection.singleOrNull()?.let { id -> project.layers.firstOrNull { it.id == id } }?.transform?.position?.takeIf { it.isAnimated }?.let { path ->
+            val kf = path.keyframes
+            val from = kf.first().timeMs
+            val to = kf.last().timeMs
+            var prev: Offset? = null
+            for (i in 0..48) {
+                val pt = v.toScreen(path.valueAt(from + (to - from) * i / 48))
+                val o = Offset(pt.x, pt.y)
+                prev?.let { drawLine(style.accent, it, o, strokeWidth = style.strokePx, pathEffect = style.dash) }
+                prev = o
+            }
+            kf.forEach { k -> val pt = v.toScreen(k.value); drawCircle(style.accent, style.handleRadiusPx * 0.8f, Offset(pt.x, pt.y)) }
+        }
         vm.blurTarget.value?.let { id -> drawBlurGuides(project, id, v, style) }
         vm.arrowTarget.value?.let { id -> drawArrowPoints(project, id, v, style, drawing = vm.drawingArrow.value == id) }
         vm.gradientTarget.value?.let { t -> drawGradientHandles(project, t, v, style) }
