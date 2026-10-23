@@ -86,6 +86,8 @@ data class ShapeNode(
     val shadow: Shadow? = null,
     /** v14: for [ShapeType.ARROW], how the arrow looks. The arrow runs left to right across the box. */
     val arrow: ArrowStyle? = null,
+    /** v18: the Look last applied (its id), so the Looks panel shows that look's own settings. */
+    val look: String? = null,
 ) : Node
 
 @Serializable
@@ -174,6 +176,8 @@ data class ImageNode(
     val placeholder: Boolean = false,
     /** v13: draw the mask shape at 1:1 (largest square in the frame, centered); frame and crop are untouched. */
     val maskSquare: Boolean = false,
+    /** v18: the Look last applied (its id), so the Looks panel shows that look's own settings. */
+    val look: String? = null,
 ) : Node {
     /** In a shape (not a plain rectangle): resizing the frame then shows more or less photo instead of stretching it. */
     val inShape: Boolean get() = mask != MaskShape.RECT || maskSquare

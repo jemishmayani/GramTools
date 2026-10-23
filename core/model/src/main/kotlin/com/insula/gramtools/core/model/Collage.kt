@@ -64,10 +64,27 @@ data class CollageNode(
     val background: Fill? = null,
     /** One photo per layout cell, in the layout's order. */
     val cells: List<ImageNode>,
+    /** v18: the collage style last applied (its id), so the Style panel shows that style's own settings. */
+    val style: String? = null,
+    /** v18: cells lean up to this many degrees each way (a scattered-prints look); 0 keeps them straight. */
+    val tilt: Float = 0f,
+    /** v18: a border on every cell that has none of its own. */
+    val cellBorder: Border? = null,
+    /** v18: a shadow under every cell that has none of its own. */
+    val cellShadow: Shadow? = null,
 ) : Node {
     init {
         require(cells.size == layout.areas.size) { "A collage needs one photo per cell (${layout.areas.size}), has ${cells.size}" }
         require(gap >= 0f && margin >= 0f && cornerRadius >= 0f) { "Gap, margin and corners cannot be negative" }
+        require(tilt.isFinite()) { "Tilt must be a number" }
+    }
+
+    /** Cell [index]'s lean in degrees: fixed per cell (so it doesn't jump around), between -[tilt] and [tilt]. */
+    fun cellTilt(index: Int): Float {
+        if (tilt == 0f) return 0f
+        // A steady pseudo-random value per cell: alternating sides, varied amounts.
+        val wobble = listOf(-0.8f, 0.55f, -0.35f, 0.9f, -0.6f, 0.3f, -0.95f, 0.7f, -0.45f)[index % 9]
+        return tilt * wobble
     }
 
     /** Cell [index]'s frame in the collage's own space (0,0 = its top left). */
@@ -93,14 +110,22 @@ data class CollageNode(
         val r = cellFrame(i)
         val size = Size(r.width, r.height)
         val position = Vec2(r.left + r.width / 2f, r.top + r.height / 2f)
-        if (photo.size == size && photo.transform == Transform(position = Animatable(position))) photo
-        else photo.copy(size = size, transform = Transform(position = Animatable(position)))
+        val transform = Transform(position = Animatable(position), rotation = Animatable(cellTilt(i)))
+        if (photo.size == size && photo.transform == transform) photo
+        else photo.copy(size = size, transform = transform)
     }
 
-    /** Cell [index] as drawn: laid out, with the collage's corners unless the cell has its own. */
+    /**
+     * Cell [index] as drawn: laid out, with the collage's corners, cell border and cell shadow
+     * unless the cell has its own.
+     */
     fun cellForDrawing(index: Int): ImageNode {
         val photo = laidOutCells()[index]
-        return if (photo.cornerRadius > 0f || cornerRadius <= 0f) photo else photo.copy(cornerRadius = cornerRadius)
+        return photo.copy(
+            cornerRadius = if (photo.cornerRadius > 0f || cornerRadius <= 0f) photo.cornerRadius else cornerRadius,
+            border = photo.border ?: cellBorder,
+            shadow = photo.shadow ?: cellShadow,
+        )
     }
 
     /** The same collage with each cell's stored frame matching the layout. */

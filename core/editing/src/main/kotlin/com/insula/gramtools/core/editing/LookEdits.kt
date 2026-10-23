@@ -104,6 +104,9 @@ object LookEdits {
 
     private fun side(n: Node) = max(1f, min(abs(n.size.width * n.transform.scale.value.x), abs(n.size.height * n.transform.scale.value.y)))
 
+    /** One "look unit" of layer [n] in its own pixels: its shorter side (sizes in looks are fractions of it). */
+    fun unit(n: Node): Float = side(n) / max(1e-3f, abs(n.transform.scale.value.x))
+
     fun apply(ids: Collection<String>, look: Look) = Command { p ->
         ids.fold(p) { acc, id ->
             acc.updateNode(id) { n ->
@@ -116,9 +119,10 @@ object LookEdits {
                 val shadow = look.shadow?.let { sh ->
                     sh.copy(blur = (sh.blur * unit).coerceAtMost(MAX_BLUR), offset = Vec2(sh.offset.x * unit, sh.offset.y * unit))
                 }
+                val id = look.id.takeIf { it != NONE }
                 when (n) {
-                    is ShapeNode -> n.copy(cornerRadius = if (n.shape == ShapeType.RECT) corner else n.cornerRadius, border = border, shadow = shadow)
-                    is ImageNode -> n.copy(cornerRadius = corner, border = border, shadow = shadow)
+                    is ShapeNode -> n.copy(cornerRadius = if (n.shape == ShapeType.RECT) corner else n.cornerRadius, border = border, shadow = shadow, look = id)
+                    is ImageNode -> n.copy(cornerRadius = corner, border = border, shadow = shadow, look = id)
                     else -> n
                 }
             }

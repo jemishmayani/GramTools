@@ -80,6 +80,8 @@ class ProjectMigrator(
                 15 to Migration { it },
                 // v17: slides may have their own background, and collage layers exist; existing files have neither.
                 16 to Migration { it },
+                // v18: shapes and photos remember their Look; collages gain a style, tilt and cell border/shadow. Existing designs have none.
+                17 to Migration { it },
             ),
         )
     }

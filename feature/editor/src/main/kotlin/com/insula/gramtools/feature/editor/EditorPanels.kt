@@ -52,6 +52,7 @@ import com.insula.gramtools.core.editing.Command
 import com.insula.gramtools.core.editing.EditorStore
 import com.insula.gramtools.core.editing.Edits
 import com.insula.gramtools.core.editing.geometry.findNode
+import com.insula.gramtools.core.editing.geometry.updateNode
 import com.insula.gramtools.core.model.Color
 import com.insula.gramtools.core.model.Fill
 import com.insula.gramtools.core.model.GradientStop
@@ -936,20 +937,47 @@ fun LooksPanel(
             val mine = saved.any { it.id == look.id }
             LookTile(
                 look,
-                selected = looks.matches(project, first, look),
+                selected = project.findNode(first).let { n ->
+                    val worn = (n as? ShapeNode)?.look ?: (n as? com.insula.gramtools.core.model.ImageNode)?.look
+                    if (worn != null) worn == look.id else looks.matches(project, first, look)
+                },
                 onClick = { store.dispatch("Look", looks.apply(targets, look)) },
                 onLongClick = if (mine) ({ deleting = look }) else null,
             )
         }
     }
 
+    // Customise: each look offers its own settings (a Glow its glow, a Polaroid its frame); None has none.
+    // "All settings" opens corners, border and shadow in full; saved looks always show those.
+    val node = project.findNode(first)
+    val lookId = (node as? ShapeNode)?.look ?: (node as? com.insula.gramtools.core.model.ImageNode)?.look
+    val knobs = com.insula.gramtools.core.editing.LookKnobs.forLook(lookId)
+    var allSettings by rememberSaveable(lookId) { androidx.compose.runtime.mutableStateOf(false) }
+    if (node != null && knobs != null && !allSettings) {
+        val name = (groups.flatMap { it.looks } + saved).firstOrNull { it.id == lookId }?.name
+        if (knobs.isEmpty()) {
+            Text(
+                "No look on this layer. Pick one above and its own settings appear here.",
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 6.dp),
+            )
+        } else {
+            Text("$name settings", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 6.dp))
+            KnobControls(knobs, node, store, "Look") { change ->
+                com.insula.gramtools.core.editing.Command { p -> targets.fold(p) { acc, id -> acc.updateNode(id) { n -> if (looks.applies(n)) change(n) else n } } }
+            }
+        }
+        androidx.compose.material3.TextButton(onClick = { allSettings = true }) { Text("All settings (corners, border, shadow)") }
+    } else run {
     // Customise: the look the first selected layer wears now, in sizes relative to the layer.
-    val current = looks.capture(project, first, "", "") ?: return@PanelSurface
+    val current = looks.capture(project, first, "", "")?.copy(id = lookId ?: com.insula.gramtools.core.editing.LookEdits.NONE) ?: return@run
     val live = LiveEdit(store, "Look")
     fun set(l: com.insula.gramtools.core.model.Look) = live.update(looks.apply(targets, l))
     fun setNow(l: com.insula.gramtools.core.model.Look) = store.dispatch("Look", looks.apply(targets, l))
     fun pct(v: Float) = "%.1f%%".format(v * 100f)
-    Text("Customise", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 6.dp))
+    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 6.dp)) {
+        Text("All settings", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
+        if (knobs != null) androidx.compose.material3.TextButton(onClick = { allSettings = false }) { Text("Fewer settings") }
+    }
     com.insula.gramtools.core.ui.SegmentedToggle(
         listOf("Corners", "Border", "Shadow"), selected = section,
         onSelect = { section = if (section == it) -1 else it },
@@ -1011,6 +1039,8 @@ fun LooksPanel(
             "Pick a look, then fine-tune its corners, border or shadow here.",
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
+    }
+
     }
 
     if (naming) {
