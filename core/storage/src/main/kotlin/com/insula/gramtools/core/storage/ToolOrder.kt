@@ -31,11 +31,11 @@ object ToolCatalog {
             Tool("arrow", "Arrow"), Tool("looks", "Looks"), Tool("fill", "Fill"), Tool("border", "Border"), Tool("corners", "Corners"),
             Tool("shadow", "Shadow"), Tool("to_text", "To text box"),
         )),
-        Group("motion", "Motion", listOf(Tool("animate", "Animate"))),
         Group("layout", "Layout", listOf(
             Tool("opacity", "Opacity"), Tool("align", "Align"), Tool("position", "Position"), Tool("size", "Size"),
             Tool("rotate", "Rotate"), Tool("arrange", "Arrange"),
         )),
+        Group("motion", "Motion", listOf(Tool("animate", "Animate"))),
         Group("object", "Object", listOf(
             Tool("group", "Group"), Tool("ungroup", "Ungroup"), Tool("duplicate", "Duplicate"), Tool("delete", "Delete"),
             Tool("select_multiple", "Select multiple"), Tool("copy", "Copy"), Tool("move_slide", "Move to slide"),
