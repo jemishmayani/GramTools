@@ -15,7 +15,8 @@ object ToolCatalog {
             Tool("adjust", "Adjust"), Tool("blur", "Blur"),
         )),
         Group("collage", "Collage", listOf(
-            Tool("collage_layout", "Layout"), Tool("collage_fill", "Add photos"), Tool("collage_spacing", "Style"),
+            Tool("collage_layout", "Layout"), Tool("collage_shuffle", "Shuffle"), Tool("collage_fill", "Add photos"), Tool("collage_spacing", "Style"),
+            Tool("collage_arrange", "Best fit"),
             Tool("collage_ungroup", "Ungroup"), Tool("collage_select", "Whole collage"), Tool("collage_remove", "Remove photo"),
             Tool("collage_swap", "Swap"), Tool("collage_reset", "Reset photo"),
         )),

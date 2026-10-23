@@ -46,7 +46,18 @@ import kotlin.math.roundToInt
  * Adding a collage and changing one use the same picker.
  */
 @Composable
-fun CollageLayoutPanel(current: CollageLayout?, onPick: (CollageLayout) -> Unit) = PanelSurface {
+fun CollageLayoutPanel(
+    current: CollageLayout?,
+    /** Layouts ranked for the collage's own photos, best first. */
+    suggested: List<com.insula.gramtools.core.editing.CollageLayoutChoice> = emptyList(),
+    onPick: (CollageLayout) -> Unit,
+) = PanelSurface {
+    if (suggested.isNotEmpty()) {
+        Text("Best for your photos", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Row(Modifier.horizontalScroll(rememberScrollState()).padding(vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            suggested.forEach { choice -> LayoutTile(choice.layout, choice.name, selected = current?.id == choice.layout.id) { onPick(choice.layout) } }
+        }
+    }
     var photos by rememberSaveable { mutableIntStateOf(current?.areas?.size?.coerceIn(2, 9) ?: 4) }
     Text("Photos", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
     Row(Modifier.horizontalScroll(rememberScrollState()).padding(vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -71,7 +82,9 @@ private fun LayoutTile(layout: CollageLayout, name: String, selected: Boolean, o
             .padding(6.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Canvas(Modifier.size(56.dp)) {
+        // Wide layouts (across slides) keep their proportions.
+        val wide = layout.id.startsWith("seamless-")
+        Canvas(Modifier.size(width = if (wide) 64.dp else 56.dp, height = if (wide) 32.dp else 56.dp)) {
             val gap = size.minDimension * 0.05f
             val xs = layout.xs
             val ys = layout.ys

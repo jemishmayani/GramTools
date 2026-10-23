@@ -383,7 +383,12 @@ private fun ReadyContent(
                             },
                             onLogo = if (kit?.logos.isNullOrEmpty()) null else ({ panel = Panel.NONE; pickLogo = true }),
                             onPhotoSpot = { panel = Panel.NONE; vm.addPhotoSpot() },
-                            onCollage = { panel = Panel.COLLAGE_ADD },
+                            onCollage = { panel = Panel.NONE; vm.requestCollageFill(EditorViewModel.CollagePick.NEW) },
+                            onCollageLayout = { panel = Panel.COLLAGE_ADD },
+                            onCollageAcross = if (slideCount > 1 || projectState.value.kind == com.insula.gramtools.core.model.ProjectKind.CAROUSEL) ({
+                                panel = Panel.NONE
+                                vm.requestCollageFill(EditorViewModel.CollagePick.ACROSS_SLIDES)
+                            }) else null,
                                 onText = { panel = Panel.NONE; vm.addText() },
                         )
                         Panel.BACKGROUND -> BackgroundPanel(projectState.value, store, slide = backgroundSlide, onTarget = { backgroundSlide = it }) {
@@ -394,7 +399,21 @@ private fun ReadyContent(
                         Panel.CORNER -> CornerPanel(projectState.value, ids, store)
                         Panel.ARROW -> ArrowPanel(projectState.value, ids, store, vm)
                         Panel.COLLAGE_ADD -> CollageLayoutPanel(null) { layout -> panel = Panel.NONE; vm.addCollage(layout) }
-                        Panel.COLLAGE_LAYOUT -> CollageLayoutPanel((vm.selectedCollage()?.let { projectState.value.findNode(it) } as? com.insula.gramtools.core.model.CollageNode)?.layout) { vm.setCollageLayout(it) }
+                        Panel.COLLAGE_LAYOUT -> {
+                            val p = projectState.value
+                            val collage = vm.selectedCollage()?.let { p.findNode(it) } as? com.insula.gramtools.core.model.CollageNode
+                            // Layouts ranked for the photos in this collage (seamless ones too when it spans slides).
+                            val suggested = remember(collage?.cells, collage?.size, p.assets) {
+                                collage?.let { c ->
+                                    val photos = com.insula.gramtools.core.editing.SmartCollage.photosIn(p, c)
+                                    if (photos.size < 2) emptyList()
+                                    else com.insula.gramtools.core.editing.SmartCollage.rank(
+                                        photos, c.size, com.insula.gramtools.core.editing.SeamlessLayouts.forSize(c.size, p.slideSize.width.toFloat()),
+                                    ).take(6)
+                                }.orEmpty()
+                            }
+                            CollageLayoutPanel(collage?.layout, suggested) { vm.setCollageLayout(it) }
+                        }
                         Panel.COLLAGE_SPACING -> vm.selectedCollage()?.let { CollageStylePanel(projectState.value, it, store) }
                         Panel.LOOKS -> LooksPanel(
                             projectState.value, ids, store, savedLooks,
@@ -457,7 +476,9 @@ private fun ReadyContent(
                                 if (kind == SelectionKind.COLLAGE || inCell) {
                                     add(ToolGroupSpec("collage", "Collage", listOfNotNull(
                                         ToolSpec("collage_layout") { GtToggleButton(UiR.drawable.gt_collage, "Layout", panel == Panel.COLLAGE_LAYOUT, onCheckedChange = toggle(Panel.COLLAGE_LAYOUT)) },
-                                        ToolSpec("collage_fill") { GtIconButton(UiR.drawable.gt_add_photo_alternate, "Add photos", vm::requestCollageFill) },
+                                        ToolSpec("collage_fill") { GtIconButton(UiR.drawable.gt_add_photo_alternate, "Add photos", { vm.requestCollageFill() }) },
+                                        ToolSpec("collage_shuffle") { GtIconButton(UiR.drawable.gt_shuffle, "Shuffle layout", vm::shuffleCollage) },
+                                        ToolSpec("collage_arrange") { GtIconButton(UiR.drawable.gt_auto_awesome, "Best fit", vm::arrangeCollage) },
                                         ToolSpec("collage_spacing") { GtToggleButton(UiR.drawable.gt_style, "Style", panel == Panel.COLLAGE_SPACING, onCheckedChange = toggle(Panel.COLLAGE_SPACING)) },
                                         if (kind == SelectionKind.COLLAGE) ToolSpec("collage_ungroup") { GtIconButton(UiR.drawable.gt_ad_group_off, "Ungroup into photos", vm::ungroupCollage) } else null,
                                         if (inCell) ToolSpec("collage_select") { GtIconButton(UiR.drawable.gt_collage, "Whole collage", vm::selectCollage) } else null,

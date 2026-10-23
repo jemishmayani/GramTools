@@ -443,28 +443,75 @@ class EditorViewModel(
         requestCollageFill()
     }
 
-    /** Asks the screen to open the multi-photo picker for the selected collage. */
+    /** What the multi-photo picker is for. */
+    enum class CollagePick { FILL, NEW, ACROSS_SLIDES }
+    private var collagePick = CollagePick.FILL
+
+    /** Asks the screen to open the multi-photo picker (for [purpose]). */
     private val _collageFill = kotlinx.coroutines.flow.MutableSharedFlow<Unit>(extraBufferCapacity = 1)
     val collageFill: kotlinx.coroutines.flow.SharedFlow<Unit> = _collageFill
 
-    fun requestCollageFill() {
+    fun requestCollageFill(purpose: CollagePick = CollagePick.FILL) {
+        collagePick = purpose
         _collageFill.tryEmit(Unit)
     }
 
-    /** Puts picked photos into the selected collage, empty cells first. */
+    /** Picked photos: fill the selected collage, or make a new collage (or a seamless one across slides) from them. */
     fun fillCollage(uris: List<android.net.Uri>, resolver: android.content.ContentResolver) {
         val st = store ?: return
-        val id = selectedCollage() ?: return
         if (uris.isEmpty()) return
+        val purpose = collagePick
+        collagePick = CollagePick.FILL
+        val target = selectedCollage()
         viewModelScope.launch {
             val assets = importAssets(uris, resolver)
-            if (assets.isNotEmpty()) st.dispatch("Fill collage", com.insula.gramtools.core.editing.CollageEdits.fill(id, assets))
+            if (assets.isEmpty()) return@launch
+            endModes()
+            when (purpose) {
+                CollagePick.FILL -> target?.let { st.dispatch("Fill collage", com.insula.gramtools.core.editing.CollageEdits.fill(it, assets)) }
+                CollagePick.NEW -> {
+                    val p = st.project.value
+                    val r = p.slideRect(currentSlide())
+                    val inset = minOf(r.width, r.height) * 0.04f
+                    val id = com.insula.gramtools.core.model.newId()
+                    st.dispatch(
+                        "Add collage",
+                        com.insula.gramtools.core.editing.SmartCollage.create(
+                            id, Vec2((r.left + r.right) / 2f, (r.top + r.bottom) / 2f),
+                            com.insula.gramtools.core.model.Size(r.width - 2 * inset, r.height - 2 * inset), assets, gap = r.width * 0.012f,
+                        ),
+                    )
+                    st.setSelection(setOf(id))
+                }
+                CollagePick.ACROSS_SLIDES -> {
+                    val id = com.insula.gramtools.core.model.newId()
+                    val slides = com.insula.gramtools.core.editing.SeamlessLayouts.slidesFor(assets.size)
+                    st.dispatch("Add collage across slides", com.insula.gramtools.core.editing.SmartCollage.createAcross(id, currentSlide(), slides, assets))
+                    st.setSelection(setOf(id))
+                    zoomToSelection()
+                }
+            }
         }
     }
 
+    /** A new layout for the selected collage, its photos placed where their shapes fit best. */
     fun setCollageLayout(layout: com.insula.gramtools.core.model.CollageLayout) {
         val id = selectedCollage() ?: return
-        store?.dispatch("Collage layout", com.insula.gramtools.core.editing.CollageEdits.setLayout(id, layout))
+        store?.dispatch("Collage layout", com.insula.gramtools.core.editing.SmartCollage.relayout(id, layout))
+    }
+
+    /** Shuffle: the next best layout for the selected collage's photos. */
+    fun shuffleCollage() {
+        val st = store ?: return
+        val id = selectedCollage() ?: return
+        val next = com.insula.gramtools.core.editing.SmartCollage.next(st.project.value, id) ?: return
+        st.dispatch("Shuffle collage", com.insula.gramtools.core.editing.SmartCollage.relayout(id, next))
+    }
+
+    /** Best fit: each photo moves to the cell that suits its shape. */
+    fun arrangeCollage() {
+        val id = selectedCollage() ?: return
+        store?.dispatch("Best fit", com.insula.gramtools.core.editing.SmartCollage.arrange(id))
     }
 
     /** Turns the selected collage into separate photos, and selects nothing (they are new layers). */
