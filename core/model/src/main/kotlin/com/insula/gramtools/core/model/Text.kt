@@ -123,6 +123,8 @@ data class TextNode(
     val marks: List<TextMark> = emptyList(),
     /** v12: bold, italic, underline and strike on parts of the text. */
     val formats: List<TextFormat> = emptyList(),
+    /** v19: how the layer animates in, out and while shown; null = it doesn't. */
+    override val animation: LayerAnimation? = null,
 ) : Node
 
 /**

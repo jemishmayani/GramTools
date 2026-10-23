@@ -25,6 +25,13 @@ fun fullFixtureProject(): Project {
                 cornerRadius = 24f,
                 constraints = Constraints(Constraint.START, Constraint.END),
                 border = Border(2f, Color.Black),
+                animation = LayerAnimation(
+                    enter = Motion("rise", durationMs = 700, delayMs = 100, easing = Easing.BACK_OUT, direction = MotionDirection.UP, strength = 1.5f),
+                    exit = Motion("fade", durationMs = 400),
+                    loop = Motion("float", durationMs = 2000, easing = Easing.LINEAR, strength = 0.5f),
+                    startMs = 200,
+                    endMs = 900,
+                ),
             ),
             GroupNode(
                 id = "group-1",
@@ -35,6 +42,7 @@ fun fullFixtureProject(): Project {
                         Vec2(500f, 500f),
                         listOf(
                             Keyframe(0, Vec2(500f, 500f), Easing.EASE_OUT),
+                            Keyframe(600, Vec2(700f, 500f), Easing.SPRING),
                             Keyframe(1000, Vec2(800f, 500f)),
                         ),
                     ),
@@ -89,6 +97,7 @@ fun fullFixtureProject(): Project {
                     highlight = TextHighlight(Color.fromHex("#FFFACC15"), padding = 4f),
                     curve = 0.25f,
                 ),
+                animation = LayerAnimation(enter = Motion("typewriter", durationMs = 1200, by = TextSplit.LETTER, stagger = 0.2f)),
             ),
             CollageNode(
                 id = "collage-1",

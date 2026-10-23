@@ -82,6 +82,8 @@ class ProjectMigrator(
                 16 to Migration { it },
                 // v18: shapes and photos remember their Look; collages gain a style, tilt and cell border/shadow. Existing designs have none.
                 17 to Migration { it },
+                // v19: layers may animate (in, out, loop, when they're on screen) and there are new easings. Existing designs stay still.
+                18 to Migration { it },
             ),
         )
     }

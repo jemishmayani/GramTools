@@ -72,6 +72,8 @@ data class CollageNode(
     val cellBorder: Border? = null,
     /** v18: a shadow under every cell that has none of its own. */
     val cellShadow: Shadow? = null,
+    /** v19: how the layer animates in, out and while shown; null = it doesn't. */
+    override val animation: LayerAnimation? = null,
 ) : Node {
     init {
         require(cells.size == layout.areas.size) { "A collage needs one photo per cell (${layout.areas.size}), has ${cells.size}" }

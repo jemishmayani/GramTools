@@ -20,6 +20,8 @@ sealed interface Node {
     val constraints: Constraints
     /** How this layer mixes with what's beneath it (v6). */
     val blend: BlendMode
+    /** v19: entrance, exit and loop animation, and when the layer is on screen. */
+    val animation: LayerAnimation?
 }
 
 /** Layer blend modes, as in photo editors. */
@@ -65,6 +67,8 @@ data class GroupNode(
     override val blend: BlendMode = BlendMode.NORMAL,
     /** Bottom to top. */
     val children: List<Node> = emptyList(),
+    /** v19: how the layer animates in, out and while shown; null = it doesn't. */
+    override val animation: LayerAnimation? = null,
 ) : Node
 
 @Serializable
@@ -88,6 +92,8 @@ data class ShapeNode(
     val arrow: ArrowStyle? = null,
     /** v18: the Look last applied (its id), so the Looks panel shows that look's own settings. */
     val look: String? = null,
+    /** v19: how the layer animates in, out and while shown; null = it doesn't. */
+    override val animation: LayerAnimation? = null,
 ) : Node
 
 @Serializable
@@ -178,6 +184,8 @@ data class ImageNode(
     val maskSquare: Boolean = false,
     /** v18: the Look last applied (its id), so the Looks panel shows that look's own settings. */
     val look: String? = null,
+    /** v19: how the layer animates in, out and while shown; null = it doesn't. */
+    override val animation: LayerAnimation? = null,
 ) : Node {
     /** In a shape (not a plain rectangle): resizing the frame then shows more or less photo instead of stretching it. */
     val inShape: Boolean get() = mask != MaskShape.RECT || maskSquare
