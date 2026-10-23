@@ -12,20 +12,13 @@ import java.text.BreakIterator
 class TextPieceWindow(val start: Int, val end: Int, val glyphs: RectF)
 
 object TextPieceWindows {
-    private var lastLaid: LaidOutText? = null
-    private var lastSplit: TextSplit? = null
-    private var last: List<TextPieceWindow> = emptyList()
+    /** Per laid-out text (dropped with it): the pieces for each way of splitting it. */
+    private val cache = java.util.WeakHashMap<LaidOutText, MutableMap<TextSplit, List<TextPieceWindow>>>()
 
-    /** Pieces in reading order (whitespace isn't a piece). Main-thread cache of the last text asked for. */
+    /** Pieces in reading order (whitespace isn't a piece). */
     @Synchronized
-    fun of(laid: LaidOutText, split: TextSplit): List<TextPieceWindow> {
-        if (laid === lastLaid && split == lastSplit) return last
-        val made = compute(laid, split)
-        lastLaid = laid
-        lastSplit = split
-        last = made
-        return made
-    }
+    fun of(laid: LaidOutText, split: TextSplit): List<TextPieceWindow> =
+        cache.getOrPut(laid) { HashMap() }.getOrPut(split) { compute(laid, split) }
 
     private class Piece(val start: Int, val end: Int, val line: Int, val left: Float, val right: Float)
 
