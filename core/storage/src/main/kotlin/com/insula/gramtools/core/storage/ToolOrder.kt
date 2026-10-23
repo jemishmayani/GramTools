@@ -31,6 +31,7 @@ object ToolCatalog {
             Tool("arrow", "Arrow"), Tool("looks", "Looks"), Tool("fill", "Fill"), Tool("border", "Border"), Tool("corners", "Corners"),
             Tool("shadow", "Shadow"), Tool("to_text", "To text box"),
         )),
+        Group("motion", "Motion", listOf(Tool("animate", "Animate"))),
         Group("layout", "Layout", listOf(
             Tool("opacity", "Opacity"), Tool("align", "Align"), Tool("position", "Position"), Tool("size", "Size"),
             Tool("rotate", "Rotate"), Tool("arrange", "Arrange"),

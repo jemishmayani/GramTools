@@ -465,6 +465,7 @@ private fun ReadyContent(
                             onDelete = { id -> scope.launch { settings.deleteLook(id) } },
                         )
                         Panel.OPACITY -> OpacityPanel(panelProject.value, ids, store)
+                        Panel.ANIMATE -> AnimatePanel(panelProject.value, ids, store, vm)
                         Panel.ARRANGE -> ArrangePanel(vm::arrangeSelection)
                         Panel.ALIGN -> AlignPanel(ids.size, vm::alignSelection, vm::distributeSelection)
                         Panel.FRAME -> if (ids.size == 1) FramePanel(panelProject.value, ids.single(), store)
@@ -501,6 +502,7 @@ private fun ReadyContent(
                             GtToggleButton(UiR.drawable.gt_add, "Add shape", panel == Panel.ADD, onCheckedChange = toggle(Panel.ADD))
                             GtToggleButton(UiR.drawable.gt_wallpaper, "Background", panel == Panel.BACKGROUND, onCheckedChange = toggle(Panel.BACKGROUND))
                             if (canPaste) GtIconButton(UiR.drawable.gt_content_paste, "Paste", vm::paste)
+                            GtToggleButton(UiR.drawable.gt_animation, "Animate", panel == Panel.ANIMATE, onCheckedChange = toggle(Panel.ANIMATE))
                             GtToggleButton(UiR.drawable.gt_grid_on, "Grid and guides", panel == Panel.GUIDES, onCheckedChange = toggle(Panel.GUIDES))
                             GtToggleButton(
                                 if (multiSelect) UiR.drawable.gt_check_box else UiR.drawable.gt_check_box_outline_blank,
@@ -582,6 +584,9 @@ private fun ReadyContent(
                                         if (kind == SelectionKind.SHAPE && !selectedIsArrow) ToolSpec("to_text") { GtIconButton(UiR.drawable.gt_title, "To text box", { vm.shapeToText(); panel = Panel.TEXT_BACKGROUND }) } else null,
                                     )))
                                 }
+                                add(ToolGroupSpec("motion", "Motion", listOf(
+                                    ToolSpec("animate") { GtToggleButton(UiR.drawable.gt_animation, "Animate", panel == Panel.ANIMATE, onCheckedChange = toggle(Panel.ANIMATE)) },
+                                )))
                                 add(ToolGroupSpec("layout", "Layout", listOfNotNull(
                                     ToolSpec("align") { GtToggleButton(UiR.drawable.gt_align_horizontal_center, "Align", panel == Panel.ALIGN, onCheckedChange = toggle(Panel.ALIGN)) },
                                     if (ids.size == 1) ToolSpec("position") { GtToggleButton(UiR.drawable.gt_open_with, "Position", panel == Panel.FRAME, onCheckedChange = toggle(Panel.FRAME)) } else null,
@@ -632,7 +637,7 @@ private fun ReadyContent(
                                 }
                             }
                             // In a collage cell, moving, sizing, arranging and copying belong to the whole collage.
-                            val byId = (if (inCell) groups.filter { it.id in setOf("collage", "photo", "look") } else groups).associateBy { it.id }
+                            val byId = (if (inCell) groups.filter { it.id in setOf("collage", "photo", "look", "motion") } else groups).associateBy { it.id }
                             toolOrder.groupOrder().mapNotNull { byId[it] }.filter { it.tools.isNotEmpty() }.forEachIndexed { i, g ->
                                 if (i > 0) ToolDivider()
                                 ToolGroup(g.label) {
@@ -899,18 +904,18 @@ private fun hasRectangle(project: Project, selection: Set<String>) = selection.a
 }
 
 private fun panelsFor(kind: SelectionKind): Set<Panel> = when (kind) {
-    SelectionKind.NONE -> setOf(Panel.NONE, Panel.ADD, Panel.COLLAGE_ADD, Panel.BACKGROUND, Panel.GUIDES)
-    SelectionKind.COLLAGE -> setOf(Panel.NONE, Panel.COLLAGE_LAYOUT, Panel.COLLAGE_SPACING, Panel.OPACITY, Panel.ARRANGE, Panel.ALIGN, Panel.FRAME, Panel.SIZE, Panel.ROTATE)
-    SelectionKind.SHAPE -> setOf(Panel.NONE, Panel.ARROW, Panel.LOOKS, Panel.FILL, Panel.CORNER, Panel.OPACITY, Panel.ARRANGE, Panel.ALIGN, Panel.FRAME, Panel.SIZE, Panel.ROTATE, Panel.BORDER, Panel.SHADOW)
-    SelectionKind.SHAPES -> setOf(Panel.NONE, Panel.LOOKS, Panel.FILL, Panel.CORNER, Panel.OPACITY, Panel.ARRANGE, Panel.ALIGN, Panel.BORDER, Panel.SHADOW)
-    SelectionKind.IMAGE -> setOf(Panel.NONE, Panel.LOOKS, Panel.COLLAGE_LAYOUT, Panel.COLLAGE_SPACING, Panel.PHOTO_BACKGROUND, Panel.MASK, Panel.FLIP, Panel.ADJUST, Panel.BLUR, Panel.BORDER, Panel.SHADOW, Panel.OPACITY, Panel.ARRANGE, Panel.ALIGN, Panel.FRAME, Panel.SIZE, Panel.ROTATE)
+    SelectionKind.NONE -> setOf(Panel.NONE, Panel.ANIMATE, Panel.ADD, Panel.COLLAGE_ADD, Panel.BACKGROUND, Panel.GUIDES)
+    SelectionKind.COLLAGE -> setOf(Panel.NONE, Panel.ANIMATE, Panel.COLLAGE_LAYOUT, Panel.COLLAGE_SPACING, Panel.OPACITY, Panel.ARRANGE, Panel.ALIGN, Panel.FRAME, Panel.SIZE, Panel.ROTATE)
+    SelectionKind.SHAPE -> setOf(Panel.NONE, Panel.ANIMATE, Panel.ARROW, Panel.LOOKS, Panel.FILL, Panel.CORNER, Panel.OPACITY, Panel.ARRANGE, Panel.ALIGN, Panel.FRAME, Panel.SIZE, Panel.ROTATE, Panel.BORDER, Panel.SHADOW)
+    SelectionKind.SHAPES -> setOf(Panel.NONE, Panel.ANIMATE, Panel.LOOKS, Panel.FILL, Panel.CORNER, Panel.OPACITY, Panel.ARRANGE, Panel.ALIGN, Panel.BORDER, Panel.SHADOW)
+    SelectionKind.IMAGE -> setOf(Panel.NONE, Panel.ANIMATE, Panel.LOOKS, Panel.COLLAGE_LAYOUT, Panel.COLLAGE_SPACING, Panel.PHOTO_BACKGROUND, Panel.MASK, Panel.FLIP, Panel.ADJUST, Panel.BLUR, Panel.BORDER, Panel.SHADOW, Panel.OPACITY, Panel.ARRANGE, Panel.ALIGN, Panel.FRAME, Panel.SIZE, Panel.ROTATE)
     SelectionKind.TEXT -> setOf(
-        Panel.NONE, Panel.TEXT_FONT, Panel.TEXT_FORMAT, Panel.TEXT_MARKER, Panel.TEXT_STYLES, Panel.TEXT_SIZE, Panel.TEXT_COLOR, Panel.TEXT_ALIGN, Panel.TEXT_SPACING, Panel.TEXT_OUTLINE,
+        Panel.NONE, Panel.ANIMATE, Panel.TEXT_FONT, Panel.TEXT_FORMAT, Panel.TEXT_MARKER, Panel.TEXT_STYLES, Panel.TEXT_SIZE, Panel.TEXT_COLOR, Panel.TEXT_ALIGN, Panel.TEXT_SPACING, Panel.TEXT_OUTLINE,
         Panel.TEXT_SHADOW, Panel.TEXT_BACKGROUND, Panel.TEXT_BOX_BORDER, Panel.TEXT_BOX_SHADOW, Panel.TEXT_CURVE,
         Panel.OPACITY, Panel.ARRANGE, Panel.ALIGN, Panel.FRAME, Panel.SIZE, Panel.ROTATE,
     )
-    SelectionKind.GROUP -> setOf(Panel.NONE, Panel.OPACITY, Panel.ARRANGE, Panel.ALIGN, Panel.FRAME, Panel.SIZE, Panel.ROTATE)
-    SelectionKind.MIXED -> setOf(Panel.NONE, Panel.OPACITY, Panel.ARRANGE, Panel.ALIGN)
+    SelectionKind.GROUP -> setOf(Panel.NONE, Panel.ANIMATE, Panel.OPACITY, Panel.ARRANGE, Panel.ALIGN, Panel.FRAME, Panel.SIZE, Panel.ROTATE)
+    SelectionKind.MIXED -> setOf(Panel.NONE, Panel.ANIMATE, Panel.OPACITY, Panel.ARRANGE, Panel.ALIGN)
 }
 
 @Composable
@@ -966,7 +971,7 @@ private val RulerSize = 20.dp
 private const val MAX_PICK = 20
 
 private enum class Panel {
-    NONE, ARROW, LOOKS, COLLAGE_ADD, COLLAGE_LAYOUT, COLLAGE_SPACING, SIZE, ROTATE, PHOTO_BACKGROUND, ADD, BACKGROUND, GUIDES, FILL, CORNER, OPACITY, ARRANGE, ALIGN, FRAME, MASK, FLIP, ADJUST, BLUR, BORDER, SHADOW,
+    NONE, ANIMATE, ARROW, LOOKS, COLLAGE_ADD, COLLAGE_LAYOUT, COLLAGE_SPACING, SIZE, ROTATE, PHOTO_BACKGROUND, ADD, BACKGROUND, GUIDES, FILL, CORNER, OPACITY, ARRANGE, ALIGN, FRAME, MASK, FLIP, ADJUST, BLUR, BORDER, SHADOW,
     TEXT_BOX_BORDER, TEXT_BOX_SHADOW, TEXT_FONT, TEXT_FORMAT, TEXT_MARKER, TEXT_STYLES, TEXT_SIZE, TEXT_COLOR, TEXT_ALIGN, TEXT_SPACING, TEXT_OUTLINE, TEXT_SHADOW, TEXT_BACKGROUND, TEXT_CURVE,
 }
 
@@ -1387,6 +1392,8 @@ private fun EditorCanvas(
             val x = v.toScreen(Vec2(project.slideRect(i).left, 0f)).x
             drawLine(slideLine, Offset(x, tl.y), Offset(x, tl.y + artSize.height), strokeWidth = 1.5f, pathEffect = style.dash)
         }
+        // While playing, only the design shows: no handles or guides over the moving layers.
+        if (playingState.value) return@Canvas
         drawGuides(project, guides, v, gridColor, zoneColor, cropColor, style, textMeasurer, cropLabelStyle)
         drawGestureVisuals(project, visuals, v, style)
         vm.cropTarget.value?.let { id -> drawCropGhost(project, id, v, vm.images) }

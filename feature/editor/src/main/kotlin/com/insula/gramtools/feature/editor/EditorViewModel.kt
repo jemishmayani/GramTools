@@ -805,8 +805,20 @@ class EditorViewModel(
     fun play() {
         if (designLength() <= 0L) return
         endModes()
-        store?.setSelection(emptySet())
+        stopAt = null
         if (_playhead.value >= designLength()) _playhead.value = 0L
+        _playing.value = true
+    }
+
+    /** Where a short preview (one layer's motion) stops; null = loop the whole design. */
+    private var stopAt: Long? = null
+
+    /** Plays [fromMs]..[toMs] once (a preset just picked), then shows the design at rest again. */
+    fun playRange(fromMs: Long, toMs: Long) {
+        val len = designLength()
+        if (len <= 0L) return
+        _playhead.value = fromMs.coerceIn(0L, len)
+        stopAt = toMs.coerceIn(_playhead.value, len)
         _playing.value = true
     }
 
@@ -820,6 +832,13 @@ class EditorViewModel(
     fun advance(ms: Long) {
         val len = designLength()
         if (!_playing.value || len <= 0L) return
+        val end = stopAt
+        if (end != null && _playhead.value + ms >= end) {
+            stopAt = null
+            _playing.value = false
+            _playhead.value = 0L
+            return
+        }
         _playhead.value = (_playhead.value + ms) % (len + 1)
     }
 
