@@ -54,6 +54,7 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.rememberTextMeasurer
 import com.insula.gramtools.core.editing.Edits
+import com.insula.gramtools.core.editing.geometry.collageOf
 import com.insula.gramtools.core.editing.geometry.findNode
 import com.insula.gramtools.core.editing.geometry.localToArtboard
 import com.insula.gramtools.core.ui.GtToggleButton
@@ -215,6 +216,10 @@ private fun ReadyContent(
             ids.isNotEmpty() && ids.all { (projectState.value.findNode(it) as? com.insula.gramtools.core.model.ShapeNode)?.shape == com.insula.gramtools.core.model.ShapeType.ARROW }
         }
     }
+    // A collage cell: photo tools only (its frame comes from the layout), plus collage tools.
+    val inCell by remember(ids) {
+        androidx.compose.runtime.derivedStateOf { ids.size == 1 && projectState.value.collageOf(ids[0]) != null }
+    }
     // The user's toolbar arrangement (Settings → Toolbar order).
     val toolOrderFlow = remember(settings) { settings.toolOrder }
     val toolOrder by toolOrderFlow.collectAsStateWithLifecycle(com.insula.gramtools.core.storage.ToolOrder())
@@ -244,6 +249,12 @@ private fun ReadyContent(
     var cameraUri by rememberSaveable { mutableStateOf<String?>(null) }
     val pickPhotos = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(MAX_PICK)) { uris ->
         vm.importImages(uris, context.contentResolver)
+    }
+    val pickCollagePhotos = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(MAX_PICK)) { uris ->
+        vm.fillCollage(uris, context.contentResolver)
+    }
+    LaunchedEffect(vm) {
+        vm.collageFill.collect { pickCollagePhotos.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
     }
     val cropTarget by vm.cropTarget.collectAsStateWithLifecycle()
     val replacePhoto = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
@@ -367,6 +378,7 @@ private fun ReadyContent(
                             },
                             onLogo = if (kit?.logos.isNullOrEmpty()) null else ({ panel = Panel.NONE; pickLogo = true }),
                             onPhotoSpot = { panel = Panel.NONE; vm.addPhotoSpot() },
+                            onCollage = { panel = Panel.COLLAGE_ADD },
                                 onText = { panel = Panel.NONE; vm.addText() },
                         )
                         Panel.BACKGROUND -> BackgroundPanel(projectState.value, store, slide = backgroundSlide, onTarget = { backgroundSlide = it }) {
@@ -376,6 +388,9 @@ private fun ReadyContent(
                         Panel.FILL -> FillPanel(projectState.value, ids, store)
                         Panel.CORNER -> CornerPanel(projectState.value, ids, store)
                         Panel.ARROW -> ArrowPanel(projectState.value, ids, store, vm)
+                        Panel.COLLAGE_ADD -> CollageLayoutPanel(null) { layout -> panel = Panel.NONE; vm.addCollage(layout) }
+                        Panel.COLLAGE_LAYOUT -> CollageLayoutPanel((vm.selectedCollage()?.let { projectState.value.findNode(it) } as? com.insula.gramtools.core.model.CollageNode)?.layout) { vm.setCollageLayout(it) }
+                        Panel.COLLAGE_SPACING -> vm.selectedCollage()?.let { CollageSpacingPanel(projectState.value, it, store) }
                         Panel.LOOKS -> LooksPanel(
                             projectState.value, ids, store, savedLooks,
                             onSave = { look -> scope.launch { settings.saveLook(look); snackbar.showSnackbar("Saved \u201c${look.name}\u201d") } },
@@ -434,6 +449,16 @@ private fun ReadyContent(
                             GtIconButton(UiR.drawable.gt_deselect, "Deselect", { store.setSelection(emptySet()) })
                             ToolDivider()
                             val groups = buildList {
+                                if (kind == SelectionKind.COLLAGE || inCell) {
+                                    add(ToolGroupSpec("collage", "Collage", listOfNotNull(
+                                        ToolSpec("collage_layout") { GtToggleButton(UiR.drawable.gt_collage, "Layout", panel == Panel.COLLAGE_LAYOUT, onCheckedChange = toggle(Panel.COLLAGE_LAYOUT)) },
+                                        ToolSpec("collage_fill") { GtIconButton(UiR.drawable.gt_add_photo_alternate, "Add photos", vm::requestCollageFill) },
+                                        ToolSpec("collage_spacing") { GtToggleButton(UiR.drawable.gt_grid_on, "Spacing", panel == Panel.COLLAGE_SPACING, onCheckedChange = toggle(Panel.COLLAGE_SPACING)) },
+                                        if (kind == SelectionKind.COLLAGE) ToolSpec("collage_ungroup") { GtIconButton(UiR.drawable.gt_ad_group_off, "Ungroup into photos", vm::ungroupCollage) } else null,
+                                        if (inCell) ToolSpec("collage_select") { GtIconButton(UiR.drawable.gt_collage, "Whole collage", vm::selectCollage) } else null,
+                                        if (inCell) ToolSpec("collage_remove") { GtIconButton(UiR.drawable.gt_delete, "Remove photo", vm::deleteSelection) } else null,
+                                    )))
+                                }
                                 if (kind == SelectionKind.TEXT) {
                                     add(ToolGroupSpec("text", "Text", listOf(
                                         ToolSpec("styles") { GtToggleButton(UiR.drawable.gt_style, "Styles", panel == Panel.TEXT_STYLES, onCheckedChange = toggle(Panel.TEXT_STYLES)) },
@@ -534,7 +559,8 @@ private fun ReadyContent(
                                     )))
                                 }
                             }
-                            val byId = groups.associateBy { it.id }
+                            // In a collage cell, moving, sizing, arranging and copying belong to the whole collage.
+                            val byId = (if (inCell) groups.filter { it.id in setOf("collage", "photo", "look") } else groups).associateBy { it.id }
                             toolOrder.groupOrder().mapNotNull { byId[it] }.filter { it.tools.isNotEmpty() }.forEachIndexed { i, g ->
                                 if (i > 0) ToolDivider()
                                 ToolGroup(g.label) {
@@ -773,13 +799,14 @@ private fun ReadyContent(
     }
 }
 
-private enum class SelectionKind { NONE, SHAPE, SHAPES, IMAGE, TEXT, GROUP, MIXED }
+private enum class SelectionKind { NONE, SHAPE, SHAPES, IMAGE, TEXT, GROUP, COLLAGE, MIXED }
 
 private fun selectionKind(project: Project, selection: Set<String>): SelectionKind {
     val nodes = selection.mapNotNull { project.findNode(it) }
     return when {
         nodes.isEmpty() -> SelectionKind.NONE
         nodes.size == 1 && nodes[0] is com.insula.gramtools.core.model.GroupNode -> SelectionKind.GROUP
+        nodes.size == 1 && nodes[0] is com.insula.gramtools.core.model.CollageNode -> SelectionKind.COLLAGE
         nodes.size == 1 && nodes[0] is com.insula.gramtools.core.model.ImageNode -> SelectionKind.IMAGE
         nodes.all { it is com.insula.gramtools.core.model.TextNode } -> SelectionKind.TEXT
         nodes.size == 1 -> SelectionKind.SHAPE
@@ -793,10 +820,11 @@ private fun hasRectangle(project: Project, selection: Set<String>) = selection.a
 }
 
 private fun panelsFor(kind: SelectionKind): Set<Panel> = when (kind) {
-    SelectionKind.NONE -> setOf(Panel.NONE, Panel.ADD, Panel.BACKGROUND, Panel.GUIDES)
+    SelectionKind.NONE -> setOf(Panel.NONE, Panel.ADD, Panel.COLLAGE_ADD, Panel.BACKGROUND, Panel.GUIDES)
+    SelectionKind.COLLAGE -> setOf(Panel.NONE, Panel.COLLAGE_LAYOUT, Panel.COLLAGE_SPACING, Panel.OPACITY, Panel.ARRANGE, Panel.ALIGN, Panel.FRAME, Panel.SIZE, Panel.ROTATE)
     SelectionKind.SHAPE -> setOf(Panel.NONE, Panel.ARROW, Panel.LOOKS, Panel.FILL, Panel.CORNER, Panel.OPACITY, Panel.ARRANGE, Panel.ALIGN, Panel.FRAME, Panel.SIZE, Panel.ROTATE, Panel.BORDER, Panel.SHADOW)
     SelectionKind.SHAPES -> setOf(Panel.NONE, Panel.LOOKS, Panel.FILL, Panel.CORNER, Panel.OPACITY, Panel.ARRANGE, Panel.ALIGN, Panel.BORDER, Panel.SHADOW)
-    SelectionKind.IMAGE -> setOf(Panel.NONE, Panel.LOOKS, Panel.PHOTO_BACKGROUND, Panel.MASK, Panel.FLIP, Panel.ADJUST, Panel.BLUR, Panel.BORDER, Panel.SHADOW, Panel.OPACITY, Panel.ARRANGE, Panel.ALIGN, Panel.FRAME, Panel.SIZE, Panel.ROTATE)
+    SelectionKind.IMAGE -> setOf(Panel.NONE, Panel.LOOKS, Panel.COLLAGE_LAYOUT, Panel.COLLAGE_SPACING, Panel.PHOTO_BACKGROUND, Panel.MASK, Panel.FLIP, Panel.ADJUST, Panel.BLUR, Panel.BORDER, Panel.SHADOW, Panel.OPACITY, Panel.ARRANGE, Panel.ALIGN, Panel.FRAME, Panel.SIZE, Panel.ROTATE)
     SelectionKind.TEXT -> setOf(
         Panel.NONE, Panel.TEXT_FONT, Panel.TEXT_FORMAT, Panel.TEXT_MARKER, Panel.TEXT_STYLES, Panel.TEXT_SIZE, Panel.TEXT_COLOR, Panel.TEXT_ALIGN, Panel.TEXT_SPACING, Panel.TEXT_OUTLINE,
         Panel.TEXT_SHADOW, Panel.TEXT_BACKGROUND, Panel.TEXT_BOX_BORDER, Panel.TEXT_BOX_SHADOW, Panel.TEXT_CURVE,
@@ -859,7 +887,7 @@ private val RulerSize = 20.dp
 private const val MAX_PICK = 20
 
 private enum class Panel {
-    NONE, ARROW, LOOKS, SIZE, ROTATE, PHOTO_BACKGROUND, ADD, BACKGROUND, GUIDES, FILL, CORNER, OPACITY, ARRANGE, ALIGN, FRAME, MASK, FLIP, ADJUST, BLUR, BORDER, SHADOW,
+    NONE, ARROW, LOOKS, COLLAGE_ADD, COLLAGE_LAYOUT, COLLAGE_SPACING, SIZE, ROTATE, PHOTO_BACKGROUND, ADD, BACKGROUND, GUIDES, FILL, CORNER, OPACITY, ARRANGE, ALIGN, FRAME, MASK, FLIP, ADJUST, BLUR, BORDER, SHADOW,
     TEXT_BOX_BORDER, TEXT_BOX_SHADOW, TEXT_FONT, TEXT_FORMAT, TEXT_MARKER, TEXT_STYLES, TEXT_SIZE, TEXT_COLOR, TEXT_ALIGN, TEXT_SPACING, TEXT_OUTLINE, TEXT_SHADOW, TEXT_BACKGROUND, TEXT_CURVE,
 }
 
@@ -1152,6 +1180,7 @@ private fun EditorCanvas(
     val textMeasurer = rememberTextMeasurer()
     SideEffect { PerfProbe.count("Canvas rebuild") }
     val visualsState = vm.visuals.collectAsStateWithLifecycle()
+    val dropTargetState = vm.cellDropTarget.collectAsStateWithLifecycle()
     val interactingState = vm.interacting.collectAsStateWithLifecycle()
     val viewGestureState = vm.viewGesture.collectAsStateWithLifecycle()
     val margin = with(density) { 24.dp.toPx() }
@@ -1272,7 +1301,7 @@ private fun EditorCanvas(
         drawGestureVisuals(project, visuals, v, style)
         vm.cropTarget.value?.let { id -> drawCropGhost(project, id, v, vm.images) }
         // In crop mode the handles crop (no rotation handle); otherwise they resize and rotate.
-        drawSelection(project, selection, v, style, showHandles = true, rotationHandle = vm.cropTarget.value == null)
+        drawSelection(project, selection, v, style, showHandles = true, rotationHandle = vm.cropTarget.value == null, dropTarget = dropTargetState.value)
         drawPlaceholderOutlines(project, v, style)
         vm.blurTarget.value?.let { id -> drawBlurGuides(project, id, v, style) }
         vm.arrowTarget.value?.let { id -> drawArrowPoints(project, id, v, style, drawing = vm.drawingArrow.value == id) }

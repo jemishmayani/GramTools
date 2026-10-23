@@ -14,6 +14,10 @@ object ToolCatalog {
             Tool("replace", "Replace"), Tool("crop", "Crop"), Tool("flip", "Flip"), Tool("mask", "Mask"),
             Tool("adjust", "Adjust"), Tool("blur", "Blur"),
         )),
+        Group("collage", "Collage", listOf(
+            Tool("collage_layout", "Layout"), Tool("collage_fill", "Add photos"), Tool("collage_spacing", "Spacing"),
+            Tool("collage_ungroup", "Ungroup"), Tool("collage_select", "Whole collage"), Tool("collage_remove", "Remove photo"),
+        )),
         Group("text", "Text", listOf(
             Tool("edit", "Edit text"), Tool("styles", "Styles"), Tool("font", "Font"), Tool("size", "Size"),
             Tool("color", "Color"), Tool("format", "Format"), Tool("highlight", "Highlight"),

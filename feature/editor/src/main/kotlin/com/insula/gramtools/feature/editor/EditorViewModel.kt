@@ -4,6 +4,7 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import com.insula.gramtools.core.model.Vec2
 import com.insula.gramtools.core.editing.geometry.artboardBounds
+import com.insula.gramtools.core.editing.geometry.collageOf
 import com.insula.gramtools.core.editing.geometry.findNode
 import com.insula.gramtools.core.editing.geometry.pathTo
 import androidx.lifecycle.viewModelScope
@@ -413,6 +414,73 @@ class EditorViewModel(
         st.setSelection(setOf(spot.id))
     }
 
+    // --- Collages ---
+
+    /** The collage the selection is about: a selected collage, or the collage of a selected cell. */
+    fun selectedCollage(): String? {
+        val st = store ?: return null
+        val p = st.project.value
+        val id = p.liveSelection(st.selection.value).singleOrNull() ?: return null
+        return if (p.findNode(id) is com.insula.gramtools.core.model.CollageNode) id else p.collageOf(id)?.id
+    }
+
+    /** Adds a collage in [layout] filling the slide in view (a little inside its edges), selects it and asks for photos. */
+    fun addCollage(layout: com.insula.gramtools.core.model.CollageLayout) {
+        val st = store ?: return
+        endModes()
+        val p = st.project.value
+        val r = p.slideRect(currentSlide())
+        val inset = minOf(r.width, r.height) * 0.04f
+        val id = com.insula.gramtools.core.model.newId()
+        st.dispatch(
+            "Add collage",
+            com.insula.gramtools.core.editing.CollageEdits.create(
+                id, Vec2((r.left + r.right) / 2f, (r.top + r.bottom) / 2f),
+                com.insula.gramtools.core.model.Size(r.width - 2 * inset, r.height - 2 * inset), layout, gap = r.width * 0.012f,
+            ),
+        )
+        st.setSelection(setOf(id))
+        requestCollageFill()
+    }
+
+    /** Asks the screen to open the multi-photo picker for the selected collage. */
+    private val _collageFill = kotlinx.coroutines.flow.MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+    val collageFill: kotlinx.coroutines.flow.SharedFlow<Unit> = _collageFill
+
+    fun requestCollageFill() {
+        _collageFill.tryEmit(Unit)
+    }
+
+    /** Puts picked photos into the selected collage, empty cells first. */
+    fun fillCollage(uris: List<android.net.Uri>, resolver: android.content.ContentResolver) {
+        val st = store ?: return
+        val id = selectedCollage() ?: return
+        if (uris.isEmpty()) return
+        viewModelScope.launch {
+            val assets = importAssets(uris, resolver)
+            if (assets.isNotEmpty()) st.dispatch("Fill collage", com.insula.gramtools.core.editing.CollageEdits.fill(id, assets))
+        }
+    }
+
+    fun setCollageLayout(layout: com.insula.gramtools.core.model.CollageLayout) {
+        val id = selectedCollage() ?: return
+        store?.dispatch("Collage layout", com.insula.gramtools.core.editing.CollageEdits.setLayout(id, layout))
+    }
+
+    /** Turns the selected collage into separate photos, and selects nothing (they are new layers). */
+    fun ungroupCollage() {
+        val st = store ?: return
+        val id = selectedCollage() ?: return
+        st.dispatch("Ungroup collage", com.insula.gramtools.core.editing.CollageEdits.ungroup(id))
+        st.setSelection(emptySet())
+    }
+
+    /** From a selected cell, selects its whole collage. */
+    fun selectCollage() {
+        val id = selectedCollage() ?: return
+        store?.setSelection(setOf(id))
+    }
+
     /** Replaces the selected image's photo, keeping frame, mask and effects. */
     fun replaceImage(uri: android.net.Uri, resolver: android.content.ContentResolver) {
         val st = store ?: return
@@ -422,6 +490,11 @@ class EditorViewModel(
             st.dispatch("Replace image", com.insula.gramtools.core.editing.ImageEdits.replace(id, asset))
         }
     }
+
+    /** While dragging a collage photo: the cell it would swap with (drawn highlighted). */
+    private val _cellDropTarget = MutableStateFlow<String?>(null)
+    val cellDropTarget: StateFlow<String?> = _cellDropTarget.asStateFlow()
+    fun setCellDropTarget(id: String?) { _cellDropTarget.value = id }
 
     /** Which background the Background panel changes: a slide's own (its index), or null for the shared one. */
     var backgroundSlide: Int? = null

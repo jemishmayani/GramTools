@@ -168,6 +168,7 @@ private fun LayerRowItem(
     val node = row.node
     val icon = when {
         node is GroupNode -> UiR.drawable.gt_ad_group
+        node is com.insula.gramtools.core.model.CollageNode -> UiR.drawable.gt_collage
         node is com.insula.gramtools.core.model.ImageNode -> UiR.drawable.gt_wallpaper
         node is ShapeNode && node.shape == ShapeType.ELLIPSE -> UiR.drawable.gt_circle
         else -> UiR.drawable.gt_rectangle

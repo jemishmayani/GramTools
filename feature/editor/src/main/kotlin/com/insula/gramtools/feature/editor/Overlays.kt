@@ -9,6 +9,7 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import com.insula.gramtools.core.editing.geometry.artboardBounds
 import com.insula.gramtools.core.editing.geometry.findNode
+import com.insula.gramtools.core.editing.geometry.isCollageCell
 import com.insula.gramtools.core.editing.geometry.localToArtboard
 import com.insula.gramtools.core.model.Project
 import com.insula.gramtools.core.model.Vec2
@@ -42,7 +43,18 @@ fun DrawScope.drawSelection(
     s: OverlayStyle,
     showHandles: Boolean = true,
     rotationHandle: Boolean = true,
+    /** A collage cell a dragged photo would swap with. */
+    dropTarget: String? = null,
 ) {
+    dropTarget?.let { id ->
+        val node = project.findNode(id)
+        val m = project.localToArtboard(id)
+        if (node != null && m != null) {
+            val w = node.size.width
+            val h = node.size.height
+            outline(listOf(Vec2(0f, 0f), Vec2(w, 0f), Vec2(w, h), Vec2(0f, h)).map { v.toScreen(m.map(it)) }, s.accent, s.strokePx * 3f)
+        }
+    }
     if (selection.isEmpty()) return
     // Each selected object's own outline.
     for (id in selection) {
@@ -53,7 +65,25 @@ fun DrawScope.drawSelection(
         outline(listOf(Vec2(0f, 0f), Vec2(w, 0f), Vec2(w, h), Vec2(0f, h)).map { v.toScreen(m.map(it)) }, s.accent, s.strokePx)
     }
     if (!showHandles) return
+    // A collage cell's frame comes from its layout: no handles.
+    if (selection.size == 1 && project.isCollageCell(selection.single())) return
     if (selection.size == 1) {
+        // A collage: a grip on every divider (drag to resize the cells beside it).
+        if (project.findNode(selection.single()) is com.insula.gramtools.core.model.CollageNode) {
+            collageDividers(project, selection.single()).forEach { d ->
+                val a = v.toScreen(d.a)
+                val b = v.toScreen(d.b)
+                drawLine(s.accent, a.o(), b.o(), s.strokePx, pathEffect = s.dash)
+                val g = v.toScreen(d.grip)
+                val long = s.handleRadiusPx * 1.6f
+                val short = s.handleRadiusPx * 0.7f
+                val size = if (d.vertical) Size(short * 2f, long * 2f) else Size(long * 2f, short * 2f)
+                val topLeft = Offset(g.x - size.width / 2f, g.y - size.height / 2f)
+                val r = androidx.compose.ui.geometry.CornerRadius(short, short)
+                drawRoundRect(s.handleFill, topLeft, size, r)
+                drawRoundRect(s.accent, topLeft, size, r, style = Stroke(s.strokePx))
+            }
+        }
         val layout = handleLayout(project, selection.single(), v, s.rotationOffsetPx) ?: return
         if (rotationHandle) drawLine(s.accent, layout.topMid.o(), layout.rotation.o(), s.strokePx)
         (if (rotationHandle) layout.handles.values + layout.rotation else layout.handles.values).forEach { p ->

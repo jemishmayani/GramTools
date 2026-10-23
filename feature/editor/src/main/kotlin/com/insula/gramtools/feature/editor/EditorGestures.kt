@@ -13,7 +13,9 @@ import com.insula.gramtools.core.editing.SnapLine
 import com.insula.gramtools.core.editing.Snapping
 import com.insula.gramtools.core.editing.geometry.Handle
 import com.insula.gramtools.core.editing.geometry.artboardBounds
+import com.insula.gramtools.core.editing.geometry.collageOf
 import com.insula.gramtools.core.editing.geometry.findNode
+import com.insula.gramtools.core.editing.geometry.isCollageCell
 import com.insula.gramtools.core.editing.geometry.hitTest
 import com.insula.gramtools.core.editing.geometry.parentToArtboard
 import com.insula.gramtools.core.editing.geometry.resized
@@ -175,6 +177,8 @@ class EditorGestures(
             }
         }
         cropping?.let { id ->
+            // A collage cell's frame comes from the layout: only the photo moves inside it.
+            if (project.isCollageCell(id)) return CropPanSession(id, position)
             // Crop mode: a handle moves that crop edge; anywhere else moves the photo in its frame.
             handleLayout(project, id, v, rotationOffsetPx)?.let { layout ->
                 val p = Vec2(position.x, position.y)
@@ -185,8 +189,18 @@ class EditorGestures(
             return CropPanSession(id, position)
         }
         val selection = project.liveSelection(store.selection.value)
+        val single = selection.singleOrNull()
+        // A selected collage: its divider grips resize the cells on either side.
+        if (single != null && project.findNode(single) is com.insula.gramtools.core.model.CollageNode) {
+            val touch = Vec2(position.x, position.y)
+            collageDividers(project, single).minByOrNull { distance(touch, v.toScreen(it.grip)) }
+                ?.takeIf { distance(touch, v.toScreen(it.grip)) <= handleRadiusPx * 1.4f }
+                ?.let { return DividerSession(single, it.vertical, it.line) }
+        }
+        // A selected collage cell has no handles (the layout sets its frame); dragging it swaps photos.
+        val cell = single?.takeIf { project.isCollageCell(it) }
 
-        if (selection.size == 1) {
+        if (selection.size == 1 && cell == null) {
             handleLayout(project, selection.single(), v, rotationOffsetPx)?.let { layout ->
                 val p = Vec2(position.x, position.y)
                 if (distance(p, layout.rotation) <= handleRadiusPx) return RotateSession(layout.id, position)
@@ -198,6 +212,7 @@ class EditorGestures(
 
         val path = hit(position)
         if (path == null) return if (vm.multiSelect.value) MarqueeSession(position, selection) else PanSession(position)
+        if (cell != null && path.any { it.id == cell }) return CellSwapSession(cell)
         val target = path.firstOrNull { it.id in selection }
         val ids = if (target != null) selection else setOf(path.first().id).also { store.setSelection(it) }
         return MoveSession(ids, position)
@@ -461,6 +476,46 @@ class EditorGestures(
         }
         override fun onEnd() = Unit
         override fun onCancel() = Unit
+    }
+
+    /** Drags a collage divider: the cells on both sides grow and shrink, gaps stay even. */
+    private inner class DividerSession(private val id: String, private val vertical: Boolean, private val line: Int) : EditSession("Resize cells", id) {
+        private val startProject = project
+
+        override fun onDrag(position: Offset) {
+            val v = viewport ?: return
+            val f = collageFraction(startProject, id, position.toArtboard(v), vertical) ?: return
+            store.update(Command { com.insula.gramtools.core.editing.CollageEdits.moveDivider(id, vertical, line, f).apply(startProject) })
+        }
+    }
+
+    /** Drags a collage cell's photo onto another cell of the same collage to swap them. */
+    private inner class CellSwapSession(private val id: String) : DragSession {
+        private val collage = project.collageOf(id)
+        private var target: String? = null
+
+        override fun onDrag(position: Offset) {
+            val c = collage ?: return
+            val over = hit(position)?.lastOrNull()?.id?.takeIf { it != id && c.cells.any { cell -> cell.id == it } }
+            if (over != target) {
+                target = over
+                vm.setCellDropTarget(over)
+            }
+        }
+
+        override fun onEnd() {
+            val c = collage
+            val to = target
+            vm.setCellDropTarget(null)
+            if (c == null || to == null) return
+            val a = c.cells.indexOfFirst { it.id == id }
+            val b = c.cells.indexOfFirst { it.id == to }
+            store.dispatch("Swap photos", com.insula.gramtools.core.editing.CollageEdits.swap(c.id, a, b))
+            // The photo moved; keep it selected in its new cell.
+            store.setSelection(setOfNotNull((project.findNode(c.id) as? com.insula.gramtools.core.model.CollageNode)?.cells?.getOrNull(b)?.id))
+        }
+
+        override fun onCancel() = vm.setCellDropTarget(null)
     }
 
     private inner class PanSession(private var last: Offset) : DragSession {
