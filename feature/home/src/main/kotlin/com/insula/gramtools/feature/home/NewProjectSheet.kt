@@ -65,6 +65,9 @@ internal fun NewProjectSheet(
     onRenameTemplate: (String, String) -> Unit = { _, _ -> },
     onDeleteTemplate: (String) -> Unit = {},
     onMakeCarousel: (String) -> Unit = {},
+    hasBrandKit: Boolean = false,
+    useBrand: Boolean = false,
+    onUseBrand: (Boolean) -> Unit = {},
 ) {
     var mode by rememberSaveable { mutableStateOf(Mode.FORMATS) }
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
@@ -77,12 +80,31 @@ internal fun NewProjectSheet(
                         onCustom = { mode = Mode.CUSTOM },
                     )
                     TemplateStrip(templates, onTemplate, onSeeAll = { mode = Mode.TEMPLATES })
+                    if (hasBrandKit) BrandSwitch(useBrand, onUseBrand)
                 }
-                Mode.TEMPLATES -> TemplateBrowser(templates, onBack = { mode = Mode.FORMATS }, onTemplate, onRenameTemplate, onDeleteTemplate)
+                Mode.TEMPLATES -> {
+                    TemplateBrowser(templates, onBack = { mode = Mode.FORMATS }, onTemplate, onRenameTemplate, onDeleteTemplate)
+                    if (hasBrandKit) BrandSwitch(useBrand, onUseBrand)
+                }
                 Mode.CAROUSEL -> CarouselOptions(onBack = { mode = Mode.FORMATS }, onCreate = onCreate, onMake = onMakeCarousel)
                 Mode.CUSTOM -> CustomOptions(onBack = { mode = Mode.FORMATS }, onCreate = onCreate)
             }
         }
+    }
+}
+
+/** Shows (and creates) templates in the Brand Kit that's on, or in their own designed colors. */
+@Composable
+private fun BrandSwitch(on: Boolean, onChange: (Boolean) -> Unit) {
+    Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text("Use my Brand Kit", style = MaterialTheme.typography.bodyLarge)
+            Text(
+                if (on) "Templates take your brand's colors and fonts." else "Templates keep the colors they were designed with.",
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        androidx.compose.material3.Switch(checked = on, onCheckedChange = onChange)
     }
 }
 

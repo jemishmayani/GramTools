@@ -32,6 +32,10 @@ data class HomeState(
     val loading: Boolean = true,
     val projects: List<ProjectItem> = emptyList(),
     val templates: List<TemplateItem> = emptyList(),
+    /** A Brand Kit is on (Brand Kits screen), so templates can be shown in it. */
+    val hasBrandKit: Boolean = false,
+    /** Templates are previewed and created in the Brand Kit (off: in their own designed colors). */
+    val useBrand: Boolean = false,
 )
 
 class HomeViewModel(
@@ -64,7 +68,10 @@ class HomeViewModel(
             }
             val brand = activeBrand()
             val builtIns = BuiltInTemplates.all.map { t -> TemplateItem(builtInInfo(t), builtInThumbs[t.id to brand], builtIn = true) }
-            _state.value = HomeState(loading = false, projects = items, templates = templateItems + builtIns)
+            _state.value = HomeState(
+                loading = false, projects = items, templates = templateItems + builtIns,
+                hasBrandKit = brandKits?.active?.value != null, useBrand = useBrand && brandKits?.active?.value != null,
+            )
             redrawOldCarouselThumbnails(items)
             drawBuiltInThumbnails(brand)
         }
@@ -79,7 +86,15 @@ class HomeViewModel(
     )
 
     /** The active Brand Kit as a brand to apply, or null when there is none. */
-    private fun activeBrand(): Brand? = brandKits?.active?.value?.let { kit ->
+    /** Off by default: templates keep the colors they were designed with. */
+    private var useBrand = false
+
+    fun setUseBrand(on: Boolean) {
+        useBrand = on
+        refresh()
+    }
+
+    private fun activeBrand(): Brand? = brandKits?.active?.value?.takeIf { useBrand }?.let { kit ->
         Brand(
             colors = com.insula.gramtools.core.model.ColorRole.entries.mapNotNull { r -> kit.roleColor(r)?.let { r to it } }.toMap(),
             heading = kit.headingFont,

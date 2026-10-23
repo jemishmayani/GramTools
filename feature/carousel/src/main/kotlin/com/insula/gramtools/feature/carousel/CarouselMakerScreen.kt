@@ -82,6 +82,8 @@ fun CarouselMakerScreen(
     var slides by rememberSaveable { mutableIntStateOf(3) }
     var working by remember { mutableStateOf(false) }
     var problem by remember { mutableStateOf<String?>(null) }
+    // Brand Kits are optional: off unless chosen here.
+    var useBrand by rememberSaveable { mutableStateOf(false) }
     // Photos are copied into the new project's folder as soon as they're picked (sizes are needed for options).
     val projectId = rememberSaveable { newId() }
     var assets by remember { mutableStateOf<List<Asset>>(emptyList()) }
@@ -157,6 +159,12 @@ fun CarouselMakerScreen(
                 Text("Swiping reveals the photo piece by piece; it stays one layer you can move or crop.",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
+            if (brand != null) {
+                Row(Modifier.fillMaxWidth().padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text("Use my Brand Kit colors", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+                    androidx.compose.material3.Switch(checked = useBrand, onCheckedChange = { useBrand = it })
+                }
+            }
             Spacer(Modifier.height(24.dp))
             Button(
                 onClick = {
@@ -164,8 +172,8 @@ fun CarouselMakerScreen(
                     scope.launch {
                         val now = System.currentTimeMillis()
                         val made = when (mode) {
-                            CarouselMakerMode.PHOTO_DUMP -> CarouselMaker.photoDump(assets, aspect, perSlide, now, brand)
-                            CarouselMakerMode.PANORAMA -> CarouselMaker.panorama(assets.first(), aspect, slides, now, brand)
+                            CarouselMakerMode.PHOTO_DUMP -> CarouselMaker.photoDump(assets, aspect, perSlide, now, brand.takeIf { useBrand })
+                            CarouselMakerMode.PANORAMA -> CarouselMaker.panorama(assets.first(), aspect, slides, now, brand.takeIf { useBrand })
                         }.copy(id = projectId)
                         withContext(Dispatchers.IO) {
                             val saved = storage.save(made)

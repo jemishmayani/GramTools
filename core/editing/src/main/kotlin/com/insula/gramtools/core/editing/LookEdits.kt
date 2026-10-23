@@ -39,10 +39,12 @@ object LookEdits {
      * The built-in looks, grouped. Colored ones use the design's own palette (accent, primary, text)
      * when it has one, so they match the design.
      */
-    fun builtInGroups(project: Project? = null): List<LookGroup> {
-        val accent = project?.palette?.get(ColorRole.ACCENT) ?: project?.palette?.get(ColorRole.PRIMARY) ?: Glow
-        val primary = project?.palette?.get(ColorRole.PRIMARY) ?: accent
-        val ink = project?.palette?.get(ColorRole.TEXT) ?: Ink
+    fun builtInGroups(project: Project? = null, theme: List<Color> = emptyList()): List<LookGroup> {
+        // Colored looks use the design's palette, else the most vivid colors on its slide.
+        val vivid = theme.filter { ColorTheory.hsl(it)[1] > 0.3f && ColorTheory.hsl(it)[2] in 0.2f..0.8f }
+        val accent = project?.palette?.get(ColorRole.ACCENT) ?: project?.palette?.get(ColorRole.PRIMARY) ?: vivid.firstOrNull() ?: Glow
+        val primary = project?.palette?.get(ColorRole.PRIMARY) ?: vivid.getOrNull(1) ?: accent
+        val ink = project?.palette?.get(ColorRole.TEXT) ?: theme.filter { ColorTheory.isDark(it) }.minByOrNull { ColorTheory.luminance(it) } ?: Ink
         val gradient = Fill.LinearGradient(listOf(GradientStop(0f, primary), GradientStop(1f, accent)), angleDegrees = 135f)
         return listOf(
             LookGroup("Soft", listOf(

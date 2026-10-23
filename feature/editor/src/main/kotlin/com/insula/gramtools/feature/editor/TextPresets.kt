@@ -113,6 +113,10 @@ fun TextStylesPanel(
     typeface: (FontRef) -> android.graphics.Typeface?,
     settings: AppSettings,
     brandStyles: List<Pair<String, TypeStyle>> = emptyList(),
+    /** Fits a style to where the text sits (readable colors, a box that stands out). */
+    fit: (TypeStyle) -> TypeStyle = { it },
+    /** The color behind the selected text (ARGB), so the cards preview the styles on it. */
+    backdrop: Int? = null,
     onEditTextColor: () -> Unit,
     onEditBox: () -> Unit,
     onEditOutline: () -> Unit,
@@ -153,20 +157,21 @@ fun TextStylesPanel(
         Text("Brand", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 6.dp))
         Row(Modifier.horizontalScroll(rememberScrollState()).padding(vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             brandStyles.forEach { (name, style) ->
-                val scaled = style.scaledFor(1080, slideWidth)
-                StyleCard(name, style, typeface, selected = active == name || scaled == current, onClick = { apply(name, scaled) })
+                val scaled = fit(style.scaledFor(1080, slideWidth))
+                StyleCard(name, fit(style), typeface, selected = active == name || scaled == current, onClick = { apply(name, scaled) }, backdrop = backdrop)
             }
         }
     }
     Text("Presets", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 6.dp))
     Row(Modifier.horizontalScroll(rememberScrollState()).padding(vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         TextPresets.forEach { (name, style) ->
-            val scaled = style.scaledFor(1080, slideWidth)
+            val scaled = fit(style.scaledFor(1080, slideWidth))
             Box {
                 StyleCard(
-                    name, style, typeface, selected = active == name || scaled == current,
+                    name, fit(style), typeface, selected = active == name || scaled == current,
                     onClick = { apply(name, scaled) },
                     onLongClick = { menuFor = "preset:$name" },
+                    backdrop = backdrop,
                 )
                 androidx.compose.material3.DropdownMenu(expanded = menuFor == "preset:$name", onDismissRequest = { menuFor = null }) {
                     androidx.compose.material3.DropdownMenuItem(
@@ -289,6 +294,8 @@ private fun StyleCard(
     selected: Boolean = false,
     onClick: () -> Unit,
     onLongClick: (() -> Unit)? = null,
+    /** The color the text will sit on (ARGB): the card shows the style on it. */
+    backdrop: Int? = null,
 ) {
     val family = remember(style.font) { typeface(style.font)?.let { FontFamily(androidx.compose.ui.text.font.Typeface(it)) } }
     val textColor = when (val f = style.fill) {
@@ -302,7 +309,7 @@ private fun StyleCard(
         Modifier
             .size(width = 120.dp, height = 88.dp)
             .clip(shape)
-            .background(if (selected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerLow)
+            .background(backdrop?.let { UiColor(it or 0xFF000000.toInt()) } ?: if (selected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerLow)
             .border(if (selected) 2.dp else 1.dp, if (selected) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.outlineVariant, shape)
             .combinedClickable(onClick = onClick, onLongClick = onLongClick, onClickLabel = name)
             .padding(8.dp),
@@ -313,9 +320,13 @@ private fun StyleCard(
                 .clip(RoundedCornerShape(8.dp))
                 .then(if (bg != null) Modifier.background(bg).padding(horizontal = 6.dp, vertical = 2.dp) else Modifier),
         ) {
-            Text("Aa", fontFamily = family, fontSize = 28.sp, color = if (textColor == UiColor.White && bg == null) UiColor(0xFF141418) else textColor, maxLines = 1)
+            Text("Aa", fontFamily = family, fontSize = 28.sp, color = if (backdrop == null && textColor == UiColor.White && bg == null) UiColor(0xFF141418) else textColor, maxLines = 1)
         }
-        Text(name, style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        // The name stays readable on the backdrop too.
+        val nameColor = backdrop?.let { b ->
+            if (com.insula.gramtools.core.editing.ColorTheory.isDark(Color(b or 0xFF000000.toInt()))) UiColor.White else UiColor(0xFF141418)
+        } ?: MaterialTheme.colorScheme.onSurface
+        Text(name, style = MaterialTheme.typography.labelSmall, color = nameColor, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 

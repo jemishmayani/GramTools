@@ -105,7 +105,7 @@ class BrandKits(root: File) {
         val exists = s.kits.any { it.id == kit.id }
         s.copy(
             kits = if (exists) s.kits.map { if (it.id == kit.id) kit else it } else s.kits + kit,
-            activeId = s.activeId ?: kit.id, // the first kit becomes active
+            activeId = s.activeId, // a kit is used only when you turn it on (Brand Kits are optional)
         )
     }
 
@@ -115,7 +115,7 @@ class BrandKits(root: File) {
         kit.logos.forEach { File(logosDir, it.fileName).delete() }
         update { s ->
             val left = s.kits.filter { it.id != id }
-            s.copy(kits = left, activeId = if (s.activeId == id) left.firstOrNull()?.id else s.activeId)
+            s.copy(kits = left, activeId = if (s.activeId == id) null else s.activeId)
         }
     }
 

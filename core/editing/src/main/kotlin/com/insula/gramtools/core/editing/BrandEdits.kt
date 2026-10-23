@@ -24,28 +24,38 @@ data class Brand(val colors: Map<ColorRole, Color>, val heading: FontRef, val bo
  */
 object BrandEdits {
 
-    fun apply(brand: Brand) = Command { p ->
+    fun apply(brand: Brand) = Command { p -> branded(p, brand, fonts = true) }
+
+    /**
+     * Only the colors of [colors] (by role), fonts untouched: e.g. a template slide taking the
+     * palette of the design it's added to.
+     */
+    fun applyColors(colors: Map<com.insula.gramtools.core.model.ColorRole, Color>) = Command { p ->
+        branded(p, Brand(colors, com.insula.gramtools.core.model.FontRef.Default, com.insula.gramtools.core.model.FontRef.Default), fonts = false)
+    }
+
+    private fun branded(p: com.insula.gramtools.core.model.Project, brand: Brand, fonts: Boolean): com.insula.gramtools.core.model.Project {
         val branded = p.copy(
             background = recolor(p.background, brand),
             slides = p.slides.map { s -> s.copy(background = s.background?.let { recolor(it, brand) }) },
-            layers = p.layers.map { node(it, brand) },
+            layers = p.layers.map { node(it, brand, fonts) },
             palette = p.palette + brand.colors,
         )
         // Brand colors can land text on a background it can't be read on: those texts take the
         // most fitting readable brand color instead.
-        Legibility.ensureReadable(branded)
+        return Legibility.ensureReadable(branded)
     }
 
-    private fun node(n: Node, brand: Brand): Node = when (n) {
+    private fun node(n: Node, brand: Brand, fonts: Boolean = true): Node = when (n) {
         is ShapeNode -> n.copy(fill = recolor(n.fill, brand), border = n.border?.let { border(it, brand) })
         is TextNode -> n.copy(
             style = n.style.copy(
                 fill = recolor(n.style.fill, brand),
-                font = refont(n.style.font, brand),
+                font = if (fonts) refont(n.style.font, brand) else n.style.font,
                 background = n.style.background?.let { box(it, brand) },
             ),
         )
-        is GroupNode -> n.copy(children = n.children.map { node(it, brand) })
+        is GroupNode -> n.copy(children = n.children.map { node(it, brand, fonts) })
         is com.insula.gramtools.core.model.CollageNode -> n.copy(
             background = n.background?.let { recolor(it, brand) },
             cells = n.cells.map { node(it, brand) as ImageNode },

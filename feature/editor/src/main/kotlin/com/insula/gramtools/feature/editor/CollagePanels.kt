@@ -106,14 +106,20 @@ private fun LayoutTile(layout: CollageLayout, name: String, selected: Boolean, o
  * and background in full.
  */
 @Composable
-fun CollageStylePanel(project: Project, id: String, store: EditorStore) = PanelSurface {
+fun CollageStylePanel(
+    project: Project,
+    id: String,
+    store: EditorStore,
+    /** The slide's colors: style backgrounds take a tint of them. */
+    theme: List<com.insula.gramtools.core.model.Color> = emptyList(),
+) = PanelSurface {
     val c = project.findNode(id) as? CollageNode ?: return@PanelSurface
     val style = com.insula.gramtools.core.editing.CollageStyles.byId(c.style)
     var all by rememberSaveable(c.style) { androidx.compose.runtime.mutableStateOf(style == null) }
     Row(Modifier.horizontalScroll(rememberScrollState()).padding(vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         com.insula.gramtools.core.editing.CollageStyles.all.forEach { st ->
             StyleTile(st.id, st.name, selected = st.id == c.style) {
-                store.dispatch("Collage style", com.insula.gramtools.core.editing.CollageStyles.apply(id, st))
+                store.dispatch("Collage style", com.insula.gramtools.core.editing.CollageStyles.apply(id, st, theme))
             }
         }
     }

@@ -151,6 +151,9 @@ fun HomeScreen(
             onRenameTemplate = vm::renameTemplate,
             onDeleteTemplate = vm::deleteTemplate,
             onMakeCarousel = { kind -> showNewProject = false; onMakeCarousel(kind) },
+            hasBrandKit = state.hasBrandKit,
+            useBrand = state.useBrand,
+            onUseBrand = vm::setUseBrand,
         )
     }
 

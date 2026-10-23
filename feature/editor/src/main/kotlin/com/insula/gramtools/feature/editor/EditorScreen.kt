@@ -319,7 +319,14 @@ private fun ReadyContent(
         bottomBar = {
             // Lift the panels and toolbar above the keyboard (the app draws edge to edge).
             Column(Modifier.imePadding()) {
-              val suggestions by vm.suggestions.collectAsStateWithLifecycle()
+              val designColors by vm.suggestions.collectAsStateWithLifecycle()
+              // Smart suggestions first: fitted to the open tool (text, box, outline, shadow, fill,
+              // background) and to what the selection sits on, from the colors of its slide.
+              val purpose = colorPurposeFor(panel)
+              val smart by remember(panel, ids) {
+                  derivedStateOf { if (panel == Panel.NONE) emptyList() else vm.smartColors(projectState.value, ids, purpose) }
+              }
+              val suggestions = remember(smart, designColors) { (smart + designColors).distinct() }
               CompositionLocalProvider(
                   LocalToolLabels provides true,
                   LocalPanelHeight provides panelHeight,
@@ -356,6 +363,14 @@ private fun ReadyContent(
                         Panel.TEXT_STYLES -> TextStylesPanel(
                             projectState.value, ids, store, vm.measure, fonts, { vm.typefaces?.typeface(it) }, settings,
                             brandStyles = kit?.let { brandTextStyles(it) }.orEmpty(),
+                            fit = { style ->
+                                // Styles fit where they land: readable on what's behind, boxes that stand out.
+                                ids.firstOrNull()?.let { id ->
+                                    val (behind, theme) = vm.styleContext(projectState.value, id)
+                                    com.insula.gramtools.core.editing.StyleFit.fit(style, behind, theme)
+                                } ?: style
+                            },
+                            backdrop = ids.firstOrNull()?.let { vm.styleContext(projectState.value, it).first.argb },
                             onEditTextColor = { panel = Panel.TEXT_COLOR },
                             onEditBox = { panel = Panel.TEXT_BACKGROUND },
                             onEditOutline = { panel = Panel.TEXT_OUTLINE },
@@ -414,9 +429,14 @@ private fun ReadyContent(
                             }
                             CollageLayoutPanel(collage?.layout, suggested) { vm.setCollageLayout(it) }
                         }
-                        Panel.COLLAGE_SPACING -> vm.selectedCollage()?.let { CollageStylePanel(projectState.value, it, store) }
+                        Panel.COLLAGE_SPACING -> vm.selectedCollage()?.let { id ->
+                            val p = projectState.value
+                            val theme = remember(p.layers, p.background, id) { vm.slideTheme(p, com.insula.gramtools.core.editing.SlideEdits.slideOf(p, id)) }
+                            CollageStylePanel(p, id, store, theme)
+                        }
                         Panel.LOOKS -> LooksPanel(
                             projectState.value, ids, store, savedLooks,
+                            theme = ids.firstOrNull()?.let { id -> remember(projectState.value.layers, id) { vm.slideTheme(projectState.value, com.insula.gramtools.core.editing.SlideEdits.slideOf(projectState.value, id)) } }.orEmpty(),
                             onSave = { look -> scope.launch { settings.saveLook(look); snackbar.showSnackbar("Saved \u201c${look.name}\u201d") } },
                             onDelete = { id -> scope.launch { settings.deleteLook(id) } },
                         )
@@ -675,8 +695,15 @@ private fun ReadyContent(
                                 heading = k.headingFont, body = k.bodyFont,
                             )
                         }
-                        fun branded(p: com.insula.gramtools.core.model.Project) = brand?.let { com.insula.gramtools.core.editing.BrandEdits.apply(it).apply(p) } ?: p
-                        val choices = remember(templates, brand) {
+                        // A slide from a template takes this design's own palette when it has one (so it
+                        // matches the slides around it), else the Brand Kit if one is on, else its own colors.
+                        val designPalette = projectState.value.palette
+                        fun branded(p: com.insula.gramtools.core.model.Project) = when {
+                            designPalette.size >= 3 -> com.insula.gramtools.core.editing.BrandEdits.applyColors(designPalette).apply(p)
+                            brand != null -> com.insula.gramtools.core.editing.BrandEdits.apply(brand).apply(p)
+                            else -> p
+                        }
+                        val choices = remember(templates, brand, designPalette) {
                             val store = templates
                             val saved = store?.list().orEmpty().map { t ->
                                 TemplateChoice(t.id, t.name, t.slideCount) { store?.load(t.id)?.let { branded(it) to store.assetsDir(t.id) } }
@@ -1671,6 +1698,16 @@ data class LayerSplit(val lo: Int, val hi: Int) {
  * Brand text styles from the active kit: its heading and body fonts and role colors, tagged so
  * Apply brand keeps them in step with the kit later.
  */
+/** What colors the open tool needs suggestions for. */
+private fun colorPurposeFor(panel: Panel): com.insula.gramtools.core.editing.ColorTheory.Purpose = when (panel) {
+    Panel.TEXT_COLOR, Panel.TEXT_STYLES -> com.insula.gramtools.core.editing.ColorTheory.Purpose.TEXT
+    Panel.TEXT_BACKGROUND, Panel.TEXT_MARKER -> com.insula.gramtools.core.editing.ColorTheory.Purpose.BOX
+    Panel.TEXT_OUTLINE, Panel.BORDER, Panel.TEXT_BOX_BORDER -> com.insula.gramtools.core.editing.ColorTheory.Purpose.LINE
+    Panel.SHADOW, Panel.TEXT_SHADOW, Panel.TEXT_BOX_SHADOW -> com.insula.gramtools.core.editing.ColorTheory.Purpose.SHADOW
+    Panel.BACKGROUND, Panel.COLLAGE_SPACING -> com.insula.gramtools.core.editing.ColorTheory.Purpose.BACKGROUND
+    else -> com.insula.gramtools.core.editing.ColorTheory.Purpose.FILL
+}
+
 private fun brandTextStyles(kit: com.insula.gramtools.core.storage.BrandKit): List<Pair<String, com.insula.gramtools.core.model.TypeStyle>> {
     val roles = com.insula.gramtools.core.model.ColorRole.entries.associateWith { kit.roleColor(it) }
     // Text styles use the role color at full opacity: a see-through brand color (fine for an

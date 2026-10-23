@@ -112,14 +112,11 @@ fun BrandKitsScreen(kits: BrandKits, fonts: FontLibrary, onBack: () -> Unit) {
                     fonts = fonts,
                     onNew = {
                         val kit = BrandKit(name = "Brand ${all.size + 1}")
-                        io {
-                            kits.save(kit)
-                            if (all.isEmpty()) kits.setActive(kit.id)
-                        }
+                        io { kits.save(kit) }
                         editingId = kit.id
                     },
                     onEdit = { editingId = it.id },
-                    onActivate = { io { kits.setActive(it.id) } },
+                    onActivate = { io { kits.setActive(it?.id) } },
                     onDuplicate = { io { kits.save(it.copy(id = com.insula.gramtools.core.model.newId(), name = "${it.name} copy")) } },
                     onDelete = { io { kits.delete(it.id) } },
                 )
@@ -135,17 +132,31 @@ private fun KitList(
     fonts: FontLibrary,
     onNew: () -> Unit,
     onEdit: (BrandKit) -> Unit,
-    onActivate: (BrandKit) -> Unit,
+    /** null turns Brand Kits off. */
+    onActivate: (BrandKit?) -> Unit,
     onDuplicate: (BrandKit) -> Unit,
     onDelete: (BrandKit) -> Unit,
 ) {
     var deleting by remember { mutableStateOf<BrandKit?>(null) }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text(
-            "Your brand's colors, fonts and logos, ready in every design. The active kit appears first in pickers and powers Apply brand.",
+            "Optional. Turn a kit on to see its colors in pickers, its fonts first in the font browser, and to use Apply brand. " +
+                "With no kit on, color suggestions come from each design itself.",
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
+        Row(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp))
+                .border(if (activeId == null) 2.dp else 1.dp, if (activeId == null) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(16.dp))
+                .clickable { onActivate(null) }.padding(12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            RadioButton(selected = activeId == null, onClick = { onActivate(null) })
+            Column(Modifier.weight(1f)) {
+                Text("No Brand Kit", style = MaterialTheme.typography.titleMedium)
+                Text("Designs keep their own colors and fonts.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
         all.forEach { kit ->
             var menu by remember { mutableStateOf(false) }
             val shape = RoundedCornerShape(16.dp)

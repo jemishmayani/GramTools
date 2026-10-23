@@ -908,6 +908,8 @@ fun LooksPanel(
     saved: List<com.insula.gramtools.core.model.Look>,
     onSave: (com.insula.gramtools.core.model.Look) -> Unit,
     onDelete: (String) -> Unit,
+    /** The slide's colors: glows, neon and colored shadows take them when the design has no palette. */
+    theme: List<com.insula.gramtools.core.model.Color> = emptyList(),
 ) = PanelSurface {
     val looks = com.insula.gramtools.core.editing.LookEdits
     val targets = ids.filter { looks.applies(project.findNode(it)) }
@@ -917,7 +919,7 @@ fun LooksPanel(
     var deleting by remember { androidx.compose.runtime.mutableStateOf<com.insula.gramtools.core.model.Look?>(null) }
     var group by rememberSaveable { androidx.compose.runtime.mutableStateOf("All") }
     var section by rememberSaveable { mutableIntStateOf(-1) }
-    val groups = remember(project.palette) { looks.builtInGroups(project) }
+    val groups = remember(project.palette, theme) { looks.builtInGroups(project, theme) }
     val none = remember { com.insula.gramtools.core.model.Look(com.insula.gramtools.core.editing.LookEdits.NONE, "None") }
 
     Row(verticalAlignment = Alignment.CenterVertically) {

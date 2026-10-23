@@ -176,7 +176,7 @@ object BuiltInTemplates {
                 text(s, 100f, 160f, 400f, "0${i + 1}", 200f, color = PRIMARY, align = TextAlign.START, sample = false)
                 text(s, 100f, 470f, 880f, step, 76f, align = TextAlign.START)
                 text(s, 100f, 700f, 880f, "Explain this step in a sentence or two so it's easy to follow.", 42f, heading = false, color = SECONDARY, align = TextAlign.START, lineHeight = 1.35f)
-                pageMarks(s, if (dark) ACCENT else PRIMARY)
+                pageMarks(s, PRIMARY)
             }
         },
         carousel("listicle", "Top 5 list", "Tips", 7, TemplatePalette.Sunset, TemplateFonts.Poster) {
@@ -222,7 +222,7 @@ object BuiltInTemplates {
                 text(s, 160f, 270f, 160f, "${i + 1}", 80f, color = BACKGROUND, sample = false)
                 text(s, 160f, 480f, 760f, f, 80f, align = TextAlign.START)
                 text(s, 160f, 620f, 760f, "One or two lines on what this feature means for your customer.", 42f, heading = false, align = TextAlign.START, lineHeight = 1.35f)
-                pageMarks(s, if (dark) ACCENT else PRIMARY)
+                pageMarks(s, PRIMARY)
             }
         },
         carousel("case-study", "Case study", "Announcement", 5, TemplatePalette.Forest, TemplateFonts.Editorial) {
@@ -236,7 +236,7 @@ object BuiltInTemplates {
                 rect(s, 90f, 280f, 120f, 8f, solid(SECONDARY))
                 text(s, 90f, 360f, 900f, "Describe this part of the story in a short paragraph. Keep it specific and easy to skim on a phone.", 44f, heading = false, align = TextAlign.START, lineHeight = 1.4f)
                 photo(s, 90f, 720f, 900f, 480f, corner = 24f)
-                pageMarks(s, if (dark) ACCENT else PRIMARY)
+                pageMarks(s, PRIMARY)
             }
             rect(4, 0f, 0f, 1080f, 1350f, solid(SECONDARY))
             text(4, 90f, 420f, 900f, "+212%", 220f, color = BACKGROUND)

@@ -103,10 +103,21 @@ fun FillEditor(fill: Fill, onDrag: (Fill) -> Unit, onDragEnd: () -> Unit, onSet:
  * few gradients. The arrow at the end opens (or closes) the full Solid/Gradient editor.
  */
 @Composable
+/** One color to pick; see-through suggestions (e.g. shadows) keep their transparency. */
+@Composable
+private fun SwatchDot(c: Int, onSet: (Fill) -> Unit) {
+    Box(
+        Modifier.size(28.dp).clip(androidx.compose.foundation.shape.CircleShape).background(UiColor(c))
+            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, androidx.compose.foundation.shape.CircleShape)
+            .clickable { onSet(Fill.Solid(Color(if (c ushr 24 == 0) c or 0xFF000000.toInt() else c))) },
+    )
+}
+
+@Composable
 private fun QuickColorRow(fill: Fill, expanded: Boolean, onToggle: () -> Unit, onSet: (Fill) -> Unit) {
     val brand = LocalBrandSwatches.current
     val design = LocalColorSuggestions.current
-    val common = listOf(0xFFFFFFFF, 0xFF141418, 0xFFE11D48, 0xFFF97316, 0xFFFACC15, 0xFF22C55E, 0xFF2F6BFF, 0xFF7C3AED).map { it.toInt() }
+    val common = listOf(0xFFFFFFFF, 0xFF141418, 0xFF6B7280).map { it.toInt() }
     val turn by androidx.compose.animation.core.animateFloatAsState(if (expanded) 180f else 0f, label = "arrow")
     Row(verticalAlignment = Alignment.CenterVertically) {
         Box(
@@ -118,21 +129,21 @@ private fun QuickColorRow(fill: Fill, expanded: Boolean, onToggle: () -> Unit, o
             horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            brand.forEach { b ->
-                Box(
-                    Modifier.size(28.dp).clip(RoundedCornerShape(8.dp)).background(brandBrush(b.fill))
-                        .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(8.dp))
-                        .clickable(onClickLabel = b.name) { onSet(b.taggedFill()) },
-                )
+            // Suggestions for this tool and spot first (see LocalColorSuggestions), then the Brand
+            // Kit's colors when one is on, then a few basics.
+            design.distinct().forEach { c -> SwatchDot(c, onSet) }
+            if (brand.isNotEmpty()) {
+                Box(Modifier.size(width = 1.dp, height = 24.dp).background(MaterialTheme.colorScheme.outlineVariant))
+                brand.forEach { b ->
+                    Box(
+                        Modifier.size(28.dp).clip(RoundedCornerShape(8.dp)).background(brandBrush(b.fill))
+                            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(8.dp))
+                            .clickable(onClickLabel = b.name) { onSet(b.taggedFill()) },
+                    )
+                }
             }
-            if (brand.isNotEmpty()) Box(Modifier.size(width = 1.dp, height = 24.dp).background(MaterialTheme.colorScheme.outlineVariant))
-            (design + common).distinct().forEach { c ->
-                Box(
-                    Modifier.size(28.dp).clip(androidx.compose.foundation.shape.CircleShape).background(UiColor(c))
-                        .border(1.dp, MaterialTheme.colorScheme.outlineVariant, androidx.compose.foundation.shape.CircleShape)
-                        .clickable { onSet(Fill.Solid(Color(c or 0xFF000000.toInt()))) },
-                )
-            }
+            Box(Modifier.size(width = 1.dp, height = 24.dp).background(MaterialTheme.colorScheme.outlineVariant))
+            common.filter { it !in design }.forEach { c -> SwatchDot(c, onSet) }
             Box(Modifier.size(width = 1.dp, height = 24.dp).background(MaterialTheme.colorScheme.outlineVariant))
             GradientPresets.take(5).forEach { (name, colors) ->
                 val stops = colors.mapIndexed { i, c -> GradientStop(i / (colors.size - 1f), Color.fromHex(c)) }

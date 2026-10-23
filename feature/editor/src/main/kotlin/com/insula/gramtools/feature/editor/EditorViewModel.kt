@@ -977,6 +977,78 @@ class EditorViewModel(
         fitSlide(target)
     }
 
+    // --- Smart colors ---
+
+    /**
+     * The colors of slide [slide], most visible first: its background, then shapes (largest
+     * first), text, borders and collage backgrounds on it, then colors from its photos.
+     */
+    fun slideTheme(p: Project, slide: Int): List<com.insula.gramtools.core.model.Color> {
+        val r = p.slideRect(slide.coerceIn(0, p.slides.lastIndex))
+        val out = ArrayList<com.insula.gramtools.core.model.Color>()
+        com.insula.gramtools.core.editing.ColorTheory.average(p.slides[slide.coerceIn(0, p.slides.lastIndex)].background ?: p.background)?.let { out += it }
+        val onSlide = p.layers.filter { n -> p.artboardBounds(n.id)?.let { b -> b.right > r.left && b.left < r.right } ?: false }
+        val shapes = onSlide.filterIsInstance<com.insula.gramtools.core.model.ShapeNode>().sortedByDescending { it.size.width * it.size.height }
+        shapes.forEach { s -> com.insula.gramtools.core.editing.ColorTheory.average(s.fill)?.let { out += it } }
+        onSlide.forEach { n ->
+            when (n) {
+                is com.insula.gramtools.core.model.TextNode -> {
+                    com.insula.gramtools.core.editing.ColorTheory.average(n.style.fill)?.let { out += it }
+                    n.style.background?.let { out += it.color }
+                }
+                is com.insula.gramtools.core.model.ShapeNode -> n.border?.let { out += it.color }
+                is com.insula.gramtools.core.model.CollageNode -> n.background?.let { bg -> com.insula.gramtools.core.editing.ColorTheory.average(bg)?.let { out += it } }
+                else -> Unit
+            }
+        }
+        // Photos: their main colors (worked out in the background for color suggestions).
+        val photos = onSlide.flatMap { n ->
+            when (n) {
+                is com.insula.gramtools.core.model.ImageNode -> listOf(n)
+                is com.insula.gramtools.core.model.CollageNode -> n.cells
+                else -> emptyList()
+            }
+        }
+        photos.mapNotNull { p.assets[it.assetId] }.forEach { a ->
+            photoPalettes[a.fileName]?.take(3)?.forEach { out += com.insula.gramtools.core.model.Color(it or 0xFF000000.toInt()) }
+        }
+        return out
+    }
+
+    /**
+     * Color suggestions for [purpose] on the selection: from the theme of its slide, fitted to what
+     * the layer sits on (readable text, boxes that keep text readable, shadows from the theme hue).
+     */
+    fun smartColors(p: Project, ids: List<String>, purpose: com.insula.gramtools.core.editing.ColorTheory.Purpose): List<Int> {
+        val id = ids.singleOrNull()
+        val slide = id?.let { com.insula.gramtools.core.editing.SlideEdits.slideOf(p, it) } ?: currentSlide()
+        val theme = slideTheme(p, slide)
+        val node = id?.let { p.findNode(it) }
+        val slideBack = com.insula.gramtools.core.editing.Legibility.slideBackground(p, p.slideRect(slide.coerceIn(0, p.slides.lastIndex)).let { (it.left + it.right) / 2f })
+        val behind = when {
+            purpose == com.insula.gramtools.core.editing.ColorTheory.Purpose.BACKGROUND -> slideBack
+            purpose == com.insula.gramtools.core.editing.ColorTheory.Purpose.TEXT && node is com.insula.gramtools.core.model.TextNode ->
+                com.insula.gramtools.core.editing.Legibility.textBackdrop(p, node)
+            id != null -> com.insula.gramtools.core.editing.Legibility.behind(p, id)
+            else -> null
+        } ?: slideBack ?: com.insula.gramtools.core.model.Color.White
+        val own = when (node) {
+            is com.insula.gramtools.core.model.TextNode -> com.insula.gramtools.core.editing.ColorTheory.average(node.style.fill)
+            is com.insula.gramtools.core.model.ShapeNode -> com.insula.gramtools.core.editing.ColorTheory.average(node.fill)
+            else -> null
+        }
+        return com.insula.gramtools.core.editing.ColorTheory.suggest(theme, behind, purpose, own).map { it.argb }
+    }
+
+    /** What a text style should be fitted to: what the selected text sits on, and its slide's colors. */
+    fun styleContext(p: Project, id: String): Pair<com.insula.gramtools.core.model.Color, List<com.insula.gramtools.core.model.Color>> {
+        val slide = com.insula.gramtools.core.editing.SlideEdits.slideOf(p, id)
+        val behind = com.insula.gramtools.core.editing.Legibility.behind(p, id)
+            ?: com.insula.gramtools.core.editing.Legibility.slideBackground(p, p.slideRect(slide).let { (it.left + it.right) / 2f })
+            ?: com.insula.gramtools.core.model.Color.White
+        return behind to slideTheme(p, slide)
+    }
+
     /** Small pictures of every slide for the slide strip, redrawn in the background shortly after changes. */
     private val _slideThumbs = MutableStateFlow<List<android.graphics.Bitmap?>>(emptyList())
     val slideThumbs: StateFlow<List<android.graphics.Bitmap?>> = _slideThumbs.asStateFlow()

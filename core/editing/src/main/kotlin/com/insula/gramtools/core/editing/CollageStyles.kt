@@ -110,12 +110,28 @@ object CollageStyles {
 
     fun byId(id: String?): CollageStyle? = all.firstOrNull { it.id == id }
 
-    /** Restyles collage [id] with [style], remembering it so the Style panel shows its settings. */
-    fun apply(id: String, style: CollageStyle) = Command { p ->
+    /** Styles whose background is a calm light tint (they follow the design's colors). */
+    private val LIGHT = setOf("classic", "rounded", "floating", "gallery", "bubbles", "polaroid")
+
+    /**
+     * Restyles collage [id] with [style], remembering it so the Style panel shows its settings.
+     * With the slide's [theme] colors, the style's background takes a tint of the design's main hue
+     * (light for most styles, deep for Film strip) instead of a fixed color.
+     */
+    fun apply(id: String, style: CollageStyle, theme: List<Color> = emptyList()) = Command { p ->
         p.updateNode(id) { n ->
             val c = n as? CollageNode ?: return@updateNode n
             val photo = c.cells.firstOrNull { it.assetId.isNotEmpty() && p.assets.containsKey(it.assetId) }?.assetId
-            style.restyle(c, photo).copy(style = style.id)
+            val styled = style.restyle(c, photo).copy(style = style.id)
+            val vivid = theme.firstOrNull { ColorTheory.hsl(it)[1] > 0.25f && ColorTheory.hsl(it)[2] in 0.15f..0.85f }
+            if (vivid == null || styled.background !is Fill.Solid) return@updateNode styled
+            val (h, sat, _) = ColorTheory.hsl(vivid)
+            val tint = when (style.id) {
+                in LIGHT -> ColorTheory.fromHsl(h, (sat * 0.35f).coerceAtMost(0.4f), if (style.id == "polaroid") 0.82f else 0.95f)
+                "film" -> ColorTheory.fromHsl(h, (sat * 0.4f).coerceAtMost(0.35f), 0.08f)
+                else -> null
+            }
+            if (tint == null) styled else styled.copy(background = Fill.Solid(tint))
         }
     }
 

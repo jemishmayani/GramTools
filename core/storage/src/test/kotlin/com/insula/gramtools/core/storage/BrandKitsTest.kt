@@ -14,11 +14,13 @@ class BrandKitsTest {
     @get:Rule val tmp = TemporaryFolder()
 
     @Test
-    fun firstKitBecomesActiveAndKitsSurviveRestart() {
+    fun kitsAreOptionalAndSurviveRestart() {
         val store = BrandKits(tmp.root)
         assertNull(store.active.value)
         val kit = BrandKit(name = "Clinic", colors = BrandKit.DefaultColors + (ColorRole.PRIMARY to Color.fromHex("#FF0F766E")))
         store.save(kit)
+        assertNull(store.active.value, "making a kit doesn't turn it on")
+        store.setActive(kit.id)
         assertEquals(kit, store.active.value)
         store.save(BrandKit(name = "Personal"))
         val reopened = BrandKits(tmp.root)
@@ -27,16 +29,19 @@ class BrandKitsTest {
     }
 
     @Test
-    fun deletingTheActiveKitActivatesTheNextAndRemovesItsLogos() {
+    fun deletingTheActiveKitTurnsKitsOffAndRemovesItsLogos() {
         val store = BrandKits(tmp.root)
         val logo = store.addLogoFile(byteArrayOf(1, 2, 3), "png", 10, 10)
         val a = BrandKit(name = "A", logos = listOf(logo))
         val b = BrandKit(name = "B")
         store.save(a)
         store.save(b)
+        store.setActive(a.id)
         assertTrue(store.logoFile(logo).isFile)
         store.delete(a.id)
         assertFalse(store.logoFile(logo).exists())
+        assertNull(store.active.value)
+        store.setActive(b.id)
         assertEquals(b, store.active.value)
         store.setActive(null)
         assertNull(BrandKits(tmp.root).active.value)
