@@ -108,7 +108,8 @@ object Edits {
         }
     }
 
-    private fun Node.deepCopy(id: String): Node = when (this) {
+    /** A copy of this node with [id], and fresh ids for everything inside it. */
+    internal fun Node.deepCopy(id: String): Node = when (this) {
         is ShapeNode -> copy(id = id)
         is ImageNode -> copy(id = id)
         is TextNode -> copy(id = id)
