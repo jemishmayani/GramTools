@@ -69,3 +69,15 @@ class KeyframeEditsTest {
         assertFalse(KeyframeEdits.hasKeyframes(r.findNode("a")!!), "one left: it becomes the layer's value")
     }
 }
+
+class KeyframeScopeTest {
+    @Test
+    fun onlyPosingEditsLandOnThePlayhead() {
+        val base = project(listOf(rect("a", 100f, 100f, 50f, 50f)))
+        val keyed = KeyframeEdits.add("a", 2000).apply(base)
+        val moved = Edits.moveBy(listOf("a"), com.insula.gramtools.core.model.Vec2(1080f, 0f)).apply(keyed)
+        // A slide move (not posing) shifts the whole path.
+        val whole = KeyframeEdits.keep("Move slide", keyed, moved, 2000)
+        assertEquals(listOf(1180f, 1180f), whole.findNode("a")!!.transform.position.keyframes.map { it.value.x })
+    }
+}

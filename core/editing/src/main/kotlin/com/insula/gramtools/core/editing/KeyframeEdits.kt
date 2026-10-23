@@ -18,6 +18,9 @@ import com.insula.gramtools.core.model.valueAt
  * one there if needed) instead of the whole path.
  */
 object KeyframeEdits {
+    /** Edits that pose a layer (gestures and the Position, Size, Rotate and Opacity tools). */
+    val POSING = setOf("Move", "Resize", "Rotate", "Position", "Size", "Opacity", "Nudge", "Align", "Distribute")
+
     /** Easing of new keyframes. */
     private val EASE = Easing.SMOOTH
 
@@ -76,7 +79,8 @@ object KeyframeEdits {
      * they scaled it, opacity as set). Properties without keyframes change as usual.
      */
     fun keep(label: String, before: Project, after: Project, timeMs: Long): Project {
-        if (label.startsWith("Keyframe") || after === before) return after
+        // Only direct posing lands on the playhead; moving slides, grouping and the like move whole paths.
+        if (label !in POSING || after === before) return after
         val old = HashMap<String, Node>()
         fun index(n: Node) {
             old[n.id] = n
