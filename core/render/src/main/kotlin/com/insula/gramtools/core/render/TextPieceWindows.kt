@@ -5,12 +5,11 @@ import com.insula.gramtools.core.model.TextSplit
 import java.text.BreakIterator
 
 /**
- * Where each letter, word or line of laid-out text sits, for animating them one by one.
- * [glyphs] is the piece's own extent; [clip] is its window: windows of neighbouring pieces meet
- * half way between them, and the outer ones reach far out, so together they cover the whole text
- * (box, outline and shadow included) exactly once.
+ * Where each letter, word or line of laid-out text sits, for animating them one by one:
+ * characters [start, end) and their extent [glyphs] (for turning, scaling and wiping the piece).
+ * Pieces are drawn by showing only their characters, so no letter is ever cut.
  */
-class TextPieceWindow(val glyphs: RectF, val clip: RectF)
+class TextPieceWindow(val start: Int, val end: Int, val glyphs: RectF)
 
 object TextPieceWindows {
     private var lastLaid: LaidOutText? = null
@@ -19,18 +18,18 @@ object TextPieceWindows {
 
     /** Pieces in reading order (whitespace isn't a piece). Main-thread cache of the last text asked for. */
     @Synchronized
-    fun of(laid: LaidOutText, split: TextSplit, far: Float): List<TextPieceWindow> {
+    fun of(laid: LaidOutText, split: TextSplit): List<TextPieceWindow> {
         if (laid === lastLaid && split == lastSplit) return last
-        val made = compute(laid, split, far)
+        val made = compute(laid, split)
         lastLaid = laid
         lastSplit = split
         last = made
         return made
     }
 
-    private class Piece(val line: Int, val left: Float, val right: Float)
+    private class Piece(val start: Int, val end: Int, val line: Int, val left: Float, val right: Float)
 
-    private fun compute(laid: LaidOutText, split: TextSplit, far: Float): List<TextPieceWindow> {
+    private fun compute(laid: LaidOutText, split: TextSplit): List<TextPieceWindow> {
         val layout = laid.layout
         val text = laid.layout.text.toString()
         val pieces = ArrayList<Piece>()
@@ -40,7 +39,7 @@ object TextPieceWindows {
             val visibleEnd = layout.getLineVisibleEnd(line)
             val a = layout.getPrimaryHorizontal(start)
             val b = if (end >= visibleEnd) layout.getLineRight(line) else layout.getPrimaryHorizontal(end)
-            pieces += Piece(line, minOf(a, b), maxOf(a, b))
+            pieces += Piece(start, end, line, minOf(a, b), maxOf(a, b))
         }
         when (split) {
             TextSplit.LETTER -> {
@@ -57,27 +56,12 @@ object TextPieceWindows {
             TextSplit.WORD -> Regex("\\S+").findAll(text).forEach { m -> span(m.range.first, m.range.last + 1) }
             TextSplit.LINE -> for (line in 0 until layout.lineCount) {
                 if (layout.getLineVisibleEnd(line) > layout.getLineStart(line)) {
-                    pieces += Piece(line, layout.getLineLeft(line), layout.getLineRight(line))
+                    pieces += Piece(layout.getLineStart(line), layout.getLineEnd(line), line, layout.getLineLeft(line), layout.getLineRight(line))
                 }
             }
         }
-        val lastLine = layout.lineCount - 1
-        return pieces.mapIndexed { i, p ->
-            val sameLine = pieces.withIndex().filter { it.value.line == p.line }.sortedBy { it.value.left }
-            val at = sameLine.indexOfFirst { it.index == i }
-            val prev = sameLine.getOrNull(at - 1)?.value
-            val next = sameLine.getOrNull(at + 1)?.value
-            val top = layout.getLineTop(p.line).toFloat()
-            val bottom = layout.getLineBottom(p.line).toFloat()
-            TextPieceWindow(
-                glyphs = RectF(p.left, top, p.right, bottom),
-                clip = RectF(
-                    prev?.let { (it.right + p.left) / 2f } ?: -far,
-                    if (p.line == 0) -far else top,
-                    next?.let { (p.right + it.left) / 2f } ?: far,
-                    if (p.line == lastLine) far else bottom,
-                ),
-            )
+        return pieces.map { p ->
+            TextPieceWindow(p.start, p.end, RectF(p.left, layout.getLineTop(p.line).toFloat(), p.right, layout.getLineBottom(p.line).toFloat()))
         }
     }
 }

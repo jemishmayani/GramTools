@@ -22,6 +22,16 @@ data class MotionState(
     val reveal: Reveal? = null,
     /** Text animated letter by letter, word by word or line by line: the pieces' own states. */
     val pieces: TextPieces? = null,
+    /** Lines and outlines drawn on: how much of an arrow's line, or a shape's outline, is drawn (0..1). */
+    val trim: Float? = null,
+    /** A circle opening from the middle: how far (0..1 of the way to the corners). */
+    val iris: Float? = null,
+    /** Scaling grows from this edge instead of the layer's middle (unrolling). */
+    val edge: MotionDirection? = null,
+    /** A nudge along the layer's own direction (an arrow pointing), in artboard pixels. */
+    val nudge: Float = 0f,
+    /** Dashes and dots marching along a dashed arrow, as a fraction of one dash and gap. */
+    val dashPhase: Float = 0f,
 ) {
     val isRest: Boolean get() = this == Rest
 
@@ -34,6 +44,11 @@ data class MotionState(
         blur = blur + other.blur,
         reveal = other.reveal ?: reveal,
         pieces = other.pieces ?: pieces,
+        trim = other.trim ?: trim,
+        iris = other.iris ?: iris,
+        edge = other.edge ?: edge,
+        nudge = nudge + other.nudge,
+        dashPhase = dashPhase + other.dashPhase,
     )
 
     companion object {
@@ -77,10 +92,10 @@ object Motions {
     /** Every in/out preset id. Out uses the same ids played backwards (the layer leaves the way it came). */
     val Moves = listOf(
         "fade", "rise", "drop", "slide", "pop", "zoom-in", "zoom-out", "spin", "wipe", "blur",
-        "bounce", "stamp", "flicker", "grow",
+        "bounce", "stamp", "flicker", "grow", "draw", "trace", "unroll", "iris",
     ) + TextOnly.keys
 
-    val Loops = listOf("pulse", "float", "wiggle", "sway", "spin-loop", "heartbeat", "blink", "shimmer", "breathe")
+    val Loops = listOf("pulse", "float", "wiggle", "sway", "spin-loop", "heartbeat", "blink", "shimmer", "breathe", "point", "flow", "orbit", "ken-burns")
 
     /**
      * The layer's animation state at [timeMs] in a design [designMs] long, or null when the layer
@@ -112,7 +127,7 @@ object Motions {
     }
 
     /** The state fully away (before an entrance starts, after an exit ends): hidden. */
-    private fun away(m: Motion) = MotionState(opacity = 0f).let { if (m.preset == "wipe") it.copy(reveal = Reveal(0f, m.direction ?: MotionDirection.RIGHT)) else it }
+    private fun away(m: Motion) = MotionState(opacity = 0f)
 
     /** [p] = 0..1 through the motion: entering goes from away to rest, leaving from rest to away. */
     private fun move(m: Motion, p: Float, entering: Boolean, unit: Float): MotionState {
@@ -179,6 +194,23 @@ object Motions {
                 MotionState(opacity = if (on) 1f else 0.08f)
             }
             "grow" -> MotionState(scaleX = r.coerceAtLeast(0.001f))
+            // Arrows: the line is drawn from its start, the head riding the tip.
+            "draw" -> MotionState(trim = r.coerceIn(0f, 1f))
+            // Shapes: the outline is traced around, then the fill comes in.
+            "trace" -> MotionState(trim = r.coerceIn(0f, 1f))
+            // Lines and bars: grow from one edge the way they travel (Right = from the left edge).
+            "unroll" -> {
+                val dir = m.direction ?: MotionDirection.RIGHT
+                val k = r.coerceAtLeast(0.001f)
+                val from = when (dir) {
+                    MotionDirection.RIGHT -> MotionDirection.LEFT
+                    MotionDirection.LEFT -> MotionDirection.RIGHT
+                    MotionDirection.DOWN -> MotionDirection.UP
+                    MotionDirection.UP -> MotionDirection.DOWN
+                }
+                if (dir == MotionDirection.LEFT || dir == MotionDirection.RIGHT) MotionState(scaleX = k, edge = from) else MotionState(scaleY = k, edge = from)
+            }
+            "iris" -> MotionState(iris = r.coerceIn(0f, 1f))
             else -> MotionState(opacity = r.coerceIn(0f, 1f))
         }
     }
@@ -197,6 +229,13 @@ object Motions {
             "blink" -> MotionState(opacity = if (phase < 0.8f) 1f else lerp(1f, 0.15f, abs(1f - (phase - 0.8f) / 0.1f).let { 1f - it }.coerceIn(0f, 1f)))
             "shimmer" -> MotionState(opacity = 1f - 0.25f * s.coerceAtMost(1.6f) * (0.5f - 0.5f * cos(2f * PI.toFloat() * phase)))
             "breathe" -> (1f + 0.035f * s * wave).let { MotionState(scaleX = it, scaleY = it, opacity = 0.92f + 0.08f * wave) }
+            // An arrow pointing: a quick push forward along itself, then back.
+            "point" -> MotionState(nudge = 18f * s * unit * beat(phase))
+            // Dashes marching along a dashed or dotted arrow.
+            "flow" -> MotionState(dashPhase = phase * if (m.direction == MotionDirection.LEFT) -1f else 1f)
+            "orbit" -> (12f * s * unit).let { r -> MotionState(dx = r * cos(2f * PI.toFloat() * phase), dy = r * sin(2f * PI.toFloat() * phase)) }
+            // A photo's slow zoom and drift, back and forth.
+            "ken-burns" -> (0.5f - 0.5f * cos(2f * PI.toFloat() * phase)).let { e -> (1f + 0.08f * s * e).let { k -> MotionState(scaleX = k, scaleY = k, dx = 10f * s * unit * e) } }
             else -> MotionState.Rest
         }
     }

@@ -21,6 +21,27 @@ fun interface TypefaceSource {
 
 /** A laid-out text layer. Owns its paint, so cached layouts never affect each other. */
 class LaidOutText(val layout: StaticLayout, val paint: TextPaint, val text: String, val style: TypeStyle) {
+    /**
+     * Draws only characters [start, end) from now on (the rest stays laid out but invisible), for
+     * animating text piece by piece without cutting any letter. [showAll] undoes it.
+     */
+    fun showOnly(start: Int, end: Int) {
+        val sp = layout.text as? android.text.Spannable ?: return
+        sp.removeSpan(hideBefore)
+        sp.removeSpan(hideAfter)
+        if (start > 0) sp.setSpan(hideBefore, 0, start.coerceAtMost(sp.length), android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        if (end < sp.length) sp.setSpan(hideAfter, end.coerceAtLeast(0), sp.length, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+    }
+
+    fun showAll() {
+        val sp = layout.text as? android.text.Spannable ?: return
+        sp.removeSpan(hideBefore)
+        sp.removeSpan(hideAfter)
+    }
+
+    private val hideBefore = HiddenSpan()
+    private val hideAfter = HiddenSpan()
+
     /** Curved text applies only to a single line. */
     val curved: Boolean get() = style.curve != 0f && layout.lineCount == 1 && '\n' !in text
 
@@ -53,6 +74,13 @@ private class BoldSpan(private val heavy: Typeface?) : android.text.style.Metric
     }
 }
 
+/** Laid out but not drawn (fill, outline and gradients alike). */
+private class HiddenSpan : android.text.style.CharacterStyle() {
+    override fun updateDrawState(tp: TextPaint) {
+        tp.alpha = 0
+    }
+}
+
 /** Italic: a slant (bundled fonts have no italic files). */
 private class ItalicSpan : android.text.style.MetricAffectingSpan() {
     override fun updateMeasureState(paint: TextPaint) { paint.textSkewX = -0.22f }
@@ -62,7 +90,7 @@ private class ItalicSpan : android.text.style.MetricAffectingSpan() {
 /** The text with bold and italic applied to their ranges (plain text when there are none). */
 internal fun styled(text: String, formats: List<com.insula.gramtools.core.model.TextFormat>, bold: Typeface?): CharSequence {
     val relevant = formats.filter { (it.bold || it.italic) && it.end > it.start }
-    if (relevant.isEmpty()) return text
+    // Always spannable, so pieces of the text can be shown one at a time when it animates.
     val sp = android.text.SpannableString(text)
     relevant.forEach { f ->
         val a = f.start.coerceIn(0, text.length)

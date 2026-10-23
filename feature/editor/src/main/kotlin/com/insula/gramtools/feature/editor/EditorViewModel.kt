@@ -576,6 +576,22 @@ class EditorViewModel(
         }
     }
 
+    /** A collage photo being carried by a long-press drag: its cell and where the finger is (screen pixels). */
+    private val _cellDrag = MutableStateFlow<Pair<String, Vec2>?>(null)
+    val cellDrag: StateFlow<Pair<String, Vec2>?> = _cellDrag.asStateFlow()
+    fun setCellDrag(cell: String, at: Vec2) { _cellDrag.value = cell to at }
+
+    /** Lets go of a carried photo: over cell [to] it moves there (trading places with any photo in it). */
+    fun dropCell(from: String, to: String?) {
+        _cellDrag.value = null
+        _cellDropTarget.value = null
+        val st = store ?: return
+        if (to == null || to == from) return
+        st.dispatch("Move photo to cell", com.insula.gramtools.core.editing.CollageEdits.exchange(from, to))
+        // The photo travels with its own cell, so it stays selected in its new place.
+        st.setSelection(setOf(from))
+    }
+
     /** While dragging a collage photo: the cell it would swap with (drawn highlighted). */
     private val _cellDropTarget = MutableStateFlow<String?>(null)
     val cellDropTarget: StateFlow<String?> = _cellDropTarget.asStateFlow()

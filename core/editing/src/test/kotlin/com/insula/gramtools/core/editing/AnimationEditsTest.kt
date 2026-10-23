@@ -93,7 +93,7 @@ class AnimationEditsTest {
         assertTrue(MotionCatalog.presetsFor(MotionSlot.IN, text = false).none { it.textOnly })
         assertTrue(MotionCatalog.presetsFor(MotionSlot.IN, text = true).any { it.id == "typewriter" })
         assertTrue(MotionCatalog.presetsFor(MotionSlot.OUT, text = true).none { it.id == "bounce" || it.id == "stamp" })
-        assertEquals(MotionCatalog.loops, MotionCatalog.presetsFor(MotionSlot.LOOP, text = true))
+        assertTrue(MotionCatalog.presetsFor(MotionSlot.LOOP, text = true).none { it.id == "flow" || it.id == "point" })
     }
 }
 
@@ -107,5 +107,56 @@ class AnimatedTemplatesTest {
             assertTrue(p.timeline.durationMs >= AnimationEdits.MIN_LENGTH_MS, "${t.name} has a length")
             assertTrue(p.layers.all { it.animation?.enter != null }, "${t.name}: every layer arrives")
         }
+    }
+}
+
+class SmartMotionTest {
+    private val line = rect("line", 300f, 200f, 400f, 10f)
+    private val arrow = com.insula.gramtools.core.model.ShapeNode(
+        id = "arrow", size = com.insula.gramtools.core.model.Size(500f, 80f), shape = com.insula.gramtools.core.model.ShapeType.ARROW,
+        transform = com.insula.gramtools.core.model.Transform(position = com.insula.gramtools.core.model.Animatable(com.insula.gramtools.core.model.Vec2(540f, 700f))),
+        fill = com.insula.gramtools.core.model.Fill.Solid(com.insula.gramtools.core.model.Color.Black),
+        arrow = com.insula.gramtools.core.model.ArrowStyle(line = com.insula.gramtools.core.model.LineStyle.DASHED),
+    )
+    private val leftBox = rect("left", 200f, 540f, 120f, 120f)
+    private val rightBox = rect("right", 880f, 540f, 120f, 120f)
+    private val p = project(listOf(line, arrow, leftBox, rightBox))
+
+    @Test
+    fun eachKindOfLayerGetsMotionsThatSuitIt() {
+        assertEquals(MotionCatalog.ObjectKind.LINE, MotionCatalog.kindOf(line))
+        assertEquals(MotionCatalog.ObjectKind.DASHED_ARROW, MotionCatalog.kindOf(arrow))
+        assertEquals("unroll", MotionCatalog.presetsFor(MotionSlot.IN, MotionCatalog.ObjectKind.LINE).first().id)
+        assertEquals("draw", MotionCatalog.presetsFor(MotionSlot.IN, MotionCatalog.ObjectKind.ARROW).first().id)
+        assertEquals("flow", MotionCatalog.presetsFor(MotionSlot.LOOP, MotionCatalog.ObjectKind.DASHED_ARROW).first().id)
+        assertTrue(MotionCatalog.presetsFor(MotionSlot.LOOP, MotionCatalog.ObjectKind.ARROW).none { it.id == "flow" }, "a solid arrow has no dashes to flow")
+        assertEquals("ken-burns", MotionCatalog.presetsFor(MotionSlot.LOOP, MotionCatalog.ObjectKind.PHOTO).first().id)
+        // A horizontal line unrolls sideways only.
+        val unroll = MotionCatalog.preset("unroll")!!
+        assertEquals(listOf(com.insula.gramtools.core.model.MotionDirection.LEFT, com.insula.gramtools.core.model.MotionDirection.RIGHT), MotionCatalog.directionsFor(unroll, line))
+    }
+
+    @Test
+    fun eachLayerGetsItsOwnTunedMotion() {
+        val slide = MotionCatalog.preset("slide")!!
+        val q = AnimationEdits.setSmart(listOf("left", "right"), MotionSlot.IN, slide).apply(p)
+        val l = q.findNode("left")!!.animation!!.enter!!
+        val r = q.findNode("right")!!.animation!!.enter!!
+        assertEquals(com.insula.gramtools.core.model.MotionDirection.RIGHT, l.direction, "the left one comes in from the left")
+        assertEquals(com.insula.gramtools.core.model.MotionDirection.LEFT, r.direction, "the right one from the right")
+        assertTrue(l.delayMs != r.delayMs, "staggered")
+        // Leaving, each goes back out its own side.
+        val out = AnimationEdits.setSmart(listOf("left"), MotionSlot.OUT, slide).apply(p).findNode("left")!!.animation!!.exit!!
+        assertEquals(com.insula.gramtools.core.model.MotionDirection.LEFT, out.direction)
+        // Restagger spaces them out evenly.
+        val spaced = AnimationEdits.restagger(listOf("left", "right"), MotionSlot.IN, 300).apply(q)
+        assertEquals(300L, AnimationEdits.staggerOf(spaced, listOf("left", "right"), MotionSlot.IN))
+    }
+
+    @Test
+    fun animateDesignDrawsArrowsAndUnrollsLines() {
+        val q = AnimationEdits.animateDesign(AnimationEdits.DesignStyle.CALM).apply(p)
+        assertEquals("draw", q.findNode("arrow")!!.animation!!.enter!!.preset)
+        assertEquals("unroll", q.findNode("line")!!.animation!!.enter!!.preset)
     }
 }

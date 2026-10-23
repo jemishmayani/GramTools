@@ -69,6 +69,57 @@ object AnimationEdits {
         ids.fold(p) { acc, id -> acc.updateNode(id) { n -> n.withAnimation(n.animation.with(slot, motion)) } }.timed()
     }
 
+    /** Delay between layers when several get a motion at once (In only), in reading order. */
+    const val STAGGER_MS = 120L
+
+    /**
+     * Gives each of layers [ids] [preset], tuned to that layer ([MotionCatalog.smart]): its own
+     * direction, speed and strength. Several layers arriving together are staggered in reading
+     * order; [keepDelay] keeps each layer's current delay instead. Out flips the direction so the
+     * layer leaves the way it came.
+     */
+    fun setSmart(ids: Collection<String>, slot: MotionSlot, preset: MotionPreset, keepDelay: Boolean = false) = Command { p ->
+        val nodes = ids.mapNotNull { p.findNode(it) }
+            .sortedWith(compareBy({ p.artboardBounds(it.id)?.top ?: 0f }, { p.artboardBounds(it.id)?.left ?: 0f }))
+        nodes.foldIndexed(p) { i, acc, n ->
+            var m = MotionCatalog.smart(preset, n, p)
+            if (slot == MotionSlot.OUT) m = m.copy(direction = m.direction?.let(::opposite))
+            val current = n.animation.motion(slot)
+            m = when {
+                keepDelay && current != null -> m.copy(delayMs = current.delayMs)
+                slot == MotionSlot.IN && nodes.size > 1 -> m.copy(delayMs = i * STAGGER_MS)
+                else -> m
+            }
+            acc.updateNode(n.id) { it.withAnimation(it.animation.with(slot, m)) }
+        }.timed()
+    }
+
+    /** Several layers' In delays spaced [staggerMs] apart in reading order, starting from the first one's. */
+    fun restagger(ids: Collection<String>, slot: MotionSlot, staggerMs: Long) = Command { p ->
+        val nodes = ids.mapNotNull { p.findNode(it) }.filter { it.animation.motion(slot) != null }
+            .sortedWith(compareBy({ p.artboardBounds(it.id)?.top ?: 0f }, { p.artboardBounds(it.id)?.left ?: 0f }))
+        val base = nodes.minOfOrNull { it.animation.motion(slot)!!.delayMs } ?: return@Command p
+        nodes.foldIndexed(p) { i, acc, n ->
+            acc.updateNode(n.id) { it.withAnimation(it.animation.with(slot, it.animation.motion(slot)!!.copy(delayMs = base + i * staggerMs))) }
+        }
+    }
+
+    /** The spacing between several layers' delays (reading order), or null for one layer. */
+    fun staggerOf(p: Project, ids: Collection<String>, slot: MotionSlot): Long? {
+        val delays = ids.mapNotNull { p.findNode(it) }
+            .sortedWith(compareBy({ p.artboardBounds(it.id)?.top ?: 0f }, { p.artboardBounds(it.id)?.left ?: 0f }))
+            .mapNotNull { it.animation.motion(slot)?.delayMs }
+        if (delays.size < 2) return null
+        return ((delays.last() - delays.first()) / (delays.size - 1)).coerceAtLeast(0L)
+    }
+
+    fun opposite(d: MotionDirection) = when (d) {
+        MotionDirection.UP -> MotionDirection.DOWN
+        MotionDirection.DOWN -> MotionDirection.UP
+        MotionDirection.LEFT -> MotionDirection.RIGHT
+        MotionDirection.RIGHT -> MotionDirection.LEFT
+    }
+
     /** Changes one setting of the In, Out or Loop of layers [ids] (each keeps its other settings). */
     fun change(ids: Collection<String>, slot: MotionSlot, change: (Motion) -> Motion) = Command { p ->
         ids.fold(p) { acc, id ->
@@ -136,14 +187,17 @@ object AnimationEdits {
     }
 
     /** What a layer is in the design, which decides how it arrives and in what order. */
-    enum class Role { BACKDROP, PHOTO, HEADLINE, BODY, BUTTON, OTHER }
+    enum class Role { BACKDROP, PHOTO, HEADLINE, BODY, BUTTON, ARROW, LINE, OTHER }
 
     fun roleOf(p: Project, n: Node): Role {
         val slideW = p.slideSize.width.toFloat()
         val slideArea = slideW * p.slideSize.height
         val b = p.artboardBounds(n.id)
         val area = b?.let { it.width * it.height } ?: 0f
+        val kind = MotionCatalog.kindOf(n)
         return when {
+            kind == MotionCatalog.ObjectKind.ARROW || kind == MotionCatalog.ObjectKind.DASHED_ARROW -> Role.ARROW
+            kind == MotionCatalog.ObjectKind.LINE -> Role.LINE
             (n is ShapeNode || n is ImageNode) && area >= slideArea * 0.6f -> Role.BACKDROP
             n is ImageNode || n is CollageNode -> Role.PHOTO
             n is TextNode && n.style.background != null && n.text.length <= 30 -> Role.BUTTON
@@ -162,7 +216,13 @@ object AnimationEdits {
         DesignStyle.EDITORIAL -> Plan(900, 210, Easing.SMOOTH)
     }
 
-    private fun entrance(style: DesignStyle, role: Role, n: Node, plan: Plan): Motion {
+    private fun entrance(style: DesignStyle, role: Role, n: Node, plan: Plan, p: Project): Motion {
+        // Arrows draw on and lines unroll along themselves, whatever the style (only the pace differs).
+        if (role == Role.ARROW || role == Role.LINE) {
+            val preset = MotionCatalog.preset(if (role == Role.ARROW) "draw" else "unroll")!!
+            val m = MotionCatalog.smart(preset, n, p)
+            return m.copy(durationMs = (m.durationMs * plan.ms / 800L).coerceAtLeast(300L), easing = if (style == DesignStyle.BOUNCY) Easing.BACK_OUT else Easing.SMOOTH)
+        }
         val short = (n as? TextNode)?.text?.let { it.length <= 24 } ?: false
         fun mo(id: String, ms: Long = plan.ms, easing: Easing = plan.easing, dir: MotionDirection? = null, strength: Float = 1f, by: TextSplit? = null, stagger: Float = 0.5f) =
             Motion(id, durationMs = ms, easing = easing, direction = dir, strength = strength, by = by, stagger = stagger)
@@ -191,6 +251,7 @@ object AnimationEdits {
                 DesignStyle.SNAPPY -> mo("pop")
                 DesignStyle.CALM -> mo("rise", dir = MotionDirection.UP, strength = 0.5f)
             }
+            Role.ARROW, Role.LINE -> mo("fade")
             Role.OTHER -> when (style) {
                 DesignStyle.CALM -> mo("fade")
                 DesignStyle.SNAPPY -> mo("pop")
@@ -220,7 +281,7 @@ object AnimationEdits {
             rest.forEachIndexed { i, n -> delays[n.id] = first + i * plan.gap }
         }
         val next = p.copy(layers = layers.map { n ->
-            val m = entrance(style, roles.getValue(n.id), n, plan).copy(delayMs = delays[n.id] ?: 0L)
+            val m = entrance(style, roles.getValue(n.id), n, plan, p).copy(delayMs = delays[n.id] ?: 0L)
             n.withAnimation((n.animation ?: LayerAnimation()).copy(enter = m))
         })
         val timed = next.timed()

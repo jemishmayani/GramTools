@@ -1,5 +1,6 @@
 package com.insula.gramtools.core.editing
 
+import com.insula.gramtools.core.editing.geometry.collageOf
 import com.insula.gramtools.core.editing.geometry.findNode
 import com.insula.gramtools.core.editing.geometry.updateNode
 import com.insula.gramtools.core.model.Animatable
@@ -116,6 +117,30 @@ object CollageEdits {
                 cell.copy(crop = CropMath.cover(asset.width, asset.height, f.width, f.height))
             }).withCellFrames()
         }
+    }
+
+    /**
+     * Moves the photo in cell [from] to cell [to]: into it if it's empty (the first cell becomes a
+     * photo spot), or trading places with the photo there. Works within one collage or between
+     * two; each photo covers its new cell and keeps its look.
+     */
+    fun exchange(from: String, to: String) = Command { p ->
+        if (from == to) return@Command p
+        val a = p.collageOf(from) ?: return@Command p
+        val b = p.collageOf(to) ?: return@Command p
+        val i = a.cells.indexOfFirst { it.id == from }
+        val j = b.cells.indexOfFirst { it.id == to }
+        if (i < 0 || j < 0) return@Command p
+        if (a.id == b.id) return@Command swap(a.id, i, j).apply(p)
+        val cellA = a.cells[i]
+        val cellB = b.cells[j]
+        fun fitted(c: CollageNode, index: Int, cell: ImageNode): CollageNode {
+            val placed = c.copy(cells = c.cells.toMutableList().also { it[index] = cell })
+            val asset = p.assets[cell.assetId] ?: return placed.withCellFrames()
+            val f = placed.cellFrame(index)
+            return placed.copy(cells = placed.cells.toMutableList().also { it[index] = cell.copy(crop = CropMath.cover(asset.width, asset.height, f.width, f.height)) }).withCellFrames()
+        }
+        p.updateCollage(a.id) { fitted(it, i, cellB) }.updateCollage(b.id) { fitted(it, j, cellA) }
     }
 
     /**

@@ -28,6 +28,12 @@ interface CanvasGestureHandler {
     fun onTransform(centroid: Offset, pan: Offset, zoom: Float)
     /** All fingers lifted. */
     fun onGestureEnd() {}
+
+    /** A long press that then moves (e.g. carrying a collage photo to another cell); null ignores the move. */
+    fun onLongPressDrag(start: Offset): DragSession? = null
+
+    /** A long press lifted without moving. */
+    fun onLongPressUp(position: Offset) {}
 }
 
 /**
@@ -69,6 +75,7 @@ fun Modifier.canvasGestures(handler: CanvasGestureHandler): Modifier = pointerIn
                 val up = event.changes.first()
                 when {
                     drag != null -> drag.onEnd()
+                    longPressed && !moved && !transforming -> handler.onLongPressUp(start)
                     transforming || moved || longPressed -> Unit
                     up.uptimeMillis - lastTapTime < viewConfiguration.doubleTapTimeoutMillis &&
                         (up.position - lastTapPosition).getDistance() < doubleTapDistance -> {
@@ -99,8 +106,20 @@ fun Modifier.canvasGestures(handler: CanvasGestureHandler): Modifier = pointerIn
             }
 
             // One finger. After a pinch, wait for all fingers to lift.
-            if (transforming || longPressed) continue
+            if (transforming) continue
             val change = pressed.first()
+            if (longPressed) {
+                // Held, then moved: a long-press drag (or nothing, if the handler doesn't want one).
+                if (!moved && (change.position - start).getDistance() > slop) {
+                    moved = true
+                    drag = handler.onLongPressDrag(start)
+                }
+                drag?.let {
+                    it.onDrag(change.position)
+                    change.consume()
+                }
+                continue
+            }
             if (!moved && (change.position - start).getDistance() > slop) {
                 moved = true
                 drag = handler.onDragStart(start)

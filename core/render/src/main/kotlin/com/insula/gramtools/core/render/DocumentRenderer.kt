@@ -264,6 +264,11 @@ class DocumentRenderer {
 
     private var animate = false
     private var motionUnit = 1f
+    private val irisPath = Path()
+    /** For the shape being drawn: how much of its line or outline is drawn on (null = all). */
+    private var shapeTrim: Float? = null
+    /** For the arrow being drawn: how far its dashes have marched. */
+    private var dashPhase = 0f
 
     private fun drawNode(canvas: Canvas, node: Node, timeMs: Long, parentScale: Float) {
         if (node.hidden) return
@@ -295,7 +300,9 @@ class DocumentRenderer {
 
         val t = node.transform
         val position = t.position.valueAt(timeMs)
-        val scale = t.scale.valueAt(timeMs).let { if (motion == null) it else com.insula.gramtools.core.model.Vec2(it.x * motion.scaleX, it.y * motion.scaleY) }
+        // Unrolling scales from an edge (applied below, in the layer's own space); other scaling from the middle.
+        val edge = motion?.edge
+        val scale = t.scale.valueAt(timeMs).let { if (motion == null || edge != null) it else com.insula.gramtools.core.model.Vec2(it.x * motion.scaleX, it.y * motion.scaleY) }
         val rotation = t.rotation.valueAt(timeMs) + (motion?.rotation ?: 0f)
         val w = node.size.width
         val h = node.size.height
@@ -305,6 +312,26 @@ class DocumentRenderer {
         canvas.rotate(rotation)
         canvas.scale(scale.x, scale.y)
         canvas.translate(-t.pivot.x * w, -t.pivot.y * h)
+        if (motion != null) {
+            if (motion.nudge != 0f) canvas.translate(motion.nudge, 0f)
+            if (edge != null) {
+                val (ex, ey) = when (edge) {
+                    com.insula.gramtools.core.model.MotionDirection.LEFT -> 0f to h / 2f
+                    com.insula.gramtools.core.model.MotionDirection.RIGHT -> w to h / 2f
+                    com.insula.gramtools.core.model.MotionDirection.UP -> w / 2f to 0f
+                    com.insula.gramtools.core.model.MotionDirection.DOWN -> w / 2f to h
+                }
+                canvas.scale(motion.scaleX, motion.scaleY, ex, ey)
+            }
+            motion.iris?.takeIf { it < 1f }?.let { f ->
+                // A circle opening from the middle until it reaches the corners.
+                irisPath.reset()
+                irisPath.addCircle(w / 2f, h / 2f, f * kotlin.math.hypot(w, h) / 2f, Path.Direction.CW)
+                canvas.clipPath(irisPath)
+            }
+        }
+        shapeTrim = motion?.trim?.takeIf { it < 1f }
+        dashPhase = motion?.dashPhase ?: 0f
         motion?.reveal?.takeIf { it.fraction < 1f }?.let { wipe ->
             // A wipe shows the part of the layer the edge has passed; room is left for outlines and shadows.
             val f = wipe.fraction.coerceIn(0f, 1f)
@@ -406,9 +433,11 @@ class DocumentRenderer {
         val h = node.size.height
         val tp = laid.paint
 
-        style.shadow?.let { shadow -> drawTextShadow(canvas, node, laid, shadow, opacity, scale) }
+        val backing = textPass != TextPass.LETTERS
+        val letters = textPass != TextPass.BACKING
+        if (backing) style.shadow?.let { shadow -> drawTextShadow(canvas, node, laid, shadow, opacity, scale) }
 
-        if (!laid.curved) {
+        if (!laid.curved && backing) {
             style.background?.let { bg ->
                 var left = Float.MAX_VALUE
                 var right = -Float.MAX_VALUE
@@ -437,10 +466,10 @@ class DocumentRenderer {
             }
         }
 
-        if (!laid.curved) drawMarks(canvas, node, laid, opacity, onTop = false)
+        if (!laid.curved && backing) drawMarks(canvas, node, laid, opacity, onTop = false)
 
         // Outline under the fill: OUTSIDE shows only outside the letters; CENTER straddles them.
-        style.stroke?.takeIf { it.width > 0f }?.let { stroke ->
+        style.stroke?.takeIf { it.width > 0f && letters }?.let { stroke ->
             bounds.set(0f, 0f, w, h)
             if (!configurePaint(stroke.paint, bounds, opacity)) return@let
             tp.shader = paint.shader
@@ -453,7 +482,7 @@ class DocumentRenderer {
         }
 
         bounds.set(0f, 0f, w, h)
-        if (configurePaint(style.fill, bounds, opacity)) {
+        if (letters && configurePaint(style.fill, bounds, opacity)) {
             tp.style = Paint.Style.FILL
             tp.shader = paint.shader
             tp.color = paint.color
@@ -461,15 +490,21 @@ class DocumentRenderer {
             drawLaidOut(canvas, laid, w)
             tp.shader = null
         }
-        if (!laid.curved) {
+        if (!laid.curved && backing) {
             drawFormatLines(canvas, node, laid, opacity)
             drawMarks(canvas, node, laid, opacity, onTop = true)
         }
     }
 
+    /** Which parts of a text layer [drawText] draws: everything, or (for pieces) the backing once and the letters per piece. */
+    private enum class TextPass { ALL, BACKING, LETTERS }
+
+    private var textPass = TextPass.ALL
+
     /**
-     * Text animated letter by letter, word by word or line by line: each piece is the text drawn
-     * through its own window (the box, outline and shadow come along), with its own move and fade.
+     * Text animated letter by letter, word by word or line by line. The box, highlights, marks,
+     * underlines and shadow are drawn once (fading in with the text); then each piece's letters are
+     * drawn on their own (the rest hidden, nothing cut), with the piece's own move, turn and fade.
      * Curved text and fixed-size text boxes animate as one piece.
      */
     private fun drawTextPieces(canvas: Canvas, node: TextNode, opacity: Float, scale: Float, pieces: com.insula.gramtools.core.model.TextPieces) {
@@ -480,39 +515,52 @@ class DocumentRenderer {
             val boldFace = if (node.formats.any { it.bold }) fonts?.typeface(style.font.copy(weight = (style.font.weight + 300).coerceAtMost(900))) else null
             textLayouts.get(node, typeface, bold = boldFace)
         }
-        val windows = if (laid == null || laid.curved) emptyList() else TextPieceWindows.of(laid, pieces.split, maxOf(node.size.width, node.size.height) * 2f)
-        if (windows.isEmpty()) {
-            val st = pieces.stateOf(0, 1)
-            drawPiece(canvas, node, opacity, scale, st, node.size.width / 2f, node.size.height / 2f, null, RectF(0f, 0f, node.size.width, node.size.height))
+        val windows = if (laid == null || laid.curved) emptyList() else TextPieceWindows.of(laid, pieces.split)
+        if (laid == null || windows.isEmpty()) {
+            drawPiece(canvas, node, opacity, scale, pieces.stateOf(0, 1), RectF(0f, 0f, node.size.width, node.size.height))
             return
         }
-        windows.forEachIndexed { k, win -> drawPiece(canvas, node, opacity, scale, pieces.stateOf(k, windows.size), win.glyphs.centerX(), win.glyphs.centerY(), win.clip, win.glyphs) }
+        val states = windows.indices.map { pieces.stateOf(it, windows.size) }
+        try {
+            // The backing shows as the pieces arrive (or leave).
+            val shown = states.sumOf { it.opacity.coerceIn(0f, 1f).toDouble() }.toFloat() / states.size
+            textPass = TextPass.BACKING
+            if (shown > 0f) drawText(canvas, node, opacity * shown, scale)
+            textPass = TextPass.LETTERS
+            windows.forEachIndexed { k, win ->
+                laid.showOnly(win.start, win.end)
+                drawPiece(canvas, node, opacity, scale, states[k], win.glyphs)
+            }
+        } finally {
+            laid.showAll()
+            textPass = TextPass.ALL
+        }
     }
 
-    private fun drawPiece(canvas: Canvas, node: TextNode, opacity: Float, scale: Float, st: com.insula.gramtools.core.model.MotionState, cx: Float, cy: Float, clip: RectF?, glyphs: RectF?) {
+    private fun drawPiece(canvas: Canvas, node: TextNode, opacity: Float, scale: Float, st: com.insula.gramtools.core.model.MotionState, glyphs: RectF) {
         val o = opacity * st.opacity
         if (o <= 0f) return
         val count = canvas.save()
         canvas.translate(st.dx, st.dy)
+        val cx = glyphs.centerX()
+        val cy = glyphs.centerY()
         if (st.rotation != 0f || st.scaleX != 1f || st.scaleY != 1f) {
             canvas.translate(cx, cy)
             canvas.rotate(st.rotation)
             canvas.scale(st.scaleX, st.scaleY)
             canvas.translate(-cx, -cy)
         }
-        st.reveal?.takeIf { it.fraction < 1f && glyphs != null }?.let { wipe ->
-            // A wipe runs across this piece's own letters.
-            val g = glyphs!!
+        st.reveal?.takeIf { it.fraction < 1f }?.let { wipe ->
+            // A wipe runs across this piece's own letters (with room for tall letters and outlines).
             val f = wipe.fraction.coerceIn(0f, 1f)
             val far = 1e6f
             when (wipe.direction) {
-                com.insula.gramtools.core.model.MotionDirection.RIGHT -> canvas.clipRect(-far, -far, g.left + g.width() * f, far)
-                com.insula.gramtools.core.model.MotionDirection.LEFT -> canvas.clipRect(g.right - g.width() * f, -far, far, far)
-                com.insula.gramtools.core.model.MotionDirection.DOWN -> canvas.clipRect(-far, -far, far, g.top + g.height() * f)
-                com.insula.gramtools.core.model.MotionDirection.UP -> canvas.clipRect(-far, g.bottom - g.height() * f, far, far)
+                com.insula.gramtools.core.model.MotionDirection.RIGHT -> canvas.clipRect(-far, -far, glyphs.left + glyphs.width() * f, far)
+                com.insula.gramtools.core.model.MotionDirection.LEFT -> canvas.clipRect(glyphs.right - glyphs.width() * f, -far, far, far)
+                com.insula.gramtools.core.model.MotionDirection.DOWN -> canvas.clipRect(-far, -far, far, glyphs.top + glyphs.height() * f)
+                com.insula.gramtools.core.model.MotionDirection.UP -> canvas.clipRect(-far, glyphs.bottom - glyphs.height() * f, far, far)
             }
         }
-        clip?.let { canvas.clipRect(it) }
         drawText(canvas, node, o, scale)
         canvas.restoreToCount(count)
     }
@@ -914,9 +962,52 @@ class DocumentRenderer {
             return
         }
         val outlineMask = if (node.shape == ShapeType.ELLIPSE) MaskShape.ELLIPSE else MaskShape.RECT
+        val trim = shapeTrim
+        shapeTrim = null
+        if (trim != null) {
+            traceShape(canvas, node, opacity, trim, scale, outlineMask)
+            return
+        }
         node.shadow?.let { drawShadow(canvas, it, outlineMask, node.size.width, node.size.height, node.cornerRadius, opacity, scale, slot = node.id) }
         drawShapeFill(canvas, node, opacity)
         node.border?.let { drawBorder(canvas, it, outlineMask, node.size.width, node.size.height, node.cornerRadius, opacity) }
+    }
+
+    private val tracePath = Path()
+    private val traceSeg = Path()
+
+    /**
+     * Trace: the outline is drawn around the shape (in its border's paint, or its fill's when it has
+     * none) over the first 70%, then the fill and shadow fade in.
+     */
+    private fun traceShape(canvas: Canvas, node: ShapeNode, opacity: Float, trim: Float, scale: Float, outlineMask: MaskShape) {
+        val w = node.size.width
+        val h = node.size.height
+        val fillIn = ((trim - 0.6f) / 0.4f).coerceIn(0f, 1f)
+        if (fillIn > 0f) {
+            node.shadow?.let { drawShadow(canvas, it, outlineMask, w, h, node.cornerRadius, opacity * fillIn, scale, slot = node.id) }
+            drawShapeFill(canvas, node, opacity * fillIn)
+        }
+        val border = node.border
+        val lineWidth = border?.width ?: (minOf(w, h) * 0.02f + 2f * motionUnit)
+        tracePath.reset()
+        val inset = if (border == null) lineWidth / 2f else 0f
+        val box = RectF(inset, inset, w - inset, h - inset)
+        if (node.shape == ShapeType.ELLIPSE) tracePath.addOval(box, Path.Direction.CW)
+        else if (node.cornerRadius > 0f) tracePath.addRoundRect(box, node.cornerRadius, node.cornerRadius, Path.Direction.CW)
+        else tracePath.addRect(box, Path.Direction.CW)
+        arrowMeasure.setPath(tracePath, true)
+        val len = arrowMeasure.length
+        traceSeg.reset()
+        arrowMeasure.getSegment(0f, len * (trim / 0.7f).coerceIn(0f, 1f), traceSeg, true)
+        bounds.set(0f, 0f, w, h)
+        if (!configurePaint(border?.paint ?: node.fill, bounds, opacity)) return
+        paint.style = Paint.Style.STROKE
+        paint.strokeWidth = lineWidth
+        paint.strokeCap = Paint.Cap.ROUND
+        paint.strokeJoin = Paint.Join.ROUND
+        canvas.drawPath(traceSeg, paint)
+        paint.style = Paint.Style.FILL
     }
 
     private fun drawShapeFill(canvas: Canvas, node: ShapeNode, opacity: Float) {
@@ -948,6 +1039,11 @@ class DocumentRenderer {
     private val headBox = RectF()
 
     private fun drawArrow(canvas: Canvas, node: ShapeNode, opacity: Float) {
+        // Drawn on: the line runs from its start to [trim] of its length, the end head at the tip.
+        val trim = shapeTrim
+        shapeTrim = null
+        val march = dashPhase
+        dashPhase = 0f
         val a = node.arrow ?: com.insula.gramtools.core.model.ArrowStyle()
         val w = node.size.width
         val h = node.size.height
@@ -973,10 +1069,11 @@ class DocumentRenderer {
         if (!configurePaint(node.fill, bounds, opacity)) return
         val fillPaint = Paint(paint)
         // Each head points the way the line arrives: from a point one head-length back to the end.
+        val tip = len * (trim ?: 1f).coerceIn(0f, 1f)
         fun headAt(head: com.insula.gramtools.core.model.HeadStyle, atEnd: Boolean): Triple<Float, Float, Float> {
             val back = (t * head.size).coerceAtMost(len / 2f).coerceAtLeast(0.01f)
-            arrowMeasure.getPosTan(if (atEnd) len else 0f, arrowPos, null)
-            arrowMeasure.getPosTan(if (atEnd) len - back else back, arrowPos2, null)
+            arrowMeasure.getPosTan(if (atEnd) tip else 0f, arrowPos, null)
+            arrowMeasure.getPosTan(if (atEnd) (tip - back).coerceAtLeast(0f) else back, arrowPos2, null)
             val angle = kotlin.math.atan2(arrowPos[1] - arrowPos2[1], arrowPos[0] - arrowPos2[0])
             return Triple(arrowPos[0], arrowPos[1], angle)
         }
@@ -986,7 +1083,10 @@ class DocumentRenderer {
         val s0 = headInset(a.start, t)
         val s1 = headInset(a.end, t)
         arrowSeg.reset()
-        if (len - s1 > s0) arrowMeasure.getSegment(s0, len - s1, arrowSeg, true)
+        // While drawing on, the head grows in as the tip passes its own length.
+        val headIn = if (trim == null) 1f else ((tip - t * a.end.size) / (t * a.end.size)).coerceIn(0f, 1f)
+        val lineEnd = if (trim == null) len - s1 else (tip - s1 * headIn).coerceAtMost(len - s1)
+        if (lineEnd > s0) arrowMeasure.getSegment(s0, lineEnd, arrowSeg, true)
         paint.style = Paint.Style.STROKE
         paint.strokeWidth = t
         paint.strokeCap = if (a.roundEnds || a.line == com.insula.gramtools.core.model.LineStyle.DOTTED) Paint.Cap.ROUND else Paint.Cap.BUTT
@@ -994,14 +1094,20 @@ class DocumentRenderer {
         paint.pathEffect = when (a.line) {
             com.insula.gramtools.core.model.LineStyle.SOLID -> null
             com.insula.gramtools.core.model.LineStyle.DASHED ->
-                android.graphics.DashPathEffect(floatArrayOf(t * a.dash.coerceAtLeast(0.2f), t * a.gap.coerceAtLeast(0.2f)), 0f)
+                (t * a.dash.coerceAtLeast(0.2f)).let { d -> (t * a.gap.coerceAtLeast(0.2f)).let { g -> android.graphics.DashPathEffect(floatArrayOf(d, g), -march * (d + g)) } }
             com.insula.gramtools.core.model.LineStyle.DOTTED ->
-                android.graphics.DashPathEffect(floatArrayOf(0.01f, t * (a.gap.coerceAtLeast(0.2f) + 0.5f)), 0f)
+                (t * (a.gap.coerceAtLeast(0.2f) + 0.5f)).let { g -> android.graphics.DashPathEffect(floatArrayOf(0.01f, g), -march * (g + 0.01f)) }
         }
         canvas.drawPath(arrowSeg, paint)
         paint.pathEffect = null
-        drawArrowHead(canvas, a.start, startHead, t, fillPaint, a.roundEnds, opacity)
-        drawArrowHead(canvas, a.end, endHead, t, fillPaint, a.roundEnds, opacity)
+        if (trim == null || tip > 0f) drawArrowHead(canvas, a.start, startHead, t, fillPaint, a.roundEnds, opacity)
+        if (headIn > 0f) {
+            // The end head grows in at the tip.
+            val c = canvas.save()
+            if (headIn < 1f) canvas.scale(headIn, headIn, endHead.first, endHead.second)
+            drawArrowHead(canvas, a.end, endHead, t, fillPaint, a.roundEnds, opacity)
+            canvas.restoreToCount(c)
+        }
     }
 
     /** How far before the tip the line stops for [head]. */

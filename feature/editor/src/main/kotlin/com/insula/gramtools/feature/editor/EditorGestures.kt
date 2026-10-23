@@ -103,13 +103,62 @@ class EditorGestures(
         }
     }
 
+    /** A collage photo held down: dragging carries it to another cell; lifting opens the menu. */
+    private var heldCell: String? = null
+
     override fun onLongPress(position: Offset) {
         vm.finishTextEdit() // any canvas gesture ends a typing session first
         if (cropping != null) return
         val path = hit(position) ?: return
+        val cell = (path.lastOrNull() as? ImageNode)?.takeIf { project.isCollageCell(it.id) && it.assetId.isNotEmpty() && project.assets.containsKey(it.assetId) }
+        if (cell != null) {
+            heldCell = cell.id
+            store.setSelection(setOf(cell.id))
+            onSnapEngaged() // a tick: the photo is picked up
+            return
+        }
         val selection = project.liveSelection(store.selection.value)
         if (path.none { it.id in selection }) store.setSelection(setOf(path.first().id))
         onLongPressObject(position)
+    }
+
+    override fun onLongPressUp(position: Offset) {
+        if (heldCell != null) {
+            heldCell = null
+            onLongPressObject(position)
+        }
+    }
+
+    override fun onLongPressDrag(start: Offset): DragSession? {
+        val cell = heldCell ?: return null
+        heldCell = null
+        return CellMoveSession(cell, start)
+    }
+
+    /**
+     * Carries a collage photo to another cell (of this or another collage): the cell under the finger
+     * lights up, and letting go there moves the photo in (or trades places with the photo there).
+     */
+    private inner class CellMoveSession(private val from: String, start: Offset) : DragSession {
+        private var target: String? = null
+
+        init {
+            vm.setCellDrag(from, Vec2(start.x, start.y))
+        }
+
+        override fun onDrag(position: Offset) {
+            vm.setCellDrag(from, Vec2(position.x, position.y))
+            val over = (hit(position)?.lastOrNull() as? ImageNode)?.id?.takeIf { it != from && project.isCollageCell(it) }
+            if (over != target) {
+                target = over
+                vm.setCellDropTarget(over)
+                if (over != null) onSnapEngaged()
+            }
+        }
+
+        override fun onEnd() = vm.dropCell(from, target)
+
+        override fun onCancel() = vm.dropCell(from, null)
     }
 
     override fun onGestureEnd() {

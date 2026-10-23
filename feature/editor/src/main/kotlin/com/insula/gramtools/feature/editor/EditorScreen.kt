@@ -54,6 +54,7 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.rememberTextMeasurer
 import com.insula.gramtools.core.editing.Edits
+import com.insula.gramtools.core.editing.geometry.artboardBounds
 import com.insula.gramtools.core.editing.geometry.collageOf
 import com.insula.gramtools.core.editing.geometry.findNode
 import com.insula.gramtools.core.editing.geometry.localToArtboard
@@ -1277,6 +1278,7 @@ private fun EditorCanvas(
     val playingState = vm.playing.collectAsStateWithLifecycle()
     val playheadState = vm.playhead.collectAsStateWithLifecycle()
     val momentState = vm.moment.collectAsStateWithLifecycle()
+    val cellDragState = vm.cellDrag.collectAsStateWithLifecycle()
     val margin = with(density) { 24.dp.toPx() }
     val artboardEdge = MaterialTheme.colorScheme.outlineVariant
     val slideLine = MaterialTheme.colorScheme.secondary
@@ -1409,6 +1411,18 @@ private fun EditorCanvas(
         // In crop mode the handles crop (no rotation handle); otherwise they resize and rotate.
         drawSelection(project, selection, v, style, showHandles = true, rotationHandle = vm.cropTarget.value == null, dropTarget = dropTargetState.value)
         drawPlaceholderOutlines(project, v, style)
+        // A collage photo being carried: its cell dims, and a small copy of it follows the finger.
+        cellDragState.value?.let { (id, at) ->
+            val b = project.artboardBounds(id) ?: return@let
+            val tl = v.toScreen(Vec2(b.left, b.top))
+            val br = v.toScreen(Vec2(b.right, b.bottom))
+            drawRect(androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.35f), Offset(tl.x, tl.y), Size(br.x - tl.x, br.y - tl.y))
+            val gw = ((br.x - tl.x) * 0.45f).coerceIn(48.dp.toPx(), 160.dp.toPx())
+            val gh = gw * ((br.y - tl.y) / (br.x - tl.x).coerceAtLeast(1f)).coerceIn(0.5f, 2f)
+            val corner = androidx.compose.ui.geometry.CornerRadius(10.dp.toPx())
+            drawRoundRect(style.accent.copy(alpha = 0.35f), Offset(at.x - gw / 2f, at.y - gh / 2f), Size(gw, gh), corner)
+            drawRoundRect(style.accent, Offset(at.x - gw / 2f, at.y - gh / 2f), Size(gw, gh), corner, style = Stroke(style.strokePx * 1.5f))
+        }
         // Keyframed movement: the path the selected layer follows, with a dot per keyframe.
         selection.singleOrNull()?.let { id -> project.layers.firstOrNull { it.id == id } }?.transform?.position?.takeIf { it.isAnimated }?.let { path ->
             val kf = path.keyframes

@@ -128,3 +128,48 @@ class AnimationRenderTest {
         assertTrue(same(draw(p, 1200), draw(p, 1200, animate = false)))
     }
 }
+
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [35])
+class TextPieceRenderTest {
+    private fun project(vararg layers: Node) = Project(
+        id = "p", name = "T", createdAt = 0, updatedAt = 0, kind = ProjectKind.STORY,
+        slideSize = PixelSize(200, 200), slides = listOf(Slide("s")), background = Fill.Solid(Color.White),
+        layers = layers.toList(), timeline = Timeline(durationMs = 3000),
+    )
+
+    private fun draw(p: Project, t: Long, animate: Boolean = true): Bitmap {
+        val bmp = Bitmap.createBitmap(200, 200, Bitmap.Config.ARGB_8888)
+        DocumentRenderer().render(Canvas(bmp), p, p.artboardRect(), timeMs = t, animate = animate)
+        return bmp
+    }
+
+    private fun differing(a: Bitmap, b: Bitmap): Int {
+        var n = 0
+        for (x in 0 until a.width) for (y in 0 until a.height) {
+            val pa = a.getPixel(x, y)
+            val pb = b.getPixel(x, y)
+            if (kotlin.math.abs(AColor.red(pa) - AColor.red(pb)) > 40) n++
+        }
+        return n
+    }
+
+    /** Tall letters on tight lines: every piece shown at rest looks like the whole text (no letter cut). */
+    @Test
+    fun piecesAreNeverCutEvenOnTightLines() {
+        for (split in TextSplit.entries) {
+            val text = TextNode(
+                id = "t", text = "THE GOAT\nSALE", size = Size(180f, 120f),
+                transform = Transform(position = Animatable(Vec2(100f, 100f))),
+                style = TypeStyle(size = 48f, lineHeight = 0.8f, fill = Fill.Solid(Color.Black), background = com.insula.gramtools.core.model.TextBackground(Color.fromHex("#FFFFCC00"))),
+                // Nothing moves or fades: the pieces are drawn one by one exactly where they rest.
+                animation = LayerAnimation(enter = Motion("rise", durationMs = 1000, by = split, strength = 0f, easing = Easing.LINEAR, stagger = 1f)),
+            )
+            val p = project(text)
+            val pieces = draw(p, 900)
+            val whole = draw(p, 900, animate = false)
+            assertTrue(differing(pieces, whole) < 60, "$split: ${differing(pieces, whole)} pixels differ")
+        }
+    }
+}
