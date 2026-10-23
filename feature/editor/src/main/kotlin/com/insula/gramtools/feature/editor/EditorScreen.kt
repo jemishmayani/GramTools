@@ -638,7 +638,7 @@ private fun ReadyContent(
                                 runCatching {
                                     val r = design.slideRect(i)
                                     val k = 240f / r.height
-                                    android.graphics.Bitmap.createBitmap((r.width * k).toInt().coerceAtLeast(1), 240, android.graphics.Bitmap.Config.ARGB_8888).also { bmp ->
+                                    androidx.core.graphics.createBitmap((r.width * k).toInt().coerceAtLeast(1), 240).also { bmp ->
                                         val c = android.graphics.Canvas(bmp)
                                         c.scale(k, k)
                                         synchronized(previewRenderer) { previewRenderer.render(c, design, r, pixelScale = k) }

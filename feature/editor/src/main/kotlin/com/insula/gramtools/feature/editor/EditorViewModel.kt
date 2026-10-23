@@ -854,7 +854,7 @@ class EditorViewModel(
     private fun drawSlide(p: Project, index: Int): android.graphics.Bitmap {
         val r = p.slideRect(index)
         val scale = STRIP_THUMB_PX / r.height
-        val bmp = android.graphics.Bitmap.createBitmap((r.width * scale).toInt().coerceAtLeast(1), STRIP_THUMB_PX.toInt(), android.graphics.Bitmap.Config.ARGB_8888)
+        val bmp = androidx.core.graphics.createBitmap((r.width * scale).toInt().coerceAtLeast(1), STRIP_THUMB_PX.toInt())
         val c = android.graphics.Canvas(bmp)
         c.scale(scale, scale)
         stripRenderer.render(c, p, r, pixelScale = scale)
