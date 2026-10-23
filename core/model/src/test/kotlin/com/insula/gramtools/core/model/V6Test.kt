@@ -13,6 +13,7 @@ class V6Test {
                 is ImageNode -> n.copy(blend = BlendMode.SCREEN)
                 is TextNode -> n.copy(blend = BlendMode.OVERLAY)
                 is GroupNode -> n.copy(blend = BlendMode.LUMINOSITY)
+                is CollageNode -> n.copy(blend = BlendMode.HARD_LIGHT)
             }
         })
         assertEquals(blended, ProjectJson.decode(ProjectJson.encode(blended)))
