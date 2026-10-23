@@ -27,6 +27,7 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.unit.dp
 import com.insula.gramtools.core.editing.CollageEdits
 import com.insula.gramtools.core.editing.CollageLayouts
@@ -86,10 +87,98 @@ private fun LayoutTile(layout: CollageLayout, name: String, selected: Boolean, o
     }
 }
 
-/** A collage's spacing between cells, margin around them, rounded corners and the background in the gaps. */
+/**
+ * Collage styles: tiles showing each style; the applied style's own settings below (Polaroid
+ * scatter: scatter, frame, spacing; Seamless: none). "All settings" opens spacing, margin, corners
+ * and background in full.
+ */
 @Composable
-fun CollageSpacingPanel(project: Project, id: String, store: EditorStore) = PanelSurface {
+fun CollageStylePanel(project: Project, id: String, store: EditorStore) = PanelSurface {
     val c = project.findNode(id) as? CollageNode ?: return@PanelSurface
+    val style = com.insula.gramtools.core.editing.CollageStyles.byId(c.style)
+    var all by rememberSaveable(c.style) { androidx.compose.runtime.mutableStateOf(style == null) }
+    Row(Modifier.horizontalScroll(rememberScrollState()).padding(vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        com.insula.gramtools.core.editing.CollageStyles.all.forEach { st ->
+            StyleTile(st.id, st.name, selected = st.id == c.style) {
+                store.dispatch("Collage style", com.insula.gramtools.core.editing.CollageStyles.apply(id, st))
+            }
+        }
+    }
+    if (style != null && !all) {
+        if (style.knobs.isEmpty()) {
+            Text("${style.name}: photos meet edge to edge, nothing to adjust.", style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 6.dp))
+        } else {
+            Text("${style.name} settings", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 6.dp))
+            KnobControls(style.knobs, c, store, "Collage style") { change -> com.insula.gramtools.core.editing.CollageStyles.change(id, change) }
+        }
+        androidx.compose.material3.TextButton(onClick = { all = true }) { Text("All settings") }
+        return@PanelSurface
+    }
+    CollageSpacingControls(c, id, store)
+    if (style != null) androidx.compose.material3.TextButton(onClick = { all = false }) { Text("Fewer settings") }
+}
+
+/** A tiny picture of a collage style: four cells in its spacing, corners, frame and colors. */
+@Composable
+private fun StyleTile(id: String, name: String, selected: Boolean, onClick: () -> Unit) {
+    val shape = RoundedCornerShape(10.dp)
+    val cellColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.6f)
+    Column(
+        Modifier.width(76.dp).clip(shape)
+            .border(if (selected) 2.dp else 1.dp, if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant, shape)
+            .clickable(onClickLabel = name, onClick = onClick).padding(6.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Canvas(Modifier.size(56.dp)) {
+            val s = size.minDimension
+            val spec = TileSpecs[id] ?: TileSpec(0xFFFFFFFF, 0.04f, 0f, 0f)
+            val gap = spec.gap * s
+            val margin = spec.margin * s
+            val corner = spec.corner * s
+            drawRect(androidx.compose.ui.graphics.Color(spec.background), Offset.Zero, size)
+            val cellW = (s - 2 * margin - gap) / 2f
+            for (r in 0..1) for (col in 0..1) {
+                val l = margin + col * (cellW + gap)
+                val t = margin + r * (cellW + gap)
+                val rad = minOf(corner, cellW / 2f)
+                val tiltDeg = if (id == "polaroid") listOf(-6f, 4f, 3f, -5f)[r * 2 + col] else 0f
+                rotate(tiltDeg, Offset(l + cellW / 2f, t + cellW / 2f)) {
+                    when (id) {
+                        "gallery", "polaroid" -> {
+                            drawRect(androidx.compose.ui.graphics.Color.White, Offset(l, t), Size(cellW, cellW))
+                            val inset = cellW * 0.14f
+                            drawRect(cellColor, Offset(l + inset, t + inset), Size(cellW - 2 * inset, cellW - 2 * inset))
+                        }
+                        "outline" -> drawRect(androidx.compose.ui.graphics.Color.Black, Offset(l, t), Size(cellW, cellW), style = androidx.compose.ui.graphics.drawscope.Stroke(s * 0.025f))
+                        else -> drawRoundRect(cellColor, Offset(l, t), Size(cellW, cellW), CornerRadius(rad, rad))
+                    }
+                }
+            }
+        }
+        Text(name, style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp))
+    }
+}
+
+/** How a style tile is drawn: background (ARGB) and spacing, margin and corners as fractions of the tile. */
+private class TileSpec(val background: Long, val gap: Float, val margin: Float, val corner: Float)
+
+private val TileSpecs = mapOf(
+    "seamless" to TileSpec(0x00000000, 0f, 0f, 0f),
+    "rounded" to TileSpec(0xFFFFFFFF, 0.06f, 0.06f, 0.12f),
+    "floating" to TileSpec(0xFFF1F1F3, 0.1f, 0.1f, 0.08f),
+    "gallery" to TileSpec(0xFFEEE9E2, 0.12f, 0.14f, 0f),
+    "polaroid" to TileSpec(0xFFCDB79A, 0.12f, 0.14f, 0f),
+    "film" to TileSpec(0xFF111111, 0.06f, 0.1f, 0.02f),
+    "outline" to TileSpec(0x00000000, 0.07f, 0.07f, 0f),
+    "bubbles" to TileSpec(0xFFFFFFFF, 0.08f, 0.08f, 1f),
+    "backdrop" to TileSpec(0xFF9FA8C8, 0.09f, 0.14f, 0.06f),
+    "magazine" to TileSpec(0xFFFFFFFF, 0.02f, 0f, 0f),
+)
+
+/** Spacing, margin, corners and background, in full. */
+@Composable
+private fun CollageSpacingControls(c: CollageNode, id: String, store: EditorStore) {
     val live = LiveEdit(store, "Collage spacing")
     val side = minOf(c.size.width, c.size.height)
     SliderRow("Spacing", c.gap, 0f..(side / 8f), { "${it.roundToInt()}" }, { live.update(CollageEdits.setSpacing(id, gap = it)) }, live::finish, default = 0f)
@@ -101,6 +190,11 @@ fun CollageSpacingPanel(project: Project, id: String, store: EditorStore) = Pane
         FilterChip(selected = c.background != null, onClick = {
             if (c.background == null) store.dispatch("Collage background", CollageEdits.setBackground(id, Fill.Solid(com.insula.gramtools.core.model.Color.White)))
         }, label = { Text("Color") })
+    }
+    (c.background as? Fill.ImageFill)?.let { photo ->
+        SliderRow("Backdrop blur", photo.blurRadius, 0f..120f, { "${it.roundToInt()}" },
+            { live.update(CollageEdits.setBackground(id, photo.copy(blurRadius = it))) }, live::finish)
+        return
     }
     c.background?.let { bg ->
         FillEditor(

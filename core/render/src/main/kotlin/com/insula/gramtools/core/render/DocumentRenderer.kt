@@ -291,7 +291,9 @@ class DocumentRenderer {
                 if (opacity < 1f) canvas.saveLayerAlpha(null, (opacity * 255).roundToInt())
                 node.background?.let { fill ->
                     collageBox.set(0f, 0f, w, h)
-                    if (configurePaint(fill, collageBox, opacity = 1f)) canvas.drawRect(collageBox, paint)
+                    // A photo backdrop (e.g. the first photo, blurred) fills the collage's box.
+                    if (fill is Fill.ImageFill) drawImageBackground(canvas, fill, collageBox)
+                    else if (configurePaint(fill, collageBox, opacity = 1f)) canvas.drawRect(collageBox, paint)
                 }
                 val childScale = parentScale * maxOf(abs(scale.x), abs(scale.y))
                 for (i in node.cells.indices) drawNode(canvas, node.cellForDrawing(i), timeMs, childScale)

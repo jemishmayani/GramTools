@@ -395,7 +395,7 @@ private fun ReadyContent(
                         Panel.ARROW -> ArrowPanel(projectState.value, ids, store, vm)
                         Panel.COLLAGE_ADD -> CollageLayoutPanel(null) { layout -> panel = Panel.NONE; vm.addCollage(layout) }
                         Panel.COLLAGE_LAYOUT -> CollageLayoutPanel((vm.selectedCollage()?.let { projectState.value.findNode(it) } as? com.insula.gramtools.core.model.CollageNode)?.layout) { vm.setCollageLayout(it) }
-                        Panel.COLLAGE_SPACING -> vm.selectedCollage()?.let { CollageSpacingPanel(projectState.value, it, store) }
+                        Panel.COLLAGE_SPACING -> vm.selectedCollage()?.let { CollageStylePanel(projectState.value, it, store) }
                         Panel.LOOKS -> LooksPanel(
                             projectState.value, ids, store, savedLooks,
                             onSave = { look -> scope.launch { settings.saveLook(look); snackbar.showSnackbar("Saved \u201c${look.name}\u201d") } },
@@ -458,7 +458,7 @@ private fun ReadyContent(
                                     add(ToolGroupSpec("collage", "Collage", listOfNotNull(
                                         ToolSpec("collage_layout") { GtToggleButton(UiR.drawable.gt_collage, "Layout", panel == Panel.COLLAGE_LAYOUT, onCheckedChange = toggle(Panel.COLLAGE_LAYOUT)) },
                                         ToolSpec("collage_fill") { GtIconButton(UiR.drawable.gt_add_photo_alternate, "Add photos", vm::requestCollageFill) },
-                                        ToolSpec("collage_spacing") { GtToggleButton(UiR.drawable.gt_grid_on, "Spacing", panel == Panel.COLLAGE_SPACING, onCheckedChange = toggle(Panel.COLLAGE_SPACING)) },
+                                        ToolSpec("collage_spacing") { GtToggleButton(UiR.drawable.gt_style, "Style", panel == Panel.COLLAGE_SPACING, onCheckedChange = toggle(Panel.COLLAGE_SPACING)) },
                                         if (kind == SelectionKind.COLLAGE) ToolSpec("collage_ungroup") { GtIconButton(UiR.drawable.gt_ad_group_off, "Ungroup into photos", vm::ungroupCollage) } else null,
                                         if (inCell) ToolSpec("collage_select") { GtIconButton(UiR.drawable.gt_collage, "Whole collage", vm::selectCollage) } else null,
                                         if (inCell) ToolSpec("collage_remove") { GtIconButton(UiR.drawable.gt_delete, "Remove photo", vm::deleteSelection) } else null,
