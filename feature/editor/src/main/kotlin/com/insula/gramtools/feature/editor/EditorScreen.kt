@@ -128,6 +128,8 @@ fun EditorScreen(
     importedFonts: com.insula.gramtools.core.fonts.ImportedFonts,
     brandKits: com.insula.gramtools.core.storage.BrandKits? = null,
     templates: com.insula.gramtools.core.storage.Templates? = null,
+    /** Opens the swipe preview of this project (carousels). */
+    onPreview: (() -> Unit)? = null,
     onBack: () -> Unit,
 ) {
     val vm: EditorViewModel = viewModel(key = projectId) {
@@ -156,7 +158,7 @@ fun EditorScreen(
     when (val s = state) {
         EditorState.Loading -> Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background))
         is EditorState.Failed -> FailedContent(s.message, onBack)
-        is EditorState.Ready -> ReadyContent(vm, s.store, settings, fonts, importedFonts, brandKits, templates, snackbar, onBack)
+        is EditorState.Ready -> ReadyContent(vm, s.store, settings, fonts, importedFonts, brandKits, templates, snackbar, onBack, onPreview)
     }
 }
 
@@ -171,6 +173,7 @@ private fun ReadyContent(
     templates: com.insula.gramtools.core.storage.Templates?,
     snackbar: SnackbarHostState,
     onBack: () -> Unit,
+    onPreview: (() -> Unit)? = null,
 ) {
     // Per-frame values (the document during a drag, the viewport during a pinch) are passed down as
     // State and read where they're drawn, so a drag redraws the canvas without rebuilding the screen.
@@ -305,6 +308,8 @@ private fun ReadyContent(
                     // These act on the whole design: finish typing or cropping first, so their edits stay separate steps.
                     if (templates != null) GtIconButton(UiR.drawable.gt_bookmark_add, "Save as template", { vm.endModes(); savingTemplate = true })
                     if (kit != null) GtIconButton(UiR.drawable.gt_palette, "Apply brand", { vm.endModes(); confirmBrand = true })
+                    // Swipe preview: saved first, so it shows the latest edits.
+                    if (onPreview != null && slideCount > 1) GtIconButton(UiR.drawable.gt_visibility, "Preview", { vm.endModes(); vm.flushThen(onPreview) })
                     GtIconButton(UiR.drawable.gt_layers, "Layers", { vm.endModes(); showLayers = true })
                     GtIconButton(UiR.drawable.gt_undo, "Undo", vm::undo, enabled = canUndo || cropTarget != null)
                     GtIconButton(UiR.drawable.gt_redo, "Redo", vm::redo, enabled = canRedo)

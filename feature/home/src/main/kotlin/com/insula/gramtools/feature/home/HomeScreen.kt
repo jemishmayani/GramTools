@@ -68,6 +68,8 @@ fun HomeScreen(
     onOpenProject: (String) -> Unit,
     onOpenSettings: () -> Unit,
     onOpenBrandKits: () -> Unit = {},
+    /** Opens Photo dump ("photo_dump") or Panorama ("panorama"). */
+    onMakeCarousel: (String) -> Unit = {},
 ) {
     val vm: HomeViewModel = viewModel {
         HomeViewModel(
@@ -148,6 +150,7 @@ fun HomeScreen(
             },
             onRenameTemplate = vm::renameTemplate,
             onDeleteTemplate = vm::deleteTemplate,
+            onMakeCarousel = { kind -> showNewProject = false; onMakeCarousel(kind) },
         )
     }
 

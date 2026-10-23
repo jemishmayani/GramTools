@@ -23,10 +23,19 @@ import kotlinx.serialization.Serializable
 @Serializable object SettingsRoute
 @Serializable object LicensesRoute
 @Serializable object BrandKitsRoute
+@Serializable data class CarouselPreviewRoute(val projectId: String)
+@Serializable data class CarouselMakerRoute(val mode: String)
 
 @Composable
 fun AppNavigation(container: AppContainer) {
     val nav = rememberNavController()
+    // Bundled fonts by family and weight; imported fonts by id (a deleted one falls back to Inter).
+    val typefaces = androidx.compose.runtime.remember(container) {
+        com.insula.gramtools.core.render.TypefaceSource {
+            if (it.source == com.insula.gramtools.core.model.FontSource.IMPORTED) container.importedFonts.typeface(it.family)
+            else container.fonts.typeface(it.family, it.weight, it.italic)
+        }
+    }
     // Quick, gentle screen changes: the new screen slides in a little while fading in (the default
     // was a slow 0.7 s fade that felt laggy).
     val ease = androidx.compose.animation.core.CubicBezierEasing(0.2f, 0f, 0f, 1f)
@@ -56,6 +65,7 @@ fun AppNavigation(container: AppContainer) {
                 onOpenProject = { id -> nav.navigate(EditorRoute(id)) { launchSingleTop = true } },
                 onOpenSettings = { nav.navigate(SettingsRoute) { launchSingleTop = true } },
                 onOpenBrandKits = { nav.navigate(BrandKitsRoute) { launchSingleTop = true } },
+                onMakeCarousel = { mode -> nav.navigate(CarouselMakerRoute(mode)) { launchSingleTop = true } },
             )
             }
         }
@@ -72,8 +82,40 @@ fun AppNavigation(container: AppContainer) {
                 importedFonts = container.importedFonts,
                 brandKits = container.brandKits,
                 templates = container.templates,
+                onPreview = { nav.navigate(CarouselPreviewRoute(entry.toRoute<EditorRoute>().projectId)) { launchSingleTop = true } },
                 onBack = { nav.popBackStack() },
             )
+            }
+        }
+        composable<CarouselPreviewRoute> { entry ->
+            OnlyWhenActive(entry) {
+                com.insula.gramtools.feature.carousel.CarouselPreviewScreen(
+                    projectId = entry.toRoute<CarouselPreviewRoute>().projectId,
+                    storage = container.storage,
+                    typefaces = typefaces,
+                    onBack = { nav.popBackStack() },
+                )
+            }
+        }
+        composable<CarouselMakerRoute> { entry ->
+            OnlyWhenActive(entry) {
+                val kit = container.brandKits.active.value
+                val brand = kit?.let { k ->
+                    com.insula.gramtools.core.editing.Brand(
+                        colors = com.insula.gramtools.core.model.ColorRole.entries.mapNotNull { r -> k.roleColor(r)?.let { r to it } }.toMap(),
+                        heading = k.headingFont, body = k.bodyFont,
+                    )
+                }
+                com.insula.gramtools.feature.carousel.CarouselMakerScreen(
+                    mode = if (entry.toRoute<CarouselMakerRoute>().mode == "panorama") com.insula.gramtools.feature.carousel.CarouselMakerMode.PANORAMA
+                    else com.insula.gramtools.feature.carousel.CarouselMakerMode.PHOTO_DUMP,
+                    storage = container.storage,
+                    brand = brand,
+                    typefaces = typefaces,
+                    // The new carousel opens in the editor; Back from there goes Home, not to the maker.
+                    onCreated = { id -> nav.navigate(EditorRoute(id)) { popUpTo<CarouselMakerRoute> { inclusive = true } } },
+                    onBack = { nav.popBackStack() },
+                )
             }
         }
         composable<SettingsRoute> { entry ->

@@ -64,6 +64,7 @@ internal fun NewProjectSheet(
     onTemplate: (String) -> Unit = {},
     onRenameTemplate: (String, String) -> Unit = { _, _ -> },
     onDeleteTemplate: (String) -> Unit = {},
+    onMakeCarousel: (String) -> Unit = {},
 ) {
     var mode by rememberSaveable { mutableStateOf(Mode.FORMATS) }
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
@@ -78,7 +79,7 @@ internal fun NewProjectSheet(
                     TemplateStrip(templates, onTemplate, onSeeAll = { mode = Mode.TEMPLATES })
                 }
                 Mode.TEMPLATES -> TemplateBrowser(templates, onBack = { mode = Mode.FORMATS }, onTemplate, onRenameTemplate, onDeleteTemplate)
-                Mode.CAROUSEL -> CarouselOptions(onBack = { mode = Mode.FORMATS }, onCreate = onCreate)
+                Mode.CAROUSEL -> CarouselOptions(onBack = { mode = Mode.FORMATS }, onCreate = onCreate, onMake = onMakeCarousel)
                 Mode.CUSTOM -> CustomOptions(onBack = { mode = Mode.FORMATS }, onCreate = onCreate)
             }
         }
@@ -128,7 +129,7 @@ private fun SheetHeader(title: String, onBack: () -> Unit) {
 }
 
 @Composable
-private fun CarouselOptions(onBack: () -> Unit, onCreate: (Project) -> Unit) {
+private fun CarouselOptions(onBack: () -> Unit, onCreate: (Project) -> Unit, onMake: (String) -> Unit = {}) {
     var aspect by rememberSaveable { mutableStateOf(CarouselAspect.PORTRAIT) }
     var slides by rememberSaveable { mutableIntStateOf(3) }
     SheetHeader("Carousel", onBack)
@@ -148,6 +149,16 @@ private fun CarouselOptions(onBack: () -> Unit, onCreate: (Project) -> Unit) {
         onClick = { onCreate(NewProjects.carousel(aspect, slides, System.currentTimeMillis())) },
         modifier = Modifier.fillMaxWidth(),
     ) { Text("Create") }
+    Spacer(Modifier.height(20.dp))
+    Text("Or start from photos", style = MaterialTheme.typography.titleSmall)
+    Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        androidx.compose.material3.OutlinedButton(onClick = { onMake("photo_dump") }, modifier = Modifier.weight(1f)) { Text("Photo dump") }
+        androidx.compose.material3.OutlinedButton(onClick = { onMake("panorama") }, modifier = Modifier.weight(1f)) { Text("Panorama") }
+    }
+    Text(
+        "Photo dump: one photo per slide, or a collage per slide. Panorama: one wide photo spread across slides.",
+        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 6.dp),
+    )
 }
 
 @Composable

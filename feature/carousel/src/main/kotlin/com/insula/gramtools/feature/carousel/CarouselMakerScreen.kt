@@ -1,0 +1,193 @@
+package com.insula.gramtools.feature.carousel
+
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import com.insula.gramtools.core.editing.Brand
+import com.insula.gramtools.core.editing.CarouselMaker
+import com.insula.gramtools.core.model.Asset
+import com.insula.gramtools.core.model.AssetType
+import com.insula.gramtools.core.model.CarouselAspect
+import com.insula.gramtools.core.model.newId
+import com.insula.gramtools.core.render.DocumentRenderer
+import com.insula.gramtools.core.render.ImageDecoding
+import com.insula.gramtools.core.render.SyncImageSource
+import com.insula.gramtools.core.render.Thumbnails
+import com.insula.gramtools.core.render.TypefaceSource
+import com.insula.gramtools.core.storage.AssetStore
+import com.insula.gramtools.core.storage.ProjectStorage
+import com.insula.gramtools.core.ui.GtIconButton
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.File
+import com.insula.gramtools.core.ui.R as UiR
+
+/** Which one-tap carousel to make. */
+enum class CarouselMakerMode(val title: String) { PHOTO_DUMP("Photo dump"), PANORAMA("Panorama") }
+
+/**
+ * Photo dump: pick up to 20 photos, then one per slide or a collage per slide. Panorama: pick one
+ * wide photo and spread it across slides. Creates a new project in the active brand and opens it.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun CarouselMakerScreen(
+    mode: CarouselMakerMode,
+    storage: ProjectStorage,
+    brand: Brand?,
+    typefaces: TypefaceSource?,
+    onCreated: (String) -> Unit,
+    onBack: () -> Unit,
+) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var picked by rememberSaveable { mutableStateOf<List<String>>(emptyList()) }
+    var aspect by rememberSaveable { mutableStateOf(CarouselAspect.PORTRAIT) }
+    var perSlide by rememberSaveable { mutableIntStateOf(1) }
+    var slides by rememberSaveable { mutableIntStateOf(3) }
+    var working by remember { mutableStateOf(false) }
+    var problem by remember { mutableStateOf<String?>(null) }
+    // Photos are copied into the new project's folder as soon as they're picked (sizes are needed for options).
+    val projectId = rememberSaveable { newId() }
+    var assets by remember { mutableStateOf<List<Asset>>(emptyList()) }
+
+    fun importPicked(uris: List<Uri>) {
+        if (uris.isEmpty()) return
+        picked = uris.map { it.toString() }
+        working = true
+        scope.launch {
+            val dir = storage.assetsDir(projectId).apply { mkdirs() }
+            val imported = withContext(Dispatchers.IO) { uris.mapNotNull { importPhoto(context, it, dir) } }
+            assets = imported
+            if (imported.size < uris.size) problem = "${uris.size - imported.size} photo(s) couldn't be added"
+            if (mode == CarouselMakerMode.PANORAMA) imported.firstOrNull()?.let { slides = CarouselMaker.suggestedPanoramaSlides(it, aspect) }
+            working = false
+        }
+    }
+    val pickMany = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(20)) { importPicked(it) }
+    val pickOne = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri -> uri?.let { importPicked(listOf(it)) } }
+    fun pick() {
+        val request = PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+        if (mode == CarouselMakerMode.PANORAMA) pickOne.launch(request) else pickMany.launch(request)
+    }
+    // Open the picker right away the first time.
+    LaunchedEffect(Unit) { if (picked.isEmpty()) pick() }
+
+    Scaffold(
+        topBar = {
+            TopAppBar(title = { Text(mode.title) }, navigationIcon = { GtIconButton(UiR.drawable.gt_arrow_back, "Back", onBack) })
+        },
+    ) { padding ->
+        Column(Modifier.fillMaxSize().padding(padding).padding(horizontal = 20.dp).verticalScroll(rememberScrollState())) {
+            Text(
+                when {
+                    working -> "Adding photos…"
+                    assets.isEmpty() -> if (mode == CarouselMakerMode.PANORAMA) "Pick one wide photo to spread across slides." else "Pick up to 20 photos."
+                    mode == CarouselMakerMode.PANORAMA -> "1 photo"
+                    else -> "${assets.size} photo${if (assets.size == 1) "" else "s"}"
+                },
+                style = MaterialTheme.typography.titleMedium,
+                modifier = Modifier.padding(vertical = 12.dp),
+            )
+            problem?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
+            OutlinedButton(onClick = { pick() }, enabled = !working) { Text(if (assets.isEmpty()) "Pick photos" else "Pick again") }
+            Spacer(Modifier.height(16.dp))
+            Text("Slide shape", style = MaterialTheme.typography.labelLarge)
+            Row(Modifier.horizontalScroll(rememberScrollState()).padding(vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                CarouselAspect.entries.forEach { a ->
+                    FilterChip(selected = a == aspect, onClick = {
+                        aspect = a
+                        if (mode == CarouselMakerMode.PANORAMA) assets.firstOrNull()?.let { slides = CarouselMaker.suggestedPanoramaSlides(it, a) }
+                    }, label = { Text(a.label) })
+                }
+            }
+            if (mode == CarouselMakerMode.PHOTO_DUMP) {
+                Text("Photos per slide", style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(top = 8.dp))
+                Row(Modifier.horizontalScroll(rememberScrollState()).padding(vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf(1, 2, 3, 4, 6, 9).forEach { n ->
+                        FilterChip(selected = perSlide == n, onClick = { perSlide = n }, label = { Text(if (n == 1) "1 (full slide)" else "$n (collage)") })
+                    }
+                }
+                if (assets.isNotEmpty()) {
+                    val count = ((assets.size + perSlide - 1) / perSlide).coerceIn(2, 20)
+                    Text("Makes $count slides.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            } else {
+                Text("Slides", style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(top = 8.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    GtIconButton(UiR.drawable.gt_remove, "Fewer slides", { slides-- }, enabled = slides > 2)
+                    Text("$slides slides", style = MaterialTheme.typography.titleMedium, modifier = Modifier.width(96.dp).padding(horizontal = 8.dp))
+                    GtIconButton(UiR.drawable.gt_add, "More slides", { slides++ }, enabled = slides < CarouselMaker.MAX_PANORAMA_SLIDES)
+                }
+                Text("Swiping reveals the photo piece by piece; it stays one layer you can move or crop.",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            Spacer(Modifier.height(24.dp))
+            Button(
+                onClick = {
+                    working = true
+                    scope.launch {
+                        val now = System.currentTimeMillis()
+                        val made = when (mode) {
+                            CarouselMakerMode.PHOTO_DUMP -> CarouselMaker.photoDump(assets, aspect, perSlide, now, brand)
+                            CarouselMakerMode.PANORAMA -> CarouselMaker.panorama(assets.first(), aspect, slides, now, brand)
+                        }.copy(id = projectId)
+                        withContext(Dispatchers.IO) {
+                            val saved = storage.save(made)
+                            runCatching {
+                                val renderer = DocumentRenderer().apply { fonts = typefaces }
+                                Thumbnails.write(Thumbnails.render(saved, renderer = renderer, images = SyncImageSource(storage.assetsDir(projectId))), storage.thumbnailFile(projectId))
+                            }
+                        }
+                        onCreated(projectId)
+                    }
+                },
+                enabled = !working && assets.isNotEmpty(),
+                modifier = Modifier.fillMaxWidth(),
+            ) { Text("Create") }
+        }
+    }
+}
+
+/** Copies one picked photo into [dir] (named by its content), or null if it can't be read. */
+private fun importPhoto(context: android.content.Context, uri: Uri, dir: File): Asset? = runCatching {
+    val stored = context.contentResolver.openInputStream(uri)?.use { AssetStore.import(it, dir) } ?: return null
+    val info = ImageDecoding.probe(File(dir, stored.fileName)) ?: return null
+    Asset(id = stored.sha256, type = AssetType.IMAGE, fileName = stored.fileName, sha256 = stored.sha256, width = info.width, height = info.height)
+}.getOrNull()
+

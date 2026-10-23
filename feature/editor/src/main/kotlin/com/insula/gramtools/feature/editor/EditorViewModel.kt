@@ -640,6 +640,15 @@ class EditorViewModel(
         appScope.launch { saver.flush() }
     }
 
+    /** Saves now, then runs [then] on the main thread (e.g. opening a screen that reads the saved file). */
+    fun flushThen(then: () -> Unit) {
+        val saver = autosaver ?: return then()
+        viewModelScope.launch {
+            withContext(appScope.coroutineContext) { saver.flush() }
+            then()
+        }
+    }
+
     override fun onCleared() {
         stopViewAnimation()
         val saver = autosaver ?: return
