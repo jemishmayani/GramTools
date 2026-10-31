@@ -79,11 +79,13 @@ object Blur {
      * tilt-shift band follow the layer, not the full photo.
      */
     fun apply(
-        source: Bitmap,
+        frame: Bitmap,
         e: com.insula.gramtools.core.model.BlurEffect,
         pxPerArtboard: Float,
         crop: com.insula.gramtools.core.model.ImageCrop,
     ): Blurred {
+        // Video frames during playback live on the graphics chip; blurring needs their pixels here.
+        val source = if (frame.config == Bitmap.Config.HARDWARE) frame.copy(Bitmap.Config.ARGB_8888, false) else frame
         val amount = e.amount * pxPerArtboard
         return when (e.type) {
             com.insula.gramtools.core.model.BlurType.SOFT -> blurred(source, amount)

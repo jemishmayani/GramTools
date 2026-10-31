@@ -17,6 +17,7 @@ android {
 
 dependencies {
     api(project(":core:model"))
+    api(project(":core:render"))
     implementation(libs.androidx.media3.exoplayer)
     api(libs.kotlinx.coroutines.core)
     testImplementation(libs.kotlin.test.junit)

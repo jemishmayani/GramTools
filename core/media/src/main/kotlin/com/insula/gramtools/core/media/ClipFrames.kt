@@ -1,0 +1,133 @@
+package com.insula.gramtools.core.media
+
+import android.graphics.Bitmap
+import android.media.MediaMetadataRetriever
+import android.util.LruCache
+import com.insula.gramtools.core.model.Asset
+import com.insula.gramtools.core.render.VideoFrames
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+import java.io.File
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicBoolean
+import kotlin.math.max
+
+/** Frame sizes kept (longer side, pixels): small for strips, larger for the canvas. */
+internal fun frameSide(minWidth: Int, minHeight: Int): Int = when (max(minWidth, minHeight)) {
+    in 0..240 -> 240
+    in 241..540 -> 540
+    in 541..1080 -> 1080
+    else -> 1440
+}
+
+/** The size of a [side]-pixel frame of [asset], keeping its shape. */
+internal fun frameSize(asset: Asset, side: Int): Pair<Int, Int> {
+    val w = asset.width.coerceAtLeast(1)
+    val h = asset.height.coerceAtLeast(1)
+    val k = side.toFloat() / max(w, h)
+    return if (k >= 1f) w to h else (w * k).toInt().coerceAtLeast(1) to (h * k).toInt().coerceAtLeast(1)
+}
+
+/** One exact frame of [file] at [ms], about [side] pixels on its longer side. */
+internal fun MediaMetadataRetriever.frameAt(asset: Asset, ms: Long, side: Int): Bitmap? {
+    val us = ms * 1000L
+    val (w, h) = frameSize(asset, side)
+    return if (android.os.Build.VERSION.SDK_INT >= 27) {
+        getScaledFrameAtTime(us, MediaMetadataRetriever.OPTION_CLOSEST, w, h)
+    } else {
+        getFrameAtTime(us, MediaMetadataRetriever.OPTION_CLOSEST)?.let { full ->
+            if (full.width <= w && full.height <= h) full else Bitmap.createScaledBitmap(full, w, h, true).also { full.recycle() }
+        }
+    }
+}
+
+/**
+ * Video frames for the editor while it isn't playing (the frame at the playhead, picture strips):
+ * exact frames read from the file in the background, newest request first, kept in memory.
+ * Never blocks: [frame] gives the closest frame it has. [version] changes when a new one is ready.
+ * While playing, [playback] supplies the frames instead.
+ */
+@OptIn(ExperimentalCoroutinesApi::class)
+class ClipFrames(private val assetsDir: File, private val scope: CoroutineScope) : VideoFrames {
+    private val cache = object : LruCache<String, Bitmap>((Runtime.getRuntime().maxMemory() / 8 / 1024).toInt()) {
+        override fun sizeOf(key: String, value: Bitmap) = value.byteCount / 1024
+    }
+    /** Used only on [worker]: one reader per clip, kept open. */
+    private val readers = HashMap<String, MediaMetadataRetriever>()
+    private val worker = Dispatchers.IO.limitedParallelism(1)
+    private class Want(val asset: Asset, val ms: Long, val side: Int, val key: String)
+    /** The latest frame asked for, per clip (older asks are dropped: scrubbing only needs the newest). */
+    private val wanted = ConcurrentHashMap<String, Want>()
+    private val nearest = ConcurrentHashMap<String, Bitmap>()
+    private val busy = AtomicBoolean(false)
+    private val _version = MutableStateFlow(0)
+    val version: StateFlow<Int> = _version.asStateFlow()
+
+    /** Frames from the players while the design plays. */
+    @Volatile var playback: VideoFrames? = null
+
+    override fun frame(asset: Asset, sourceMs: Long, minWidth: Int, minHeight: Int): Bitmap? {
+        playback?.frame(asset, sourceMs, minWidth, minHeight)?.let { return it }
+        val side = frameSide(minWidth, minHeight)
+        val key = "${asset.fileName}@${sourceMs / STEP_MS}@$side"
+        cache.get(key)?.let { nearest[asset.fileName] = it; return it }
+        wanted[asset.fileName] = Want(asset, (sourceMs / STEP_MS) * STEP_MS, side, key)
+        pump()
+        return nearest[asset.fileName]
+    }
+
+    private fun pump() {
+        if (!busy.compareAndSet(false, true)) return
+        scope.launch(worker) {
+            try {
+                while (true) {
+                    val entry = wanted.entries.firstOrNull() ?: break
+                    wanted.remove(entry.key, entry.value)
+                    val w = entry.value
+                    if (cache.get(w.key) != null) continue
+                    val bmp = runCatching {
+                        readers.getOrPut(w.asset.fileName) { MediaMetadataRetriever().apply { setDataSource(File(assetsDir, w.asset.fileName).path) } }
+                            .frameAt(w.asset, w.ms, w.side)
+                    }.getOrNull() ?: continue
+                    cache.put(w.key, bmp)
+                    nearest[w.asset.fileName] = bmp
+                    _version.value++
+                }
+            } finally {
+                busy.set(false)
+                if (wanted.isNotEmpty()) pump()
+            }
+        }
+    }
+
+    /** Lets go of the open clip readers (the editor closed). */
+    fun release() {
+        scope.launch(worker) {
+            readers.values.forEach { runCatching { it.release() } }
+            readers.clear()
+        }
+    }
+
+    private companion object {
+        /** Frames are fetched at most every 33 ms of clip time (30 per second). */
+        const val STEP_MS = 33L
+    }
+}
+
+/** Reads frames on the calling thread: for thumbnails and other background drawing. */
+class SyncClipFrames(private val assetsDir: File) : VideoFrames {
+    override fun frame(asset: Asset, sourceMs: Long, minWidth: Int, minHeight: Int): Bitmap? = runCatching {
+        val r = MediaMetadataRetriever()
+        try {
+            r.setDataSource(File(assetsDir, asset.fileName).path)
+            r.frameAt(asset, sourceMs, frameSide(minWidth, minHeight))
+        } finally {
+            r.release()
+        }
+    }.getOrNull()
+}

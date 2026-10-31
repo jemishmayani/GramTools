@@ -1,0 +1,50 @@
+package com.insula.gramtools.core.editing
+
+import com.insula.gramtools.core.editing.geometry.findNode
+import com.insula.gramtools.core.model.Asset
+import com.insula.gramtools.core.model.AssetType
+import com.insula.gramtools.core.model.ImageNode
+import com.insula.gramtools.core.model.Rect
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertSame
+import kotlin.test.assertTrue
+
+class VideoEditsTest {
+    private val clip = Asset("v", AssetType.VIDEO, "v.mp4", "v", 1080, 1920, durationMs = 12_000, hasAudio = true)
+    private val slide = Rect(0f, 0f, 1080f, 1920f)
+
+    @Test
+    fun aClipCoversTheSlideAndGivesTheDesignItsLength() {
+        val p = VideoEdits.add(clip, slide, "a").apply(project(slide = com.insula.gramtools.core.model.PixelSize(1080, 1920)))
+        val n = p.findNode("a") as ImageNode
+        assertTrue(n.isVideo)
+        assertEquals(1080f, n.size.width)
+        assertEquals(12_000L, p.timeline.durationMs)
+        // Twice as fast: it still fits (the design never shrinks on its own).
+        val fast = VideoEdits.change(listOf("a"), { it.copy(speed = 2f) }).apply(p)
+        assertEquals(12_000L, fast.timeline.durationMs)
+        // A very long clip stops at the longest design.
+        val long = clip.copy(id = "l", fileName = "l.mp4", durationMs = 600_000)
+        assertEquals(AnimationEdits.MAX_LENGTH_MS, VideoEdits.add(long, slide, "b").apply(p).timeline.durationMs)
+    }
+
+    @Test
+    fun splittingMakesTwoLayersThatPlayAsOne() {
+        val p = VideoEdits.add(clip, slide, "a").apply(project(slide = com.insula.gramtools.core.model.PixelSize(1080, 1920)))
+        val q = VideoEdits.split("a", 4000, "b").apply(p)
+        val a = q.findNode("a") as ImageNode
+        val b = q.findNode("b") as ImageNode
+        assertEquals(4000L, a.animation!!.endMs)
+        assertEquals(4000L, a.video!!.trimEndMs)
+        assertEquals(4000L, b.animation!!.startMs)
+        assertEquals(4000L, b.video!!.trimStartMs)
+        // Every moment shows the same clip moment as before the split.
+        for (t in listOf(0L, 3999L, 4000L, 9000L)) {
+            val before = (p.findNode("a") as ImageNode).video!!.sourceAt(t, 12_000)
+            val layer = if (t < 4000L) a else b
+            assertEquals(before, layer.video!!.sourceAt(t - (layer.animation?.startMs ?: 0L), 12_000), "at $t")
+        }
+        assertSame(p, VideoEdits.split("a", 50, "c").apply(p), "too close to the start")
+    }
+}

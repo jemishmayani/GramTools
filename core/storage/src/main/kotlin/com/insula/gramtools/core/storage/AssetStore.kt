@@ -67,4 +67,41 @@ object AssetStore {
             tmp.delete()
         }
     }
+
+    /**
+     * Copies a video or audio file into the project's assets folder, named by its content hash with
+     * [extension] (e.g. "mp4", "m4a"). Files over [maxBytes] are refused ([TooLargeException]).
+     */
+    fun importMedia(input: InputStream, assetsDir: File, extension: String, maxBytes: Long = MAX_CLIP_BYTES): File {
+        assetsDir.mkdirs()
+        val tmp = File.createTempFile("import", ".tmp", assetsDir)
+        try {
+            val digest = MessageDigest.getInstance("SHA-256")
+            var total = 0L
+            tmp.outputStream().use { out ->
+                val buffer = ByteArray(256 * 1024)
+                while (true) {
+                    val n = input.read(buffer)
+                    if (n < 0) break
+                    total += n
+                    if (total > maxBytes) throw TooLargeException("Over ${maxBytes / (1024 * 1024)} MB")
+                    digest.update(buffer, 0, n)
+                    out.write(buffer, 0, n)
+                }
+                out.fd.sync()
+            }
+            val sha = digest.digest().joinToString("") { "%02x".format(it) }
+            val safeExt = extension.lowercase().filter { it.isLetterOrDigit() }.ifEmpty { "bin" }.take(5)
+            val target = File(assetsDir, "$sha.$safeExt")
+            if (!target.exists() && !tmp.renameTo(target)) throw IOException("Could not store file")
+            return target
+        } finally {
+            tmp.delete()
+        }
+    }
+
+    /** Clips bigger than this aren't copied in (phone storage). */
+    const val MAX_CLIP_BYTES = 1024L * 1024L * 1024L
 }
+
+class TooLargeException(message: String) : IOException(message)

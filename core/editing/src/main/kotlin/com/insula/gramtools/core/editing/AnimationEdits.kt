@@ -34,7 +34,7 @@ object AnimationEdits {
     /** A design's length when it first gets an animation: one Story frame. */
     const val DEFAULT_LENGTH_MS = 5_000L
     const val MIN_LENGTH_MS = 1_000L
-    const val MAX_LENGTH_MS = 60_000L
+    const val MAX_LENGTH_MS = 180_000L
 
     private fun LayerAnimation?.with(slot: MotionSlot, m: Motion?): LayerAnimation {
         val a = this ?: LayerAnimation()

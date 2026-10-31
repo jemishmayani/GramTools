@@ -1,0 +1,103 @@
+package com.insula.gramtools.core.editing
+
+import com.insula.gramtools.core.editing.geometry.centerX
+import com.insula.gramtools.core.editing.geometry.centerY
+import com.insula.gramtools.core.editing.geometry.findNode
+import com.insula.gramtools.core.editing.geometry.updateNode
+import com.insula.gramtools.core.editing.geometry.updateSiblingsOf
+import com.insula.gramtools.core.model.Animatable
+import com.insula.gramtools.core.model.Asset
+import com.insula.gramtools.core.model.ImageNode
+import com.insula.gramtools.core.model.LayerAnimation
+import com.insula.gramtools.core.model.Project
+import com.insula.gramtools.core.model.Rect
+import com.insula.gramtools.core.model.Size
+import com.insula.gramtools.core.model.Transform
+import com.insula.gramtools.core.model.Vec2
+import com.insula.gramtools.core.model.VideoClip
+
+/**
+ * Video clips: a video layer is a photo layer with a [VideoClip], so every photo tool applies.
+ * Each command is one undo step; a clip longer than the design stretches it (up to the maximum).
+ */
+object VideoEdits {
+    /** The design made long enough for every clip to play through once (a still design gets a length). */
+    fun Project.longEnoughForClips(): Project {
+        var needed = 0L
+        fun visit(n: com.insula.gramtools.core.model.Node) {
+            when (n) {
+                is ImageNode -> n.video?.let { c ->
+                    val a = assets[n.assetId] ?: return@let
+                    needed = maxOf(needed, (n.animation?.startMs ?: 0L) + c.playMs(a.durationMs.coerceAtLeast(1L)))
+                }
+                is com.insula.gramtools.core.model.GroupNode -> n.children.forEach(::visit)
+                is com.insula.gramtools.core.model.CollageNode -> n.cells.forEach(::visit)
+                else -> Unit
+            }
+        }
+        layers.forEach(::visit)
+        val len = needed.coerceAtMost(AnimationEdits.MAX_LENGTH_MS)
+        return if (len <= timeline.durationMs) this else copy(timeline = timeline.copy(durationMs = len))
+    }
+
+    /** A new video layer [id] of [asset] covering [area] (usually the slide), on top. */
+    fun add(asset: Asset, area: Rect, id: String) = Command { p ->
+        val node = ImageNode(
+            id = id, name = "Video", size = Size(area.width, area.height),
+            transform = Transform(position = Animatable(Vec2(area.centerX, area.centerY))),
+            assetId = asset.id,
+            crop = CropMath.cover(asset.width, asset.height, area.width, area.height),
+            video = VideoClip(),
+        )
+        p.copy(layers = p.layers + node, assets = p.assets + (asset.id to asset)).longEnoughForClips()
+    }
+
+    /** Puts [asset] into photo or video spot [spotId] (or replaces a layer's clip), keeping its frame, look and animation. */
+    fun fill(spotId: String, asset: Asset) = Command { p ->
+        p.copy(assets = p.assets + (asset.id to asset)).updateNode(spotId) { n ->
+            val img = n as? ImageNode ?: return@updateNode n
+            img.copy(
+                assetId = asset.id, placeholder = false,
+                crop = CropMath.cover(asset.width, asset.height, img.size.width, img.size.height),
+                video = (img.video ?: VideoClip()).let { it.copy(trimStartMs = 0, trimEndMs = null) },
+            )
+        }.longEnoughForClips()
+    }
+
+    /** Changes the clip settings of video layers [ids] (trim, speed, sound, loop). */
+    fun change(ids: Collection<String>, change: (VideoClip) -> VideoClip) = Command { p ->
+        ids.fold(p) { acc, id ->
+            acc.updateNode(id) { n -> (n as? ImageNode)?.video?.let { n.copy(video = change(it)) } ?: n }
+        }.longEnoughForClips()
+    }
+
+    /**
+     * Cuts video layer [id] at design moment [atMs] into two layers on the same clip: the first ends
+     * there, the second ([newId], just above) starts there from the same clip moment. Looping clips
+     * and moments outside the layer's time aren't split.
+     */
+    fun split(id: String, atMs: Long, newId: String) = Command { p ->
+        val n = p.findNode(id) as? ImageNode ?: return@Command p
+        val clip = n.video ?: return@Command p
+        if (clip.loop) return@Command p
+        val asset = p.assets[n.assetId] ?: return@Command p
+        val a = n.animation ?: LayerAnimation()
+        val start = a.startMs
+        val end = a.endMs ?: p.timeline.durationMs
+        if (atMs <= start + MIN_PART_MS || atMs >= end - MIN_PART_MS) return@Command p
+        val cut = clip.sourceAt(atMs - start, asset.durationMs.coerceAtLeast(1L))
+        if (cut <= clip.trimStartMs || cut >= (clip.trimEndMs ?: asset.durationMs)) return@Command p
+        val first = n.copy(video = clip.copy(trimEndMs = cut), animation = a.copy(endMs = atMs, exit = null))
+        val second = n.copy(
+            id = newId, video = clip.copy(trimStartMs = cut),
+            animation = a.copy(startMs = atMs, enter = null).takeUnless { it.isEmpty },
+        )
+        p.updateSiblingsOf(id) { siblings ->
+            val i = siblings.indexOfFirst { it.id == id }
+            siblings.toMutableList().also { it[i] = first; it.add(i + 1, second) }
+        }
+    }
+
+    /** Each part of a split is at least this long. */
+    const val MIN_PART_MS = 100L
+}

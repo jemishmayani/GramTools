@@ -174,6 +174,12 @@ class DocumentRenderer {
     /** Typefaces for text layers; null (or a missing font) falls back to the platform default. */
     var fonts: TypefaceSource? = null
 
+    /** v20: frames of video layers (null: video layers show as an empty frame). */
+    var videos: VideoFrames? = null
+
+    /** The moment being drawn (for video frames). */
+    private var frameTimeMs = 0L
+
     private val textLayouts = TextLayouts()
     private val textRect = RectF()
     private val arcPath = Path()
@@ -195,6 +201,7 @@ class DocumentRenderer {
         animate: Boolean = false,
     ) {
         this.project = project
+        this.frameTimeMs = timeMs
         this.animate = animate && project.timeline.durationMs > 0
         this.motionUnit = project.slideSize.width / 1080f
         images?.beginFrame()
@@ -756,8 +763,17 @@ class DocumentRenderer {
             canvas.restoreToCount(count)
             return
         }
+        val clip = node.video
         val bitmap = asset?.let {
-            images?.bitmap(it, (w * px / node.crop.width).toInt(), (h * px / node.crop.height).toInt())
+            val minW = (w * px / node.crop.width).toInt()
+            val minH = (h * px / node.crop.height).toInt()
+            if (clip != null) {
+                // A video layer: the clip's frame for this moment (its time on screen starts at the layer's start).
+                val local = frameTimeMs - (node.animation?.startMs ?: 0L)
+                videos?.frame(it, clip.sourceAt(local, it.durationMs.coerceAtLeast(1L)), minW, minH)
+            } else {
+                images?.bitmap(it, minW, minH)
+            }
         }
         if (bitmap == null) {
             paint.reset()
@@ -772,7 +788,9 @@ class DocumentRenderer {
             val bitmapPerArtboard = bitmap.width * node.crop.width / w
             val effectBlur = node.blur?.takeIf { it.amount > 0.5f }
             val drawn = if (effectBlur == null) bitmap else {
-                effect("blur:${node.id}", "blur:${node.assetId}:$effectBlur:${bitmap.width}x${bitmap.height}") {
+                // A video's frames change: its blur is worked out per frame.
+                val frameKey = if (clip != null) ":" + System.identityHashCode(bitmap) else ""
+                effect("blur:${node.id}", "blur:${node.assetId}$frameKey:$effectBlur:${bitmap.width}x${bitmap.height}") {
                     Blur.apply(bitmap, effectBlur, bitmapPerArtboard, node.crop)
                 }
                     ?.bitmap ?: bitmap // not ready yet: sharp for a moment
