@@ -141,7 +141,7 @@ class MediaPlayback(private val context: Context, private val assetsDir: File) {
     private inner class ClipPlayer(slot: ClipSlot) {
         private var key = ""
         private val player: ExoPlayer = ExoPlayer.Builder(context).build()
-        private var output: FrameOutput? = null
+        private var output: ClipOutput? = null
         @Volatile var expectedMs = 0L
         val asset: Asset get() = current.asset
         private var current = slot
@@ -205,13 +205,19 @@ class MediaPlayback(private val context: Context, private val assetsDir: File) {
      * Where a clip's frames land: an image queue in graphics memory. The newest frame is wrapped as a
      * bitmap without copying; the previous one stays open while it may still be on screen.
      */
+    private interface ClipOutput {
+        val latest: Bitmap?
+        val surface: android.view.Surface
+        fun release()
+    }
+
     @androidx.annotation.RequiresApi(29)
-    private class FrameOutput(asset: Asset) {
+    private class FrameOutput(asset: Asset) : ClipOutput {
         private val thread = HandlerThread("clip-frames").apply { start() }
         private val reader: ImageReader
         private val held = ArrayDeque<Image>()
-        @Volatile var latest: Bitmap? = null
-        val surface get() = reader.surface
+        @Volatile override var latest: Bitmap? = null
+        override val surface: android.view.Surface get() = reader.surface
 
         init {
             val (w, h) = frameSize(asset, 1080)
@@ -235,7 +241,7 @@ class MediaPlayback(private val context: Context, private val assetsDir: File) {
             }, Handler(thread.looper))
         }
 
-        fun release() {
+        override fun release() {
             reader.setOnImageAvailableListener(null, null)
             latest = null
             held.forEach { runCatching { it.close() } }
