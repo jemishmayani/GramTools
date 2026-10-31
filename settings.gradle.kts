@@ -23,5 +23,5 @@ dependencyResolutionManagement {
 rootProject.name = "GramTools"
 
 include(":app")
-include(":core:model", ":core:editing", ":core:render", ":core:storage", ":core:ui", ":core:fonts")
+include(":core:model", ":core:editing", ":core:render", ":core:storage", ":core:ui", ":core:fonts", ":core:media")
 include(":feature:home", ":feature:editor", ":feature:settings", ":feature:carousel")

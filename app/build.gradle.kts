@@ -63,6 +63,7 @@ dependencies {
     implementation(project(":feature:carousel"))
     implementation(project(":core:render"))
     implementation(project(":core:editing"))
+    implementation(project(":core:media"))
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.core.splashscreen)
     implementation(libs.androidx.navigation.compose)
