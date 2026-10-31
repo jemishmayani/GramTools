@@ -271,6 +271,10 @@ private fun ReadyContent(
         vm.importVideos(uris, context.contentResolver)
     }
     LaunchedEffect(vm) { vm.attachMedia(context) }
+    // Tapping an empty video spot opens the video picker.
+    LaunchedEffect(vm) {
+        vm.videoFill.collect { pickVideos.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly)) }
+    }
     // Music from Files (the system picker: no permission needed).
     val pickMusic = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (uri != null) vm.importMusic(uri, context.contentResolver)
@@ -445,6 +449,7 @@ private fun ReadyContent(
                             onLogo = if (kit?.logos.isNullOrEmpty()) null else ({ panel = Panel.NONE; pickLogo = true }),
                             onPhotoSpot = { panel = Panel.NONE; vm.addPhotoSpot() },
                             onVideo = { panel = Panel.NONE; pickVideos.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly)) },
+                            onVideoSpot = { panel = Panel.NONE; vm.addVideoSpot() },
                             onCollage = { panel = Panel.NONE; vm.requestCollageFill(EditorViewModel.CollagePick.NEW) },
                             onCollageLayout = { panel = Panel.COLLAGE_ADD },
                             onCollageAcross = if (slideCount > 1 || panelProject.value.kind == com.insula.gramtools.core.model.ProjectKind.CAROUSEL) ({
@@ -797,7 +802,7 @@ private fun ReadyContent(
                     }
                     if (savingTemplate && templates != null) {
                         var name by remember { mutableStateOf(projectState.value.name) }
-                        var category by remember { mutableStateOf(com.insula.gramtools.core.storage.TemplateCategories.first { it != "Animated" }) }
+                        var category by remember { mutableStateOf(com.insula.gramtools.core.storage.TemplateCategories.first { it != "Animated" && it != "Reel" }) }
                         AlertDialog(
                             onDismissRequest = { savingTemplate = false },
                             title = { Text("Save as template") },

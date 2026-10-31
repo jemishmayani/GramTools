@@ -143,7 +143,7 @@ fun IconRow(content: @Composable () -> Unit) {
 }
 
 @Composable
-fun AddPanel(onAdd: (ShapeType) -> Unit, onGallery: () -> Unit, onCamera: () -> Unit, onText: () -> Unit, onLogo: (() -> Unit)? = null, onPhotoSpot: (() -> Unit)? = null, onCollage: (() -> Unit)? = null, onCollageLayout: (() -> Unit)? = null, onCollageAcross: (() -> Unit)? = null, onVideo: (() -> Unit)? = null) = PanelSurface {
+fun AddPanel(onAdd: (ShapeType) -> Unit, onGallery: () -> Unit, onCamera: () -> Unit, onText: () -> Unit, onLogo: (() -> Unit)? = null, onPhotoSpot: (() -> Unit)? = null, onCollage: (() -> Unit)? = null, onCollageLayout: (() -> Unit)? = null, onCollageAcross: (() -> Unit)? = null, onVideo: (() -> Unit)? = null, onVideoSpot: (() -> Unit)? = null) = PanelSurface {
     IconRow {
         GtIconButton(UiR.drawable.gt_title, "Text", onText)
         onVideo?.let { GtIconButton(UiR.drawable.gt_movie, "Video", it) }
@@ -152,6 +152,7 @@ fun AddPanel(onAdd: (ShapeType) -> Unit, onGallery: () -> Unit, onCamera: () -> 
         onCollageLayout?.let { GtIconButton(UiR.drawable.gt_grid_on, "Empty collage", it) }
         onLogo?.let { GtIconButton(UiR.drawable.gt_palette, "Logo", it) }
         onPhotoSpot?.let { GtIconButton(UiR.drawable.gt_add_photo_alternate, "Photo spot", it) }
+        onVideoSpot?.let { GtIconButton(UiR.drawable.gt_play_arrow, "Video spot", it) }
         GtIconButton(UiR.drawable.gt_add_photo_alternate, "Photos", onGallery)
         GtIconButton(UiR.drawable.gt_photo_camera, "Camera", onCamera)
         GtIconButton(UiR.drawable.gt_rectangle, "Rectangle", { onAdd(ShapeType.RECT) })

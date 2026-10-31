@@ -162,6 +162,14 @@ class TemplateKit(
         )
     }
 
+    /** An empty video spot: tapping it picks a clip, which loops to fill the design. */
+    fun video(slide: Int, left: Float, top: Float, w: Float, h: Float, corner: Float = 0f, mask: MaskShape = MaskShape.RECT, border: Border? = null) {
+        layers += ImageNode(
+            id = nextId("v"), name = "Video spot", assetId = "", size = Size(w, h), transform = at(slide, left, top, w, h, 0f),
+            placeholder = true, mask = mask, cornerRadius = corner, border = border, video = com.insula.gramtools.core.model.VideoClip(loop = true),
+        )
+    }
+
     fun build(name: String, now: Long = 0L): Project = Project(
         id = "template", name = name, createdAt = now, updatedAt = now, kind = kind,
         slideSize = PixelSize(width, height), slides = List(slideCount) { Slide("slide-${it + 1}") },

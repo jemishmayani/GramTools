@@ -33,7 +33,7 @@ class BuiltInTemplate(
 object BuiltInTemplates {
     const val ID_PREFIX = "builtin-"
 
-    val all: List<BuiltInTemplate> by lazy { posts() + carousels() + stories() + animated() }
+    val all: List<BuiltInTemplate> by lazy { posts() + carousels() + stories() + animated() + reels() }
 
     fun byId(id: String): BuiltInTemplate? = all.firstOrNull { it.id == id }
 
@@ -327,6 +327,44 @@ object BuiltInTemplates {
             motion("motion-question", "story-question", "Ask me in motion", AnimationEdits.DesignStyle.CALM) { loopBiggestText(it, "float") },
         )
     }
+
+    // region Reels (Phase 7): video spots with motion, 10 s, ready for a clip and music
+
+    /** The category Reel templates are listed under. */
+    const val REEL = "Reel"
+
+    private fun reel(slug: String, name: String, palette: TemplatePalette, fonts: TemplateFonts, style: AnimationEdits.DesignStyle, body: TemplateKit.() -> Unit) =
+        BuiltInTemplate(ID_PREFIX + slug, name, REEL, ProjectKind.REEL, 1080, 1920, 1) {
+            val base = TemplateKit(ProjectKind.REEL, 1080, 1920, 1, palette, fonts).apply(body).build(name)
+            val moving = AnimationEdits.animateDesign(style).apply(base)
+            moving.copy(timeline = moving.timeline.copy(durationMs = maxOf(moving.timeline.durationMs, REEL_LENGTH_MS)))
+        }
+
+    private const val REEL_LENGTH_MS = 10_000L
+
+    private fun reels() = listOf(
+        reel("reel-hook", "Hook + clip", TemplatePalette.Mono, TemplateFonts.Loud, AnimationEdits.DesignStyle.SNAPPY) {
+            background = solid(TEXT)
+            video(0, 0f, 0f, 1080f, 1920f)
+            text(0, 90f, 260f, 900f, "Wait for it…", 96f, color = BACKGROUND, box = TEXT, boxPadding = 30f, boxCorner = 24f)
+            text(0, 140f, 1600f, 800f, "Follow for part 2", 44f, heading = false, color = TEXT, box = BACKGROUND, boxPadding = 24f)
+        },
+        reel("reel-split", "Before / after", TemplatePalette.Ocean, TemplateFonts.Modern, AnimationEdits.DesignStyle.BOUNCY) {
+            background = solid(BACKGROUND)
+            video(0, 40f, 40f, 1000f, 900f, corner = 40f)
+            video(0, 40f, 980f, 1000f, 900f, corner = 40f)
+            text(0, 80f, 90f, 300f, "BEFORE", 40f, heading = false, color = BACKGROUND, box = TEXT, boxPadding = 20f)
+            text(0, 80f, 1030f, 300f, "AFTER", 40f, heading = false, color = BACKGROUND, box = PRIMARY, boxPadding = 20f)
+        },
+        reel("reel-framed", "Framed clip", TemplatePalette.Sand, TemplateFonts.Editorial, AnimationEdits.DesignStyle.EDITORIAL) {
+            background = gradient(BACKGROUND, ACCENT, 160f)
+            text(0, 90f, 180f, 900f, "A day in the studio", 92f, color = TEXT, lineHeight = 1.05f)
+            video(0, 140f, 520f, 800f, 1000f, corner = 48f)
+            text(0, 140f, 1600f, 800f, "Save this for later", 40f, heading = false, color = PRIMARY)
+        },
+    )
+
+    // endregion
 
     /** The category animated templates are listed under. */
     const val ANIMATED = "Animated"

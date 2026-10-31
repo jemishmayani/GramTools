@@ -168,6 +168,28 @@ class DocumentRenderer {
         canvas.drawCircle(cx + half * 0.4f, cy - half * 0.35f, size * 0.09f, paint)
     }
 
+    /** An empty video spot's mark: a play button. */
+    private fun drawPlaySymbol(canvas: Canvas, w: Float, h: Float, opacity: Float) {
+        val size = minOf(w, h) * 0.28f
+        if (size < 4f) return
+        val cx = w / 2f
+        val cy = h / 2f
+        paint.reset()
+        paint.isAntiAlias = true
+        paint.color = PLACEHOLDER_SYMBOL
+        paint.alpha = (opacity * 255).roundToInt()
+        paint.style = Paint.Style.STROKE
+        paint.strokeWidth = size * 0.07f
+        canvas.drawCircle(cx, cy, size / 2f, paint)
+        paint.style = Paint.Style.FILL
+        arcPath.reset()
+        arcPath.moveTo(cx - size * 0.12f, cy - size * 0.2f)
+        arcPath.lineTo(cx + size * 0.22f, cy)
+        arcPath.lineTo(cx - size * 0.12f, cy + size * 0.2f)
+        arcPath.close()
+        canvas.drawPath(arcPath, paint)
+    }
+
     /** Where photos come from. Without one, image layers draw as neutral placeholders. */
     var images: ImageSource? = null
 
@@ -781,7 +803,9 @@ class DocumentRenderer {
             paint.alpha = (opacity * 255).roundToInt()
             paint.isAntiAlias = true
             if (simple != null) drawSimpleShape(canvas, node.mask, simple, shapeBox, paint) else canvas.drawRect(0f, 0f, w, h, paint)
-            if (node.placeholder && asset == null && showPlaceholders) drawPhotoSymbol(canvas, w, h, opacity)
+            if (node.placeholder && asset == null && showPlaceholders) {
+                if (clip != null) drawPlaySymbol(canvas, w, h, opacity) else drawPhotoSymbol(canvas, w, h, opacity)
+            }
         } else {
             if (node.flipX || node.flipY) canvas.scale(if (node.flipX) -1f else 1f, if (node.flipY) -1f else 1f, w / 2f, h / 2f)
             // Blur radius converted from artboard pixels into this bitmap's pixels.

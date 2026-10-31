@@ -24,6 +24,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -76,12 +77,24 @@ fun CarouselPreviewScreen(
             val renderer = DocumentRenderer().apply {
                 fonts = typefaces
                 images = SyncImageSource(storage.assetsDir(projectId))
+                videos = com.insula.gramtools.core.media.SyncClipFrames(storage.assetsDir(projectId))
                 showPlaceholders = false
             }
             Preview(project, project.slides.indices.map { i -> runCatching { draw(renderer, project, i) }.getOrNull() }, renderer)
         }
     }
     var tab by rememberSaveable { mutableIntStateOf(0) }
+    // Clips and music play in step with the preview (frames from the players while playing).
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    val media = remember(projectId) { com.insula.gramtools.core.media.MediaPlayback(context.applicationContext, storage.assetsDir(projectId)) }
+    val frames = remember(projectId) { com.insula.gramtools.core.media.ClipFrames(storage.assetsDir(projectId), scope) }
+    androidx.compose.runtime.DisposableEffect(media) {
+        onDispose {
+            media.release()
+            frames.release()
+        }
+    }
     Scaffold(
         topBar = {
             TopAppBar(
@@ -99,7 +112,7 @@ fun CarouselPreviewScreen(
                 return@Column
             }
             val aspect = p.project.slideSize.width.toFloat() / p.project.slideSize.height
-            if (tab == 0) SwipeView(p, aspect) else GridView(p, aspect)
+            if (tab == 0) SwipeView(p, aspect, media, frames) else GridView(p, aspect)
         }
     }
 }
@@ -115,7 +128,7 @@ private fun draw(renderer: DocumentRenderer, project: Project, index: Int): Bitm
 }
 
 @Composable
-private fun SwipeView(p: Preview, aspect: Float) {
+private fun SwipeView(p: Preview, aspect: Float, media: com.insula.gramtools.core.media.MediaPlayback, frames: com.insula.gramtools.core.media.ClipFrames) {
     val pager = rememberPagerState { p.slides.size }
     Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
         // Animated designs play live, from the start each time a slide comes into view, looping.
@@ -129,13 +142,19 @@ private fun SwipeView(p: Preview, aspect: Float) {
                     androidx.compose.runtime.withFrameNanos { now ->
                         time.longValue = (time.longValue + (now - last) / 1_000_000L) % (p.project.timeline.durationMs + 1)
                         last = now - (now - last) % 1_000_000L
+                        media.sync(p.project, time.longValue, playing = true)
                     }
                 }
             }
             androidx.compose.runtime.LaunchedEffect(pager.currentPage) { time.longValue = 0L }
+            androidx.compose.runtime.LaunchedEffect(paused) {
+                frames.playback = if (paused) null else media.frames
+                if (paused) media.pause()
+            }
+            androidx.compose.runtime.DisposableEffect(Unit) { onDispose { media.pause() } }
         }
         HorizontalPager(state = pager, modifier = Modifier.fillMaxWidth().aspectRatio(aspect)) { i ->
-            if (p.animated && i == pager.currentPage) LiveSlide(p, i, time, Modifier.fillMaxSize())
+            if (p.animated && i == pager.currentPage) LiveSlide(p, i, time, frames, Modifier.fillMaxSize())
             else SlideImage(p.slides.getOrNull(i), "Slide ${i + 1}", Modifier.fillMaxSize())
         }
         if (p.animated) {
@@ -182,12 +201,16 @@ private fun GridView(p: Preview, aspect: Float) {
 
 /** One slide drawn live at [time] (animation playing). */
 @Composable
-private fun LiveSlide(p: Preview, index: Int, time: androidx.compose.runtime.State<Long>, modifier: Modifier) {
+private fun LiveSlide(p: Preview, index: Int, time: androidx.compose.runtime.State<Long>, frames: com.insula.gramtools.core.media.ClipFrames, modifier: Modifier) {
+    // Redraw when a paused clip's exact frame arrives.
+    val frameVersion = frames.version.collectAsState()
     androidx.compose.foundation.Canvas(modifier) {
+        if (frameVersion.value < 0) return@Canvas
         val r = p.project.slideRect(index)
         val k = size.width / r.width
         drawIntoCanvas { c ->
             c.nativeCanvas.withScale(k, k) {
+                p.renderer.videos = frames
                 p.renderer.render(this, p.project, r, timeMs = time.value, pixelScale = k, interactive = true, animate = true)
             }
         }

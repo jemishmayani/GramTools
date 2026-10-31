@@ -423,8 +423,29 @@ class EditorViewModel(
     private val _photoFill = kotlinx.coroutines.flow.MutableSharedFlow<Unit>(extraBufferCapacity = 1)
     val photoFill: kotlinx.coroutines.flow.SharedFlow<Unit> = _photoFill
 
+    private val _videoFill = kotlinx.coroutines.flow.MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+    /** Fires when an empty video spot is tapped: the screen opens the video picker. */
+    val videoFill: kotlinx.coroutines.flow.SharedFlow<Unit> = _videoFill
+
     fun requestPhotoFill() {
-        _photoFill.tryEmit(Unit)
+        // A video spot takes a clip; a photo spot a photo.
+        val st = store
+        val spot = st?.let { s -> selected().singleOrNull()?.let { s.project.value.findNode(it) } } as? com.insula.gramtools.core.model.ImageNode
+        if (spot?.video != null) _videoFill.tryEmit(Unit) else _photoFill.tryEmit(Unit)
+    }
+
+    /** Adds an empty video spot (a placeholder that takes a clip) in the middle of the view. */
+    fun addVideoSpot() {
+        val st = store ?: return
+        val p = st.project.value
+        val v = _viewport.value
+        val center = if (v != null && viewW > 0f) v.toArtboard(Vec2(viewW / 2f, viewH / 2f)) else Vec2(p.slideSize.width / 2f, p.slideSize.height / 2f)
+        val spot = com.insula.gramtools.core.editing.ImageEdits.photoSpot(
+            Vec2(center.x.coerceIn(0f, p.artboardWidth.toFloat()), center.y.coerceIn(0f, p.artboardHeight.toFloat())),
+            size = p.slideSize.width * 0.5f,
+        ).copy(name = "Video spot", video = com.insula.gramtools.core.model.VideoClip(loop = true))
+        st.dispatch("Add video spot", com.insula.gramtools.core.editing.Edits.add(spot))
+        st.setSelection(setOf(spot.id))
     }
 
     /** Adds an empty photo spot (a placeholder) in the middle of the view. */
