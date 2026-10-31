@@ -2,9 +2,8 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
 
-    <!-- Media3 asks for these for streaming; GramTools plays only files on the phone, so no permissions. -->
+    <!-- Media3 asks for this for streaming; GramTools plays only files on the phone, so no permissions. -->
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" tools:node="remove" />
-    <uses-permission android:name="android.permission.INTERNET" tools:node="remove" />
 
     <application
         android:name=".GramToolsApp"
