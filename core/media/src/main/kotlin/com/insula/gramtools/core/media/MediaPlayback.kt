@@ -205,7 +205,7 @@ class MediaPlayback(private val context: Context, private val assetsDir: File) {
      * Where a clip's frames land: an image queue in graphics memory. The newest frame is wrapped as a
      * bitmap without copying; the previous one stays open while it may still be on screen.
      */
-    @android.annotation.TargetApi(29)
+    @androidx.annotation.RequiresApi(29)
     private class FrameOutput(asset: Asset) {
         private val thread = HandlerThread("clip-frames").apply { start() }
         private val reader: ImageReader
