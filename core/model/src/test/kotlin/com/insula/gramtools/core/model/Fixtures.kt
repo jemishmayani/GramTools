@@ -113,10 +113,22 @@ fun fullFixtureProject(): Project {
                     ImageNode(id = "cell-2", size = Size(480f, 980f), transform = Transform(position = Animatable(Vec2(750f, 500f))), assetId = "", placeholder = true),
                 ),
             ),
+            ImageNode(
+                id = "video-1",
+                size = Size(1080f, 1350f),
+                transform = Transform(position = Animatable(Vec2(2700f, 675f))),
+                assetId = "v1",
+                crop = ImageCrop(0f, 0.1f, 1f, 0.9f),
+                video = VideoClip(trimStartMs = 1000, trimEndMs = 9000, speed = 1.5f, volume = 0.6f, loop = true),
+            ),
         ),
         assets = mapOf(
             "a1" to Asset("a1", AssetType.IMAGE, "abc.jpg", "abc123", 4000, 3000),
+            "v1" to Asset("v1", AssetType.VIDEO, "clip.mp4", "def456", 1080, 1920, durationMs = 12_500, hasAudio = true),
+            "m1" to Asset("m1", AssetType.AUDIO, "song.m4a", "aac789", durationMs = 180_000),
         ),
+        audio = listOf(AudioTrack("track-1", "m1", startMs = 0, trimStartMs = 30_000, trimEndMs = 60_000, volume = 0.8f, fadeInMs = 500, fadeOutMs = 1500)),
+        coverMs = 400,
         timeline = Timeline(durationMs = 1000, fps = 30),
     )
 }

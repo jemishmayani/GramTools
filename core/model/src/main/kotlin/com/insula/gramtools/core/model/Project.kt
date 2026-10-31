@@ -25,6 +25,10 @@ data class Project(
     val timeline: Timeline = Timeline(),
     /** v9: the design's brand colors by role (empty when the design has none). */
     val palette: Map<ColorRole, Color> = emptyMap(),
+    /** v20: music under the design (one track for now). */
+    val audio: List<AudioTrack> = emptyList(),
+    /** v20: the moment used for the design's thumbnail and its Reel cover. */
+    val coverMs: Long = 0,
 ) {
     init {
         require(slides.isNotEmpty()) { "A project needs at least one slide" }
@@ -72,6 +76,10 @@ data class Asset(
     val sha256: String,
     val width: Int = 0,
     val height: Int = 0,
+    /** v20: a video or audio file's length. */
+    val durationMs: Long = 0,
+    /** v20: whether a video has sound. */
+    val hasAudio: Boolean = false,
 )
 
 @Serializable

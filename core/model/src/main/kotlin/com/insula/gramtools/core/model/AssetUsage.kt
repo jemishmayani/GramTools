@@ -16,6 +16,7 @@ fun Project.usedAssetIds(): Set<String> {
     walk(layers)
     (background as? Fill.ImageFill)?.let { used += it.assetId }
     slides.forEach { slide -> (slide.background as? Fill.ImageFill)?.let { used += it.assetId } }
+    audio.forEach { used += it.assetId } // v20: music
     used -= "" // empty photo spots
     return used
 }

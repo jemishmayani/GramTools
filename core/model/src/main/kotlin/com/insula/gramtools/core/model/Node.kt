@@ -186,7 +186,14 @@ data class ImageNode(
     val look: String? = null,
     /** v19: how the layer animates in, out and while shown; null = it doesn't. */
     override val animation: LayerAnimation? = null,
+    /**
+     * v20: a video layer: [assetId] is a video clip and this says what of it plays. Every photo tool
+     * (crop, mask, Looks, Adjust, border, shadow, animation) works the same. A placeholder with a clip
+     * is a video spot.
+     */
+    val video: VideoClip? = null,
 ) : Node {
+    val isVideo: Boolean get() = video != null
     /** In a shape (not a plain rectangle): resizing the frame then shows more or less photo instead of stretching it. */
     val inShape: Boolean get() = mask != MaskShape.RECT || maskSquare
 }

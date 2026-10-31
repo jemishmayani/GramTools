@@ -84,6 +84,8 @@ class ProjectMigrator(
                 17 to Migration { it },
                 // v19: layers may animate (in, out, loop, when they're on screen) and there are new easings. Existing designs stay still.
                 18 to Migration { it },
+                // v20: photo layers can be video clips; designs can have music and a cover moment; assets know their length. Existing designs have none.
+                19 to Migration { it },
             ),
         )
     }
