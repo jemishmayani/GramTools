@@ -152,6 +152,13 @@ private fun SwipeView(p: Preview, aspect: Float, media: com.insula.gramtools.cor
                 if (paused) media.pause()
             }
             androidx.compose.runtime.DisposableEffect(Unit) { onDispose { media.pause() } }
+            // Leaving the app pauses the preview, sound included.
+            val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
+            androidx.compose.runtime.DisposableEffect(lifecycle) {
+                val observer = androidx.lifecycle.LifecycleEventObserver { _, e -> if (e == androidx.lifecycle.Lifecycle.Event.ON_STOP) paused = true }
+                lifecycle.addObserver(observer)
+                onDispose { lifecycle.removeObserver(observer) }
+            }
         }
         HorizontalPager(state = pager, modifier = Modifier.fillMaxWidth().aspectRatio(aspect)) { i ->
             if (p.animated && i == pager.currentPage) LiveSlide(p, i, time, frames, Modifier.fillMaxSize())

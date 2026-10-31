@@ -100,15 +100,14 @@ class MediaPlayback(private val context: Context, private val assetsDir: File) {
         val m = music ?: return
         if (track == null || asset == null) return
         val loud = track.loudnessAt(timeMs, asset.durationMs, clipSound)
-        m.volume = loud
+        if (m.volume != loud) m.volume = loud
         val local = timeMs - track.startMs
         val inside = local >= 0L && local < track.playMs(asset.durationMs)
         if (!playing || !inside) {
             if (m.isPlaying) m.pause()
             return
         }
-        if (!m.isPlaying || abs(m.currentPosition - local) > DRIFT_MS) m.seekTo(local)
-        if (!m.playWhenReady) m.play()
+        m.keepUp(local)
     }
 
     /** Pauses everything (editing again). Players stay ready for the next play. */
@@ -169,8 +168,11 @@ class MediaPlayback(private val context: Context, private val assetsDir: File) {
         }
 
         private fun applySettings(c: VideoClip) {
-            player.repeatMode = if (c.loop) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
-            player.volume = if (c.muted || !current.asset.hasAudio) 0f else c.volume.coerceIn(0f, 1f)
+            // Only changes are sent: this runs every frame.
+            val repeat = if (c.loop) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
+            if (player.repeatMode != repeat) player.repeatMode = repeat
+            val vol = if (c.muted || !current.asset.hasAudio) 0f else c.volume.coerceIn(0f, 1f)
+            if (player.volume != vol) player.volume = vol
             if (player.playbackParameters.speed != c.speed) player.playbackParameters = PlaybackParameters(c.speed)
         }
 
@@ -186,8 +188,7 @@ class MediaPlayback(private val context: Context, private val assetsDir: File) {
                 if (abs(player.currentPosition - pos) > DRIFT_MS) player.seekTo(pos)
                 return
             }
-            if (!player.isPlaying || abs(player.currentPosition - pos) > DRIFT_MS * max(1f, clip.speed)) player.seekTo(pos)
-            if (!player.playWhenReady) player.play()
+            player.keepUp(pos, DRIFT_MS * max(1f, clip.speed))
         }
 
         fun pause() {
@@ -260,6 +261,20 @@ class MediaPlayback(private val context: Context, private val assetsDir: File) {
         override fun frame(asset: Asset, sourceMs: Long, minWidth: Int, minHeight: Int): Bitmap? =
             clips.values.filter { it.asset.fileName == asset.fileName && it.latest != null }
                 .minByOrNull { abs(it.expectedMs - sourceMs) }?.latest
+    }
+
+    /**
+     * Starts this player at [positionMs] if it isn't playing yet, and once it's running puts it back
+     * when it drifts more than [drift] ms from where the playhead says it should be. (A player still
+     * loading after a seek isn't sought again, or it would never start.)
+     */
+    private fun ExoPlayer.keepUp(positionMs: Long, drift: Float = DRIFT_MS.toFloat()) {
+        if (!playWhenReady) {
+            seekTo(positionMs)
+            play()
+            return
+        }
+        if (playbackState == Player.STATE_READY && abs(currentPosition - positionMs) > drift) seekTo(positionMs)
     }
 
     private companion object {

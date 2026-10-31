@@ -271,6 +271,13 @@ private fun ReadyContent(
         vm.importVideos(uris, context.contentResolver)
     }
     LaunchedEffect(vm) { vm.attachMedia(context) }
+    // Leaving the app (or turning the screen off) stops playback, sound included.
+    val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
+    androidx.compose.runtime.DisposableEffect(lifecycle) {
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, e -> if (e == androidx.lifecycle.Lifecycle.Event.ON_STOP) vm.pause() }
+        lifecycle.addObserver(observer)
+        onDispose { lifecycle.removeObserver(observer) }
+    }
     // Tapping an empty video spot opens the video picker.
     LaunchedEffect(vm) {
         vm.videoFill.collect { pickVideos.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly)) }
