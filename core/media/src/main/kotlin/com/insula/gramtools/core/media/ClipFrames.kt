@@ -105,6 +105,46 @@ class ClipFrames(private val assetsDir: File, private val scope: CoroutineScope)
         }
     }
 
+    private val strips = ConcurrentHashMap<String, List<Bitmap>>()
+    private val waves = ConcurrentHashMap<String, FloatArray>()
+    private val stripsWanted = ConcurrentHashMap.newKeySet<String>()
+
+    /**
+     * [count] small frames spread evenly over [asset] (a picture strip for the timeline), or null
+     * until they're read in the background ([version] changes when they're ready).
+     */
+    fun strip(asset: Asset, count: Int): List<Bitmap>? {
+        val key = "${asset.fileName}#$count"
+        strips[key]?.let { return it }
+        if (stripsWanted.add(key)) {
+            scope.launch(worker) {
+                val frames = runCatching {
+                    val r = readers.getOrPut(asset.fileName) { MediaMetadataRetriever().apply { setDataSource(File(assetsDir, asset.fileName).path) } }
+                    (0 until count).mapNotNull { i -> r.frameAt(asset, asset.durationMs * (2 * i + 1) / (2 * count), STRIP_SIDE) }
+                }.getOrNull()
+                if (!frames.isNullOrEmpty()) {
+                    strips[key] = frames
+                    _version.value++
+                }
+            }
+        }
+        return null
+    }
+
+    /** A song's (or clip's) loudness over its length for a waveform, or null until it's read. */
+    fun waveform(asset: Asset): FloatArray? {
+        waves[asset.fileName]?.let { return it }
+        if (stripsWanted.add("wave:${asset.fileName}")) {
+            scope.launch(Dispatchers.IO) {
+                Waveforms.read(File(assetsDir, asset.fileName))?.let {
+                    waves[asset.fileName] = it
+                    _version.value++
+                }
+            }
+        }
+        return null
+    }
+
     /** Lets go of the open clip readers (the editor closed). */
     fun release() {
         scope.launch(worker) {
@@ -116,6 +156,9 @@ class ClipFrames(private val assetsDir: File, private val scope: CoroutineScope)
     private companion object {
         /** Frames are fetched at most every 33 ms of clip time (30 per second). */
         const val STEP_MS = 33L
+
+        /** Strip frames' longer side, pixels. */
+        const val STRIP_SIDE = 160
     }
 }
 

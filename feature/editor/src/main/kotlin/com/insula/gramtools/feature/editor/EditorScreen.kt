@@ -271,6 +271,10 @@ private fun ReadyContent(
         vm.importVideos(uris, context.contentResolver)
     }
     LaunchedEffect(vm) { vm.attachMedia(context) }
+    // Music from Files (the system picker: no permission needed).
+    val pickMusic = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) vm.importMusic(uri, context.contentResolver)
+    }
     val pickCollagePhotos = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(MAX_PICK)) { uris ->
         vm.fillCollage(uris, context.contentResolver)
     }
@@ -485,6 +489,7 @@ private fun ReadyContent(
                         )
                         Panel.OPACITY -> OpacityPanel(panelProject.value, ids, store)
                         Panel.ANIMATE -> AnimatePanel(panelProject.value, ids, store, vm)
+                        Panel.MUSIC -> MusicPanel(panelProject.value, store, vm, onPick = { pickMusic.launch("audio/*") })
                         Panel.CLIP -> ClipPanel(panelProject.value, ids, store, vm, onReplace = {
                             pickVideos.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly))
                         })
@@ -526,6 +531,7 @@ private fun ReadyContent(
                             GtToggleButton(UiR.drawable.gt_wallpaper, "Background", panel == Panel.BACKGROUND, onCheckedChange = toggle(Panel.BACKGROUND))
                             if (canPaste) GtIconButton(UiR.drawable.gt_content_paste, "Paste", vm::paste)
                             GtToggleButton(UiR.drawable.gt_animation, "Animate", panel == Panel.ANIMATE, onCheckedChange = toggle(Panel.ANIMATE))
+                            GtToggleButton(UiR.drawable.gt_music_note, "Music", panel == Panel.MUSIC, onCheckedChange = toggle(Panel.MUSIC))
                             GtToggleButton(UiR.drawable.gt_grid_on, "Grid and guides", panel == Panel.GUIDES, onCheckedChange = toggle(Panel.GUIDES))
                             GtToggleButton(
                                 if (multiSelect) UiR.drawable.gt_check_box else UiR.drawable.gt_check_box_outline_blank,
@@ -934,7 +940,7 @@ private fun hasRectangle(project: Project, selection: Set<String>) = selection.a
 }
 
 private fun panelsFor(kind: SelectionKind): Set<Panel> = when (kind) {
-    SelectionKind.NONE -> setOf(Panel.NONE, Panel.ANIMATE, Panel.TIMELINE, Panel.ADD, Panel.COLLAGE_ADD, Panel.BACKGROUND, Panel.GUIDES)
+    SelectionKind.NONE -> setOf(Panel.NONE, Panel.ANIMATE, Panel.TIMELINE, Panel.MUSIC, Panel.ADD, Panel.COLLAGE_ADD, Panel.BACKGROUND, Panel.GUIDES)
     SelectionKind.COLLAGE -> setOf(Panel.NONE, Panel.ANIMATE, Panel.TIMELINE, Panel.COLLAGE_LAYOUT, Panel.COLLAGE_SPACING, Panel.OPACITY, Panel.ARRANGE, Panel.ALIGN, Panel.FRAME, Panel.SIZE, Panel.ROTATE)
     SelectionKind.SHAPE -> setOf(Panel.NONE, Panel.ANIMATE, Panel.TIMELINE, Panel.ARROW, Panel.LOOKS, Panel.FILL, Panel.CORNER, Panel.OPACITY, Panel.ARRANGE, Panel.ALIGN, Panel.FRAME, Panel.SIZE, Panel.ROTATE, Panel.BORDER, Panel.SHADOW)
     SelectionKind.SHAPES -> setOf(Panel.NONE, Panel.ANIMATE, Panel.TIMELINE, Panel.LOOKS, Panel.FILL, Panel.CORNER, Panel.OPACITY, Panel.ARRANGE, Panel.ALIGN, Panel.BORDER, Panel.SHADOW)
@@ -1001,7 +1007,7 @@ private val RulerSize = 20.dp
 private const val MAX_PICK = 20
 
 private enum class Panel {
-    NONE, ANIMATE, TIMELINE, CLIP, ARROW, LOOKS, COLLAGE_ADD, COLLAGE_LAYOUT, COLLAGE_SPACING, SIZE, ROTATE, PHOTO_BACKGROUND, ADD, BACKGROUND, GUIDES, FILL, CORNER, OPACITY, ARRANGE, ALIGN, FRAME, MASK, FLIP, ADJUST, BLUR, BORDER, SHADOW,
+    NONE, ANIMATE, TIMELINE, CLIP, MUSIC, ARROW, LOOKS, COLLAGE_ADD, COLLAGE_LAYOUT, COLLAGE_SPACING, SIZE, ROTATE, PHOTO_BACKGROUND, ADD, BACKGROUND, GUIDES, FILL, CORNER, OPACITY, ARRANGE, ALIGN, FRAME, MASK, FLIP, ADJUST, BLUR, BORDER, SHADOW,
     TEXT_BOX_BORDER, TEXT_BOX_SHADOW, TEXT_FONT, TEXT_FORMAT, TEXT_MARKER, TEXT_STYLES, TEXT_SIZE, TEXT_COLOR, TEXT_ALIGN, TEXT_SPACING, TEXT_OUTLINE, TEXT_SHADOW, TEXT_BACKGROUND, TEXT_CURVE,
 }
 

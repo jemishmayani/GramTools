@@ -28,6 +28,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -84,9 +85,12 @@ fun TimelinePanel(project: Project, ids: List<String>, store: EditorStore, vm: E
         val x = playhead.value.toFloat() / lenState.value * size.width
         drawCircle(colors.primary, 8.dp.toPx(), Offset(x, y))
     }
-    // One bar per layer, front-most first, like the Layers list.
-    Column(Modifier.heightIn(max = 220.dp).verticalScroll(rememberScrollState()).padding(top = 6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        project.layers.asReversed().forEach { n -> LayerBar(project, n, n.id in ids, store, vm, playhead) }
+    // Redraw when picture strips and waveforms arrive.
+    val mediaVersion by vm.clipFrames.version.collectAsStateWithLifecycle()
+    // One bar per layer, front-most first, like the Layers list; the music lane at the bottom.
+    Column(Modifier.heightIn(max = 240.dp).verticalScroll(rememberScrollState()).padding(top = 6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        project.layers.asReversed().forEach { n -> LayerBar(project, n, n.id in ids, store, vm, playhead, mediaVersion) }
+        MusicLane(project, store, vm, playhead, mediaVersion)
     }
 }
 
@@ -108,7 +112,10 @@ private fun KeyframeButton(project: Project, ids: List<String>, store: EditorSto
 private enum class Grip { START, END, MOVE }
 
 @Composable
-private fun LayerBar(project: Project, n: Node, selected: Boolean, store: EditorStore, vm: EditorViewModel, playhead: androidx.compose.runtime.State<Long>) {
+private fun LayerBar(project: Project, n: Node, selected: Boolean, store: EditorStore, vm: EditorViewModel, playhead: androidx.compose.runtime.State<Long>, mediaVersion: Int) {
+    // A video layer shows a strip of its frames inside its bar.
+    val clipAsset = (n as? com.insula.gramtools.core.model.ImageNode)?.takeIf { it.isVideo }?.let { project.assets[it.assetId] }
+    val strip = clipAsset?.let { if (mediaVersion >= 0) vm.clipFrames.strip(it, STRIP_FRAMES) else null }
     val len = project.timeline.durationMs
     val a = n.animation
     val start = a?.startMs ?: 0L
@@ -180,6 +187,18 @@ private fun LayerBar(project: Project, n: Node, selected: Boolean, store: Editor
             val x1 = end.toFloat() / len * w
             val barColor = if (selected) colors.primary else colors.secondary
             drawRoundRect(barColor.copy(alpha = 0.28f), Offset(x0, 3.dp.toPx()), Size((x1 - x0).coerceAtLeast(2f), size.height - 6.dp.toPx()), CornerRadius(4.dp.toPx()))
+            strip?.let { frames ->
+                // The clip's frames, side by side across its time on screen.
+                val fw = (x1 - x0) / frames.size
+                val fh = size.height - 6.dp.toPx()
+                frames.forEachIndexed { i, f ->
+                    drawImage(
+                        f.asImageBitmap(), srcOffset = androidx.compose.ui.unit.IntOffset.Zero, srcSize = androidx.compose.ui.unit.IntSize(f.width, f.height),
+                        dstOffset = androidx.compose.ui.unit.IntOffset((x0 + i * fw).toInt(), 3.dp.toPx().toInt()),
+                        dstSize = androidx.compose.ui.unit.IntSize(fw.toInt().coerceAtLeast(1), fh.toInt()), alpha = 0.85f,
+                    )
+                }
+            }
             // In and Out: the stronger parts at the ends.
             a?.enter?.let { m ->
                 val ix0 = (start + m.delayMs).toFloat() / len * w
@@ -197,6 +216,59 @@ private fun LayerBar(project: Project, n: Node, selected: Boolean, store: Editor
             // Keyframes as dots.
             com.insula.gramtools.core.editing.KeyframeEdits.times(n).forEach { t ->
                 drawCircle(colors.tertiary, 4.dp.toPx(), Offset(t.toFloat() / len * w, size.height / 2f))
+            }
+            val px = playhead.value.toFloat() / len * w
+            drawLine(colors.primary, Offset(px, 0f), Offset(px, size.height), strokeWidth = 2.dp.toPx())
+        }
+    }
+}
+
+private const val STRIP_FRAMES = 8
+
+/** The music: its time on the design with the song's waveform; drag it to move where the music starts. */
+@Composable
+private fun MusicLane(project: Project, store: EditorStore, vm: EditorViewModel, playhead: androidx.compose.runtime.State<Long>, mediaVersion: Int) {
+    val track = project.audio.firstOrNull() ?: return
+    val song = project.assets[track.assetId] ?: return
+    val len = project.timeline.durationMs.coerceAtLeast(1L)
+    val colors = MaterialTheme.colorScheme
+    val peaks = if (mediaVersion >= 0) vm.clipFrames.waveform(song) else null
+    val latest by rememberUpdatedState(track)
+    val live = LiveEdit(store, "Music start")
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text("Music", style = MaterialTheme.typography.labelMedium, color = colors.tertiary, modifier = Modifier.width(84.dp))
+        Canvas(
+            Modifier.weight(1f).height(26.dp).clip(RoundedCornerShape(6.dp)).background(colors.surfaceContainerHigh)
+                .pointerInput(track.id) {
+                    var start0 = 0L
+                    var moved = 0f
+                    detectHorizontalDragGestures(
+                        onDragStart = { vm.pause(); start0 = latest.startMs; moved = 0f },
+                        onDragEnd = { live.finish() },
+                        onDragCancel = { live.finish() },
+                    ) { change, dx ->
+                        change.consume()
+                        moved += dx
+                        val ms = (start0 + moved / size.width * len).toLong().coerceIn(0L, len - 100L)
+                        live.update(com.insula.gramtools.core.editing.MusicEdits.change { it.copy(startMs = ms) })
+                    }
+                },
+        ) {
+            val w = size.width
+            val x0 = track.startMs.toFloat() / len * w
+            val x1 = ((track.startMs + track.playMs(song.durationMs)).coerceAtMost(len)).toFloat() / len * w
+            drawRoundRect(colors.tertiary.copy(alpha = 0.25f), Offset(x0, 3.dp.toPx()), Size((x1 - x0).coerceAtLeast(2f), size.height - 6.dp.toPx()), CornerRadius(4.dp.toPx()))
+            peaks?.let { p ->
+                // The used part of the song's waveform across the bar.
+                val from = track.trimStartMs.toFloat() / song.durationMs
+                val span = track.playMs(song.durationMs).toFloat() / song.durationMs
+                val bars = ((x1 - x0) / 3.dp.toPx()).toInt().coerceAtLeast(1)
+                for (i in 0 until bars) {
+                    val f = from + span * (i + 0.5f) / bars
+                    val v = p[(f * p.size).toInt().coerceIn(0, p.size - 1)].coerceIn(0.05f, 1f)
+                    val h = v * (size.height - 8.dp.toPx())
+                    drawRect(colors.tertiary, Offset(x0 + i * 3.dp.toPx(), (size.height - h) / 2f), Size(2.dp.toPx(), h))
+                }
             }
             val px = playhead.value.toFloat() / len * w
             drawLine(colors.primary, Offset(px, 0f), Offset(px, size.height), strokeWidth = 2.dp.toPx())

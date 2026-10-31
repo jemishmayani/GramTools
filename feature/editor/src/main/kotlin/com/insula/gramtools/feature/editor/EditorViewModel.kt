@@ -730,6 +730,32 @@ class EditorViewModel(
         }
     }
 
+    /** Copies a song picked from Files into the project and puts it under the design. */
+    fun importMusic(uri: android.net.Uri, resolver: android.content.ContentResolver) {
+        val st = store ?: return
+        viewModelScope.launch {
+            val dir = storage.assetsDir(projectId)
+            val asset = withContext(Dispatchers.IO) {
+                runCatching {
+                    val ext = android.webkit.MimeTypeMap.getSingleton().getExtensionFromMimeType(resolver.getType(uri)) ?: "m4a"
+                    val file = resolver.openInputStream(uri)?.use { com.insula.gramtools.core.storage.AssetStore.importMedia(it, dir, ext) }
+                        ?: return@runCatching null
+                    val info = com.insula.gramtools.core.media.ClipProbe.probe(file)?.takeIf { it.hasAudio } ?: return@runCatching null
+                    val sha = file.nameWithoutExtension
+                    com.insula.gramtools.core.model.Asset(
+                        id = sha, type = com.insula.gramtools.core.model.AssetType.AUDIO, fileName = file.name, sha256 = sha,
+                        durationMs = info.durationMs, hasAudio = true,
+                    )
+                }.getOrNull()
+            }
+            if (asset == null) {
+                _notice.value = "That file couldn't be used as music"
+                return@launch
+            }
+            st.dispatch("Music", com.insula.gramtools.core.editing.MusicEdits.set(asset, com.insula.gramtools.core.model.newId()))
+        }
+    }
+
     /** Cuts the selected video layer at the playhead into two. */
     fun splitClip() {
         val st = store ?: return

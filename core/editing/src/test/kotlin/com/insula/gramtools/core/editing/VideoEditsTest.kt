@@ -48,3 +48,18 @@ class VideoEditsTest {
         assertSame(p, VideoEdits.split("a", 50, "c").apply(p), "too close to the start")
     }
 }
+
+class MusicEditsTest {
+    private val song = Asset("s", AssetType.AUDIO, "s.m4a", "s", durationMs = 200_000)
+
+    @Test
+    fun musicFitsTheDesignAndGivesAStillOneALength() {
+        val still = MusicEdits.set(song, "t").apply(project())
+        assertEquals(MusicEdits.STILL_LENGTH_MS, still.timeline.durationMs)
+        assertEquals(MusicEdits.STILL_LENGTH_MS, still.audio.single().trimEndMs, "cut to the design")
+        val louder = MusicEdits.change { it.copy(volume = 0.5f) }.apply(still)
+        assertEquals(0.5f, louder.audio.single().volume)
+        assertTrue(MusicEdits.remove.apply(louder).audio.isEmpty())
+        assertTrue("s" in still.assets)
+    }
+}
