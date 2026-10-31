@@ -4,6 +4,11 @@ plugins {
 }
 
 android {
+    lint {
+        // The lifecycle library's own lint checks are built for an older lint, which skips them and
+        // says so; nothing in this module is affected.
+        disable += "ObsoleteLintCustomCheck"
+    }
     namespace = "com.insula.gramtools.core.ui"
     compileSdk = 37
     defaultConfig { minSdk = 26 }
