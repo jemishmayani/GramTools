@@ -68,7 +68,7 @@ fun HomeScreen(
     onOpenProject: (String) -> Unit,
     onOpenSettings: () -> Unit,
     onOpenBrandKits: () -> Unit = {},
-    /** Opens Photo dump ("photo_dump") or Panorama ("panorama"). */
+    /** Opens Photo dump ("photo_dump"), Panorama ("panorama") or Photos to Reel ("reel"). */
     onMakeCarousel: (String) -> Unit = {},
 ) {
     val vm: HomeViewModel = viewModel {

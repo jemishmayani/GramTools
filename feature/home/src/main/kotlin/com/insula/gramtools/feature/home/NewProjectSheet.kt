@@ -181,6 +181,7 @@ private fun CarouselOptions(onBack: () -> Unit, onCreate: (Project) -> Unit, onM
         androidx.compose.material3.OutlinedButton(onClick = { onMake("photo_dump") }, modifier = Modifier.weight(1f)) { Text("Photo dump") }
         androidx.compose.material3.OutlinedButton(onClick = { onMake("panorama") }, modifier = Modifier.weight(1f)) { Text("Panorama") }
     }
+    androidx.compose.material3.OutlinedButton(onClick = { onMake("reel") }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) { Text("Photos to Reel (with music)") }
     Text(
         "Photo dump: one photo per slide, or a collage per slide. Panorama: one wide photo spread across slides.",
         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 6.dp),

@@ -57,6 +57,46 @@ object CarouselMaker {
         return p.copy(layers = layers, assets = photos.take(per * NewProjects.MAX_SLIDES).associateBy { it.id })
     }
 
+    /** Each photo shows for this long in a Reel made from photos (when the song is long enough). */
+    const val REEL_PHOTO_MS = 2_500L
+
+    /**
+     * A Reel from [photos] and an optional [song]: each photo fills the screen in turn with a slow
+     * zoom, fading in over the one before. With a song, the photos share the first part of it
+     * (each 1.5–4 s), and the music fades out at the end.
+     */
+    fun photosToReel(photos: List<Asset>, song: Asset?, nowMs: Long, name: String = "Photo Reel"): Project {
+        val base = com.insula.gramtools.core.model.NewProjects.format(com.insula.gramtools.core.model.CanvasFormat.REEL, nowMs).copy(name = name)
+        val w = base.slideSize.width.toFloat()
+        val h = base.slideSize.height.toFloat()
+        val n = photos.size.coerceAtLeast(1)
+        val each = if (song != null && song.durationMs > 0L) (song.durationMs / n).coerceIn(1_500L, 4_000L) else REEL_PHOTO_MS
+        val fade = 400L
+        val length = (each * n).coerceAtMost(AnimationEdits.MAX_LENGTH_MS)
+        val layers = photos.mapIndexed { i, a ->
+            val start = i * each
+            val last = i == photos.lastIndex
+            fullPhoto(a, 0f, 0f, w, h).copy(
+                animation = com.insula.gramtools.core.model.LayerAnimation(
+                    enter = if (i == 0) null else com.insula.gramtools.core.model.Motion("fade", durationMs = fade),
+                    loop = com.insula.gramtools.core.model.Motion("ken-burns", durationMs = each * 2 + fade * 2, strength = 0.8f),
+                    startMs = start,
+                    // Each photo stays until the next has faded in over it.
+                    endMs = if (last) null else (start + each + fade).coerceAtMost(length),
+                ),
+            )
+        }.filter { (it.animation?.startMs ?: 0L) < length }
+        val track = song?.let {
+            com.insula.gramtools.core.model.AudioTrack(newId(), it.id, trimEndMs = if (it.durationMs > length) length else null, fadeOutMs = minOf(1_500L, length / 4))
+        }
+        return base.copy(
+            layers = layers,
+            assets = (photos + listOfNotNull(song)).associateBy { it.id },
+            audio = listOfNotNull(track),
+            timeline = base.timeline.copy(durationMs = length),
+        )
+    }
+
     /** A seamless panorama: one photo across [slides] slides, so swiping reveals it piece by piece. */
     fun panorama(photo: Asset, aspect: CarouselAspect, slides: Int, nowMs: Long, brand: Brand? = null, name: String = "Panorama"): Project {
         val n = slides.coerceIn(2, MAX_PANORAMA_SLIDES)

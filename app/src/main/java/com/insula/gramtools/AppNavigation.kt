@@ -108,8 +108,11 @@ fun AppNavigation(container: AppContainer) {
                     )
                 }
                 com.insula.gramtools.feature.carousel.CarouselMakerScreen(
-                    mode = if (entry.toRoute<CarouselMakerRoute>().mode == "panorama") com.insula.gramtools.feature.carousel.CarouselMakerMode.PANORAMA
-                    else com.insula.gramtools.feature.carousel.CarouselMakerMode.PHOTO_DUMP,
+                    mode = when (entry.toRoute<CarouselMakerRoute>().mode) {
+                        "panorama" -> com.insula.gramtools.feature.carousel.CarouselMakerMode.PANORAMA
+                        "reel" -> com.insula.gramtools.feature.carousel.CarouselMakerMode.REEL
+                        else -> com.insula.gramtools.feature.carousel.CarouselMakerMode.PHOTO_DUMP
+                    },
                     storage = container.storage,
                     brand = brand,
                     typefaces = typefaces,

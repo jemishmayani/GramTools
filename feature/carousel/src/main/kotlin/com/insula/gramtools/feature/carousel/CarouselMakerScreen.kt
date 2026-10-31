@@ -58,7 +58,7 @@ import java.io.File
 import com.insula.gramtools.core.ui.R as UiR
 
 /** Which one-tap carousel to make. */
-enum class CarouselMakerMode(val title: String) { PHOTO_DUMP("Photo dump"), PANORAMA("Panorama") }
+enum class CarouselMakerMode(val title: String) { PHOTO_DUMP("Photo dump"), PANORAMA("Panorama"), REEL("Photos to Reel") }
 
 /**
  * Photo dump: pick up to 20 photos, then one per slide or a collage per slide. Panorama: pick one
@@ -103,6 +103,18 @@ fun CarouselMakerScreen(
     }
     val pickMany = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(20)) { importPicked(it) }
     val pickOne = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri -> uri?.let { importPicked(listOf(it)) } }
+    // Photos to Reel: an optional song from Files (no permission needed).
+    var song by remember { mutableStateOf<Asset?>(null) }
+    val pickSong = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        working = true
+        scope.launch {
+            val dir = storage.assetsDir(projectId).apply { mkdirs() }
+            song = withContext(Dispatchers.IO) { importSong(context, uri, dir) }
+            if (song == null) problem = "That file couldn't be used as music"
+            working = false
+        }
+    }
     fun pick() {
         val request = PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
         if (mode == CarouselMakerMode.PANORAMA) pickOne.launch(request) else pickMany.launch(request)
@@ -129,8 +141,8 @@ fun CarouselMakerScreen(
             problem?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
             OutlinedButton(onClick = { pick() }, enabled = !working) { Text(if (assets.isEmpty()) "Pick photos" else "Pick again") }
             Spacer(Modifier.height(16.dp))
-            Text("Slide shape", style = MaterialTheme.typography.labelLarge)
-            Row(Modifier.horizontalScroll(rememberScrollState()).padding(vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (mode != CarouselMakerMode.REEL) Text("Slide shape", style = MaterialTheme.typography.labelLarge)
+            if (mode != CarouselMakerMode.REEL) Row(Modifier.horizontalScroll(rememberScrollState()).padding(vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 CarouselAspect.entries.forEach { a ->
                     FilterChip(selected = a == aspect, onClick = {
                         aspect = a
@@ -138,7 +150,20 @@ fun CarouselMakerScreen(
                     }, label = { Text(a.label) })
                 }
             }
-            if (mode == CarouselMakerMode.PHOTO_DUMP) {
+            if (mode == CarouselMakerMode.REEL) {
+                Text("Music", style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(top = 8.dp))
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(vertical = 6.dp)) {
+                    OutlinedButton(onClick = { pickSong.launch("audio/*") }, enabled = !working) { Text(if (song == null) "Add a song" else "Change song") }
+                    song?.let { Text("%.0f s".format(it.durationMs / 1000f), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(start = 12.dp)) }
+                }
+                if (assets.isNotEmpty()) {
+                    val each = song?.let { (it.durationMs / assets.size).coerceIn(1_500L, 4_000L) } ?: CarouselMaker.REEL_PHOTO_MS
+                    Text(
+                        "Each photo shows for %.1f s, with a slow zoom; %.0f s in all.".format(each / 1000f, each * assets.size / 1000f),
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            } else if (mode == CarouselMakerMode.PHOTO_DUMP) {
                 Text("Photos per slide", style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(top = 8.dp))
                 Row(Modifier.horizontalScroll(rememberScrollState()).padding(vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     listOf(1, 2, 3, 4, 6, 9).forEach { n ->
@@ -159,7 +184,7 @@ fun CarouselMakerScreen(
                 Text("Swiping reveals the photo piece by piece; it stays one layer you can move or crop.",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            if (brand != null) {
+            if (brand != null && mode != CarouselMakerMode.REEL) {
                 Row(Modifier.fillMaxWidth().padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text("Use my Brand Kit colors", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
                     androidx.compose.material3.Switch(checked = useBrand, onCheckedChange = { useBrand = it })
@@ -174,6 +199,7 @@ fun CarouselMakerScreen(
                         val made = when (mode) {
                             CarouselMakerMode.PHOTO_DUMP -> CarouselMaker.photoDump(assets, aspect, perSlide, now, brand.takeIf { useBrand })
                             CarouselMakerMode.PANORAMA -> CarouselMaker.panorama(assets.first(), aspect, slides, now, brand.takeIf { useBrand })
+                            CarouselMakerMode.REEL -> CarouselMaker.photosToReel(assets, song, now)
                         }.copy(id = projectId)
                         withContext(Dispatchers.IO) {
                             val saved = storage.save(made)
@@ -191,6 +217,14 @@ fun CarouselMakerScreen(
         }
     }
 }
+
+/** Copies a picked song into [dir] (named by its content), or null if it has no sound. */
+private fun importSong(context: android.content.Context, uri: Uri, dir: File): Asset? = runCatching {
+    val ext = android.webkit.MimeTypeMap.getSingleton().getExtensionFromMimeType(context.contentResolver.getType(uri)) ?: "m4a"
+    val file = context.contentResolver.openInputStream(uri)?.use { AssetStore.importMedia(it, dir, ext) } ?: return null
+    val info = com.insula.gramtools.core.media.ClipProbe.probe(file)?.takeIf { it.hasAudio } ?: return null
+    Asset(id = file.nameWithoutExtension, type = AssetType.AUDIO, fileName = file.name, sha256 = file.nameWithoutExtension, durationMs = info.durationMs, hasAudio = true)
+}.getOrNull()
 
 /** Copies one picked photo into [dir] (named by its content), or null if it can't be read. */
 private fun importPhoto(context: android.content.Context, uri: Uri, dir: File): Asset? = runCatching {

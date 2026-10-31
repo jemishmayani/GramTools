@@ -63,3 +63,22 @@ class MusicEditsTest {
         assertTrue("s" in still.assets)
     }
 }
+
+class PhotosToReelTest {
+    private fun photo(i: Int) = Asset("p$i", AssetType.IMAGE, "p$i.jpg", "p$i", 3000, 4000)
+
+    @Test
+    fun photosShareTheSongAndHandOverToEachOther() {
+        val song = Asset("s", AssetType.AUDIO, "s.m4a", "s", durationMs = 20_000)
+        val p = CarouselMaker.photosToReel((1..5).map(::photo), song, 0L)
+        assertEquals(com.insula.gramtools.core.model.ProjectKind.REEL, p.kind)
+        assertEquals(20_000L, p.timeline.durationMs) // 5 × 4 s
+        val windows = p.layers.map { it.animation!!.startMs to it.animation!!.endMs }
+        assertEquals(listOf(0L, 4000L, 8000L, 12_000L, 16_000L), windows.map { it.first })
+        assertTrue(windows.dropLast(1).all { (s, e) -> e!! > s + 4000L }, "each stays until the next has faded in")
+        assertEquals(null, windows.last().second)
+        assertEquals("s", p.audio.single().assetId)
+        // Without a song: 2.5 s each.
+        assertEquals(5 * CarouselMaker.REEL_PHOTO_MS, CarouselMaker.photosToReel((1..5).map(::photo), null, 0L).timeline.durationMs)
+    }
+}
