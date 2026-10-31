@@ -165,7 +165,9 @@ object AnimationEdits {
             else -> n
         }.withAnimation(null)
         val layers = p.layers.map(::strip)
-        val keyframed = layers.any { hasKeyframes(it) }
+        // Keyframes and video clips keep the design's length (a video design never becomes still).
+        fun hasClip(n: Node): Boolean = (n is ImageNode && n.video != null) || (n is GroupNode && n.children.any(::hasClip)) || (n is CollageNode && n.cells.any(::hasClip))
+        val keyframed = layers.any { hasKeyframes(it) || hasClip(it) }
         if (layers == p.layers && (keyframed || p.timeline.durationMs == 0L)) p
         else p.copy(layers = layers, timeline = if (keyframed) p.timeline else p.timeline.copy(durationMs = 0L))
     }

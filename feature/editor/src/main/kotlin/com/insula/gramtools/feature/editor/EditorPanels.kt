@@ -143,9 +143,10 @@ fun IconRow(content: @Composable () -> Unit) {
 }
 
 @Composable
-fun AddPanel(onAdd: (ShapeType) -> Unit, onGallery: () -> Unit, onCamera: () -> Unit, onText: () -> Unit, onLogo: (() -> Unit)? = null, onPhotoSpot: (() -> Unit)? = null, onCollage: (() -> Unit)? = null, onCollageLayout: (() -> Unit)? = null, onCollageAcross: (() -> Unit)? = null) = PanelSurface {
+fun AddPanel(onAdd: (ShapeType) -> Unit, onGallery: () -> Unit, onCamera: () -> Unit, onText: () -> Unit, onLogo: (() -> Unit)? = null, onPhotoSpot: (() -> Unit)? = null, onCollage: (() -> Unit)? = null, onCollageLayout: (() -> Unit)? = null, onCollageAcross: (() -> Unit)? = null, onVideo: (() -> Unit)? = null) = PanelSurface {
     IconRow {
         GtIconButton(UiR.drawable.gt_title, "Text", onText)
+        onVideo?.let { GtIconButton(UiR.drawable.gt_movie, "Video", it) }
         onCollage?.let { GtIconButton(UiR.drawable.gt_collage, "Collage from photos", it) }
         onCollageAcross?.let { GtIconButton(UiR.drawable.gt_view_carousel, "Collage across slides", it) }
         onCollageLayout?.let { GtIconButton(UiR.drawable.gt_grid_on, "Empty collage", it) }

@@ -226,6 +226,12 @@ private fun ReadyContent(
             ids.isNotEmpty() && ids.all { (projectState.value.findNode(it) as? com.insula.gramtools.core.model.ShapeNode)?.shape == com.insula.gramtools.core.model.ShapeType.ARROW }
         }
     }
+    // A video layer (a photo layer playing a clip): the Clip tools show too.
+    val selectedIsVideo by remember(ids) {
+        androidx.compose.runtime.derivedStateOf {
+            ids.size == 1 && (projectState.value.findNode(ids[0]) as? com.insula.gramtools.core.model.ImageNode)?.isVideo == true
+        }
+    }
     // A collage cell: photo tools only (its frame comes from the layout), plus collage tools.
     val inCell by remember(ids) {
         androidx.compose.runtime.derivedStateOf { ids.size == 1 && projectState.value.collageOf(ids[0]) != null }
@@ -260,6 +266,11 @@ private fun ReadyContent(
     val pickPhotos = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(MAX_PICK)) { uris ->
         vm.importImages(uris, context.contentResolver)
     }
+    // Video clips (Photo Picker, videos only: no permission needed).
+    val pickVideos = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(MAX_PICK)) { uris ->
+        vm.importVideos(uris, context.contentResolver)
+    }
+    LaunchedEffect(vm) { vm.attachMedia(context) }
     val pickCollagePhotos = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(MAX_PICK)) { uris ->
         vm.fillCollage(uris, context.contentResolver)
     }
@@ -429,6 +440,7 @@ private fun ReadyContent(
                             },
                             onLogo = if (kit?.logos.isNullOrEmpty()) null else ({ panel = Panel.NONE; pickLogo = true }),
                             onPhotoSpot = { panel = Panel.NONE; vm.addPhotoSpot() },
+                            onVideo = { panel = Panel.NONE; pickVideos.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly)) },
                             onCollage = { panel = Panel.NONE; vm.requestCollageFill(EditorViewModel.CollagePick.NEW) },
                             onCollageLayout = { panel = Panel.COLLAGE_ADD },
                             onCollageAcross = if (slideCount > 1 || panelProject.value.kind == com.insula.gramtools.core.model.ProjectKind.CAROUSEL) ({
@@ -473,6 +485,9 @@ private fun ReadyContent(
                         )
                         Panel.OPACITY -> OpacityPanel(panelProject.value, ids, store)
                         Panel.ANIMATE -> AnimatePanel(panelProject.value, ids, store, vm)
+                        Panel.CLIP -> ClipPanel(panelProject.value, ids, store, vm, onReplace = {
+                            pickVideos.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly))
+                        })
                         Panel.TIMELINE -> TimelinePanel(panelProject.value, ids, store, vm)
                         Panel.ARRANGE -> ArrangePanel(vm::arrangeSelection)
                         Panel.ALIGN -> AlignPanel(ids.size, vm::alignSelection, vm::distributeSelection)
@@ -565,8 +580,15 @@ private fun ReadyContent(
                                         if (selectedHasBox) ToolSpec("shadow") { GtToggleButton(UiR.drawable.gt_shadow, "Shadow", panel == Panel.TEXT_BOX_SHADOW, onCheckedChange = toggle(Panel.TEXT_BOX_SHADOW)) } else null,
                                     )))
                                 }
+                                if (kind == SelectionKind.IMAGE && selectedIsVideo) {
+                                    add(ToolGroupSpec("clip", "Clip", listOf(
+                                        ToolSpec("clip_edit") { GtToggleButton(UiR.drawable.gt_movie, "Clip", panel == Panel.CLIP, onCheckedChange = toggle(Panel.CLIP)) },
+                                        ToolSpec("clip_split") { GtIconButton(UiR.drawable.gt_content_copy, "Split", vm::splitClip) },
+                                        ToolSpec("clip_cover") { GtIconButton(UiR.drawable.gt_bookmark_add, "Use as cover", vm::setCover) },
+                                    )))
+                                }
                                 if (kind == SelectionKind.IMAGE) {
-                                    add(ToolGroupSpec("photo", "Photo", listOf(
+                                    add(ToolGroupSpec("photo", if (selectedIsVideo) "Picture" else "Photo", listOf(
                                         ToolSpec("crop") { GtIconButton(UiR.drawable.gt_crop, "Crop", { panel = Panel.NONE; vm.beginCrop(ids.single()) }) },
                                         ToolSpec("mask") { GtToggleButton(UiR.drawable.gt_hexagon, "Mask", panel == Panel.MASK, onCheckedChange = toggle(Panel.MASK)) },
                                         ToolSpec("adjust") { GtToggleButton(UiR.drawable.gt_tune, "Adjust", panel == Panel.ADJUST, onCheckedChange = toggle(Panel.ADJUST)) },
@@ -645,7 +667,7 @@ private fun ReadyContent(
                                 }
                             }
                             // In a collage cell, moving, sizing, arranging and copying belong to the whole collage.
-                            val byId = (if (inCell) groups.filter { it.id in setOf("collage", "photo", "look", "motion") } else groups).associateBy { it.id }
+                            val byId = (if (inCell) groups.filter { it.id in setOf("collage", "photo", "look", "motion", "clip") } else groups).associateBy { it.id }
                             toolOrder.groupOrder().mapNotNull { byId[it] }.filter { it.tools.isNotEmpty() }.forEachIndexed { i, g ->
                                 if (i > 0) ToolDivider()
                                 ToolGroup(g.label) {
@@ -916,7 +938,7 @@ private fun panelsFor(kind: SelectionKind): Set<Panel> = when (kind) {
     SelectionKind.COLLAGE -> setOf(Panel.NONE, Panel.ANIMATE, Panel.TIMELINE, Panel.COLLAGE_LAYOUT, Panel.COLLAGE_SPACING, Panel.OPACITY, Panel.ARRANGE, Panel.ALIGN, Panel.FRAME, Panel.SIZE, Panel.ROTATE)
     SelectionKind.SHAPE -> setOf(Panel.NONE, Panel.ANIMATE, Panel.TIMELINE, Panel.ARROW, Panel.LOOKS, Panel.FILL, Panel.CORNER, Panel.OPACITY, Panel.ARRANGE, Panel.ALIGN, Panel.FRAME, Panel.SIZE, Panel.ROTATE, Panel.BORDER, Panel.SHADOW)
     SelectionKind.SHAPES -> setOf(Panel.NONE, Panel.ANIMATE, Panel.TIMELINE, Panel.LOOKS, Panel.FILL, Panel.CORNER, Panel.OPACITY, Panel.ARRANGE, Panel.ALIGN, Panel.BORDER, Panel.SHADOW)
-    SelectionKind.IMAGE -> setOf(Panel.NONE, Panel.ANIMATE, Panel.TIMELINE, Panel.LOOKS, Panel.COLLAGE_LAYOUT, Panel.COLLAGE_SPACING, Panel.PHOTO_BACKGROUND, Panel.MASK, Panel.FLIP, Panel.ADJUST, Panel.BLUR, Panel.BORDER, Panel.SHADOW, Panel.OPACITY, Panel.ARRANGE, Panel.ALIGN, Panel.FRAME, Panel.SIZE, Panel.ROTATE)
+    SelectionKind.IMAGE -> setOf(Panel.NONE, Panel.ANIMATE, Panel.TIMELINE, Panel.CLIP, Panel.LOOKS, Panel.COLLAGE_LAYOUT, Panel.COLLAGE_SPACING, Panel.PHOTO_BACKGROUND, Panel.MASK, Panel.FLIP, Panel.ADJUST, Panel.BLUR, Panel.BORDER, Panel.SHADOW, Panel.OPACITY, Panel.ARRANGE, Panel.ALIGN, Panel.FRAME, Panel.SIZE, Panel.ROTATE)
     SelectionKind.TEXT -> setOf(
         Panel.NONE, Panel.ANIMATE, Panel.TIMELINE, Panel.TEXT_FONT, Panel.TEXT_FORMAT, Panel.TEXT_MARKER, Panel.TEXT_STYLES, Panel.TEXT_SIZE, Panel.TEXT_COLOR, Panel.TEXT_ALIGN, Panel.TEXT_SPACING, Panel.TEXT_OUTLINE,
         Panel.TEXT_SHADOW, Panel.TEXT_BACKGROUND, Panel.TEXT_BOX_BORDER, Panel.TEXT_BOX_SHADOW, Panel.TEXT_CURVE,
@@ -979,7 +1001,7 @@ private val RulerSize = 20.dp
 private const val MAX_PICK = 20
 
 private enum class Panel {
-    NONE, ANIMATE, TIMELINE, ARROW, LOOKS, COLLAGE_ADD, COLLAGE_LAYOUT, COLLAGE_SPACING, SIZE, ROTATE, PHOTO_BACKGROUND, ADD, BACKGROUND, GUIDES, FILL, CORNER, OPACITY, ARRANGE, ALIGN, FRAME, MASK, FLIP, ADJUST, BLUR, BORDER, SHADOW,
+    NONE, ANIMATE, TIMELINE, CLIP, ARROW, LOOKS, COLLAGE_ADD, COLLAGE_LAYOUT, COLLAGE_SPACING, SIZE, ROTATE, PHOTO_BACKGROUND, ADD, BACKGROUND, GUIDES, FILL, CORNER, OPACITY, ARRANGE, ALIGN, FRAME, MASK, FLIP, ADJUST, BLUR, BORDER, SHADOW,
     TEXT_BOX_BORDER, TEXT_BOX_SHADOW, TEXT_FONT, TEXT_FORMAT, TEXT_MARKER, TEXT_STYLES, TEXT_SIZE, TEXT_COLOR, TEXT_ALIGN, TEXT_SPACING, TEXT_OUTLINE, TEXT_SHADOW, TEXT_BACKGROUND, TEXT_CURVE,
 }
 
@@ -1259,8 +1281,9 @@ private fun EditorCanvas(
     onObjectMenu: (Offset) -> Unit,
     modifier: Modifier,
 ) {
-    val renderer = remember(vm) { DocumentRenderer().apply { images = vm.images; fonts = vm.typefaces } }
+    val renderer = remember(vm) { DocumentRenderer().apply { images = vm.images; fonts = vm.typefaces; videos = vm.clipFrames } }
     val imagesVersion = vm.images.version.collectAsStateWithLifecycle()
+    val clipVersion = vm.clipFrames.version.collectAsStateWithLifecycle()
     // Bumped (from a background thread) whenever a blur or shadow finishes computing.
     val effectsVersion = remember { mutableIntStateOf(0) }
     DisposableEffect(renderer) {
@@ -1346,7 +1369,7 @@ private fun EditorCanvas(
             val gesture = interactingState.value
             val viewGesture = viewGestureState.value
             // Reading these redraws when a photo finishes decoding or an effect is ready.
-            if (imagesVersion.value < 0 || effectsVersion.intValue < 0) return@Canvas
+            if (imagesVersion.value < 0 || clipVersion.value < 0 || effectsVersion.intValue < 0) return@Canvas
             // Panning/zooming: the snapshot below is shown instead (never during an object drag).
             if (gesture && viewGesture != 0 && snapshot.active) return@Canvas
             if (project.layers.isEmpty() && project.background == LayerSplit.Clear) return@Canvas
@@ -1383,7 +1406,7 @@ private fun EditorCanvas(
                 snapshot.reset()
                 return@Canvas
             }
-            if (imagesVersion.value < 0 || effectsVersion.intValue < 0) return@Canvas
+            if (imagesVersion.value < 0 || clipVersion.value < 0 || effectsVersion.intValue < 0) return@Canvas
             snapshot.draw(this, projectState.value, v, renderer, viewGesture)
         }
         DesignLayer(belowState, cached = true)

@@ -44,7 +44,7 @@ object Thumbnails {
         val behind = minOf(project.slides.size - 1, 2) // pages behind the cover
         if (behind == 0) {
             canvas.scale(scale, scale)
-            renderer.render(canvas, project, first, timeMs = 0, quality = RenderQuality.PREVIEW, pixelScale = scale)
+            renderer.render(canvas, project, first, timeMs = project.coverMs, quality = RenderQuality.PREVIEW, pixelScale = scale)
             return bitmap
         }
         val page = coverRect(w, h, project.slides.size)
@@ -67,7 +67,7 @@ object Thumbnails {
             clip.addRoundRect(0f, 0f, pw, ph, radius, radius, android.graphics.Path.Direction.CW)
             canvas.clipPath(clip)
             canvas.scale(scale * k, scale * k)
-            renderer.render(canvas, project, project.slideRect(i), timeMs = 0, quality = RenderQuality.PREVIEW, pixelScale = scale * k)
+            renderer.render(canvas, project, project.slideRect(i), timeMs = project.coverMs, quality = RenderQuality.PREVIEW, pixelScale = scale * k)
             canvas.restoreToCount(count)
         }
         return bitmap

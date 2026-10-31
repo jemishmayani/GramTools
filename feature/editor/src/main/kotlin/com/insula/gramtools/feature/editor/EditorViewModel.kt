@@ -68,6 +68,29 @@ class EditorViewModel(
     /** Decoded photos for the canvas; survives rotation with the ViewModel. */
     val images = com.insula.gramtools.core.render.AsyncImageCache(storage.assetsDir(projectId), viewModelScope)
 
+    /** Video frames for the canvas: exact frames while editing, the players' frames while playing. */
+    val clipFrames = com.insula.gramtools.core.media.ClipFrames(storage.assetsDir(projectId), viewModelScope)
+
+    /** Plays clips and music in step with the playhead; made when the editor screen first shows. */
+    private var media: com.insula.gramtools.core.media.MediaPlayback? = null
+
+    fun attachMedia(context: android.content.Context) {
+        if (media == null) media = com.insula.gramtools.core.media.MediaPlayback(context.applicationContext, storage.assetsDir(projectId))
+    }
+
+    /** Starts clips and music with playback (frames come from their players), or pauses them. */
+    private fun syncMedia(playing: Boolean) {
+        val m = media ?: return
+        val p = store?.project?.value ?: return
+        if (playing) {
+            clipFrames.playback = m.frames
+            m.sync(p, _playhead.value, true)
+        } else {
+            m.pause()
+            clipFrames.playback = null
+        }
+    }
+
     init {
         viewModelScope.launch { open() }
     }
@@ -386,7 +409,7 @@ class EditorViewModel(
                     val info = templates.save(project, name, category, storage.assetsDir(projectId), System.currentTimeMillis())
                     val thumb = Thumbnails.render(
                         project,
-                        renderer = com.insula.gramtools.core.render.DocumentRenderer().apply { fonts = typefaces },
+                        renderer = com.insula.gramtools.core.render.DocumentRenderer().apply { fonts = typefaces; videos = com.insula.gramtools.core.media.SyncClipFrames(storage.assetsDir(projectId)) },
                         images = SyncImageSource(storage.assetsDir(projectId)),
                     )
                     Thumbnails.write(thumb, templates.thumbnailFile(info.id))
@@ -659,6 +682,74 @@ class EditorViewModel(
     }
 
     /**
+     * Copies picked video clips into the project and adds each as a video layer covering the slide
+     * in view, or fills the selected photo or video spot with the first. Clips over 1 GB, or that
+     * can't be played, are skipped with a notice.
+     */
+    fun importVideos(uris: List<android.net.Uri>, resolver: android.content.ContentResolver) {
+        val st = store ?: return
+        if (uris.isEmpty()) return
+        viewModelScope.launch {
+            val dir = storage.assetsDir(projectId)
+            var tooBig = 0
+            val assets = withContext(Dispatchers.IO) {
+                uris.mapNotNull { uri ->
+                    runCatching {
+                        val ext = android.webkit.MimeTypeMap.getSingleton().getExtensionFromMimeType(resolver.getType(uri)) ?: "mp4"
+                        val file = resolver.openInputStream(uri)?.use { com.insula.gramtools.core.storage.AssetStore.importMedia(it, dir, ext) }
+                            ?: return@runCatching null
+                        val info = com.insula.gramtools.core.media.ClipProbe.probe(file)?.takeIf { it.hasVideo } ?: return@runCatching null
+                        val sha = file.nameWithoutExtension
+                        com.insula.gramtools.core.model.Asset(
+                            id = sha, type = com.insula.gramtools.core.model.AssetType.VIDEO, fileName = file.name, sha256 = sha,
+                            width = info.width, height = info.height, durationMs = info.durationMs, hasAudio = info.hasAudio,
+                        )
+                    }.onFailure { if (it is com.insula.gramtools.core.storage.TooLargeException) tooBig++ }.getOrNull()
+                }
+            }
+            val failed = uris.size - assets.size
+            if (failed > 0) _notice.value = when {
+                tooBig > 0 -> "Clips over 1 GB can't be added (phone storage)"
+                failed == 1 -> "1 video couldn't be added"
+                else -> "$failed videos couldn't be added"
+            }
+            if (assets.isEmpty()) return@launch
+            val p = st.project.value
+            val spot = selected().singleOrNull()?.let { p.findNode(it) as? com.insula.gramtools.core.model.ImageNode }
+                ?.takeIf { it.placeholder || it.isVideo }
+            if (spot != null) {
+                st.dispatch("Add video", com.insula.gramtools.core.editing.VideoEdits.fill(spot.id, assets.first()))
+                return@launch
+            }
+            val area = p.slideRect(currentSlide().coerceIn(0, p.slides.lastIndex))
+            val ids = assets.map { com.insula.gramtools.core.model.newId() }
+            st.dispatch(if (assets.size == 1) "Add video" else "Add videos", com.insula.gramtools.core.editing.Command { q ->
+                assets.zip(ids).fold(q) { acc, (a, id) -> com.insula.gramtools.core.editing.VideoEdits.add(a, area, id).apply(acc) }
+            })
+            st.setSelection(setOf(ids.last()))
+        }
+    }
+
+    /** Cuts the selected video layer at the playhead into two. */
+    fun splitClip() {
+        val st = store ?: return
+        val id = selected().singleOrNull() ?: return
+        val newId = com.insula.gramtools.core.model.newId()
+        val before = st.project.value
+        st.dispatch("Split clip", com.insula.gramtools.core.editing.VideoEdits.split(id, _playhead.value, newId))
+        if (st.project.value === before) _notice.value = "Move the playhead inside the clip (not on a looping clip) to split it"
+        else st.setSelection(setOf(newId))
+    }
+
+    /** Uses the moment at the playhead as the design's cover. */
+    fun setCover() {
+        val st = store ?: return
+        val t = _playhead.value
+        st.dispatch("Cover", com.insula.gramtools.core.editing.Command { p -> if (p.coverMs == t) p else p.copy(coverMs = t) })
+        _notice.value = "Cover set to %.1f s".format(t / 1000f)
+    }
+
+    /**
      * Copies picked photos into the project and adds them as image layers in the visible area.
      * Unsupported or unreadable files are skipped with a notice.
      */
@@ -752,6 +843,8 @@ class EditorViewModel(
 
     override fun onCleared() {
         stopViewAnimation()
+        media?.release()
+        clipFrames.release()
         val saver = autosaver ?: return
         val closing = store
         appScope.launch {
@@ -842,6 +935,7 @@ class EditorViewModel(
         if (_playhead.value >= designLength()) setPlayhead(0L)
         _moment.value = true
         _playing.value = true
+        syncMedia(true)
     }
 
     /** Where a short preview (one layer's motion) stops; null = loop the whole design. */
@@ -855,10 +949,12 @@ class EditorViewModel(
         stopAt = toMs.coerceIn(_playhead.value, len)
         _moment.value = true
         _playing.value = true
+        syncMedia(true)
     }
 
     fun pause() {
         _playing.value = false
+        syncMedia(false)
     }
 
     fun togglePlay() = if (_playing.value) pause() else play()
@@ -873,9 +969,11 @@ class EditorViewModel(
             _playing.value = false
             _moment.value = false
             setPlayhead(0L)
+            syncMedia(false)
             return
         }
         setPlayhead((_playhead.value + ms) % (len + 1))
+        syncMedia(true)
     }
 
     fun seek(ms: Long) {
@@ -1156,7 +1254,7 @@ class EditorViewModel(
     private val _slideThumbs = MutableStateFlow<List<android.graphics.Bitmap?>>(emptyList())
     val slideThumbs: StateFlow<List<android.graphics.Bitmap?>> = _slideThumbs.asStateFlow()
     private val stripImages by lazy { SyncImageSource(storage.assetsDir(projectId)) }
-    private val stripRenderer by lazy { com.insula.gramtools.core.render.DocumentRenderer().apply { fonts = typefaces; images = stripImages } }
+    private val stripRenderer by lazy { com.insula.gramtools.core.render.DocumentRenderer().apply { fonts = typefaces; images = stripImages; videos = com.insula.gramtools.core.media.SyncClipFrames(storage.assetsDir(projectId)) } }
     /** What each drawn thumbnail showed (slide and the layers over it), so unchanged slides aren't redrawn. */
     private var stripKeys: List<Any?> = emptyList()
 
@@ -1299,7 +1397,7 @@ class EditorViewModel(
 
     private fun saveWithThumbnail(project: Project) {
         val saved = storage.save(project)
-        runCatching { Thumbnails.write(Thumbnails.render(saved, renderer = com.insula.gramtools.core.render.DocumentRenderer().apply { fonts = typefaces }, images = SyncImageSource(storage.assetsDir(saved.id))), storage.thumbnailFile(saved.id)) }
+        runCatching { Thumbnails.write(Thumbnails.render(saved, renderer = com.insula.gramtools.core.render.DocumentRenderer().apply { fonts = typefaces; videos = com.insula.gramtools.core.media.SyncClipFrames(storage.assetsDir(projectId)) }, images = SyncImageSource(storage.assetsDir(saved.id))), storage.thumbnailFile(saved.id)) }
     }
 
     private companion object {

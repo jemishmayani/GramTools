@@ -14,6 +14,7 @@ object ToolCatalog {
             Tool("replace", "Replace"), Tool("crop", "Crop"), Tool("flip", "Flip"), Tool("mask", "Mask"),
             Tool("adjust", "Adjust"), Tool("blur", "Blur"),
         )),
+        Group("clip", "Clip", listOf(Tool("clip_edit", "Clip"), Tool("clip_split", "Split"), Tool("clip_cover", "Use as cover"))),
         Group("collage", "Collage", listOf(
             Tool("collage_layout", "Layout"), Tool("collage_shuffle", "Shuffle"), Tool("collage_fill", "Add photos"), Tool("collage_spacing", "Style"),
             Tool("collage_arrange", "Best fit"),
