@@ -98,6 +98,8 @@ fun HomeScreen(
     val snackbar = remember { androidx.compose.material3.SnackbarHostState() }
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     fun tell(message: String) { scope.launch { snackbar.showSnackbar(message) } }
+    // Back while picking posts to join stops picking instead of leaving the app.
+    androidx.activity.compose.BackHandler(enabled = joining != null) { joining = null }
 
     LifecycleResumeEffect(Unit) {
         vm.refresh()

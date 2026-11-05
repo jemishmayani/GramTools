@@ -366,18 +366,25 @@ private fun ReadyContent(
                 title = title,
                 onBack = onBack,
                 actions = {
-                    // These act on the whole design: finish typing or cropping first, so their edits stay separate steps.
-                    if (templates != null) GtIconButton(UiR.drawable.gt_bookmark_add, "Save as template", { vm.endModes(); savingTemplate = true })
-                    if (kit != null) GtIconButton(UiR.drawable.gt_palette, "Apply brand", { vm.endModes(); confirmBrand = true })
                     // Swipe preview: saved first, so it shows the latest edits.
                     // Play the design's animation on the canvas (any touch stops it).
                     if (animated) GtIconButton(if (playing) UiR.drawable.gt_pause else UiR.drawable.gt_play_arrow, if (playing) "Pause" else "Play", vm::togglePlay)
                     if (animated) GtToggleButton(UiR.drawable.gt_timeline, "Timeline", panel == Panel.TIMELINE, onCheckedChange = { on -> panel = if (on) Panel.TIMELINE else Panel.NONE })
                     if (onPreview != null && (slideCount > 1 || animated)) GtIconButton(UiR.drawable.gt_visibility, "Preview", { vm.pause(); vm.endModes(); vm.flushThen(onPreview) })
-                    GtIconButton(UiR.drawable.gt_aspect_ratio, "Resize", { vm.pause(); vm.endModes(); vm.prepareResize(); resizing = true })
                     GtIconButton(UiR.drawable.gt_layers, "Layers", { vm.endModes(); showLayers = true })
                     GtIconButton(UiR.drawable.gt_undo, "Undo", vm::undo, enabled = canUndo || cropTarget != null)
                     GtIconButton(UiR.drawable.gt_redo, "Redo", vm::redo, enabled = canRedo)
+                    // Whole-design actions, in a menu so the bar fits narrow phones. They finish typing or
+                    // cropping first, so their edits stay separate steps.
+                    Box {
+                        var more by remember { mutableStateOf(false) }
+                        GtIconButton(UiR.drawable.gt_more_vert, "More", { more = true })
+                        androidx.compose.material3.DropdownMenu(expanded = more, onDismissRequest = { more = false }) {
+                            DesignMenuItem("Resize", UiR.drawable.gt_aspect_ratio) { more = false; vm.pause(); vm.endModes(); vm.prepareResize(); resizing = true }
+                            if (templates != null) DesignMenuItem("Save as template", UiR.drawable.gt_bookmark_add) { more = false; vm.endModes(); savingTemplate = true }
+                            if (kit != null) DesignMenuItem("Apply brand", UiR.drawable.gt_palette) { more = false; vm.endModes(); confirmBrand = true }
+                        }
+                    }
                 },
             )
         },
@@ -1244,6 +1251,15 @@ private fun RepeatIconButton(icon: Int, label: String, action: () -> Unit) {
     androidx.compose.material3.FilledTonalIconButton(onClick = { current() }, interactionSource = source, modifier = Modifier.size(44.dp)) {
         Icon(painterResource(icon), contentDescription = label)
     }
+}
+
+@Composable
+private fun DesignMenuItem(text: String, icon: Int, onClick: () -> Unit) {
+    androidx.compose.material3.DropdownMenuItem(
+        text = { Text(text) },
+        leadingIcon = { Icon(painterResource(icon), contentDescription = null) },
+        onClick = onClick,
+    )
 }
 
 @Composable

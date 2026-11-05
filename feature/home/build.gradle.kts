@@ -21,6 +21,7 @@ dependencies {
     implementation(project(":core:storage"))
     implementation(project(":core:render"))
     implementation(project(":core:editing"))
+    implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.lifecycle.runtime.compose)
     implementation(libs.androidx.lifecycle.viewmodel.compose)
     implementation(libs.kotlinx.coroutines.core)

@@ -47,6 +47,11 @@ private val Edges = listOf(PinEdge.START, PinEdge.CENTER, PinEdge.END)
 @Composable
 fun PinPanel(project: Project, ids: List<String>, store: EditorStore) = PanelSurface {
     val node = ids.firstNotNullOfOrNull { project.findNode(it) } ?: return@PanelSurface
+    if (ids.none { id -> project.layers.any { it.id == id } }) {
+        // Inside a group, a layer moves with its group: the group's pin is what counts.
+        Text("This is inside a group, which moves as one when resized. Select the group to pin it.", style = MaterialTheme.typography.bodyMedium)
+        return@PanelSurface
+    }
     val pin = node.pin
     fun set(next: Pin?) = store.dispatch("Pin", PinEdits.set(ids, next))
     Text(

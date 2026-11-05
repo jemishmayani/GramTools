@@ -34,7 +34,9 @@ object Waveforms {
                 val info = MediaCodec.BufferInfo()
                 var inputDone = false
                 var outputDone = false
-                while (!outputDone) {
+                // Some decoders never mark the end: stop once nothing has come out for a while.
+                var idle = 0
+                while (!outputDone && idle < MAX_IDLE) {
                     if (!inputDone) {
                         val i = codec.dequeueInputBuffer(TIMEOUT_US)
                         if (i >= 0) {
@@ -50,7 +52,9 @@ object Waveforms {
                         }
                     }
                     val o = codec.dequeueOutputBuffer(info, TIMEOUT_US)
+                    if (o < 0 && inputDone) idle++
                     if (o >= 0) {
+                        idle = 0
                         if (info.size > 0) {
                             val out = codec.getOutputBuffer(o)!!.order(ByteOrder.nativeOrder())
                             out.position(info.offset)
@@ -83,4 +87,6 @@ object Waveforms {
     }.getOrNull()
 
     private const val TIMEOUT_US = 10_000L
+    /** Tries with no output after the input ran out (about 3 s) before giving up waiting for the end. */
+    private const val MAX_IDLE = 300
 }

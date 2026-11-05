@@ -65,6 +65,8 @@ class ClipFrames(private val assetsDir: File, private val scope: CoroutineScope)
     private val wanted = ConcurrentHashMap<String, Want>()
     private val nearest = ConcurrentHashMap<String, Bitmap>()
     private val busy = AtomicBoolean(false)
+    /** Files that couldn't be opened: not tried again on every frame. */
+    private val unreadable = ConcurrentHashMap.newKeySet<String>()
     private val _version = MutableStateFlow(0)
     val version: StateFlow<Int> = _version.asStateFlow()
 
@@ -76,6 +78,7 @@ class ClipFrames(private val assetsDir: File, private val scope: CoroutineScope)
         val side = frameSide(minWidth, minHeight)
         val key = "${asset.fileName}@${sourceMs / STEP_MS}@$side"
         cache.get(key)?.let { nearest[asset.fileName] = it; return it }
+        if (asset.fileName in unreadable) return nearest[asset.fileName]
         wanted[asset.fileName] = Want(asset, (sourceMs / STEP_MS) * STEP_MS, side, key)
         pump()
         return nearest[asset.fileName]
@@ -90,10 +93,14 @@ class ClipFrames(private val assetsDir: File, private val scope: CoroutineScope)
                     wanted.remove(entry.key, entry.value)
                     val w = entry.value
                     if (cache.get(w.key) != null) continue
-                    val bmp = runCatching {
-                        readers.getOrPut(w.asset.fileName) { MediaMetadataRetriever().apply { setDataSource(File(assetsDir, w.asset.fileName).path) } }
-                            .frameAt(w.asset, w.ms, w.side)
-                    }.getOrNull() ?: continue
+                    val reader = readers[w.asset.fileName] ?: runCatching {
+                        MediaMetadataRetriever().apply { setDataSource(File(assetsDir, w.asset.fileName).path) }
+                    }.getOrNull()?.also { readers[w.asset.fileName] = it }
+                    if (reader == null) {
+                        unreadable += w.asset.fileName
+                        continue
+                    }
+                    val bmp = runCatching { reader.frameAt(w.asset, w.ms, w.side) }.getOrNull() ?: continue
                     cache.put(w.key, bmp)
                     nearest[w.asset.fileName] = bmp
                     _version.value++

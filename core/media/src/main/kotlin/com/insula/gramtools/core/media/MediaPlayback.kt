@@ -235,18 +235,30 @@ class MediaPlayback(private val context: Context, private val assetsDir: File) {
                     image.close()
                     return@setOnImageAvailableListener
                 }
-                latest = bmp
-                held.addLast(image)
-                // Keep the newest two open (one may still be drawn); give older ones back to the queue.
-                while (held.size > 2) held.removeFirst().close()
+                synchronized(held) {
+                    if (released) {
+                        image.close()
+                        return@setOnImageAvailableListener
+                    }
+                    latest = bmp
+                    held.addLast(image)
+                    // Keep the newest two open (one may still be drawn); give older ones back to the queue.
+                    while (held.size > 2) held.removeFirst().close()
+                }
             }, Handler(thread.looper))
         }
 
+        /** Set once released, so a frame arriving at that moment is given straight back. */
+        private var released = false
+
         override fun release() {
             reader.setOnImageAvailableListener(null, null)
-            latest = null
-            held.forEach { runCatching { it.close() } }
-            held.clear()
+            synchronized(held) {
+                released = true
+                latest = null
+                held.forEach { runCatching { it.close() } }
+                held.clear()
+            }
             reader.close()
             thread.quitSafely()
         }
@@ -269,7 +281,8 @@ class MediaPlayback(private val context: Context, private val assetsDir: File) {
      * loading after a seek isn't sought again, or it would never start.)
      */
     private fun ExoPlayer.keepUp(positionMs: Long, drift: Float = DRIFT_MS.toFloat()) {
-        if (!playWhenReady) {
+        // Not started yet, or it ran to its end (a song or clip that finished just before the design looped).
+        if (!playWhenReady || playbackState == Player.STATE_ENDED) {
             seekTo(positionMs)
             play()
             return
