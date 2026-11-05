@@ -23,7 +23,7 @@ fun fullFixtureProject(): Project {
                 transform = Transform(position = Animatable(Vec2(1080f, 675f))),
                 fill = Fill.Solid(Color.fromHex("#80FFFFFF")),
                 cornerRadius = 24f,
-                constraints = Constraints(Constraint.START, Constraint.END),
+                pin = Pin(PinEdge.START, PinEdge.END),
                 border = Border(2f, Color.Black),
                 animation = LayerAnimation(
                     enter = Motion("rise", durationMs = 700, delayMs = 100, easing = Easing.BACK_OUT, direction = MotionDirection.UP, strength = 1.5f),
@@ -129,6 +129,7 @@ fun fullFixtureProject(): Project {
         ),
         audio = listOf(AudioTrack("track-1", "m1", startMs = 0, trimStartMs = 30_000, trimEndMs = 60_000, volume = 0.8f, fadeInMs = 500, fadeOutMs = 1500)),
         coverMs = 400,
+        resizedFrom = "project-0",
         timeline = Timeline(durationMs = 1000, fps = 30),
     )
 }

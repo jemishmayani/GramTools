@@ -17,7 +17,8 @@ sealed interface Node {
     val size: Size
     val transform: Transform
     val opacity: Animatable<Float>
-    val constraints: Constraints
+    /** v21: how the layer keeps its place when the design is resized; null = placed automatically. */
+    val pin: Pin?
     /** How this layer mixes with what's beneath it (v6). */
     val blend: BlendMode
     /** v19: entrance, exit and loop animation, and when the layer is on screen. */
@@ -43,15 +44,21 @@ data class Transform(
     val pivot: Vec2 = Vec2.Center,
 )
 
-/** Layout intent used by format adaptation (Phase 8). */
+/**
+ * v21: where a layer holds on when its design is resized to another format. Layers without one
+ * are placed automatically (by the side they're nearest, as a designer would).
+ */
 @Serializable
-data class Constraints(
-    val horizontal: Constraint = Constraint.CENTER,
-    val vertical: Constraint = Constraint.CENTER,
+data class Pin(
+    val horizontal: PinEdge = PinEdge.AUTO,
+    val vertical: PinEdge = PinEdge.AUTO,
+    /** Grows and shrinks with the slide; off keeps its size. */
+    val scale: Boolean = true,
 )
 
+/** Where a layer holds on along one direction: START is the left or top, END the right or bottom. */
 @Serializable
-enum class Constraint { START, CENTER, END, STRETCH, SCALE }
+enum class PinEdge { AUTO, START, CENTER, END, STRETCH }
 
 @Serializable
 @SerialName("group")
@@ -63,7 +70,7 @@ data class GroupNode(
     override val size: Size,
     override val transform: Transform,
     override val opacity: Animatable<Float> = Animatable(1f),
-    override val constraints: Constraints = Constraints(),
+    override val pin: Pin? = null,
     override val blend: BlendMode = BlendMode.NORMAL,
     /** Bottom to top. */
     val children: List<Node> = emptyList(),
@@ -81,7 +88,7 @@ data class ShapeNode(
     override val size: Size,
     override val transform: Transform,
     override val opacity: Animatable<Float> = Animatable(1f),
-    override val constraints: Constraints = Constraints(),
+    override val pin: Pin? = null,
     override val blend: BlendMode = BlendMode.NORMAL,
     val shape: ShapeType = ShapeType.RECT,
     val fill: Fill,
@@ -158,7 +165,7 @@ data class ImageNode(
     override val size: Size,
     override val transform: Transform,
     override val opacity: Animatable<Float> = Animatable(1f),
-    override val constraints: Constraints = Constraints(),
+    override val pin: Pin? = null,
     override val blend: BlendMode = BlendMode.NORMAL,
     val assetId: String,
     val crop: ImageCrop = ImageCrop.Full,

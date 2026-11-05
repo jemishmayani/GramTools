@@ -55,7 +55,7 @@ data class CollageNode(
     override val size: Size,
     override val transform: Transform,
     override val opacity: Animatable<Float> = Animatable(1f),
-    override val constraints: Constraints = Constraints(),
+    override val pin: Pin? = null,
     override val blend: BlendMode = BlendMode.NORMAL,
     val layout: CollageLayout,
     val gap: Float = 12f,

@@ -285,7 +285,7 @@ object TextEdits {
             size = Size(textW, size * 1.2f),
             transform = shape.transform.copy(scale = Animatable(Vec2.One)),
             opacity = shape.opacity,
-            constraints = shape.constraints,
+            pin = shape.pin,
             blend = shape.blend,
             locked = shape.locked,
             hidden = shape.hidden,

@@ -29,6 +29,8 @@ data class Project(
     val audio: List<AudioTrack> = emptyList(),
     /** v20: the moment used for the design's thumbnail and its Reel cover. */
     val coverMs: Long = 0,
+    /** v21: the design this one was resized from, when it was. */
+    val resizedFrom: String? = null,
 ) {
     init {
         require(slides.isNotEmpty()) { "A project needs at least one slide" }

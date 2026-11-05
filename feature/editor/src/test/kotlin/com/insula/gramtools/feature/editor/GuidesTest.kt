@@ -1,5 +1,6 @@
 package com.insula.gramtools.feature.editor
 
+import com.insula.gramtools.core.editing.SafeZones
 import com.insula.gramtools.core.editing.SnapKind
 import com.insula.gramtools.core.model.CanvasFormat
 import com.insula.gramtools.core.model.CarouselAspect

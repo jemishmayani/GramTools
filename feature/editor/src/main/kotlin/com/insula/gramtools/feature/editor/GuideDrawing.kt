@@ -13,6 +13,7 @@ import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.unit.dp
+import com.insula.gramtools.core.editing.SafeZones
 import com.insula.gramtools.core.model.Project
 import com.insula.gramtools.core.model.Vec2
 import kotlin.math.ceil

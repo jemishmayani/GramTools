@@ -204,8 +204,12 @@ private enum class Grip { START, END, MOVE }
 private fun LayerBar(project: Project, n: Node, selected: Boolean, store: EditorStore, vm: EditorViewModel, playhead: State<Long>, mediaVersion: Int, view: State<TimelineWindow>) {
     // A video layer shows a strip of its frames inside its bar.
     val clipNode = (n as? ImageNode)?.takeIf { it.isVideo }
-    val clipAsset = clipNode?.let { project.assets[it.assetId] }
-    val strip = clipAsset?.let { if (mediaVersion >= 0) vm.clipFrames.strip(it, STRIP_FRAMES) else null }
+    val strip = clipNode?.let { node ->
+        val asset = project.assets[node.assetId] ?: return@let null
+        val clip = node.video ?: return@let null
+        val frames = (if (mediaVersion >= 0) vm.clipFrames.strip(asset, STRIP_FRAMES) else null) ?: return@let null
+        ClipStrip(frames, clip, asset.durationMs.coerceAtLeast(1L))
+    }
     val len = project.timeline.durationMs
     val a = n.animation
     val start = a?.startMs ?: 0L
@@ -290,9 +294,7 @@ private fun LayerBar(project: Project, n: Node, selected: Boolean, store: Editor
             val x1 = v.x(end, w)
             val barColor = if (selected) colors.primary else colors.secondary
             drawRoundRect(barColor.copy(alpha = 0.28f), Offset(x0, 3.dp.toPx()), Size((x1 - x0).coerceAtLeast(2f), size.height - 6.dp.toPx()), CornerRadius(4.dp.toPx()))
-            if (strip != null && clipNode != null && clipAsset != null) {
-                drawClipStrip(strip, clipNode.video!!, clipAsset.durationMs.coerceAtLeast(1L), start, end, v)
-            }
+            strip?.let { drawClipStrip(it, start, end, v) }
             // In and Out: the stronger parts at the ends.
             a?.enter?.let { m ->
                 val ix0 = v.x(start + m.delayMs, w)
@@ -319,11 +321,15 @@ private fun LayerBar(project: Project, n: Node, selected: Boolean, store: Editor
 
 private const val STRIP_FRAMES = 16
 
+/** A video layer's picture strip: [frames] spread evenly over its [clipMs]-long file, and its [clip] settings. */
+private data class ClipStrip(val frames: List<Bitmap>, val clip: VideoClip, val clipMs: Long)
+
 /**
  * The clip's pictures across the part of its bar where it plays (all of it when looping): each
  * tile shows the clip moment at that design moment, so a trimmed clip shows only what's left.
  */
-private fun DrawScope.drawClipStrip(frames: List<Bitmap>, clip: VideoClip, clipMs: Long, start: Long, end: Long, v: TimelineWindow) {
+private fun DrawScope.drawClipStrip(strip: ClipStrip, start: Long, end: Long, v: TimelineWindow) {
+    val (frames, clip, clipMs) = strip
     val first = frames.first()
     val top = 3.dp.toPx()
     val fh = size.height - 2 * top

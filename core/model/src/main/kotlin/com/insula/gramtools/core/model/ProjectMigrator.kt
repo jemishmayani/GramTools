@@ -86,9 +86,34 @@ class ProjectMigrator(
                 18 to Migration { it },
                 // v20: photo layers can be video clips; designs can have music and a cover moment; assets know their length. Existing designs have none.
                 19 to Migration { it },
+                // v21: the unused Phase 0 constraints become an optional pin (non-default ones are kept as one); designs can say what they were resized from.
+                20 to Migration { pinsFromConstraints(it) as JsonObject },
             ),
         )
     }
+}
+
+/**
+ * v20 → v21 for every layer: `constraints` is removed. Ones left at the default (centered, which
+ * no tool ever changed) become no pin; any others become the matching pin, so nothing is lost.
+ */
+internal fun pinsFromConstraints(e: JsonElement): JsonElement = when (e) {
+    is JsonArray -> JsonArray(e.map(::pinsFromConstraints))
+    is JsonObject -> {
+        val walked = JsonObject(e.mapValues { (_, v) -> pinsFromConstraints(v) })
+        val c = walked["constraints"] as? JsonObject
+        if (c == null) walked else {
+            val h = (c["horizontal"] as? JsonPrimitive)?.content ?: "CENTER"
+            val v = (c["vertical"] as? JsonPrimitive)?.content ?: "CENTER"
+            // SCALE meant "grow with the slide": a centered pin that scales.
+            fun edge(s: String) = JsonPrimitive(if (s in setOf("START", "END", "STRETCH")) s else "CENTER")
+            val pin = if (h == "CENTER" && v == "CENTER") JsonNull else JsonObject(
+                mapOf("horizontal" to edge(h), "vertical" to edge(v), "scale" to JsonPrimitive(true)),
+            )
+            JsonObject(walked - "constraints" + ("pin" to pin))
+        }
+    }
+    else -> e
 }
 
 /**
