@@ -45,6 +45,7 @@ import com.insula.gramtools.core.editing.EditorStore
 import com.insula.gramtools.core.editing.TextEdits
 import com.insula.gramtools.core.editing.TextHeight
 import com.insula.gramtools.core.editing.geometry.findNode
+import com.insula.gramtools.core.editing.scaled
 import com.insula.gramtools.core.fonts.FontLibrary
 import com.insula.gramtools.core.model.Border
 import com.insula.gramtools.core.model.BorderPosition
@@ -133,23 +134,8 @@ val AnimatedTextPresets: List<Triple<String, TypeStyle, com.insula.gramtools.cor
 )
 
 /** A style made on a [fromWidth]-px slide, resized for a [toWidth]-px slide (text, padding, outline, shadow). */
-fun TypeStyle.scaledFor(fromWidth: Int, toWidth: Int): TypeStyle {
-    val k = toWidth.toFloat() / fromWidth.coerceAtLeast(1)
-    if (kotlin.math.abs(k - 1f) < 0.001f) return this
-    return copy(
-        size = size * k,
-        stroke = stroke?.let { it.copy(width = it.width * k) },
-        shadow = shadow?.let { it.copy(blur = it.blur * k, offset = com.insula.gramtools.core.model.Vec2(it.offset.x * k, it.offset.y * k)) },
-        background = background?.let { b ->
-            b.copy(
-                padding = b.padding * k, cornerRadius = b.cornerRadius * k,
-                paddingLeft = b.paddingLeft?.times(k), paddingTop = b.paddingTop?.times(k),
-                paddingRight = b.paddingRight?.times(k), paddingBottom = b.paddingBottom?.times(k),
-            )
-        },
-        highlight = highlight?.let { it.copy(padding = it.padding * k) },
-    )
-}
+fun TypeStyle.scaledFor(fromWidth: Int, toWidth: Int): TypeStyle =
+    scaled(toWidth.toFloat() / fromWidth.coerceAtLeast(1))
 
 /**
  * Text styles: built-in presets and the user's saved styles, shown in their own fonts.

@@ -44,6 +44,16 @@ object SafeZones {
         return SafeZoneLayout(covered, gridCrop(slide))
     }
 
+    /**
+     * The part of a [kind] slide [w] × [h] that Instagram's buttons and captions leave clear: the
+     * same zones as [forProject], the whole slide for posts.
+     */
+    fun clearArea(kind: ProjectKind, w: Float, h: Float): Rect = when (kind) {
+        ProjectKind.STORY -> Rect(0f, h * STORY_TOP / REF_H, w, h - h * STORY_BOTTOM / REF_H)
+        ProjectKind.REEL -> Rect(w * REEL_LEFT / REF_W, h * REEL_TOP / REF_H, w - w * REEL_RIGHT / REF_W, h - h * REEL_BOTTOM / REF_H)
+        ProjectKind.POST, ProjectKind.CAROUSEL -> Rect(0f, 0f, w, h)
+    }
+
     /** Centered 3:4 crop of the first slide; null when the slide already is 3:4. */
     fun gridCrop(slide: Rect): Rect? {
         val aspect = slide.width / slide.height
