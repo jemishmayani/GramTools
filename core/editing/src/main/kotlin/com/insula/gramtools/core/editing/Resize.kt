@@ -26,6 +26,7 @@ import com.insula.gramtools.core.model.Size
 import com.insula.gramtools.core.model.TextNode
 import com.insula.gramtools.core.model.TypeStyle
 import com.insula.gramtools.core.model.Vec2
+import com.insula.gramtools.core.model.newId
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
@@ -128,6 +129,37 @@ object Resize {
                 layers = p.layers.filter { boundsOf(it).overlaps(frame, 0f) }.map { it.movedBy(-i * w, 0f) },
             )
         }
+    }
+
+    /** Every slide of carousel [p] as a post of its own, in order. */
+    fun postsOf(p: Project): List<Project> = slidesApart(p).map { it.copy(kind = ProjectKind.POST) }
+
+    /**
+     * One carousel from [posts] (the same slide size), their slides in order with everything on
+     * them (fresh layer ids, so nothing clashes), their photos and the first one's music. Null when
+     * there are fewer than two, the sizes differ, or there'd be more slides than a carousel holds.
+     */
+    fun joined(posts: List<Project>, id: String, name: String, now: Long): Project? {
+        if (posts.size < 2) return null
+        val size = posts.first().slideSize
+        if (posts.any { it.slideSize != size }) return null
+        val slides = posts.flatMap { post -> post.slides.map { it.copy(id = newId(), background = it.background ?: post.background) } }
+        if (slides.size > SlideEdits.MAX_SLIDES) return null
+        var offset = 0
+        val layers = posts.flatMap { post ->
+            val dx = offset * size.width.toFloat()
+            offset += post.slides.size
+            post.layers.map { with(Edits) { it.deepCopy(newId()) }.movedBy(dx, 0f) }
+        }
+        val first = posts.first()
+        return first.copy(
+            id = id, name = name, createdAt = now, updatedAt = now, kind = ProjectKind.CAROUSEL,
+            slides = slides, layers = layers,
+            assets = posts.fold(emptyMap()) { acc, post -> acc + post.assets },
+            timeline = first.timeline.copy(durationMs = posts.maxOf { it.timeline.durationMs }),
+            palette = posts.fold(emptyMap()) { acc, post -> post.palette + acc },
+            coverMs = 0L, resizedFrom = null,
+        )
     }
 
     /** A layer's box on the artboard at rest (the start of the design), rotation included. */

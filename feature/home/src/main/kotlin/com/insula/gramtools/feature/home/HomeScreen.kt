@@ -3,20 +3,21 @@ package com.insula.gramtools.feature.home
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.offset
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -44,6 +45,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
@@ -56,6 +58,7 @@ import com.insula.gramtools.core.model.ProjectKind
 import com.insula.gramtools.core.storage.ProjectStorage
 import com.insula.gramtools.core.ui.GtIconButton
 import com.insula.gramtools.core.ui.R as UiR
+import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -90,6 +93,11 @@ fun HomeScreen(
     var showNewProject by rememberSaveable { mutableStateOf(false) }
     var renaming by remember { mutableStateOf<ProjectItem?>(null) }
     var deleting by remember { mutableStateOf<ProjectItem?>(null) }
+    // Join into a carousel: the posts picked so far, in order (null when not joining).
+    var joining by remember { mutableStateOf<List<String>?>(null) }
+    val snackbar = remember { androidx.compose.material3.SnackbarHostState() }
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    fun tell(message: String) { scope.launch { snackbar.showSnackbar(message) } }
 
     LifecycleResumeEffect(Unit) {
         vm.refresh()
@@ -106,8 +114,21 @@ fun HomeScreen(
                 },
             )
         },
+        snackbarHost = { androidx.compose.material3.SnackbarHost(snackbar) },
+        bottomBar = {
+            joining?.let { picked ->
+                JoinBar(
+                    count = picked.size,
+                    onCancel = { joining = null },
+                    onJoin = {
+                        joining = null
+                        vm.joinIntoCarousel(picked) { ok -> tell(if (ok) "Made a carousel of ${picked.size} slides" else "Couldn't join those posts") }
+                    },
+                )
+            }
+        },
         floatingActionButton = {
-            if (state.projects.isNotEmpty()) {
+            if (state.projects.isNotEmpty() && joining == null) {
                 FloatingActionButton(onClick = { showNewProject = true }) {
                     Icon(painterResource(UiR.drawable.gt_add), contentDescription = "New project")
                 }
@@ -125,8 +146,27 @@ fun HomeScreen(
                     verticalArrangement = Arrangement.spacedBy(16.dp),
                 ) {
                     items(state.projects, key = { it.meta.id }) { item ->
+                        val picked = joining
+                        val firstSize = picked?.firstOrNull()?.let { id -> state.projects.firstOrNull { it.meta.id == id }?.meta?.slideSize }
+                        val single = item.meta.kind == ProjectKind.POST && item.meta.slideCount == 1
                         ProjectCard(
                             item = item,
+                            joinOrder = picked?.indexOf(item.meta.id)?.takeIf { it >= 0 }?.plus(1),
+                            joinable = picked?.let { single && (firstSize == null || item.meta.slideSize == firstSize) },
+                            onToggleJoin = {
+                                val now = joining ?: return@ProjectCard
+                                joining = when {
+                                    item.meta.id in now -> now - item.meta.id
+                                    now.size >= com.insula.gramtools.core.editing.SlideEdits.MAX_SLIDES -> now
+                                    else -> now + item.meta.id
+                                }
+                            },
+                            onSplit = if (item.meta.kind == ProjectKind.CAROUSEL) {
+                                { vm.splitIntoPosts(item.meta.id) { n -> tell(if (n > 0) "Made $n posts from the carousel" else "Couldn't split it") } }
+                            } else null,
+                            onJoin = if (single) {
+                                { joining = listOf(item.meta.id); tell("Tap the other posts in the order you want them") }
+                            } else null,
                             onOpen = { onOpenProject(item.meta.id) },
                             onRename = { renaming = item },
                             onDuplicate = { vm.duplicate(item.meta.id) },
@@ -200,6 +240,13 @@ private fun EmptyState(onCreate: () -> Unit) {
 @Composable
 private fun ProjectCard(
     item: ProjectItem,
+    /** Joining: its place in the new carousel (1 = first), null when not picked. */
+    joinOrder: Int?,
+    /** Joining: whether it can be picked; null when not joining. */
+    joinable: Boolean?,
+    onToggleJoin: () -> Unit,
+    onSplit: (() -> Unit)?,
+    onJoin: (() -> Unit)?,
     onOpen: () -> Unit,
     onRename: () -> Unit,
     onDuplicate: () -> Unit,
@@ -222,7 +269,11 @@ private fun ProjectCard(
                     .aspectRatio(aspect)
                     .clip(shape)
                     .background(if (carousel && item.thumbnail != null) androidx.compose.ui.graphics.Color.Transparent else MaterialTheme.colorScheme.surfaceVariant)
-                    .combinedClickable(onClick = onOpen, onLongClick = { menu = true }),
+                    .alpha(if (joinable == false) 0.35f else 1f)
+                    .then(
+                        if (joinable != null) Modifier.combinedClickable(enabled = joinable, onClick = onToggleJoin)
+                        else Modifier.combinedClickable(onClick = onOpen, onLongClick = { menu = true }),
+                    ),
             ) {
                 item.thumbnail?.let {
                     // Older carousel thumbnails (wider, from before the stack) fit inside instead of being cut.
@@ -272,10 +323,19 @@ private fun ProjectCard(
                     }
                 }
             }
+            joinOrder?.let { n ->
+                Box(
+                    Modifier.align(Alignment.TopStart).padding(6.dp).size(26.dp).clip(androidx.compose.foundation.shape.CircleShape)
+                        .background(MaterialTheme.colorScheme.primary),
+                    contentAlignment = Alignment.Center,
+                ) { Text("$n", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onPrimary) }
+            }
             DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                 MenuItem("Rename", UiR.drawable.gt_edit) { menu = false; onRename() }
                 MenuItem("Duplicate", UiR.drawable.gt_content_copy) { menu = false; onDuplicate() }
                 MenuItem("Resize\u2026", UiR.drawable.gt_aspect_ratio) { menu = false; onResize() }
+                onSplit?.let { split -> MenuItem("Split into posts", UiR.drawable.gt_view_carousel) { menu = false; split() } }
+                onJoin?.let { join -> MenuItem("Join into a carousel\u2026", UiR.drawable.gt_view_carousel) { menu = false; join() } }
                 MenuItem("Delete", UiR.drawable.gt_delete) { menu = false; onDelete() }
             }
         }
@@ -287,6 +347,24 @@ private fun ProjectCard(
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             maxLines = 1,
         )
+    }
+}
+
+/** While joining posts: how many are picked, Cancel, and Join. */
+@Composable
+private fun JoinBar(count: Int, onCancel: () -> Unit, onJoin: () -> Unit) {
+    androidx.compose.material3.Surface(tonalElevation = 3.dp, shadowElevation = 6.dp) {
+        Row(
+            Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 16.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                if (count < 2) "Pick at least 2 posts, in order" else "$count posts picked",
+                style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f),
+            )
+            TextButton(onClick = onCancel) { Text("Cancel") }
+            androidx.compose.material3.Button(onClick = onJoin, enabled = count >= 2) { Text("Join") }
+        }
     }
 }
 

@@ -199,6 +199,23 @@ class ResizeTest {
         assertTrue(parts.all { it.slides.size == 1 })
     }
 
+    @Test
+    fun postsJoinIntoACarouselAndComeApartAgain() {
+        val one = project(listOf(rect("a", 540f, 540f, 200f, 200f))).copy(id = "one")
+        val two = project(listOf(rect("a", 300f, 300f, 100f, 100f))).copy(id = "two", background = com.insula.gramtools.core.model.Fill.Solid(com.insula.gramtools.core.model.Color.Black))
+        val c = Resize.joined(listOf(one, two), "c", "Both", 7L)!!
+        assertEquals(ProjectKind.CAROUSEL, c.kind)
+        assertEquals(2, c.slides.size)
+        assertEquals(2, c.layers.map { it.id }.toSet().size, "fresh ids: nothing clashes")
+        assertEquals(1080f + 300f, bounds(c.layers[1]).centerX)
+        assertEquals(two.background, c.slides[1].background, "each keeps its own background")
+        val posts = Resize.postsOf(c)
+        assertEquals(listOf(ProjectKind.POST, ProjectKind.POST), posts.map { it.kind })
+        assertEquals(300f, bounds(posts[1].layers.single()).centerX)
+        assertEquals(null, Resize.joined(listOf(one), "x", "x", 0L), "one isn't enough")
+        assertEquals(null, Resize.joined(listOf(one, two.copy(slideSize = PixelSize(1080, 1350))), "x", "x", 0L), "sizes must match")
+    }
+
     private val Rect.centerX get() = (left + right) / 2f
 
     private fun text(id: String, words: String, left: Float, top: Float, width: Float, size: Float): TextNode {

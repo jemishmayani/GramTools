@@ -34,7 +34,7 @@ object ToolCatalog {
         )),
         Group("layout", "Layout", listOf(
             Tool("opacity", "Opacity"), Tool("align", "Align"), Tool("position", "Position"), Tool("size", "Size"),
-            Tool("rotate", "Rotate"), Tool("arrange", "Arrange"),
+            Tool("rotate", "Rotate"), Tool("arrange", "Arrange"), Tool("pin", "Pin"),
         )),
         Group("motion", "Motion", listOf(Tool("animate", "Animate"))),
         Group("object", "Object", listOf(

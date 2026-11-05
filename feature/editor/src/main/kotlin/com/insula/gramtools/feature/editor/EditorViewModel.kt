@@ -195,6 +195,14 @@ class EditorViewModel(
         if (_blurTarget.value != id) _blurTarget.value = id
     }
 
+    /** Layers whose pins are shown on the canvas (while the Pin panel is open). */
+    private val _pinTargets = MutableStateFlow<List<String>>(emptyList())
+    val pinTargets: StateFlow<List<String>> = _pinTargets.asStateFlow()
+
+    fun setPinTargets(ids: List<String>) {
+        if (_pinTargets.value != ids) _pinTargets.value = ids
+    }
+
     /** Arrow whose drawn-path points are shown and draggable on the canvas (while the Arrow panel is open). */
     private val _arrowTarget = MutableStateFlow<String?>(null)
     val arrowTarget: StateFlow<String?> = _arrowTarget.asStateFlow()

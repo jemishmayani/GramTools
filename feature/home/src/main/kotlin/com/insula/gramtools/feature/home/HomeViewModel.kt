@@ -207,6 +207,42 @@ class HomeViewModel(
         }
     }
 
+    /** Every slide of carousel [id] as a post of its own (the carousel stays). */
+    fun splitIntoPosts(id: String, onDone: (Int) -> Unit) {
+        viewModelScope.launch {
+            val made = withContext(Dispatchers.IO) {
+                val source = (storage.load(id) as? LoadResult.Loaded)?.project ?: return@withContext 0
+                if (source.slides.size < 2) return@withContext 0
+                val now = System.currentTimeMillis()
+                com.insula.gramtools.core.editing.Resize.postsOf(source).mapIndexed { i, post ->
+                    val copy = post.copy(id = newId(), name = "${source.name} \u00b7 ${i + 1}", createdAt = now + i, updatedAt = now + i)
+                    runCatching { storage.copyAssets(source.id, copy.id); saveWithThumbnail(copy) }.isSuccess
+                }.count { it }
+            }
+            refresh()
+            onDone(made)
+        }
+    }
+
+    /** One new carousel from posts [ids] (in that order, same size); the posts stay. */
+    fun joinIntoCarousel(ids: List<String>, onDone: (Boolean) -> Unit) {
+        viewModelScope.launch {
+            val ok = withContext(Dispatchers.IO) {
+                val posts = ids.mapNotNull { (storage.load(it) as? LoadResult.Loaded)?.project }
+                if (posts.size != ids.size) return@withContext false
+                val now = System.currentTimeMillis()
+                val name = "${posts.first().name} + ${posts.size - 1} more"
+                val joined = com.insula.gramtools.core.editing.Resize.joined(posts, newId(), name, now) ?: return@withContext false
+                runCatching {
+                    posts.forEach { storage.copyAssets(it.id, joined.id) }
+                    saveWithThumbnail(joined)
+                }.isSuccess
+            }
+            refresh()
+            onDone(ok)
+        }
+    }
+
     fun delete(id: String) {
         viewModelScope.launch {
             withContext(Dispatchers.IO) { storage.delete(id) }

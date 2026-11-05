@@ -325,6 +325,7 @@ private fun ReadyContent(
     }
     // On-canvas blur controls follow the open Blur panel.
     LaunchedEffect(panel, ids) { vm.setBlurTarget(if (panel == Panel.BLUR && ids.size == 1) ids.single() else null) }
+    LaunchedEffect(panel, ids) { vm.setPinTargets(if (panel == Panel.PIN) ids else emptyList()) }
     LaunchedEffect(panel, ids) { vm.setArrowTarget(if (panel == Panel.ARROW && ids.size == 1) ids.single() else null) }
     // On-canvas gradient handles follow the open fill panel.
     LaunchedEffect(panel, ids) {
@@ -521,6 +522,7 @@ private fun ReadyContent(
                         })
                         Panel.TIMELINE -> TimelinePanel(panelProject.value, ids, store, vm)
                         Panel.ARRANGE -> ArrangePanel(vm::arrangeSelection)
+                        Panel.PIN -> PinPanel(panelProject.value, ids, store)
                         Panel.ALIGN -> AlignPanel(ids.size, vm::alignSelection, vm::distributeSelection)
                         Panel.FRAME -> if (ids.size == 1) FramePanel(panelProject.value, ids.single(), store)
                         Panel.PHOTO_BACKGROUND -> PhotoBackgroundPanel(panelProject.value, ids, store, vm::setPhotoBackground)
@@ -655,6 +657,7 @@ private fun ReadyContent(
                                     if (ids.size == 1) ToolSpec("size") { GtToggleButton(UiR.drawable.gt_aspect_ratio, "Size", panel == Panel.SIZE, onCheckedChange = toggle(Panel.SIZE)) } else null,
                                     if (ids.size == 1) ToolSpec("rotate") { GtToggleButton(UiR.drawable.gt_rotate_right, "Rotate", panel == Panel.ROTATE, onCheckedChange = toggle(Panel.ROTATE)) } else null,
                                     ToolSpec("arrange") { GtToggleButton(UiR.drawable.gt_flip_to_front, "Arrange", panel == Panel.ARRANGE, onCheckedChange = toggle(Panel.ARRANGE)) },
+                                    ToolSpec("pin") { GtToggleButton(UiR.drawable.gt_anchor, "Pin", panel == Panel.PIN, onCheckedChange = toggle(Panel.PIN)) },
                                     ToolSpec("opacity") { GtToggleButton(UiR.drawable.gt_opacity, "Opacity", panel == Panel.OPACITY, onCheckedChange = toggle(Panel.OPACITY)) },
                                 )))
                                 add(ToolGroupSpec("object", "Object", listOfNotNull(
@@ -1044,7 +1047,7 @@ private val RulerSize = 20.dp
 private const val MAX_PICK = 20
 
 private enum class Panel {
-    NONE, ANIMATE, TIMELINE, CLIP, MUSIC, ARROW, LOOKS, COLLAGE_ADD, COLLAGE_LAYOUT, COLLAGE_SPACING, SIZE, ROTATE, PHOTO_BACKGROUND, ADD, BACKGROUND, GUIDES, FILL, CORNER, OPACITY, ARRANGE, ALIGN, FRAME, MASK, FLIP, ADJUST, BLUR, BORDER, SHADOW,
+    NONE, ANIMATE, TIMELINE, CLIP, MUSIC, ARROW, LOOKS, COLLAGE_ADD, COLLAGE_LAYOUT, COLLAGE_SPACING, SIZE, ROTATE, PHOTO_BACKGROUND, ADD, BACKGROUND, GUIDES, FILL, CORNER, OPACITY, ARRANGE, PIN, ALIGN, FRAME, MASK, FLIP, ADJUST, BLUR, BORDER, SHADOW,
     TEXT_BOX_BORDER, TEXT_BOX_SHADOW, TEXT_FONT, TEXT_FORMAT, TEXT_MARKER, TEXT_STYLES, TEXT_SIZE, TEXT_COLOR, TEXT_ALIGN, TEXT_SPACING, TEXT_OUTLINE, TEXT_SHADOW, TEXT_BACKGROUND, TEXT_CURVE,
 }
 
@@ -1504,6 +1507,7 @@ private fun EditorCanvas(
             kf.forEach { k -> val pt = v.toScreen(k.value); drawCircle(style.accent, style.handleRadiusPx * 0.8f, Offset(pt.x, pt.y)) }
         }
         vm.blurTarget.value?.let { id -> drawBlurGuides(project, id, v, style) }
+        vm.pinTargets.value.takeIf { it.isNotEmpty() }?.let { pins -> drawPinMarks(project, pins, v, style) }
         vm.arrowTarget.value?.let { id -> drawArrowPoints(project, id, v, style, drawing = vm.drawingArrow.value == id) }
         vm.gradientTarget.value?.let { t -> drawGradientHandles(project, t, v, style) }
         visuals.angle?.let { angle ->
