@@ -183,6 +183,24 @@ class ResizeTest {
         assertEquals(60f, style.size)
     }
 
+    @Test
+    fun aCarouselComesApartIntoOneDesignPerSlide() {
+        val left = rect("a", 540f, 540f, 200f, 200f)
+        val right = rect("b", 1080f + 540f, 540f, 200f, 200f)
+        val across = rect("c", 1080f, 540f, 400f, 100f)
+        val p = project(listOf(left, right, across), slides = 2)
+        val parts = Resize.slidesApart(p)
+        assertEquals(2, parts.size)
+        assertEquals(listOf("a", "c"), parts[0].layers.map { it.id })
+        assertEquals(listOf("b", "c"), parts[1].layers.map { it.id })
+        // Moved onto the first slide; the layer across the edge shows its own half on each.
+        assertEquals(540f, bounds(parts[1].layers[0]).centerX)
+        assertEquals(0f, bounds(parts[1].layers[1]).centerX)
+        assertTrue(parts.all { it.slides.size == 1 })
+    }
+
+    private val Rect.centerX get() = (left + right) / 2f
+
     private fun text(id: String, words: String, left: Float, top: Float, width: Float, size: Float): TextNode {
         val draft = TextNode(id = id, size = Size(width, 10f), transform = Transform(position = Animatable(Vec2(0f, 0f)), pivot = Vec2(0f, 0f)), text = words, style = TypeStyle(size = size))
         val h = measure.of(draft)

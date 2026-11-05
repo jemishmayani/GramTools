@@ -66,6 +66,8 @@ fun HomeScreen(
     templates: com.insula.gramtools.core.storage.Templates? = null,
     brandKits: com.insula.gramtools.core.storage.BrandKits? = null,
     onOpenProject: (String) -> Unit,
+    /** Opens a design with its Resize sheet showing. */
+    onResizeProject: (String) -> Unit = {},
     onOpenSettings: () -> Unit,
     onOpenBrandKits: () -> Unit = {},
     /** Opens Photo dump ("photo_dump"), Panorama ("panorama") or Photos to Reel ("reel"). */
@@ -128,6 +130,7 @@ fun HomeScreen(
                             onOpen = { onOpenProject(item.meta.id) },
                             onRename = { renaming = item },
                             onDuplicate = { vm.duplicate(item.meta.id) },
+                            onResize = { onResizeProject(item.meta.id) },
                             onDelete = { deleting = item },
                         )
                     }
@@ -200,6 +203,7 @@ private fun ProjectCard(
     onOpen: () -> Unit,
     onRename: () -> Unit,
     onDuplicate: () -> Unit,
+    onResize: () -> Unit,
     onDelete: () -> Unit,
 ) {
     var menu by remember { mutableStateOf(false) }
@@ -271,6 +275,7 @@ private fun ProjectCard(
             DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                 MenuItem("Rename", UiR.drawable.gt_edit) { menu = false; onRename() }
                 MenuItem("Duplicate", UiR.drawable.gt_content_copy) { menu = false; onDuplicate() }
+                MenuItem("Resize\u2026", UiR.drawable.gt_aspect_ratio) { menu = false; onResize() }
                 MenuItem("Delete", UiR.drawable.gt_delete) { menu = false; onDelete() }
             }
         }

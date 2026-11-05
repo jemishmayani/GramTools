@@ -20,7 +20,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 
 @Serializable object HomeRoute
-@Serializable data class EditorRoute(val projectId: String)
+@Serializable data class EditorRoute(val projectId: String, val resize: Boolean = false)
 @Serializable object SettingsRoute
 @Serializable object LicensesRoute
 @Serializable object BrandKitsRoute
@@ -64,6 +64,7 @@ fun AppNavigation(container: AppContainer) {
                 templates = container.templates,
                 brandKits = container.brandKits,
                 onOpenProject = { id -> nav.navigate(EditorRoute(id)) { launchSingleTop = true } },
+                onResizeProject = { id -> nav.navigate(EditorRoute(id, resize = true)) { launchSingleTop = true } },
                 onOpenSettings = { nav.navigate(SettingsRoute) { launchSingleTop = true } },
                 onOpenBrandKits = { nav.navigate(BrandKitsRoute) { launchSingleTop = true } },
                 onMakeCarousel = { mode -> nav.navigate(CarouselMakerRoute(mode)) { launchSingleTop = true } },
@@ -84,6 +85,7 @@ fun AppNavigation(container: AppContainer) {
                 brandKits = container.brandKits,
                 templates = container.templates,
                 onPreview = { nav.navigate(CarouselPreviewRoute(entry.toRoute<EditorRoute>().projectId)) { launchSingleTop = true } },
+                openResize = entry.toRoute<EditorRoute>().resize,
                 onBack = { nav.popBackStack() },
             )
             }

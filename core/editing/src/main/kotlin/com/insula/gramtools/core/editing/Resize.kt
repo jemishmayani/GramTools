@@ -104,6 +104,32 @@ object Resize {
     fun asCopy(original: Project, resized: Project, id: String, name: String, now: Long): Project =
         resized.copy(id = id, name = name, createdAt = now, updatedAt = now, resizedFrom = original.id)
 
+    /** A short name for [f] in buttons and new designs' names. */
+    fun label(f: CanvasFormat): String = when (f) {
+        CanvasFormat.SQUARE -> "Square"
+        CanvasFormat.PORTRAIT -> "Portrait 4:5"
+        CanvasFormat.PORTRAIT_3_4 -> "Portrait 3:4"
+        CanvasFormat.LANDSCAPE -> "Landscape"
+        CanvasFormat.STORY -> "Story"
+        CanvasFormat.REEL -> "Reel"
+    }
+
+    /**
+     * Each slide of [p] as a design of its own (same kind, one slide): what's on that slide moved
+     * onto the first, including its part of anything reaching across slide edges.
+     */
+    fun slidesApart(p: Project): List<Project> {
+        val w = p.slideSize.width.toFloat()
+        val h = p.slideSize.height.toFloat()
+        return p.slides.mapIndexed { i, slide ->
+            val frame = Rect(i * w, 0f, (i + 1) * w, h)
+            p.copy(
+                slides = listOf(slide.copy(background = slide.background ?: p.background)),
+                layers = p.layers.filter { boundsOf(it).overlaps(frame, 0f) }.map { it.movedBy(-i * w, 0f) },
+            )
+        }
+    }
+
     /** A layer's box on the artboard at rest (the start of the design), rotation included. */
     internal fun boundsOf(n: Node): Rect = boundsOf(n.corners(n.localToParent(0L)))
 
@@ -202,10 +228,11 @@ object Resize {
             var left = fn.left + along(hEdge, r.left - fo.left, fo.right - r.right, r.centerX - fo.left, fo.width, fn.width, b.width)
             var top = fn.top + along(vEdge, r.top - fo.top, fo.bottom - r.bottom, r.centerY - fo.top, fo.height, fn.height, b.height)
             if (s.inside) {
-                val small = !isText && r.width * r.height < SMALL_ITEM * fo.width * fo.height
+                // Logos, buttons and marks (small both ways) keep clear of the buttons like text does.
+                val small = !isText && r.width < 0.3f * fo.width && r.height < 0.3f * fo.height && r.width * r.height < SMALL_ITEM * fo.width * fo.height
                 val area = if (isText || small) s.clearNew else fn
-                left = within(left, b.width, area.left, area.right)
-                top = within(top, b.height, area.top, area.bottom)
+                left = within(left, b.width, area.left, area.right, fn.left, fn.right)
+                top = within(top, b.height, area.top, area.bottom, fn.top, fn.bottom)
             }
             return m.movedBy(left - b.left, top - b.top)
         }
@@ -297,9 +324,15 @@ object Resize {
             return thick <= max(12f, 0.012f * min(f.width, f.height)) && long >= 6f * thick
         }
 
-        /** [start] moved so a box [size] long sits within [lo]..[hi] (centered when it can't). */
-        fun within(start: Float, size: Float, lo: Float, hi: Float): Float =
-            if (size <= hi - lo) start.coerceIn(lo, hi - size) else lo + (hi - lo - size) / 2f
+        /**
+         * [start] moved so a box [size] long sits within [lo]..[hi]; when it's longer than that, as
+         * close as it can within the frame [frameLo]..[frameHi] (centered when it's longer than that too).
+         */
+        fun within(start: Float, size: Float, lo: Float, hi: Float, frameLo: Float, frameHi: Float): Float = when {
+            size <= hi - lo -> start.coerceIn(lo, hi - size)
+            size <= frameHi - frameLo -> (lo + (hi - lo - size) / 2f).coerceIn(frameLo, frameHi - size)
+            else -> frameLo + (frameHi - frameLo - size) / 2f
+        }
     }
 
     private const val OVERHANG = 0.02f

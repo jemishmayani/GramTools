@@ -1442,12 +1442,124 @@ class EditorViewModel(
         savedState[KEY_FITTED] = fitted
     }
 
+    /** The design in each other format (as Resize would make it) and what's worth a look there, filled in as each is ready. */
+    private val _resizePreviews = MutableStateFlow<Map<com.insula.gramtools.core.model.CanvasFormat, ResizePreview>>(emptyMap())
+    val resizePreviews: StateFlow<Map<com.insula.gramtools.core.model.CanvasFormat, ResizePreview>> = _resizePreviews.asStateFlow()
+    private var resizeJob: kotlinx.coroutines.Job? = null
+
+    /** The format the design is in now (null for a custom size). */
+    fun currentFormat(): com.insula.gramtools.core.model.CanvasFormat? = currentProject()?.let { com.insula.gramtools.core.editing.Resize.formatOf(it) }
+
+    /** Slides in the design. */
+    fun slideCount(): Int = currentProject()?.slides?.size ?: 1
+
+    /** Works out a preview of the design in every other format, in the background. */
+    fun prepareResize() {
+        val p = currentProject() ?: return
+        resizeJob?.cancel()
+        _resizePreviews.value = emptyMap()
+        resizeJob = viewModelScope.launch {
+            val measure = backgroundMeasure()
+            val renderer = com.insula.gramtools.core.render.DocumentRenderer().apply {
+                fonts = typefaces
+                videos = com.insula.gramtools.core.media.SyncClipFrames(storage.assetsDir(projectId))
+            }
+            for (f in com.insula.gramtools.core.model.CanvasFormat.entries) {
+                if (com.insula.gramtools.core.editing.Resize.formatOf(p) == f) continue
+                val preview = withContext(Dispatchers.Default) {
+                    runCatching {
+                        val r = com.insula.gramtools.core.editing.Resize.to(p, f, measure)
+                        val image = Thumbnails.render(r.project, renderer = renderer, widthPx = RESIZE_PREVIEW_PX, images = SyncImageSource(storage.assetsDir(projectId)))
+                        ResizePreview(image, resizeNotes(r))
+                    }.getOrNull()
+                } ?: continue
+                _resizePreviews.value = _resizePreviews.value + (f to preview)
+            }
+        }
+    }
+
+    /** Stops working out previews (the sheet closed). */
+    fun cancelResize() {
+        resizeJob?.cancel()
+        _resizePreviews.value = emptyMap()
+    }
+
+    /**
+     * New designs from this one in [formats], saved next to it on Home with its photos. A carousel
+     * made into Stories or Reels gives one design per slide.
+     */
+    fun makeResizedCopies(formats: Collection<com.insula.gramtools.core.model.CanvasFormat>) {
+        val p = currentProject() ?: return
+        if (formats.isEmpty()) return
+        cancelResize()
+        viewModelScope.launch {
+            val made = withContext(Dispatchers.IO) {
+                val measure = backgroundMeasure()
+                val now = System.currentTimeMillis()
+                var count = 0
+                for (f in formats) {
+                    val resized = com.insula.gramtools.core.editing.Resize.to(p, f, measure).project
+                    val apart = resized.slides.size > 1 && f.kind != com.insula.gramtools.core.model.ProjectKind.POST
+                    val parts = if (apart) com.insula.gramtools.core.editing.Resize.slidesApart(resized) else listOf(resized)
+                    parts.forEachIndexed { i, part ->
+                        val id = com.insula.gramtools.core.model.newId()
+                        val label = com.insula.gramtools.core.editing.Resize.label(f)
+                        val name = if (parts.size > 1) "${p.name} \u00b7 $label ${i + 1}" else "${p.name} \u00b7 $label"
+                        val ok = runCatching {
+                            storage.copyAssets(projectId, id)
+                            saveWithThumbnail(com.insula.gramtools.core.editing.Resize.asCopy(p, part, id, name, now + count))
+                        }.isSuccess
+                        if (ok) count++
+                    }
+                }
+                count
+            }
+            _notice.value = when (made) {
+                0 -> "Couldn't make the new designs"
+                1 -> "Made 1 new design. It's on Home."
+                else -> "Made $made new designs. They're on Home."
+            }
+        }
+    }
+
+    /** Changes this design itself to [format] (one undo step). */
+    fun changeFormat(format: com.insula.gramtools.core.model.CanvasFormat) {
+        val st = store ?: return
+        cancelResize()
+        endModes()
+        st.dispatch(
+            "Resize to ${com.insula.gramtools.core.editing.Resize.label(format)}",
+            com.insula.gramtools.core.editing.Command { p -> com.insula.gramtools.core.editing.Resize.to(p, format, measure).project },
+        )
+        fit()
+    }
+
+    /** A text measurer of its own for work off the main thread. */
+    private fun backgroundMeasure(): com.insula.gramtools.core.editing.TextHeight {
+        val m = com.insula.gramtools.core.render.TextMeasurer(typefaces)
+        return com.insula.gramtools.core.editing.TextHeight { m.height(it) }
+    }
+
+    private fun resizeNotes(r: com.insula.gramtools.core.editing.Resize.Result): List<String> {
+        val by = r.notes.groupBy { it.concern }.mapValues { (_, v) -> v.map { it.layerId }.distinct().size }
+        return listOfNotNull(
+            by[com.insula.gramtools.core.editing.Resize.Concern.TOO_SMALL]?.let { "Text made much smaller to fit" + times(it) },
+            by[com.insula.gramtools.core.editing.Resize.Concern.TEXT_SMALLER]?.let { "Text made smaller" + times(it) },
+            by[com.insula.gramtools.core.editing.Resize.Concern.TEXT_OVERLAPS]?.let { "Some text still overlaps" + times(it) },
+            by[com.insula.gramtools.core.editing.Resize.Concern.PHOTO_CROPPED]?.let { "A photo is cropped more" + times(it) },
+        )
+    }
+
+    private fun times(n: Int) = if (n > 1) " ($n)" else ""
+
     private fun saveWithThumbnail(project: Project) {
         val saved = storage.save(project)
         runCatching { Thumbnails.write(Thumbnails.render(saved, renderer = com.insula.gramtools.core.render.DocumentRenderer().apply { fonts = typefaces; videos = com.insula.gramtools.core.media.SyncClipFrames(storage.assetsDir(projectId)) }, images = SyncImageSource(storage.assetsDir(saved.id))), storage.thumbnailFile(saved.id)) }
     }
 
     private companion object {
+        /** Width of each format's preview in the Resize sheet. */
+        const val RESIZE_PREVIEW_PX = 360
         /** Height of a slide strip thumbnail, in pixels. */
         const val STRIP_THUMB_PX = 180f
         val NewShapeColor = Color.fromHex("#FF4F7CFF")
@@ -1460,3 +1572,6 @@ class EditorViewModel(
         const val KEY_SAFE_ZONES = "safe_zones"
     }
 }
+
+/** A design as it would be in another format: how it looks, and what's worth a look. */
+class ResizePreview(val image: android.graphics.Bitmap, val notes: List<String>)

@@ -132,6 +132,8 @@ fun EditorScreen(
     templates: com.insula.gramtools.core.storage.Templates? = null,
     /** Opens the swipe preview of this project (carousels). */
     onPreview: (() -> Unit)? = null,
+    /** Opens the Resize sheet as soon as the design is ready (Resize… on Home). */
+    openResize: Boolean = false,
     onBack: () -> Unit,
 ) {
     val vm: EditorViewModel = viewModel(key = projectId) {
@@ -160,7 +162,7 @@ fun EditorScreen(
     when (val s = state) {
         EditorState.Loading -> Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background))
         is EditorState.Failed -> FailedContent(s.message, onBack)
-        is EditorState.Ready -> ReadyContent(vm, s.store, settings, fonts, importedFonts, brandKits, templates, snackbar, onBack, onPreview)
+        is EditorState.Ready -> ReadyContent(vm, s.store, settings, fonts, importedFonts, brandKits, templates, snackbar, onBack, onPreview, openResize)
     }
 }
 
@@ -176,6 +178,7 @@ private fun ReadyContent(
     snackbar: SnackbarHostState,
     onBack: () -> Unit,
     onPreview: (() -> Unit)? = null,
+    openResize: Boolean = false,
 ) {
     // Per-frame values (the document during a drag, the viewport during a pinch) are passed down as
     // State and read where they're drawn, so a drag redraws the canvas without rebuilding the screen.
@@ -204,6 +207,16 @@ private fun ReadyContent(
     var panel by rememberSaveable { mutableStateOf(Panel.NONE) }
     var menuAt by remember { mutableStateOf<Offset?>(null) }
     var showLayers by rememberSaveable { mutableStateOf(false) }
+    // Resize: opened from the top bar, or straight away when Home asked for it (once).
+    var resizing by remember { mutableStateOf(false) }
+    var resizeAsked by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(openResize) {
+        if (openResize && !resizeAsked) {
+            resizeAsked = true
+            vm.prepareResize()
+            resizing = true
+        }
+    }
     // The active Brand Kit: its colors first in pickers, fonts first in the font browser, logos in
     // Add, brand styles in Styles, and Apply brand.
     val kit = brandKits?.active?.collectAsStateWithLifecycle()?.value
@@ -360,6 +373,7 @@ private fun ReadyContent(
                     if (animated) GtIconButton(if (playing) UiR.drawable.gt_pause else UiR.drawable.gt_play_arrow, if (playing) "Pause" else "Play", vm::togglePlay)
                     if (animated) GtToggleButton(UiR.drawable.gt_timeline, "Timeline", panel == Panel.TIMELINE, onCheckedChange = { on -> panel = if (on) Panel.TIMELINE else Panel.NONE })
                     if (onPreview != null && (slideCount > 1 || animated)) GtIconButton(UiR.drawable.gt_visibility, "Preview", { vm.pause(); vm.endModes(); vm.flushThen(onPreview) })
+                    GtIconButton(UiR.drawable.gt_aspect_ratio, "Resize", { vm.pause(); vm.endModes(); vm.prepareResize(); resizing = true })
                     GtIconButton(UiR.drawable.gt_layers, "Layers", { vm.endModes(); showLayers = true })
                     GtIconButton(UiR.drawable.gt_undo, "Undo", vm::undo, enabled = canUndo || cropTarget != null)
                     GtIconButton(UiR.drawable.gt_redo, "Redo", vm::redo, enabled = canRedo)
@@ -889,6 +903,17 @@ private fun ReadyContent(
                         )
                     }
                     if (showLayers) LayersSheet(projectState.value, selection, store, vm) { showLayers = false }
+                    if (resizing) {
+                        val previews by vm.resizePreviews.collectAsStateWithLifecycle()
+                        ResizeSheet(
+                            current = vm.currentFormat(),
+                            slideCount = projectState.value.slides.size,
+                            previews = previews,
+                            onMakeCopies = { formats -> resizing = false; vm.makeResizedCopies(formats) },
+                            onChange = { format -> resizing = false; vm.changeFormat(format) },
+                            onDismiss = { resizing = false; vm.cancelResize() },
+                        )
+                    }
                     if (!hintSeen) {
                         FirstUseHint(Modifier.align(Alignment.TopCenter).padding(12.dp)) {
                             scope.launch { settings.markEditorHintSeen() }
