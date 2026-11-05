@@ -98,6 +98,58 @@ object VideoEdits {
         }
     }
 
+    /**
+     * Drags the start of video layer [base] (as it was when the drag began) to design moment
+     * [startMs]: the layer starts later or earlier and its clip skips ahead or back by the same
+     * amount, so every picture stays at its moment. It can't go back past the clip's first frame,
+     * or leave less than [MIN_PART_MS] of clip or of time on screen.
+     */
+    fun trimHead(base: ImageNode, startMs: Long) = Command { p ->
+        val clip = base.video ?: return@Command p
+        val clipMs = p.assets[base.assetId]?.durationMs?.coerceAtLeast(1L) ?: return@Command p
+        val a = base.animation ?: LayerAnimation()
+        val end = a.endMs ?: p.timeline.durationMs
+        val clipEnd = (clip.trimEndMs ?: clipMs).coerceAtMost(clipMs)
+        val earliest = maxOf(0L, a.startMs - (clip.trimStartMs / clip.speed).toLong())
+        val latest = minOf(end - MIN_PART_MS, a.startMs + ((clipEnd - clip.trimStartMs - MIN_PART_MS) / clip.speed).toLong())
+        if (latest < earliest) return@Command p
+        val s = startMs.coerceIn(earliest, latest)
+        val trim = (clip.trimStartMs + (s - a.startMs) * clip.speed).toLong().coerceIn(0L, clipEnd - 1L)
+        p.updateNode(base.id) { n ->
+            val img = n as? ImageNode ?: return@updateNode n
+            img.copy(
+                video = img.video?.copy(trimStartMs = trim),
+                animation = (img.animation ?: LayerAnimation()).copy(startMs = s).takeUnless { it.isEmpty },
+            )
+        }
+    }
+
+    /**
+     * Drags the end of video layer [base] (as it was when the drag began) to design moment [endMs]:
+     * the clip stops there. Past the clip's last frame the layer just stays on screen, holding it
+     * (a looping clip keeps looping). Never shorter than [MIN_PART_MS] or past the design's end.
+     */
+    fun trimTail(base: ImageNode, endMs: Long) = Command { p ->
+        val clip = base.video ?: return@Command p
+        val clipMs = p.assets[base.assetId]?.durationMs?.coerceAtLeast(1L) ?: return@Command p
+        val len = p.timeline.durationMs
+        val a = base.animation ?: LayerAnimation()
+        if (len < a.startMs + MIN_PART_MS) return@Command p
+        val e = endMs.coerceIn(a.startMs + MIN_PART_MS, len)
+        val trimEnd = if (clip.loop) {
+            clip.trimEndMs
+        } else {
+            (clip.trimStartMs + ((e - a.startMs) * clip.speed).toLong()).takeIf { it < clipMs }
+        }
+        p.updateNode(base.id) { n ->
+            val img = n as? ImageNode ?: return@updateNode n
+            img.copy(
+                video = img.video?.copy(trimEndMs = trimEnd),
+                animation = (img.animation ?: LayerAnimation()).copy(endMs = e.takeIf { it < len }).takeUnless { it.isEmpty },
+            )
+        }
+    }
+
     /** Each part of a split is at least this long. */
     const val MIN_PART_MS = 100L
 }

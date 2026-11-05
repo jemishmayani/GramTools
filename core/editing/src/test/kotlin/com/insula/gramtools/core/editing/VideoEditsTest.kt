@@ -47,6 +47,49 @@ class VideoEditsTest {
         }
         assertSame(p, VideoEdits.split("a", 50, "c").apply(p), "too close to the start")
     }
+
+    @Test
+    fun draggingAClipsStartTrimsItWithoutMovingThePictures() {
+        val p = VideoEdits.add(clip, slide, "a").apply(project(slide = com.insula.gramtools.core.model.PixelSize(1080, 1920)))
+        val base = p.findNode("a") as ImageNode
+        val q = VideoEdits.trimHead(base, 3000).apply(p)
+        val a = q.findNode("a") as ImageNode
+        assertEquals(3000L, a.animation!!.startMs)
+        assertEquals(3000L, a.video!!.trimStartMs)
+        // The same clip moment shows at every design moment it's still on screen.
+        for (t in listOf(3000L, 7000L, 11_000L)) assertEquals(base.video!!.sourceAt(t, 12_000), a.video!!.sourceAt(t - 3000L, 12_000), "at $t")
+        // Dragging back past the clip's first frame stops there; it can't pass the end either.
+        val back = VideoEdits.trimHead(a, -500).apply(q).findNode("a") as ImageNode
+        assertEquals(0L, back.video!!.trimStartMs)
+        assertEquals(null, back.animation, "back to the start: no window left")
+        val far = VideoEdits.trimHead(base, 20_000).apply(p).findNode("a") as ImageNode
+        assertEquals(12_000L - VideoEdits.MIN_PART_MS, far.animation!!.startMs)
+        // At double speed the clip skips twice as far.
+        val fast = VideoEdits.change(listOf("a"), { it.copy(speed = 2f) }).apply(p)
+        val f = VideoEdits.trimHead(fast.findNode("a") as ImageNode, 1000).apply(fast).findNode("a") as ImageNode
+        assertEquals(2000L, f.video!!.trimStartMs)
+    }
+
+    @Test
+    fun draggingAClipsEndStopsItThereOrHoldsItsLastFrame() {
+        val long = VideoEdits.add(clip, slide, "a").apply(project(slide = com.insula.gramtools.core.model.PixelSize(1080, 1920)))
+            .let { it.copy(timeline = it.timeline.copy(durationMs = 15_000)) }
+        val base = long.findNode("a") as ImageNode
+        val cut = VideoEdits.trimTail(base, 5000).apply(long).findNode("a") as ImageNode
+        assertEquals(5000L, cut.animation!!.endMs)
+        assertEquals(5000L, cut.video!!.trimEndMs)
+        // Past the clip's end it just holds the last frame, up to the design's end.
+        val held = VideoEdits.trimTail(base, 14_000).apply(long).findNode("a") as ImageNode
+        assertEquals(14_000L, held.animation!!.endMs)
+        assertEquals(null, held.video!!.trimEndMs)
+        val toEnd = VideoEdits.trimTail(base, 99_000).apply(long).findNode("a") as ImageNode
+        assertEquals(null, toEnd.animation)
+        // A looping clip keeps its trim and just loops for longer or shorter.
+        val looping = VideoEdits.change(listOf("a"), { it.copy(loop = true) }).apply(long)
+        val l = VideoEdits.trimTail(looping.findNode("a") as ImageNode, 4000).apply(looping).findNode("a") as ImageNode
+        assertEquals(4000L, l.animation!!.endMs)
+        assertEquals(null, l.video!!.trimEndMs)
+    }
 }
 
 class MusicEditsTest {

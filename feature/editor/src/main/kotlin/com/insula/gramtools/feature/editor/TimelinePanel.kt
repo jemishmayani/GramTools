@@ -3,11 +3,17 @@ package com.insula.gramtools.feature.editor
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.calculateCentroid
+import androidx.compose.foundation.gestures.calculatePan
+import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -19,24 +25,41 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.text.drawText
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.insula.gramtools.core.editing.AnimationEdits
+import android.graphics.Bitmap
 import com.insula.gramtools.core.editing.EditorStore
+import com.insula.gramtools.core.editing.VideoEdits
+import com.insula.gramtools.core.model.ImageNode
 import com.insula.gramtools.core.model.Node
 import com.insula.gramtools.core.model.Project
+import com.insula.gramtools.core.model.VideoClip
 import com.insula.gramtools.core.ui.GtIconButton
 import com.insula.gramtools.core.ui.R as UiR
 import kotlin.math.abs
@@ -44,7 +67,9 @@ import kotlin.math.abs
 /**
  * Timeline: play and scrub the design, its length, and one bar per layer showing when it's on
  * screen and its In and Out. Drag a bar's ends to change when the layer enters and leaves, or its
- * middle to move it; bars snap to the playhead and to other bars. Tap a bar to select its layer.
+ * middle to move it; a video's ends trim its clip. Bars snap to the playhead and to other bars.
+ * Tap a bar to select its layer. Pinch the lanes to zoom in on a moment (two fingers also slide
+ * along); the scrubber above always shows the whole design, with the part in view marked.
  */
 @Composable
 fun TimelinePanel(project: Project, ids: List<String>, store: EditorStore, vm: EditorViewModel) = PanelSurface {
@@ -56,10 +81,19 @@ fun TimelinePanel(project: Project, ids: List<String>, store: EditorStore, vm: E
     val playing by vm.playing.collectAsStateWithLifecycle()
     val playhead = vm.playhead.collectAsStateWithLifecycle()
     val colors = MaterialTheme.colorScheme
+    var window by remember { mutableStateOf(TimelineWindow(len)) }
+    val view = rememberUpdatedState(window.forLength(len))
+    // While zoomed, the view follows the playhead (playing, or scrubbing to a moment out of view).
+    LaunchedEffect(Unit) {
+        snapshotFlow { playhead.value }.collect { t -> window = view.value.showing(t) }
+    }
     Row(verticalAlignment = Alignment.CenterVertically) {
         GtIconButton(if (playing) UiR.drawable.gt_pause else UiR.drawable.gt_play_arrow, if (playing) "Pause" else "Play", vm::togglePlay)
         TimeLabel(playhead, len)
         KeyframeButton(project, ids, store, vm)
+        androidx.compose.material3.TextButton(onClick = { window = view.value.toggle(playhead.value) }) {
+            Text(if (view.value.zoomed) "Fit (%.1f\u00d7)".format(view.value.zoom) else "Zoom")
+        }
     }
     // Scrubber: drag or tap to show any moment on the canvas.
     val lenState = rememberUpdatedState(len)
@@ -75,6 +109,13 @@ fun TimelinePanel(project: Project, ids: List<String>, store: EditorStore, vm: E
             },
     ) {
         val y = size.height / 2f
+        // The part the lanes show, when zoomed.
+        val v = view.value
+        if (v.zoomed) {
+            val vx0 = v.startMs.toFloat() / lenState.value * size.width
+            val vx1 = v.endMs.toFloat() / lenState.value * size.width
+            drawRoundRect(colors.primary.copy(alpha = 0.14f), Offset(vx0, 0f), Size(vx1 - vx0, size.height), CornerRadius(4.dp.toPx()))
+        }
         drawRoundRect(colors.surfaceContainerHighest, Offset(0f, y - 3.dp.toPx()), Size(size.width, 6.dp.toPx()), CornerRadius(3.dp.toPx()))
         // A tick every second.
         val seconds = (lenState.value / 1000L).toInt()
@@ -88,14 +129,62 @@ fun TimelinePanel(project: Project, ids: List<String>, store: EditorStore, vm: E
     // Redraw when picture strips and waveforms arrive.
     val mediaVersion by vm.clipFrames.version.collectAsStateWithLifecycle()
     // One bar per layer, front-most first, like the Layers list; the music lane at the bottom.
-    Column(Modifier.heightIn(max = 240.dp).verticalScroll(rememberScrollState()).padding(top = 6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        project.layers.asReversed().forEach { n -> LayerBar(project, n, n.id in ids, store, vm, playhead, mediaVersion) }
-        MusicLane(project, store, vm, playhead, mediaVersion)
+    Column(
+        Modifier.pinchToZoom(view) { window = it }
+            .heightIn(max = 260.dp).verticalScroll(rememberScrollState()).padding(top = 4.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        Ruler(view)
+        project.layers.asReversed().forEach { n -> LayerBar(project, n, n.id in ids, store, vm, playhead, mediaVersion, view) }
+        MusicLane(project, store, vm, playhead, mediaVersion, view)
+    }
+}
+
+/** Room for the layer names on the left of every lane. */
+private val NAME_WIDTH = 84.dp
+
+/** Two fingers anywhere on the lanes zoom and slide the view; one finger is left to the bars. */
+private fun Modifier.pinchToZoom(view: State<TimelineWindow>, onChange: (TimelineWindow) -> Unit) = pointerInput(Unit) {
+    awaitEachGesture {
+        awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+        do {
+            val event = awaitPointerEvent(PointerEventPass.Initial)
+            if (event.changes.count { it.pressed } >= 2) {
+                val lane = NAME_WIDTH.toPx()
+                val width = size.width - lane
+                val focus = event.calculateCentroid(useCurrent = true).x - lane
+                onChange(view.value.pinch(event.calculateZoom(), event.calculatePan().x, focus, width))
+                event.changes.forEach { it.consume() }
+            }
+        } while (event.changes.any { it.pressed })
+    }
+}
+
+/** Time marks above the lanes, closer together as you zoom in. */
+@Composable
+private fun Ruler(view: State<TimelineWindow>) {
+    val colors = MaterialTheme.colorScheme
+    val measurer = rememberTextMeasurer()
+    val style = MaterialTheme.typography.labelSmall.copy(color = colors.onSurfaceVariant)
+    Row {
+        Spacer(Modifier.width(NAME_WIDTH))
+        Canvas(Modifier.weight(1f).height(16.dp).clipToBounds()) {
+            val v = view.value
+            val step = TimelineWindow.tickStep(v.spanMs, size.width, 56.dp.toPx())
+            var t = (v.startMs / step) * step
+            while (t <= v.endMs) {
+                val x = v.x(t, size.width)
+                drawLine(colors.outline, Offset(x, size.height - 5.dp.toPx()), Offset(x, size.height), strokeWidth = 1.dp.toPx())
+                val label = if (step % 1000L == 0L) "${t / 1000}s" else "%.${if (step == 250L) 2 else 1}fs".format(t / 1000f)
+                drawText(measurer, label, Offset(x + 2.dp.toPx(), 0f), style)
+                t += step
+            }
+        }
     }
 }
 
 @Composable
-private fun TimeLabel(playhead: androidx.compose.runtime.State<Long>, len: Long) {
+private fun TimeLabel(playhead: State<Long>, len: Long) {
     Text("%.1f / %.1f s".format(playhead.value / 1000f, len / 1000f), style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(horizontal = 8.dp))
 }
 
@@ -112,9 +201,10 @@ private fun KeyframeButton(project: Project, ids: List<String>, store: EditorSto
 private enum class Grip { START, END, MOVE }
 
 @Composable
-private fun LayerBar(project: Project, n: Node, selected: Boolean, store: EditorStore, vm: EditorViewModel, playhead: androidx.compose.runtime.State<Long>, mediaVersion: Int) {
+private fun LayerBar(project: Project, n: Node, selected: Boolean, store: EditorStore, vm: EditorViewModel, playhead: State<Long>, mediaVersion: Int, view: State<TimelineWindow>) {
     // A video layer shows a strip of its frames inside its bar.
-    val clipAsset = (n as? com.insula.gramtools.core.model.ImageNode)?.takeIf { it.isVideo }?.let { project.assets[it.assetId] }
+    val clipNode = (n as? ImageNode)?.takeIf { it.isVideo }
+    val clipAsset = clipNode?.let { project.assets[it.assetId] }
     val strip = clipAsset?.let { if (mediaVersion >= 0) vm.clipFrames.strip(it, STRIP_FRAMES) else null }
     val len = project.timeline.durationMs
     val a = n.animation
@@ -125,13 +215,15 @@ private fun LayerBar(project: Project, n: Node, selected: Boolean, store: Editor
         project.layers.filter { it.id != n.id }.flatMap { o -> listOfNotNull(o.animation?.startMs, o.animation?.endMs) }
     }
     val latest by rememberUpdatedState(Triple(start, end, len))
+    val latestClip by rememberUpdatedState(clipNode)
     val snapTo by rememberUpdatedState(others)
     val live = LiveEdit(store, "Time on screen")
+    val trimLive = LiveEdit(store, "Trim clip")
     Row(verticalAlignment = Alignment.CenterVertically) {
         Text(
             n.name, style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis,
             color = if (selected) colors.primary else colors.onSurface,
-            modifier = Modifier.width(84.dp).clickable { store.setSelection(setOf(n.id)) },
+            modifier = Modifier.width(NAME_WIDTH).clickable { store.setSelection(setOf(n.id)) },
         )
         Canvas(
             Modifier.weight(1f).height(26.dp).clip(RoundedCornerShape(6.dp)).background(colors.surfaceContainerHigh)
@@ -141,12 +233,13 @@ private fun LayerBar(project: Project, n: Node, selected: Boolean, store: Editor
                     var s0 = 0L
                     var e0 = 0L
                     var moved = 0f
+                    var clip0: ImageNode? = null
                     detectHorizontalDragGestures(
                         onDragStart = { o ->
                             vm.pause()
-                            val (s, e, l) = latest
-                            val sx = s.toFloat() / l * size.width
-                            val ex = e.toFloat() / l * size.width
+                            val (s, e, _) = latest
+                            val sx = view.value.x(s, size.width.toFloat())
+                            val ex = view.value.x(e, size.width.toFloat())
                             val near = 18.dp.toPx()
                             grip = when {
                                 abs(o.x - sx) < near -> Grip.START
@@ -155,19 +248,28 @@ private fun LayerBar(project: Project, n: Node, selected: Boolean, store: Editor
                             }
                             s0 = s
                             e0 = e
+                            clip0 = latestClip
                             moved = 0f
                         },
-                        onDragEnd = { live.finish() },
-                        onDragCancel = { live.finish() },
+                        onDragEnd = { live.finish(); trimLive.finish() },
+                        onDragCancel = { live.finish(); trimLive.finish() },
                     ) { change, dx ->
                         change.consume()
                         moved += dx
                         val l = latest.third
-                        val dms = (moved / size.width * l).toLong()
+                        val dms = view.value.duration(moved, size.width.toFloat())
                         fun snap(ms: Long): Long {
                             val targets = snapTo + listOf(0L, l, vm.playhead.value)
-                            val near = (l * 0.02f).toLong()
+                            val near = (view.value.spanMs * 0.02f).toLong()
                             return targets.minByOrNull { abs(it - ms) }?.takeIf { abs(it - ms) <= near } ?: ms
+                        }
+                        // A video's ends trim its clip, so the pictures stay at their moments.
+                        val c = clip0
+                        if (c != null && grip != Grip.MOVE) {
+                            trimLive.update(
+                                if (grip == Grip.START) VideoEdits.trimHead(c, snap(s0 + dms)) else VideoEdits.trimTail(c, snap(e0 + dms)),
+                            )
+                            return@detectHorizontalDragGestures
                         }
                         val (s, e) = when (grip) {
                             Grip.START -> snap(s0 + dms).coerceIn(0L, e0 - 100L) to e0
@@ -183,31 +285,23 @@ private fun LayerBar(project: Project, n: Node, selected: Boolean, store: Editor
                 },
         ) {
             val w = size.width
-            val x0 = start.toFloat() / len * w
-            val x1 = end.toFloat() / len * w
+            val v = view.value
+            val x0 = v.x(start, w)
+            val x1 = v.x(end, w)
             val barColor = if (selected) colors.primary else colors.secondary
             drawRoundRect(barColor.copy(alpha = 0.28f), Offset(x0, 3.dp.toPx()), Size((x1 - x0).coerceAtLeast(2f), size.height - 6.dp.toPx()), CornerRadius(4.dp.toPx()))
-            strip?.let { frames ->
-                // The clip's frames, side by side across its time on screen.
-                val fw = (x1 - x0) / frames.size
-                val fh = size.height - 6.dp.toPx()
-                frames.forEachIndexed { i, f ->
-                    drawImage(
-                        f.asImageBitmap(), srcOffset = androidx.compose.ui.unit.IntOffset.Zero, srcSize = androidx.compose.ui.unit.IntSize(f.width, f.height),
-                        dstOffset = androidx.compose.ui.unit.IntOffset((x0 + i * fw).toInt(), 3.dp.toPx().toInt()),
-                        dstSize = androidx.compose.ui.unit.IntSize(fw.toInt().coerceAtLeast(1), fh.toInt()), alpha = 0.85f,
-                    )
-                }
+            if (strip != null && clipNode != null && clipAsset != null) {
+                drawClipStrip(strip, clipNode.video!!, clipAsset.durationMs.coerceAtLeast(1L), start, end, v)
             }
             // In and Out: the stronger parts at the ends.
             a?.enter?.let { m ->
-                val ix0 = (start + m.delayMs).toFloat() / len * w
-                val ix1 = (start + m.delayMs + m.durationMs).coerceAtMost(end).toFloat() / len * w
+                val ix0 = v.x(start + m.delayMs, w)
+                val ix1 = v.x((start + m.delayMs + m.durationMs).coerceAtMost(end), w)
                 drawRoundRect(barColor.copy(alpha = 0.75f), Offset(ix0, 3.dp.toPx()), Size((ix1 - ix0).coerceAtLeast(2f), size.height - 6.dp.toPx()), CornerRadius(4.dp.toPx()))
             }
             a?.exit?.let { m ->
-                val ox1 = (end - m.delayMs).toFloat() / len * w
-                val ox0 = (end - m.delayMs - m.durationMs).coerceAtLeast(start).toFloat() / len * w
+                val ox1 = v.x(end - m.delayMs, w)
+                val ox0 = v.x((end - m.delayMs - m.durationMs).coerceAtLeast(start), w)
                 drawRoundRect(barColor.copy(alpha = 0.75f), Offset(ox0, 3.dp.toPx()), Size((ox1 - ox0).coerceAtLeast(2f), size.height - 6.dp.toPx()), CornerRadius(4.dp.toPx()))
             }
             // Grips at both ends.
@@ -215,19 +309,48 @@ private fun LayerBar(project: Project, n: Node, selected: Boolean, store: Editor
             drawRoundRect(barColor, Offset(x1 - 3.dp.toPx(), 5.dp.toPx()), Size(3.dp.toPx(), size.height - 10.dp.toPx()), CornerRadius(2.dp.toPx()))
             // Keyframes as dots.
             com.insula.gramtools.core.editing.KeyframeEdits.times(n).forEach { t ->
-                drawCircle(colors.tertiary, 4.dp.toPx(), Offset(t.toFloat() / len * w, size.height / 2f))
+                drawCircle(colors.tertiary, 4.dp.toPx(), Offset(v.x(t, w), size.height / 2f))
             }
-            val px = playhead.value.toFloat() / len * w
+            val px = v.x(playhead.value, w)
             drawLine(colors.primary, Offset(px, 0f), Offset(px, size.height), strokeWidth = 2.dp.toPx())
         }
     }
 }
 
-private const val STRIP_FRAMES = 8
+private const val STRIP_FRAMES = 16
+
+/**
+ * The clip's pictures across the part of its bar where it plays (all of it when looping): each
+ * tile shows the clip moment at that design moment, so a trimmed clip shows only what's left.
+ */
+private fun DrawScope.drawClipStrip(frames: List<Bitmap>, clip: VideoClip, clipMs: Long, start: Long, end: Long, v: TimelineWindow) {
+    val first = frames.first()
+    val top = 3.dp.toPx()
+    val fh = size.height - 2 * top
+    val tile = (fh * first.width / first.height.coerceAtLeast(1)).coerceAtLeast(8.dp.toPx())
+    val playEnd = if (clip.loop) end else (start + clip.playMs(clipMs)).coerceAtMost(end)
+    val x0 = v.x(start, size.width)
+    val x1 = v.x(playEnd, size.width)
+    clipRect(left = x0.coerceAtLeast(0f), right = x1.coerceAtMost(size.width)) {
+        // Only the tiles in view are drawn.
+        var i = ((0f - x0) / tile).toInt().coerceAtLeast(0)
+        while (x0 + i * tile < minOf(x1, size.width)) {
+            val tx = x0 + i * tile
+            val local = v.duration(tx + tile / 2f - x0, size.width)
+            val src = clip.sourceAt(local, clipMs)
+            val f = frames[(src * frames.size / clipMs).toInt().coerceIn(0, frames.size - 1)]
+            drawImage(
+                f.asImageBitmap(), srcOffset = IntOffset.Zero, srcSize = IntSize(f.width, f.height),
+                dstOffset = IntOffset(tx.toInt(), top.toInt()), dstSize = IntSize(tile.toInt() + 1, fh.toInt()), alpha = 0.85f,
+            )
+            i++
+        }
+    }
+}
 
 /** The music: its time on the design with the song's waveform; drag it to move where the music starts. */
 @Composable
-private fun MusicLane(project: Project, store: EditorStore, vm: EditorViewModel, playhead: androidx.compose.runtime.State<Long>, mediaVersion: Int) {
+private fun MusicLane(project: Project, store: EditorStore, vm: EditorViewModel, playhead: State<Long>, mediaVersion: Int, view: State<TimelineWindow>) {
     val track = project.audio.firstOrNull() ?: return
     val song = project.assets[track.assetId] ?: return
     val len = project.timeline.durationMs.coerceAtLeast(1L)
@@ -236,7 +359,7 @@ private fun MusicLane(project: Project, store: EditorStore, vm: EditorViewModel,
     val latest by rememberUpdatedState(track)
     val live = LiveEdit(store, "Music start")
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Text("Music", style = MaterialTheme.typography.labelMedium, color = colors.tertiary, modifier = Modifier.width(84.dp))
+        Text("Music", style = MaterialTheme.typography.labelMedium, color = colors.tertiary, modifier = Modifier.width(NAME_WIDTH))
         Canvas(
             Modifier.weight(1f).height(26.dp).clip(RoundedCornerShape(6.dp)).background(colors.surfaceContainerHigh)
                 .pointerInput(track.id) {
@@ -249,14 +372,15 @@ private fun MusicLane(project: Project, store: EditorStore, vm: EditorViewModel,
                     ) { change, dx ->
                         change.consume()
                         moved += dx
-                        val ms = (start0 + moved / size.width * len).toLong().coerceIn(0L, len - 100L)
+                        val ms = (start0 + view.value.duration(moved, size.width.toFloat())).coerceIn(0L, len - 100L)
                         live.update(com.insula.gramtools.core.editing.MusicEdits.change { it.copy(startMs = ms) })
                     }
                 },
         ) {
             val w = size.width
-            val x0 = track.startMs.toFloat() / len * w
-            val x1 = ((track.startMs + track.playMs(song.durationMs)).coerceAtMost(len)).toFloat() / len * w
+            val v = view.value
+            val x0 = v.x(track.startMs, w)
+            val x1 = v.x((track.startMs + track.playMs(song.durationMs)).coerceAtMost(len), w)
             drawRoundRect(colors.tertiary.copy(alpha = 0.25f), Offset(x0, 3.dp.toPx()), Size((x1 - x0).coerceAtLeast(2f), size.height - 6.dp.toPx()), CornerRadius(4.dp.toPx()))
             peaks?.let { p ->
                 // The used part of the song's waveform across the bar.
@@ -270,7 +394,7 @@ private fun MusicLane(project: Project, store: EditorStore, vm: EditorViewModel,
                     drawRect(colors.tertiary, Offset(x0 + i * 3.dp.toPx(), (size.height - h) / 2f), Size(2.dp.toPx(), h))
                 }
             }
-            val px = playhead.value.toFloat() / len * w
+            val px = v.x(playhead.value, w)
             drawLine(colors.primary, Offset(px, 0f), Offset(px, size.height), strokeWidth = 2.dp.toPx())
         }
     }
