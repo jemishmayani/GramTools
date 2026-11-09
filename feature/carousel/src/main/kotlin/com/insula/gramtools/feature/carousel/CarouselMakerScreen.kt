@@ -87,6 +87,18 @@ fun CarouselMakerScreen(
     // Photos are copied into the new project's folder as soon as they're picked (sizes are needed for options).
     val projectId = rememberSaveable { newId() }
     var assets by remember { mutableStateOf<List<Asset>>(emptyList()) }
+    var created by remember { mutableStateOf(false) }
+    // Leaving without making the carousel: the photos already copied for it are removed (they'd
+    // otherwise stay on the phone in a folder no design uses). Not when the phone is only turned.
+    androidx.compose.runtime.DisposableEffect(projectId) {
+        onDispose {
+            val turning = context.findActivity()?.isChangingConfigurations == true
+            if (!created && !turning) {
+                val dir = storage.projectDir(projectId)
+                kotlinx.coroutines.CoroutineScope(Dispatchers.IO).launch { runCatching { dir.deleteRecursively() } }
+            }
+        }
+    }
 
     fun importPicked(uris: List<Uri>) {
         if (uris.isEmpty()) return
@@ -105,8 +117,9 @@ fun CarouselMakerScreen(
     val pickOne = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri -> uri?.let { importPicked(listOf(it)) } }
     // Photos to Reel: an optional song from Files (no permission needed).
     var song by remember { mutableStateOf<Asset?>(null) }
-    val pickSong = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
-        if (uri == null) return@rememberLauncherForActivityResult
+    var songUri by rememberSaveable { mutableStateOf<String?>(null) }
+    fun importSongFrom(uri: Uri) {
+        songUri = uri.toString()
         working = true
         scope.launch {
             val dir = storage.assetsDir(projectId).apply { mkdirs() }
@@ -115,12 +128,17 @@ fun CarouselMakerScreen(
             working = false
         }
     }
+    val pickSong = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri -> uri?.let { importSongFrom(it) } }
     fun pick() {
         val request = PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
         if (mode == CarouselMakerMode.PANORAMA) pickOne.launch(request) else pickMany.launch(request)
     }
-    // Open the picker right away the first time.
-    LaunchedEffect(Unit) { if (picked.isEmpty()) pick() }
+    // Open the picker right away the first time. After the phone is turned (or GramTools was
+    // closed in the background), the photos and song already picked are read in again.
+    LaunchedEffect(Unit) {
+        if (picked.isEmpty()) pick() else if (assets.isEmpty()) importPicked(picked.map(Uri::parse))
+        songUri?.let { if (song == null) importSongFrom(Uri.parse(it)) }
+    }
 
     Scaffold(
         topBar = {
@@ -193,6 +211,8 @@ fun CarouselMakerScreen(
             Spacer(Modifier.height(24.dp))
             Button(
                 onClick = {
+                    // Two quick taps make one carousel.
+                    if (working || created) return@Button
                     working = true
                     scope.launch {
                         val now = System.currentTimeMillis()
@@ -208,6 +228,7 @@ fun CarouselMakerScreen(
                                 Thumbnails.write(Thumbnails.render(saved, renderer = renderer, images = SyncImageSource(storage.assetsDir(projectId))), storage.thumbnailFile(projectId))
                             }
                         }
+                        created = true
                         onCreated(projectId)
                     }
                 },
@@ -233,3 +254,8 @@ private fun importPhoto(context: android.content.Context, uri: Uri, dir: File): 
     Asset(id = stored.sha256, type = AssetType.IMAGE, fileName = stored.fileName, sha256 = stored.sha256, width = info.width, height = info.height)
 }.getOrNull()
 
+private tailrec fun android.content.Context.findActivity(): android.app.Activity? = when (this) {
+    is android.app.Activity -> this
+    is android.content.ContextWrapper -> baseContext.findActivity()
+    else -> null
+}
