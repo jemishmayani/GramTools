@@ -167,8 +167,9 @@ fun MusicPanel(project: Project, store: EditorStore, vm: EditorViewModel, onPick
         Text("Lower under clip sound", style = MaterialTheme.typography.labelLarge, modifier = Modifier.weight(1f))
         Switch(checked = track.duckUnderClips, onCheckedChange = { on -> store.dispatch("Music", com.insula.gramtools.core.editing.MusicEdits.change { it.copy(duckUnderClips = on) }) })
     }
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 6.dp)) {
+    Row(Modifier.horizontalScroll(rememberScrollState()).padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         OutlinedButton(onClick = { vm.seek(track.startMs); vm.play() }) { Text("Play") }
+        OutlinedButton(onClick = vm::chooseSongPart) { Text("Choose part\u2026") }
         OutlinedButton(onClick = onPick) { Text("Replace song") }
         OutlinedButton(onClick = { vm.pause(); store.dispatch("Remove music", com.insula.gramtools.core.editing.MusicEdits.remove) }) { Text("Remove") }
     }

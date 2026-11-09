@@ -981,6 +981,22 @@ private fun ReadyContent(
                     if (exporting && exporter != null) {
                         com.insula.gramtools.feature.export.ExportSheet(projectState.value, exporter, exportMoment) { exporting = false }
                     }
+                    // A picked song: choose the part that plays before it goes under the design.
+                    val songPick by vm.songPick.collectAsStateWithLifecycle()
+                    songPick?.let { pick ->
+                        val file = remember(pick.song.fileName) { vm.assetFile(pick.song) }
+                        val preview = remember(file) { com.insula.gramtools.core.media.SongPreview(context, file) }
+                        DisposableEffect(preview) { onDispose { preview.release() } }
+                        val peaks by androidx.compose.runtime.produceState<FloatArray?>(null, file) {
+                            value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { com.insula.gramtools.core.media.Waveforms.read(file) }
+                        }
+                        com.insula.gramtools.core.ui.SongPartSheet(
+                            songMs = pick.song.durationMs.coerceAtLeast(1L), peaks = peaks, initial = pick.part,
+                            designMs = projectState.value.timeline.durationMs,
+                            onPlay = preview::play, onStop = preview::stop, position = preview::positionMs,
+                            onUse = vm::useSongPart, onCancel = vm::cancelSongPart,
+                        )
+                    }
                     if (resizing) {
                         val previews by vm.resizePreviews.collectAsStateWithLifecycle()
                         ResizeSheet(

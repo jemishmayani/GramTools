@@ -105,6 +105,20 @@ class MusicEditsTest {
         assertTrue(MusicEdits.remove.apply(louder).audio.isEmpty())
         assertTrue("s" in still.assets)
     }
+
+    @Test
+    fun thePickedPartOfTheSongPlays() {
+        val still = MusicEdits.setPart(song, "t", com.insula.gramtools.core.model.SongPart(30_000, 42_000)).apply(project())
+        val t = still.audio.single()
+        assertEquals(30_000L, t.trimStartMs)
+        assertEquals(42_000L, t.trimEndMs)
+        assertEquals(12_000L, still.timeline.durationMs, "a still design gets the part's length")
+        assertEquals(12_000L, t.playMs(song.durationMs))
+        // To the song's end: no end mark; past it: kept inside the song.
+        val toEnd = MusicEdits.setPart(song, "t", com.insula.gramtools.core.model.SongPart(190_000, 260_000)).apply(project()).audio.single()
+        assertEquals(null, toEnd.trimEndMs)
+        assertTrue(toEnd.trimStartMs <= 190_000L)
+    }
 }
 
 class PhotosToReelTest {
@@ -121,6 +135,12 @@ class PhotosToReelTest {
         assertTrue(windows.dropLast(1).all { (s, e) -> e!! > s + 4000L }, "each stays until the next has faded in")
         assertEquals(null, windows.last().second)
         assertEquals("s", p.audio.single().assetId)
+        // A picked part of a longer song: the photos are paced to the part, which plays from its start.
+        val long = song.copy(durationMs = 180_000)
+        val fromPart = CarouselMaker.photosToReel((1..5).map(::photo), long, 0L, part = com.insula.gramtools.core.model.SongPart(60_000, 75_000))
+        assertEquals(15_000L, fromPart.timeline.durationMs) // 5 × 3 s
+        assertEquals(60_000L, fromPart.audio.single().trimStartMs)
+        assertEquals(75_000L, fromPart.audio.single().trimEndMs)
         // Without a song: 2.5 s each.
         assertEquals(5 * CarouselMaker.REEL_PHOTO_MS, CarouselMaker.photosToReel((1..5).map(::photo), null, 0L).timeline.durationMs)
     }

@@ -65,12 +65,20 @@ object CarouselMaker {
      * zoom, fading in over the one before. With a song, the photos share the first part of it
      * (each 1.5–4 s), and the music fades out at the end.
      */
-    fun photosToReel(photos: List<Asset>, song: Asset?, nowMs: Long, name: String = "Photo Reel"): Project {
+    fun photosToReel(
+        photos: List<Asset>,
+        song: Asset?,
+        nowMs: Long,
+        name: String = "Photo Reel",
+        /** The part of the song that plays (null = from its start); the photos are paced to it. */
+        part: com.insula.gramtools.core.model.SongPart? = null,
+    ): Project {
         val base = com.insula.gramtools.core.model.NewProjects.format(com.insula.gramtools.core.model.CanvasFormat.REEL, nowMs).copy(name = name)
         val w = base.slideSize.width.toFloat()
         val h = base.slideSize.height.toFloat()
         val n = photos.size.coerceAtLeast(1)
-        val each = if (song != null && song.durationMs > 0L) (song.durationMs / n).coerceIn(1_500L, 4_000L) else REEL_PHOTO_MS
+        val songPart = song?.takeIf { it.durationMs > 0L }?.let { s -> (part ?: com.insula.gramtools.core.model.SongPart(0L, s.durationMs)).within(s.durationMs) }
+        val each = if (songPart != null) (songPart.lengthMs / n).coerceIn(1_500L, 4_000L) else REEL_PHOTO_MS
         val fade = 400L
         val length = (each * n).coerceAtMost(AnimationEdits.MAX_LENGTH_MS)
         val layers = photos.mapIndexed { i, a ->
@@ -87,7 +95,11 @@ object CarouselMaker {
             )
         }.filter { (it.animation?.startMs ?: 0L) < length }
         val track = song?.let {
-            com.insula.gramtools.core.model.AudioTrack(newId(), it.id, trimEndMs = if (it.durationMs > length) length else null, fadeOutMs = minOf(1_500L, length / 4))
+            val from = songPart?.fromMs ?: 0L
+            val end = minOf(from + length, songPart?.toMs ?: it.durationMs)
+            com.insula.gramtools.core.model.AudioTrack(
+                newId(), it.id, trimStartMs = from, trimEndMs = end.takeIf { e -> e < it.durationMs }, fadeOutMs = minOf(1_500L, length / 4),
+            )
         }
         return base.copy(
             layers = layers,

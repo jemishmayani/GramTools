@@ -817,8 +817,48 @@ class EditorViewModel(
                 _notice.value = "That file couldn't be used as music. Try an MP3, M4A or WAV song."
                 return@launch
             }
-            st.dispatch("Music", com.insula.gramtools.core.editing.MusicEdits.set(asset, com.insula.gramtools.core.model.newId()))
+            // Next: choose the part that plays (the sheet), before it goes under the design.
+            _songPick.value = SongPick(asset, com.insula.gramtools.core.model.SongPart.initial(asset.durationMs, st.project.value.timeline.durationMs))
         }
+    }
+
+    /** A song whose part is being chosen, and the part offered first. */
+    data class SongPick(val song: com.insula.gramtools.core.model.Asset, val part: com.insula.gramtools.core.model.SongPart)
+
+    private val _songPick = MutableStateFlow<SongPick?>(null)
+    val songPick: StateFlow<SongPick?> = _songPick.asStateFlow()
+
+    /** The file of [asset] in this design's folder. */
+    fun assetFile(asset: com.insula.gramtools.core.model.Asset): java.io.File = java.io.File(storage.assetsDir(projectId), asset.fileName)
+
+    /** Opens the part picker again for the design's song (Music → Choose part). */
+    fun chooseSongPart() {
+        val p = store?.project?.value ?: return
+        val track = p.audio.firstOrNull() ?: return
+        val song = p.assets[track.assetId] ?: return
+        pause()
+        _songPick.value = SongPick(song, com.insula.gramtools.core.model.SongPart(track.trimStartMs, track.trimEndMs ?: song.durationMs))
+    }
+
+    /** The part was chosen: the song goes under the design (or its part changes), as one step. */
+    fun useSongPart(part: com.insula.gramtools.core.model.SongPart) {
+        val st = store ?: return
+        val pick = _songPick.value ?: return
+        _songPick.value = null
+        val p = st.project.value
+        val current = p.audio.firstOrNull()
+        if (current != null && current.assetId == pick.song.id) {
+            val pt = part.within(pick.song.durationMs)
+            st.dispatch("Music part", com.insula.gramtools.core.editing.MusicEdits.change {
+                it.copy(trimStartMs = pt.fromMs, trimEndMs = pt.toMs.takeIf { e -> e < pick.song.durationMs })
+            })
+        } else {
+            st.dispatch("Music", com.insula.gramtools.core.editing.MusicEdits.setPart(pick.song, com.insula.gramtools.core.model.newId(), part))
+        }
+    }
+
+    fun cancelSongPart() {
+        _songPick.value = null
     }
 
     /** Cuts the selected video layer at the playhead into two. */
