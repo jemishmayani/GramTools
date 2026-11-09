@@ -134,7 +134,7 @@ fun HomeScreen(
                     onCancel = { joining = null },
                     onJoin = {
                         joining = null
-                        vm.joinIntoCarousel(picked) { ok -> tell(if (ok) "Made a carousel of ${picked.size} slides" else "Couldn't join those posts") }
+                        vm.joinIntoCarousel(picked) { ok -> tell(if (ok) "Made a carousel of ${picked.size} slides" else "Couldn't join those posts. They need to be the same size, and the phone needs free space.") }
                     },
                 )
             }
@@ -183,7 +183,7 @@ fun HomeScreen(
                                 }
                             },
                             onSplit = if (item.meta.kind == ProjectKind.CAROUSEL) {
-                                { vm.splitIntoPosts(item.meta.id) { n -> tell(if (n > 0) "Made $n posts from the carousel" else "Couldn't split it") } }
+                                { vm.splitIntoPosts(item.meta.id) { n -> tell(if (n > 0) "Made $n posts from the carousel" else "Couldn't split the carousel. Check the phone has free space and try again.") } }
                             } else null,
                             onJoin = if (single) {
                                 { joining = listOf(item.meta.id); tell("Tap the other posts in the order you want them") }
@@ -193,7 +193,7 @@ fun HomeScreen(
                             onDuplicate = { vm.duplicate(item.meta.id) },
                             onResize = { onResizeProject(item.meta.id) },
                             onExport = if (exporter != null) {
-                                { vm.load(item.meta.id) { p -> if (p != null) exportingProject = p else tell("Couldn't open that design") } }
+                                { vm.load(item.meta.id) { p -> if (p != null) exportingProject = p else tell("Couldn't open that design. Tap it to see what's wrong.") } }
                             } else null,
                             onDelete = { deleting = item },
                         )

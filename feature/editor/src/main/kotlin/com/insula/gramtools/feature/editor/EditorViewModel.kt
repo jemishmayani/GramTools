@@ -111,14 +111,27 @@ class EditorViewModel(
                     scope = viewModelScope,
                     ioDispatcher = Dispatchers.IO,
                     onError = { e ->
-                        // Say why, so a repeated failure can be traced and fixed.
-                        val reason = (e.message ?: e.javaClass.simpleName).lineSequence().first().take(90)
-                        _notice.value = "Couldn't save ($reason). Will retry."
+                        val full = e.message?.contains("ENOSPC") == true || e.message?.contains("No space", ignoreCase = true) == true
+                        _notice.value = if (full) {
+                            "The phone's storage is full, so changes aren't being saved. Free some space; GramTools keeps trying."
+                        } else {
+                            "Changes couldn't be saved just now. GramTools will try again in a moment."
+                        }
                     },
                 ) { project -> saveWithThumbnail(project) }
                 autosaver = saver
                 withContext(Dispatchers.IO) { sessionLock.markOpen(projectId) }
                 viewModelScope.launch { store.project.drop(1).collect { saver.onChanged(it) } }
+                // A design with very many layers gets slow: say so once, with what helps.
+                viewModelScope.launch {
+                    store.project.collect { p ->
+                        val count = layerCount(p)
+                        if (count > MANY_LAYERS && !warnedSlow) {
+                            warnedSlow = true
+                            _notice.value = "This design has $count layers, so it may feel slow. Grouping layers or splitting it into several designs helps."
+                        }
+                    }
+                }
                 _state.value = EditorState.Ready(store)
                 trackSelection(store)
                 trackSuggestions(store)
@@ -423,7 +436,7 @@ class EditorViewModel(
                     Thumbnails.write(thumb, templates.thumbnailFile(info.id))
                 }.isSuccess
             }
-            _notice.value = if (ok) "Saved as template \u201c$name\u201d" else "Couldn't save the template"
+            _notice.value = if (ok) "Saved as template \u201c$name\u201d" else "Couldn't save the template. Check the phone has free space and try again."
         }
     }
 
@@ -706,7 +719,10 @@ class EditorViewModel(
             }.also { deleteAfter?.delete() }
         }
         val failed = results.count { it.isFailure }
-        if (failed > 0) _notice.value = if (failed == 1) "1 photo couldn't be added" else "$failed photos couldn't be added"
+        if (failed > 0) {
+            val what = if (failed == 1) "1 photo couldn't be added" else "$failed photos couldn't be added"
+            _notice.value = "$what. It may be damaged or in a format GramTools can't read."
+        }
         return results.mapNotNull { it.getOrNull() }
     }
 
@@ -739,8 +755,8 @@ class EditorViewModel(
             val failed = uris.size - assets.size
             if (failed > 0) _notice.value = when {
                 tooBig > 0 -> "Clips over 1 GB can't be added (phone storage)"
-                failed == 1 -> "1 video couldn't be added"
-                else -> "$failed videos couldn't be added"
+                failed == 1 -> "1 video couldn't be added. It may be damaged or not a video this phone can play."
+                else -> "$failed videos couldn't be added. They may be damaged or not videos this phone can play."
             }
             if (assets.isEmpty()) return@launch
             val p = st.project.value
@@ -778,7 +794,7 @@ class EditorViewModel(
                 }.getOrNull()
             }
             if (asset == null) {
-                _notice.value = "That file couldn't be used as music"
+                _notice.value = "That file couldn't be used as music. Try an MP3, M4A or WAV song."
                 return@launch
             }
             st.dispatch("Music", com.insula.gramtools.core.editing.MusicEdits.set(asset, com.insula.gramtools.core.model.newId()))
@@ -1454,6 +1470,18 @@ class EditorViewModel(
     }
 
     /** The design in each other format (as Resize would make it) and what's worth a look there, filled in as each is ready. */
+    /** The slow-design warning is given once per visit. */
+    private var warnedSlow = false
+
+    private fun layerCount(p: Project): Int {
+        fun count(n: com.insula.gramtools.core.model.Node): Int = 1 + when (n) {
+            is com.insula.gramtools.core.model.GroupNode -> n.children.sumOf(::count)
+            is com.insula.gramtools.core.model.CollageNode -> n.cells.size
+            else -> 0
+        }
+        return p.layers.sumOf(::count)
+    }
+
     private val _resizePreviews = MutableStateFlow<Map<com.insula.gramtools.core.model.CanvasFormat, ResizePreview>>(emptyMap())
     val resizePreviews: StateFlow<Map<com.insula.gramtools.core.model.CanvasFormat, ResizePreview>> = _resizePreviews.asStateFlow()
     private var resizeJob: kotlinx.coroutines.Job? = null
@@ -1526,7 +1554,7 @@ class EditorViewModel(
                 count
             }
             _notice.value = when (made) {
-                0 -> "Couldn't make the new designs"
+                0 -> "Couldn't make the new designs. Check the phone has free space and try again."
                 1 -> "Made 1 new design. It's on Home."
                 else -> "Made $made new designs. They're on Home."
             }
@@ -1577,6 +1605,8 @@ class EditorViewModel(
         const val KEY_VIEWPORT = "viewport"
         const val KEY_FITTED = "fitted"
         const val KEY_SELECTION = "selection"
+        /** Past this many layers (counting those inside groups and collages) a design may feel slow. */
+        const val MANY_LAYERS = 300
         const val KEY_PLAYHEAD = "playhead"
         const val KEY_SNAPPING = "snapping"
         const val KEY_GRID = "grid"

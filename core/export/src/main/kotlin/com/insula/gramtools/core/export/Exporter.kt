@@ -413,9 +413,14 @@ class Exporter(
         e is MissingFileException -> e.message.orEmpty()
         e.message?.contains("ENOSPC") == true || e.message?.contains("No space", ignoreCase = true) == true ->
             "Not enough space on the phone. Free some up and try again."
-        else -> "Couldn't export: ${e.message ?: "something went wrong"}"
+        // Messages GramTools wrote itself say what to do; the phone's own are too technical to show.
+        e is FriendlyException -> e.message.orEmpty()
+        else -> "Couldn't export. Try again; if it keeps happening, restart GramTools."
     }
 }
 
+/** A failure whose message is written for people and can be shown as it is. */
+open class FriendlyException(message: String) : java.io.IOException(message)
+
 /** A photo, clip or song the design uses has gone from the phone. */
-class MissingFileException(message: String) : java.io.IOException(message)
+class MissingFileException(message: String) : FriendlyException(message)

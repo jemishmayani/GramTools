@@ -496,7 +496,7 @@ private fun ReadyContent(
                                 val (file, uri) = vm.newCameraTarget(context)
                                 cameraFile = file.path
                                 cameraUri = uri.toString()
-                                runCatching { takePhoto.launch(uri) }.onFailure { scope.launch { snackbar.showSnackbar("No camera app found") } }
+                                runCatching { takePhoto.launch(uri) }.onFailure { scope.launch { snackbar.showSnackbar("No camera app found. Add a photo from your gallery instead.") } }
                             },
                             onLogo = if (kit?.logos.isNullOrEmpty()) null else ({ panel = Panel.NONE; pickLogo = true }),
                             onPhotoSpot = { panel = Panel.NONE; vm.addPhotoSpot() },

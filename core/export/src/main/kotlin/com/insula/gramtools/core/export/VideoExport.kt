@@ -6,7 +6,6 @@ import android.media.MediaCodecInfo
 import android.media.MediaFormat
 import android.media.MediaMuxer
 import java.io.File
-import java.io.IOException
 import java.nio.ByteBuffer
 import kotlin.math.ceil
 import kotlin.math.max
@@ -113,7 +112,7 @@ internal class Mp4Writer(
             setInteger("max-bframes", 0)
         }
         val codec = runCatching { MediaCodec.createEncoderByType(MediaFormat.MIMETYPE_VIDEO_AVC) }
-            .getOrElse { throw IOException("This phone has no video encoder GramTools can use") }
+            .getOrElse { throw FriendlyException("This phone has no video encoder GramTools can use. Try exporting a photo instead.") }
         val muxer = MediaMuxer(file.path, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
         var drain: Thread? = null
         var finished = false
@@ -136,7 +135,7 @@ internal class Mp4Writer(
                 }
                 codec.signalEndOfInputStream()
                 drain.join(EOS_WAIT_MS)
-                if (drain.isAlive) throw IOException("The phone's video encoder stopped responding")
+                if (drain.isAlive) throw FriendlyException("The phone's video encoder stopped responding. Restart GramTools and try again, or try 720p.")
                 drain = null
                 failure?.let { throw it }
                 finished = true

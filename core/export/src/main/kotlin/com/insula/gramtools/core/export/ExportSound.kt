@@ -14,7 +14,6 @@ import com.insula.gramtools.core.editing.geometry.artboardBounds
 import com.insula.gramtools.core.media.clipSlots
 import com.insula.gramtools.core.model.Project
 import java.io.File
-import java.io.IOException
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.nio.ShortBuffer
@@ -211,7 +210,7 @@ internal object ExportSound {
             setInteger(MediaFormat.KEY_MAX_INPUT_SIZE, CHUNK * 4)
         }
         val codec = runCatching { MediaCodec.createEncoderByType(MediaFormat.MIMETYPE_AUDIO_AAC) }
-            .getOrElse { throw IOException("This phone has no sound encoder GramTools can use") }
+            .getOrElse { throw FriendlyException("This phone has no sound encoder GramTools can use. Turn Sound off and try again.") }
         val samples = ArrayList<Pair<ByteBuffer, MediaCodec.BufferInfo>>()
         var outFormat: MediaFormat? = null
         try {
