@@ -31,4 +31,11 @@ object ExportNames {
 
     /** The name of a design's video. */
     fun video(name: String): String = "${safe(name)}.mp4"
+
+    /** Names for the videos of [slides]: numbered like [photos] when the design has several slides. */
+    fun videos(name: String, slides: List<Int>, slideCount: Int): List<String> {
+        if (slideCount <= 1) return slides.map { video(name) }
+        val width = maxOf(2, slideCount.toString().length)
+        return slides.map { "${safe(name)} ${(it + 1).toString().padStart(width, '0')}.mp4" }
+    }
 }

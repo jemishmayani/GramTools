@@ -6,6 +6,7 @@ import android.net.Uri
 import com.insula.gramtools.core.media.SyncClipFrames
 import com.insula.gramtools.core.model.Project
 import com.insula.gramtools.core.render.DocumentRenderer
+import com.insula.gramtools.core.render.RenderQuality
 import com.insula.gramtools.core.render.SyncImageSource
 import com.insula.gramtools.core.render.TypefaceSource
 import com.insula.gramtools.core.storage.ProjectStorage
@@ -15,6 +16,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -27,12 +29,18 @@ enum class Destination { GALLERY, SHARE, INSTAGRAM }
 /** Photos to make: which [slides] (in this order), as [format], at moment [timeMs]. */
 data class PhotoRequest(val slides: List<Int>, val format: PhotoFormat, val timeMs: Long)
 
+/** Videos to make: one for each of [slides], the design's whole length, with [sound] when it has any. */
+data class VideoRequest(val slides: List<Int>, val sound: Boolean = true)
+
 /** What the exporter is doing, for one design at a time. */
 sealed interface ExportState {
     data object Idle : ExportState
 
-    /** [done] of [total] files made so far. */
-    data class Working(val projectId: String, val done: Int, val total: Int) : ExportState
+    /**
+     * [done] of [total] steps so far (files for photos, frames for videos); [etaMs] is the time
+     * left, once there's enough to tell.
+     */
+    data class Working(val projectId: String, val done: Int, val total: Int, val video: Boolean = false, val etaMs: Long? = null) : ExportState
 
     /**
      * Finished: [message] says what was made and where. For the Gallery [uris] are the saved
@@ -182,6 +190,103 @@ class Exporter(
         return dir
     }
 
+    /**
+     * Videos of [project]: the design's whole length, one MP4 for each slide asked for, saved to
+     * the Gallery or made ready to hand to another app.
+     */
+    fun exportVideo(project: Project, request: VideoRequest, destination: Destination = Destination.GALLERY) {
+        if (request.slides.isEmpty() || _state.value is ExportState.Working) return
+        job = scope.launch {
+            val frames = VideoSettings.frameCount(project.timeline.durationMs)
+            val total = frames * request.slides.size
+            _state.value = ExportState.Working(project.id, 0, total, video = true)
+            try {
+                val files = withContext(Dispatchers.IO) { videoFiles(project, request, frames, total) }
+                val what = if (files.size == 1) "1 video" else "${files.size} videos"
+                _state.value = if (destination == Destination.GALLERY) {
+                    val uris = withContext(Dispatchers.IO) { saveVideos(files) }
+                    ExportState.Finished(project.id, "Saved $what to ${GalleryFolder.MOVIES.label}", uris, VIDEO_MIME)
+                } else {
+                    ExportState.Finished(project.id, "$what ready", emptyList(), VIDEO_MIME, destination, files)
+                }
+            } catch (e: CancellationException) {
+                _state.value = ExportState.Idle
+                throw e
+            } catch (e: Exception) {
+                _state.value = ExportState.Failed(project.id, failureMessage(e))
+            } catch (_: OutOfMemoryError) {
+                _state.value = ExportState.Failed(project.id, "The phone ran out of memory making the video.")
+            }
+        }
+    }
+
+    private suspend fun videoFiles(project: Project, request: VideoRequest, frames: Int, total: Int): List<java.io.File> {
+        val dir = freshShareFolder()
+        val names = ExportNames.videos(project.name, request.slides, project.slides.size)
+        val started = android.os.SystemClock.elapsedRealtime()
+        try {
+            return request.slides.mapIndexed { i, slide ->
+                val file = java.io.File(dir, names[i])
+                renderVideo(project, slide, file) { n ->
+                    val done = i * frames + n
+                    val elapsed = android.os.SystemClock.elapsedRealtime() - started
+                    // Enough frames to judge the pace before promising a time.
+                    val eta = if (done >= MIN_FRAMES_FOR_ETA) elapsed * (total - done) / done else null
+                    _state.value = ExportState.Working(project.id, done, total, video = true, etaMs = eta)
+                }
+                file
+            }
+        } catch (e: Throwable) {
+            dir.deleteRecursively()
+            throw e
+        }
+    }
+
+    /** Draws every frame of [slide] onto the encoder: the same renderer as the editor, clips decoded in order. */
+    private suspend fun renderVideo(project: Project, slide: Int, file: java.io.File, onFrame: (Int) -> Unit) {
+        val context = currentCoroutineContext()
+        val (w, h) = VideoSettings.size(project.slideSize.width, project.slideSize.height)
+        val region = project.slideRect(slide)
+        val clips = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) ExportClipFrames(storage.assetsDir(project.id)) else null
+        val renderer = rendererFor(project).apply { if (clips != null) videos = clips }
+        val sx = w / region.width
+        val sy = h / region.height
+        try {
+            Mp4Writer(file, w, h, audio = null).write(
+                frameCount = VideoSettings.frameCount(project.timeline.durationMs),
+                draw = { canvas, n ->
+                    canvas.drawColor(android.graphics.Color.WHITE)
+                    canvas.scale(sx, sy)
+                    renderer.render(
+                        canvas, project, region,
+                        timeMs = VideoSettings.frameTimeMs(n), quality = RenderQuality.EXPORT, pixelScale = sx, animate = true,
+                    )
+                },
+                onFrame = onFrame,
+                keepGoing = { context.isActive },
+            )
+        } finally {
+            clips?.close()
+        }
+        context.ensureActive()
+    }
+
+    /** Copies finished videos into the Gallery, all or nothing; the private copies are removed. */
+    private fun saveVideos(files: List<java.io.File>): List<Uri> {
+        val saved = mutableListOf<Uri>()
+        try {
+            files.forEach { f ->
+                saved += gallery.save(GalleryFolder.MOVIES, f.name, VIDEO_MIME) { out -> f.inputStream().use { it.copyTo(out) } }
+            }
+            return saved
+        } catch (e: Throwable) {
+            saved.forEach(gallery::delete)
+            throw e
+        } finally {
+            files.firstOrNull()?.parentFile?.deleteRecursively()
+        }
+    }
+
     /** Stops the export in progress; anything half-made is removed. */
     fun cancel() {
         job?.cancel()
@@ -197,6 +302,8 @@ class Exporter(
     companion object {
         /** The private folder (in the app's cache) whose files are handed to other apps. */
         const val SHARE_FOLDER = "exports"
+        const val VIDEO_MIME = "video/mp4"
+        private const val MIN_FRAMES_FOR_ETA = 15
     }
 
     private fun failureMessage(e: Exception): String = when {

@@ -30,3 +30,29 @@ class ExportNamesTest {
         assertEquals("Trip.mp4", ExportNames.video("Trip"))
     }
 }
+
+class VideoSettingsTest {
+    @Test
+    fun aReelIsMadeAtInstagramsSize() {
+        assertEquals(1080 to 1920, VideoSettings.size(1080, 1920))
+        assertEquals(1080 to 566, VideoSettings.size(1080, 566))
+        // Bigger custom sizes come down to what every encoder takes, with even sides.
+        assertEquals(1920 to 1080, VideoSettings.size(3840, 2160))
+        assertEquals(1080 to 1350, VideoSettings.size(1081, 1351).let { (w, h) -> (w / 2 * 2) to (h / 2 * 2) })
+        assertEquals(0, VideoSettings.size(1081, 1351).first % 2)
+        assertEquals(8_000_000, VideoSettings.bitrate(1080, 1920))
+        assertEquals(2_000_000, VideoSettings.bitrate(200, 200))
+    }
+
+    @Test
+    fun framesAreThirtyASecondFromTheStart() {
+        assertEquals(450, VideoSettings.frameCount(15_000))
+        assertEquals(1, VideoSettings.frameCount(0))
+        assertEquals(31, VideoSettings.frameCount(1_001))
+        assertEquals(0L, VideoSettings.frameTimeMs(0))
+        assertEquals(1000L, VideoSettings.frameTimeMs(30))
+        assertEquals(33_333L, VideoSettings.frameTimeUs(1))
+        assertEquals(listOf("Trip 01.mp4", "Trip 03.mp4"), ExportNames.videos("Trip", listOf(0, 2), 3))
+        assertEquals(listOf("Trip.mp4"), ExportNames.videos("Trip", listOf(0), 1))
+    }
+}

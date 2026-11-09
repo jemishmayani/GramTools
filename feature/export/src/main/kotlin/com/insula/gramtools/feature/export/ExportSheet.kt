@@ -60,6 +60,8 @@ import com.insula.gramtools.core.export.Exporter
 import com.insula.gramtools.core.export.PhotoExport
 import com.insula.gramtools.core.export.PhotoFormat
 import com.insula.gramtools.core.export.PhotoRequest
+import com.insula.gramtools.core.export.VideoRequest
+import com.insula.gramtools.core.export.VideoSettings
 import com.insula.gramtools.core.model.Project
 import com.insula.gramtools.core.ui.SegmentedToggle
 import com.insula.gramtools.core.ui.R as UiR
@@ -80,6 +82,8 @@ fun ExportSheet(project: Project, exporter: Exporter, momentMs: Long, onDismiss:
     val timeMs = if (animated) momentMs else project.coverMs
     var picked by remember(project.id) { mutableStateOf(project.slides.indices.toSet()) }
     var format by rememberSaveable { mutableIntStateOf(0) }
+    // Animated designs: a video (default) or a photo of the moment Export was opened at.
+    var asVideo by rememberSaveable { mutableStateOf(project.timeline.durationMs > 0L) }
     val previews by produceState<List<Bitmap?>?>(null, project, timeMs) { value = exporter.previews(project, timeMs, PREVIEW_PX) }
     val mine = when (val s = state) {
         is ExportState.Working -> s.projectId == project.id
@@ -113,9 +117,15 @@ fun ExportSheet(project: Project, exporter: Exporter, momentMs: Long, onDismiss:
             val slides = project.slides.size
             Text(
                 buildString {
-                    append(if (slides > 1) "$slides slides" else "1 photo")
-                    append(" · $pw × $ph")
-                    if (animated) append(" · the moment at ${seconds(timeMs)}")
+                    if (asVideo) {
+                        val (vw, vh) = VideoSettings.size(project.slideSize.width, project.slideSize.height)
+                        append(if (slides > 1) "$slides videos" else "Video")
+                        append(" · ${seconds(project.timeline.durationMs)} · $vw × $vh")
+                    } else {
+                        append(if (slides > 1) "$slides slides" else "1 photo")
+                        append(" · $pw × $ph")
+                        if (animated) append(" · the moment at ${seconds(timeMs)}")
+                    }
                 },
                 style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(top = 2.dp, bottom = 12.dp),
@@ -133,12 +143,24 @@ fun ExportSheet(project: Project, exporter: Exporter, momentMs: Long, onDismiss:
                 }
             }
             Spacer(Modifier.height(12.dp))
-            SegmentedToggle(listOf("JPEG", "PNG"), selected = format, onSelect = { format = it })
-            Text(
-                if (format == 0) "JPEG: small files, what Instagram uses." else "PNG: every pixel kept, larger files.",
-                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(top = 4.dp, bottom = 12.dp),
-            )
+            if (animated) {
+                SegmentedToggle(listOf("Video", "Photo of this moment"), selected = if (asVideo) 0 else 1, onSelect = { asVideo = it == 0 })
+                Spacer(Modifier.height(8.dp))
+            }
+            if (!asVideo) {
+                SegmentedToggle(listOf("JPEG", "PNG"), selected = format, onSelect = { format = it })
+                Text(
+                    if (format == 0) "JPEG: small files, what Instagram uses." else "PNG: every pixel kept, larger files.",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 4.dp, bottom = 12.dp),
+                )
+            } else {
+                Text(
+                    "MP4 at 30 frames a second, Instagram's Reel settings. Keep GramTools open while it's made.",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(bottom = 12.dp),
+                )
+            }
             if (mine) ExportProgress(state, exporter)
             if (!exporter.canSaveToGallery) {
                 Text(
@@ -146,13 +168,18 @@ fun ExportSheet(project: Project, exporter: Exporter, momentMs: Long, onDismiss:
                     style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(bottom = 8.dp),
                 )
             }
-            fun export(to: Destination) = exporter.exportPhotos(project, PhotoRequest(picked.sorted(), PhotoFormat.entries[format], timeMs), to)
+            fun export(to: Destination) = if (asVideo) {
+                exporter.exportVideo(project, VideoRequest(picked.sorted()), to)
+            } else {
+                exporter.exportPhotos(project, PhotoRequest(picked.sorted(), PhotoFormat.entries[format], timeMs), to)
+            }
             Button(
                 onClick = { export(Destination.GALLERY) },
                 enabled = picked.isNotEmpty() && !working && exporter.canSaveToGallery,
                 modifier = Modifier.fillMaxWidth(),
             ) {
-                Text(if (picked.size > 1) "Save ${picked.size} photos to Gallery" else "Save to Gallery")
+                val what = if (asVideo) "videos" else "photos"
+                Text(if (picked.size > 1) "Save ${picked.size} $what to Gallery" else "Save to Gallery")
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) {
                 if (instagram) {
@@ -176,7 +203,13 @@ private fun ExportProgress(state: ExportState, exporter: Exporter) {
     val context = LocalContext.current
     when (state) {
         is ExportState.Working -> {
-            Text("Saving ${state.done + 1} of ${state.total}…".takeIf { state.done < state.total } ?: "Finishing…", style = MaterialTheme.typography.bodyMedium)
+            val words = when {
+                state.done >= state.total -> "Finishing…"
+                state.video -> "Making the video: ${state.done * 100 / state.total.coerceAtLeast(1)}%" +
+                    (state.etaMs?.let { " · about ${seconds(it).substringBefore('.')} left" } ?: "")
+                else -> "Saving ${state.done + 1} of ${state.total}…"
+            }
+            Text(words, style = MaterialTheme.typography.bodyMedium)
             LinearProgressIndicator(
                 progress = { state.done / state.total.coerceAtLeast(1).toFloat() },
                 modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
