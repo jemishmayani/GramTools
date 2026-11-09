@@ -332,7 +332,7 @@ private fun ReadyContent(
         vm.fillCollage(uris, context.contentResolver)
     }
     LaunchedEffect(vm) {
-        vm.collageFill.collect { pickCollagePhotos.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
+        vm.collageFill.collect { pickCollagePhotos.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)) }
     }
     val cropTarget by vm.cropTarget.collectAsStateWithLifecycle()
     val replacePhoto = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
@@ -340,7 +340,9 @@ private fun ReadyContent(
     }
     // Tapping an empty photo spot opens the picker; the chosen photo fills it.
     LaunchedEffect(vm) {
-        vm.photoFill.collect { replacePhoto.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
+        vm.photoFill.collect { orVideo ->
+            replacePhoto.launch(PickVisualMediaRequest(if (orVideo) ActivityResultContracts.PickVisualMedia.ImageAndVideo else ActivityResultContracts.PickVisualMedia.ImageOnly))
+        }
     }
     val pickBackground = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         if (uri != null) vm.setBackgroundImage(uri, context.contentResolver)

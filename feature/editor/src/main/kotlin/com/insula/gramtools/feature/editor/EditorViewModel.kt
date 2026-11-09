@@ -441,8 +441,9 @@ class EditorViewModel(
     }
 
     /** Asks the screen to open the photo picker for the selected empty photo spot. */
-    private val _photoFill = kotlinx.coroutines.flow.MutableSharedFlow<Unit>(extraBufferCapacity = 1)
-    val photoFill: kotlinx.coroutines.flow.SharedFlow<Unit> = _photoFill
+    private val _photoFill = kotlinx.coroutines.flow.MutableSharedFlow<Boolean>(extraBufferCapacity = 1)
+    /** Fires with true when the spot also takes a video (a collage cell). */
+    val photoFill: kotlinx.coroutines.flow.SharedFlow<Boolean> = _photoFill
 
     private val _videoFill = kotlinx.coroutines.flow.MutableSharedFlow<Unit>(extraBufferCapacity = 1)
     /** Fires when an empty video spot is tapped: the screen opens the video picker. */
@@ -452,7 +453,8 @@ class EditorViewModel(
         // A video spot takes a clip; a photo spot a photo.
         val st = store
         val spot = st?.let { s -> selected().singleOrNull()?.let { s.project.value.findNode(it) } } as? com.insula.gramtools.core.model.ImageNode
-        if (spot?.video != null) _videoFill.tryEmit(Unit) else _photoFill.tryEmit(Unit)
+        val inCollage = spot != null && st.project.value.collageOf(spot.id) != null
+        if (spot?.video != null) _videoFill.tryEmit(Unit) else _photoFill.tryEmit(inCollage)
     }
 
     /** Adds an empty video spot (a placeholder that takes a clip) in the middle of the view. */
@@ -533,7 +535,8 @@ class EditorViewModel(
         collagePick = CollagePick.FILL
         val target = selectedCollage()
         viewModelScope.launch {
-            val assets = importAssets(uris, resolver)
+            // Collages take photos and videos (each video plays as a clip in its cell).
+            val assets = importPhotosAndVideos(uris, resolver)
             if (assets.isEmpty()) return@launch
             endModes()
             when (purpose) {
@@ -636,8 +639,12 @@ class EditorViewModel(
         val st = store ?: return
         val id = selected().singleOrNull() ?: return
         viewModelScope.launch {
-            val asset = importAssets(listOf(uri), resolver).firstOrNull() ?: return@launch
-            st.dispatch("Replace image", com.insula.gramtools.core.editing.ImageEdits.replace(id, asset))
+            val asset = importPhotosAndVideos(listOf(uri), resolver).firstOrNull() ?: return@launch
+            if (asset.type == com.insula.gramtools.core.model.AssetType.VIDEO) {
+                st.dispatch("Add video", com.insula.gramtools.core.editing.VideoEdits.fill(id, asset))
+            } else {
+                st.dispatch("Replace image", com.insula.gramtools.core.editing.ImageEdits.replace(id, asset))
+            }
         }
     }
 
@@ -739,6 +746,44 @@ class EditorViewModel(
         addAfterId = selected().singleOrNull()
     }
 
+    /**
+     * Copies picked video clips into the project. Clips over 1 GB, or that can't be played, are
+     * skipped with a notice.
+     */
+    private suspend fun importVideoAssets(uris: List<android.net.Uri>, resolver: android.content.ContentResolver): List<com.insula.gramtools.core.model.Asset> {
+        if (uris.isEmpty()) return emptyList()
+        val dir = storage.assetsDir(projectId)
+        var tooBig = 0
+        val assets = withContext(Dispatchers.IO) {
+            uris.mapNotNull { uri ->
+                runCatching {
+                    val ext = android.webkit.MimeTypeMap.getSingleton().getExtensionFromMimeType(resolver.getType(uri)) ?: "mp4"
+                    val file = resolver.openInputStream(uri)?.use { com.insula.gramtools.core.storage.AssetStore.importMedia(it, dir, ext) }
+                        ?: return@runCatching null
+                    val info = com.insula.gramtools.core.media.ClipProbe.probe(file)?.takeIf { it.hasVideo } ?: return@runCatching null
+                    val sha = file.nameWithoutExtension
+                    com.insula.gramtools.core.model.Asset(
+                        id = sha, type = com.insula.gramtools.core.model.AssetType.VIDEO, fileName = file.name, sha256 = sha,
+                        width = info.width, height = info.height, durationMs = info.durationMs, hasAudio = info.hasAudio,
+                    )
+                }.onFailure { if (it is com.insula.gramtools.core.storage.TooLargeException) tooBig++ }.getOrNull()
+            }
+        }
+        val failed = uris.size - assets.size
+        if (failed > 0) _notice.value = when {
+            tooBig > 0 -> "Clips over 1 GB can't be added (phone storage)"
+            failed == 1 -> "1 video couldn't be added. It may be damaged or not a video this phone can play."
+            else -> "$failed videos couldn't be added. They may be damaged or not videos this phone can play."
+        }
+        return assets
+    }
+
+    /** Picked photos and videos copied in: photos first, then clips (each kind keeps its order). */
+    private suspend fun importPhotosAndVideos(uris: List<android.net.Uri>, resolver: android.content.ContentResolver): List<com.insula.gramtools.core.model.Asset> {
+        val (videos, photos) = uris.partition { resolver.getType(it)?.startsWith("video/") == true }
+        return importAssets(photos, resolver) + importVideoAssets(videos, resolver)
+    }
+
     fun importVideos(uris: List<android.net.Uri>, resolver: android.content.ContentResolver) {
         val st = store ?: return
         if (uris.isEmpty()) {
@@ -746,30 +791,11 @@ class EditorViewModel(
             return
         }
         viewModelScope.launch {
-            val dir = storage.assetsDir(projectId)
-            var tooBig = 0
-            val assets = withContext(Dispatchers.IO) {
-                uris.mapNotNull { uri ->
-                    runCatching {
-                        val ext = android.webkit.MimeTypeMap.getSingleton().getExtensionFromMimeType(resolver.getType(uri)) ?: "mp4"
-                        val file = resolver.openInputStream(uri)?.use { com.insula.gramtools.core.storage.AssetStore.importMedia(it, dir, ext) }
-                            ?: return@runCatching null
-                        val info = com.insula.gramtools.core.media.ClipProbe.probe(file)?.takeIf { it.hasVideo } ?: return@runCatching null
-                        val sha = file.nameWithoutExtension
-                        com.insula.gramtools.core.model.Asset(
-                            id = sha, type = com.insula.gramtools.core.model.AssetType.VIDEO, fileName = file.name, sha256 = sha,
-                            width = info.width, height = info.height, durationMs = info.durationMs, hasAudio = info.hasAudio,
-                        )
-                    }.onFailure { if (it is com.insula.gramtools.core.storage.TooLargeException) tooBig++ }.getOrNull()
-                }
+            val assets = importVideoAssets(uris, resolver)
+            if (assets.isEmpty()) {
+                addAfterId = null
+                return@launch
             }
-            val failed = uris.size - assets.size
-            if (failed > 0) _notice.value = when {
-                tooBig > 0 -> "Clips over 1 GB can't be added (phone storage)"
-                failed == 1 -> "1 video couldn't be added. It may be damaged or not a video this phone can play."
-                else -> "$failed videos couldn't be added. They may be damaged or not videos this phone can play."
-            }
-            if (assets.isEmpty()) return@launch
             val p = st.project.value
             val spot = selected().singleOrNull()?.takeIf { addAfterId == null }?.let { p.findNode(it) as? com.insula.gramtools.core.model.ImageNode }
                 ?.takeIf { it.placeholder || it.isVideo }

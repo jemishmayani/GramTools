@@ -250,7 +250,11 @@ object ImageEdits {
         val node = p.findNode(id) as? ImageNode ?: return@Command p
         p.copy(assets = p.assets + (asset.id to asset)).updateNode(id) {
             // Filling a placeholder makes it a normal photo.
-            node.copy(assetId = asset.id, crop = CropMath.cover(asset.width, asset.height, node.size.width, node.size.height), placeholder = false)
+            // A photo in place of a clip is a still photo (no clip left behind).
+            node.copy(
+                assetId = asset.id, crop = CropMath.cover(asset.width, asset.height, node.size.width, node.size.height), placeholder = false,
+                video = node.video.takeIf { asset.type == com.insula.gramtools.core.model.AssetType.VIDEO },
+            )
         }
     }
 

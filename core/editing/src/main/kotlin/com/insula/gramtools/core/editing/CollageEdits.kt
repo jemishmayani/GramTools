@@ -32,10 +32,33 @@ object CollageEdits {
         transform = Transform(position = Animatable(Vec2.Zero)), placeholder = true,
     )
 
-    /** [photo] showing [asset], cropped to cover a [frame]-sized cell. */
+    /**
+     * [photo] showing [asset], cropped to cover a [frame]-sized cell. A video plays there as a clip
+     * that loops (so shorter clips keep playing until the longest ends); a photo has no clip.
+     */
     private fun filled(photo: ImageNode, asset: Asset, frame: Size) = photo.copy(
         assetId = asset.id, placeholder = false, crop = CropMath.cover(asset.width, asset.height, frame.width, frame.height),
+        video = if (asset.type == com.insula.gramtools.core.model.AssetType.VIDEO) com.insula.gramtools.core.model.VideoClip(loop = true) else null,
     )
+
+    /**
+     * Only one clip in collage [id] plays its sound (the first that has it on), so clips side by side
+     * don't talk over each other; the design gets long enough for the longest clip.
+     */
+    internal fun Project.oneSound(id: String): Project {
+        var heard = false
+        val q = updateCollage(id) { c ->
+            c.copy(cells = c.cells.map { cell ->
+                val clip = cell.video ?: return@map cell
+                when {
+                    clip.muted -> cell
+                    !heard && assets[cell.assetId]?.hasAudio != false -> { heard = true; cell }
+                    else -> cell.copy(video = clip.copy(muted = true))
+                }
+            })
+        }
+        return with(VideoEdits) { q.longEnoughForClips() }
+    }
 
     /**
      * A new collage [id] of [size] centered at [center], in [layout], with [photos] in the first
@@ -51,7 +74,7 @@ object CollageEdits {
             val f = blank.cellFrame(i)
             filled(c, asset, Size(f.width, f.height))
         }
-        p.copy(layers = p.layers + blank.copy(cells = cells).withCellFrames(), assets = p.assets + photos.associateBy { it.id })
+        p.copy(layers = p.layers + blank.copy(cells = cells).withCellFrames(), assets = p.assets + photos.associateBy { it.id }).oneSound(id)
     }
 
     private fun Project.updateCollage(id: String, change: (CollageNode) -> CollageNode): Project =
@@ -163,7 +186,7 @@ object CollageEdits {
         val rest = photos.indices.filter { it !in placed }
         val others = c.cells.indices.filter { it !in empties }
         rest.zip(others).forEach { (pi, i) -> cells[i] = filled(cells[i], photos[pi], frames[i]) }
-        p.copy(assets = p.assets + photos.associateBy { it.id }).updateCollage(id) { it.copy(cells = cells).withCellFrames() }
+        p.copy(assets = p.assets + photos.associateBy { it.id }).updateCollage(id) { it.copy(cells = cells).withCellFrames() }.oneSound(id)
     }
 
     /** Photo [cellId] fills its cell again, centered (undoes zooming and moving it). */

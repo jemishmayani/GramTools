@@ -2,6 +2,7 @@ package com.insula.gramtools.core.editing
 
 import com.insula.gramtools.core.editing.geometry.centerX
 import com.insula.gramtools.core.editing.geometry.centerY
+import com.insula.gramtools.core.editing.geometry.collageOf
 import com.insula.gramtools.core.editing.geometry.findNode
 import com.insula.gramtools.core.editing.geometry.updateNode
 import com.insula.gramtools.core.editing.geometry.updateSiblingsOf
@@ -54,14 +55,17 @@ object VideoEdits {
 
     /** Puts [asset] into photo or video spot [spotId] (or replaces a layer's clip), keeping its frame, look and animation. */
     fun fill(spotId: String, asset: Asset) = Command { p ->
-        p.copy(assets = p.assets + (asset.id to asset)).updateNode(spotId) { n ->
+        // In a collage cell the clip loops, and only one clip of the collage plays its sound.
+        val collage = p.collageOf(spotId)
+        val filled = p.copy(assets = p.assets + (asset.id to asset)).updateNode(spotId) { n ->
             val img = n as? ImageNode ?: return@updateNode n
             img.copy(
                 assetId = asset.id, placeholder = false,
                 crop = CropMath.cover(asset.width, asset.height, img.size.width, img.size.height),
-                video = (img.video ?: VideoClip()).let { it.copy(trimStartMs = 0, trimEndMs = null) },
+                video = (img.video ?: VideoClip(loop = collage != null)).let { it.copy(trimStartMs = 0, trimEndMs = null) },
             )
-        }.longEnoughForClips()
+        }
+        if (collage != null) with(CollageEdits) { filled.oneSound(collage.id) } else filled.longEnoughForClips()
     }
 
     /** Changes the clip settings of video layers [ids] (trim, speed, sound, loop). */
