@@ -116,8 +116,8 @@ fun CarouselMakerScreen(
     var song by remember { mutableStateOf<Asset?>(null) }
     var songUri by rememberSaveable { mutableStateOf<String?>(null) }
     // The part of the song that plays (from, to); chosen on the sheet right after picking.
-    var songFrom by rememberSaveable { mutableStateOf(-1L) }
-    var songTo by rememberSaveable { mutableStateOf(-1L) }
+    var songFrom by rememberSaveable { androidx.compose.runtime.mutableLongStateOf(-1L) }
+    var songTo by rememberSaveable { androidx.compose.runtime.mutableLongStateOf(-1L) }
     var choosingPart by remember { mutableStateOf(false) }
     fun importSongFrom(uri: Uri, choose: Boolean = true) {
         songUri = uri.toString()
