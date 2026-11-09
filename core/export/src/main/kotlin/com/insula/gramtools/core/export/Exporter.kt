@@ -24,7 +24,11 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /** Where finished files go: the Gallery, or a private folder for handing to another app. */
-enum class Destination { GALLERY, SHARE, INSTAGRAM }
+enum class Destination {
+    GALLERY, SHARE, INSTAGRAM,
+    /** A folder the user picked (Android 8 and 9, where the Gallery needs a permission). */
+    FOLDER,
+}
 
 /** Photos to make: which [slides] (in this order), as [format], at moment [timeMs]. */
 data class PhotoRequest(val slides: List<Int>, val format: PhotoFormat, val timeMs: Long)
@@ -108,16 +112,20 @@ class Exporter(
     }
 
     /** Photos of [project], saved to the Gallery or made ready to hand to another app. */
-    fun exportPhotos(project: Project, request: PhotoRequest, destination: Destination = Destination.GALLERY) {
+    fun exportPhotos(project: Project, request: PhotoRequest, destination: Destination = Destination.GALLERY, folder: Uri? = null) {
         if (request.slides.isEmpty() || _state.value is ExportState.Working) return
         job = scope.launch {
             val total = request.slides.size
             _state.value = ExportState.Working(project.id, 0, total)
             try {
+                withContext(Dispatchers.IO) { checkFiles(project) }
                 val what = if (total == 1) "1 photo" else "$total photos"
                 _state.value = if (destination == Destination.GALLERY) {
                     val uris = withContext(Dispatchers.IO) { savePhotos(project, request) }
                     ExportState.Finished(project.id, "Saved $what to ${GalleryFolder.PICTURES.label}", uris, request.format.mime)
+                } else if (destination == Destination.FOLDER && folder != null) {
+                    val uris = withContext(Dispatchers.IO) { toFolder(photoFiles(project, request), folder, request.format.mime) }
+                    ExportState.Finished(project.id, "Saved $what to the folder you picked", uris, request.format.mime)
                 } else {
                     val files = withContext(Dispatchers.IO) { photoFiles(project, request) }
                     ExportState.Finished(project.id, "$what ready", emptyList(), request.format.mime, destination, files)
@@ -194,18 +202,22 @@ class Exporter(
      * Videos of [project]: the design's whole length, one MP4 for each slide asked for, saved to
      * the Gallery or made ready to hand to another app.
      */
-    fun exportVideo(project: Project, request: VideoRequest, destination: Destination = Destination.GALLERY) {
+    fun exportVideo(project: Project, request: VideoRequest, destination: Destination = Destination.GALLERY, folder: Uri? = null) {
         if (request.slides.isEmpty() || _state.value is ExportState.Working) return
         job = scope.launch {
             val frames = VideoSettings.frameCount(project.timeline.durationMs)
             val total = frames * request.slides.size
             _state.value = ExportState.Working(project.id, 0, total, video = true)
             try {
+                withContext(Dispatchers.IO) { checkFiles(project) }
                 val files = withContext(Dispatchers.IO) { videoFiles(project, request, frames, total) }
                 val what = if (files.size == 1) "1 video" else "${files.size} videos"
                 _state.value = if (destination == Destination.GALLERY) {
                     val uris = withContext(Dispatchers.IO) { saveVideos(files) }
                     ExportState.Finished(project.id, "Saved $what to ${GalleryFolder.MOVIES.label}", uris, VIDEO_MIME)
+                } else if (destination == Destination.FOLDER && folder != null) {
+                    val uris = withContext(Dispatchers.IO) { toFolder(files, folder, VIDEO_MIME) }
+                    ExportState.Finished(project.id, "Saved $what to the folder you picked", uris, VIDEO_MIME)
                 } else {
                     ExportState.Finished(project.id, "$what ready", emptyList(), VIDEO_MIME, destination, files)
                 }
@@ -290,6 +302,55 @@ class Exporter(
         }
     }
 
+    /**
+     * Every photo, clip and song the design uses is still on the phone. A missing one would
+     * export as an empty grey box or silence, so it's named instead.
+     */
+    private fun checkFiles(project: Project) {
+        val dir = storage.assetsDir(project.id)
+        val used = HashSet<String>()
+        fun walk(n: com.insula.gramtools.core.model.Node) {
+            when (n) {
+                is com.insula.gramtools.core.model.ImageNode -> if (!n.placeholder || n.assetId.isNotEmpty()) used += n.assetId
+                is com.insula.gramtools.core.model.GroupNode -> n.children.forEach(::walk)
+                is com.insula.gramtools.core.model.CollageNode -> n.cells.forEach(::walk)
+                else -> Unit
+            }
+        }
+        project.layers.forEach(::walk)
+        project.audio.forEach { used += it.assetId }
+        val missing = used.mapNotNull { project.assets[it] }.filterNot { java.io.File(dir, it.fileName).exists() }
+        if (missing.isNotEmpty()) {
+            val kind = if (missing.first().durationMs > 0L) "A clip or song" else "A photo"
+            throw MissingFileException("$kind in this design is no longer on the phone. Replace it and try again.")
+        }
+    }
+
+    /**
+     * Copies finished files into the folder [tree] the user picked (Android's own folder picker),
+     * all or nothing; the private copies are removed.
+     */
+    private fun toFolder(files: List<java.io.File>, tree: Uri, mime: String): List<Uri> {
+        val resolver = context.contentResolver
+        val parent = android.provider.DocumentsContract.buildDocumentUriUsingTree(tree, android.provider.DocumentsContract.getTreeDocumentId(tree))
+        val made = mutableListOf<Uri>()
+        try {
+            files.forEach { f ->
+                val doc = android.provider.DocumentsContract.createDocument(resolver, parent, mime, f.name)
+                    ?: throw java.io.IOException("The folder didn't take the file")
+                made += doc
+                val out = resolver.openOutputStream(doc) ?: throw java.io.IOException("Couldn't open the new file")
+                out.use { o -> f.inputStream().use { it.copyTo(o) } }
+            }
+            return made
+        } catch (e: Throwable) {
+            made.forEach { runCatching { android.provider.DocumentsContract.deleteDocument(resolver, it) } }
+            throw e
+        } finally {
+            files.firstOrNull()?.parentFile?.deleteRecursively()
+        }
+    }
+
     /** Stops the export in progress; anything half-made is removed. */
     fun cancel() {
         job?.cancel()
@@ -310,8 +371,12 @@ class Exporter(
     }
 
     private fun failureMessage(e: Exception): String = when {
+        e is MissingFileException -> e.message.orEmpty()
         e.message?.contains("ENOSPC") == true || e.message?.contains("No space", ignoreCase = true) == true ->
             "Not enough space on the phone. Free some up and try again."
         else -> "Couldn't export: ${e.message ?: "something went wrong"}"
     }
 }
+
+/** A photo, clip or song the design uses has gone from the phone. */
+class MissingFileException(message: String) : java.io.IOException(message)

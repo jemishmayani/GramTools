@@ -2,6 +2,8 @@ package com.insula.gramtools.feature.export
 
 import android.content.Intent
 import android.graphics.Bitmap
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -170,24 +172,28 @@ fun ExportSheet(project: Project, exporter: Exporter, momentMs: Long, onDismiss:
                 )
             }
             if (mine) ExportProgress(state, exporter)
-            if (!exporter.canSaveToGallery) {
-                Text(
-                    "Saving to the Gallery on Android 8 and 9 comes in the next update.",
-                    style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(bottom = 8.dp),
-                )
-            }
-            fun export(to: Destination) = if (asVideo) {
-                exporter.exportVideo(project, VideoRequest(picked.sorted(), sound = sound && hasSound), to)
+            fun export(to: Destination, folder: android.net.Uri? = null) = if (asVideo) {
+                exporter.exportVideo(project, VideoRequest(picked.sorted(), sound = sound && hasSound), to, folder)
             } else {
-                exporter.exportPhotos(project, PhotoRequest(picked.sorted(), PhotoFormat.entries[format], timeMs), to)
+                exporter.exportPhotos(project, PhotoRequest(picked.sorted(), PhotoFormat.entries[format], timeMs), to, folder)
+            }
+            // Android 8 and 9: the Gallery would need a permission, so the files go to a folder picked in Android's own picker.
+            val pickFolder = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { folder ->
+                if (folder != null) export(Destination.FOLDER, folder)
             }
             Button(
-                onClick = { export(Destination.GALLERY) },
-                enabled = picked.isNotEmpty() && !working && exporter.canSaveToGallery,
+                onClick = { if (exporter.canSaveToGallery) export(Destination.GALLERY) else pickFolder.launch(null) },
+                enabled = picked.isNotEmpty() && !working,
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 val what = if (asVideo) "videos" else "photos"
-                Text(if (picked.size > 1) "Save ${picked.size} $what to Gallery" else "Save to Gallery")
+                Text(
+                    when {
+                        !exporter.canSaveToGallery -> "Save to a folder\u2026"
+                        picked.size > 1 -> "Save ${picked.size} $what to Gallery"
+                        else -> "Save to Gallery"
+                    },
+                )
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) {
                 if (instagram) {

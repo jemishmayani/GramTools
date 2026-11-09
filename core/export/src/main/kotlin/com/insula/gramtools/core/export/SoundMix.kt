@@ -27,6 +27,8 @@ object SoundMix {
     const val RATE = 44_100
     /** Below this a sum passes untouched; above it, it's eased in so it never clips. */
     private const val KNEE = 0.9f
+    /** The loudest a peak can get, just under full scale. */
+    private const val CEILING = 0.98f
 
     fun frameAt(ms: Long): Long = ms * RATE / 1000L
 
@@ -68,7 +70,7 @@ object SoundMix {
     fun limit(x: Float): Float {
         val a = abs(x)
         if (a <= KNEE) return x
-        return sign(x) * (KNEE + (1f - KNEE) * tanh((a - KNEE) / (1f - KNEE)))
+        return sign(x) * (KNEE + (CEILING - KNEE) * tanh((a - KNEE) / (CEILING - KNEE)))
     }
 
     private fun toShort(x: Float): Short = (x * 32767f).toInt().coerceIn(-32768, 32767).toShort()
