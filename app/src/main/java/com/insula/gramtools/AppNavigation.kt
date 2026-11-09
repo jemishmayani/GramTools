@@ -31,6 +31,8 @@ import kotlinx.serialization.Serializable
 fun AppNavigation(container: AppContainer) {
     val nav = rememberNavController()
     val typefaces = container.typefaces
+    // A note from the last crash, if there was one: offered once on Home.
+    val crashNote = androidx.compose.runtime.remember(container) { container.crashNotes.take() }
     // Quick, gentle screen changes: the new screen slides in a little while fading in (the default
     // was a slow 0.7 s fade that felt laggy).
     val ease = androidx.compose.animation.core.CubicBezierEasing(0.2f, 0f, 0f, 1f)
@@ -60,6 +62,7 @@ fun AppNavigation(container: AppContainer) {
                 onOpenProject = { id -> nav.navigate(EditorRoute(id)) { launchSingleTop = true } },
                 onResizeProject = { id -> nav.navigate(EditorRoute(id, resize = true)) { launchSingleTop = true } },
                 exporter = container.exporter,
+                crashNote = crashNote,
                 onOpenSettings = { nav.navigate(SettingsRoute) { launchSingleTop = true } },
                 onOpenBrandKits = { nav.navigate(BrandKitsRoute) { launchSingleTop = true } },
                 onMakeCarousel = { mode -> nav.navigate(CarouselMakerRoute(mode)) { launchSingleTop = true } },

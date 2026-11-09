@@ -158,6 +158,14 @@ class ImageRenderTest {
     }
 
     @Test
+    fun evenA200MegapixelPhotoExportsWithinTheCap() {
+        // Export asks for full size; a 200 MP photo still decodes at no more than 16 MP.
+        val sample = ImageDecoding.sampleSize(16320, 12240, 16320, 12240, ImageDecoding.FULL_MAX_PIXELS)
+        assertTrue((16320L / sample) * (12240L / sample) <= ImageDecoding.FULL_MAX_PIXELS, "sample $sample")
+        assertTrue(ImageDecoding.sampleSize(16320, 12240, 1080, 1350, ImageDecoding.PREVIEW_MAX_PIXELS) >= 8)
+    }
+
+    @Test
     fun unreadablePhotoIsNotRetriedForever() {
         val dir = tmp.newFolder("empty")
         val cache = AsyncImageCache(dir, kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob()))

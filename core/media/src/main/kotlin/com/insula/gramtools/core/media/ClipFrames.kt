@@ -54,9 +54,12 @@ internal fun MediaMetadataRetriever.frameAt(asset: Asset, ms: Long, side: Int): 
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class ClipFrames(private val assetsDir: File, private val scope: CoroutineScope) : VideoFrames {
-    private val cache = object : LruCache<String, Bitmap>((Runtime.getRuntime().maxMemory() / 8 / 1024).toInt()) {
+    private val cache = object : LruCache<String, Bitmap>((Runtime.getRuntime().maxMemory() / 8 / 1024).toInt()), com.insula.gramtools.core.render.MemoryPressure.Trimmable {
         override fun sizeOf(key: String, value: Bitmap) = value.byteCount / 1024
-    }
+
+        // Frames are quick to read again: give them back when Android asks.
+        override fun trim(severe: Boolean) = if (severe) evictAll() else trimToSize(maxSize() / 2)
+    }.also { com.insula.gramtools.core.render.MemoryPressure.register(it) }
     /** Used only on [worker]: one reader per clip, kept open. */
     private val readers = HashMap<String, MediaMetadataRetriever>()
     private val worker = Dispatchers.IO.limitedParallelism(1)

@@ -24,6 +24,24 @@ class GramToolsApp : Application() {
             )
         }
         container = AppContainer(this)
+        // A crash leaves a note on the phone; the next launch offers to share it. Then Android's usual handling.
+        val previous = Thread.getDefaultUncaughtExceptionHandler()
+        Thread.setDefaultUncaughtExceptionHandler { thread, error ->
+            container.crashNotes.record(
+                "${container.versionName} on Android ${android.os.Build.VERSION.RELEASE} (${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL})",
+                thread.name, error,
+            )
+            previous?.uncaughtException(thread, error)
+        }
+    }
+
+    /** Android wants memory back: photo and clip caches shrink (half when hidden, all in the background). */
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        when {
+            level >= android.content.ComponentCallbacks2.TRIM_MEMORY_BACKGROUND -> com.insula.gramtools.core.render.MemoryPressure.trim(severe = true)
+            level >= android.content.ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN -> com.insula.gramtools.core.render.MemoryPressure.trim(severe = false)
+        }
     }
 }
 
@@ -38,6 +56,8 @@ class AppContainer(app: Application) {
     val importedFonts = com.insula.gramtools.core.fonts.ImportedFonts(app.filesDir)
     /** Brand Kits: app-wide, the active one used throughout the editor. */
     val brandKits = com.insula.gramtools.core.storage.BrandKits(app.filesDir)
+    /** A note left by the last crash, offered for sharing on the next launch. */
+    val crashNotes = com.insula.gramtools.core.storage.CrashNotes(app.filesDir)
     /** Saved templates: app-wide, offered in New project. */
     val templates = com.insula.gramtools.core.storage.Templates(app.filesDir)
 

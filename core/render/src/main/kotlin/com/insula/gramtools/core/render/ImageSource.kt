@@ -25,8 +25,14 @@ interface ImageSource {
 }
 
 /** Memory cache keyed by file and reduction, measured in kilobytes. */
-private class BitmapLru(maxKb: Int) : LruCache<String, Bitmap>(maxKb) {
+private class BitmapLru(maxKb: Int) : LruCache<String, Bitmap>(maxKb), MemoryPressure.Trimmable {
+    init {
+        MemoryPressure.register(this)
+    }
+
     override fun sizeOf(key: String, value: Bitmap) = value.byteCount / 1024
+
+    override fun trim(severe: Boolean) = if (severe) evictAll() else trimToSize(maxSize() / 2)
 }
 
 /** A share of the app's memory limit, in kilobytes. Bitmap pixels live outside the Java heap on Android 8+. */

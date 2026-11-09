@@ -962,7 +962,8 @@ class EditorViewModel(
     /** True while the design plays on the canvas: layers animate and editing pauses. */
     val playing: StateFlow<Boolean> = _playing.asStateFlow()
 
-    private val _playhead = MutableStateFlow(0L).also { com.insula.gramtools.core.editing.geometry.GeometryTime.timeMs = 0L }
+    // The moment shown survives Android closing the app in the background (saved when it stops moving).
+    private val _playhead = MutableStateFlow(savedState[KEY_PLAYHEAD] ?: 0L).also { com.insula.gramtools.core.editing.geometry.GeometryTime.timeMs = it.value }
     /** The moment shown, in ms from the design's start. */
     val playhead: StateFlow<Long> = _playhead.asStateFlow()
 
@@ -1010,6 +1011,7 @@ class EditorViewModel(
     fun pause() {
         _playing.value = false
         syncMedia(false)
+        savedState[KEY_PLAYHEAD] = _playhead.value
     }
 
     fun togglePlay() = if (_playing.value) pause() else play()
@@ -1033,6 +1035,7 @@ class EditorViewModel(
 
     fun seek(ms: Long) {
         setPlayhead(ms.coerceIn(0L, designLength().coerceAtLeast(0L)))
+        savedState[KEY_PLAYHEAD] = _playhead.value
         if (designLength() > 0L) _moment.value = true
     }
 
@@ -1574,6 +1577,7 @@ class EditorViewModel(
         const val KEY_VIEWPORT = "viewport"
         const val KEY_FITTED = "fitted"
         const val KEY_SELECTION = "selection"
+        const val KEY_PLAYHEAD = "playhead"
         const val KEY_SNAPPING = "snapping"
         const val KEY_GRID = "grid"
         const val KEY_RULERS = "rulers"

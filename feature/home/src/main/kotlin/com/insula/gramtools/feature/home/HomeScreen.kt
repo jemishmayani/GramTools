@@ -73,6 +73,8 @@ fun HomeScreen(
     onResizeProject: (String) -> Unit = {},
     /** Makes photos of a design without opening it (Export…). */
     exporter: com.insula.gramtools.core.export.Exporter? = null,
+    /** What happened when the app last closed unexpectedly, to offer sharing it (null when it didn't). */
+    crashNote: String? = null,
     onOpenSettings: () -> Unit,
     onOpenBrandKits: () -> Unit = {},
     /** Opens Photo dump ("photo_dump"), Panorama ("panorama") or Photos to Reel ("reel"). */
@@ -217,6 +219,31 @@ fun HomeScreen(
         )
     }
 
+    var crashShown by remember { mutableStateOf(false) }
+    if (crashNote != null && !crashShown) {
+        val context = androidx.compose.ui.platform.LocalContext.current
+        AlertDialog(
+            onDismissRequest = { crashShown = true },
+            title = { Text("GramTools closed unexpectedly") },
+            text = {
+                Text(
+                    "Sorry about that. Your designs were saved. You can send the technical details to the developer " +
+                        "to help fix it. They don't include your designs or photos.",
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    crashShown = true
+                    val send = android.content.Intent(android.content.Intent.ACTION_SEND)
+                        .setType("text/plain")
+                        .putExtra(android.content.Intent.EXTRA_SUBJECT, "GramTools crash details")
+                        .putExtra(android.content.Intent.EXTRA_TEXT, crashNote)
+                    runCatching { context.startActivity(android.content.Intent.createChooser(send, null)) }
+                }) { Text("Share details") }
+            },
+            dismissButton = { TextButton(onClick = { crashShown = true }) { Text("Not now") } },
+        )
+    }
     exportingProject?.let { p ->
         if (exporter != null) com.insula.gramtools.feature.export.ExportSheet(p, exporter, momentMs = p.coverMs) { exportingProject = null }
     }
