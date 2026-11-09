@@ -1511,7 +1511,8 @@ class EditorViewModel(
                         val image = Thumbnails.render(r.project, renderer = renderer, widthPx = RESIZE_PREVIEW_PX, images = SyncImageSource(storage.assetsDir(projectId)))
                         ResizePreview(image, resizeNotes(r))
                     }.getOrNull()
-                } ?: continue
+                    // No picture (it couldn't be drawn): the card says so instead of loading for ever.
+                } ?: ResizePreview(null, emptyList())
                 _resizePreviews.value = _resizePreviews.value + (f to preview)
             }
         }
@@ -1616,4 +1617,4 @@ class EditorViewModel(
 }
 
 /** A design as it would be in another format: how it looks, and what's worth a look. */
-class ResizePreview(val image: android.graphics.Bitmap, val notes: List<String>)
+class ResizePreview(val image: android.graphics.Bitmap?, val notes: List<String>)

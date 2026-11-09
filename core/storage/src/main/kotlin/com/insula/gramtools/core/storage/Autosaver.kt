@@ -55,7 +55,7 @@ class Autosaver(
      * cancellation: a newer edit cancelling the timer must neither abandon a save half-way nor
      * report a save that actually succeeded as failed.
      */
-    private suspend fun saveNow() = withContext(NonCancellable) {
+    private suspend fun saveNow(): Unit = withContext(NonCancellable) {
         mutex.withLock {
             val project = pending ?: return@withLock
             pending = null

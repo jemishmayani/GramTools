@@ -148,6 +148,7 @@ private fun FormatCard(
             when {
                 isCurrent -> Text("Current", style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
                 preview == null -> CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp)
+                preview.image == null -> Text("No preview", style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
                 else -> Image(preview.image.asImageBitmap(), contentDescription = null, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize())
             }
             if (picked) {
