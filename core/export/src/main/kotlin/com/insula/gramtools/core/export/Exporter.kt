@@ -92,11 +92,13 @@ class Exporter(
     }
 
     /** Claims the exporter for a new export (false if one is already running). */
-    private fun begin(state: ExportState.Working): Long? = synchronized(this) {
-        if (_state.value is ExportState.Working) return null
-        generation++
-        _state.value = state
-        generation
+    private fun begin(state: ExportState.Working): Long? {
+        synchronized(this) {
+            if (_state.value is ExportState.Working) return null
+            generation++
+            _state.value = state
+            return generation
+        }
     }
 
     /** Android 10 or later: the Gallery takes files without a permission. */

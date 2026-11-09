@@ -93,10 +93,7 @@ fun CarouselMakerScreen(
     androidx.compose.runtime.DisposableEffect(projectId) {
         onDispose {
             val turning = context.findActivity()?.isChangingConfigurations == true
-            if (!created && !turning) {
-                val dir = storage.projectDir(projectId)
-                kotlinx.coroutines.CoroutineScope(Dispatchers.IO).launch { runCatching { dir.deleteRecursively() } }
-            }
+            if (!created && !turning) discardDraft(storage, projectId)
         }
     }
 
@@ -258,4 +255,10 @@ private tailrec fun android.content.Context.findActivity(): android.app.Activity
     is android.app.Activity -> this
     is android.content.ContextWrapper -> baseContext.findActivity()
     else -> null
+}
+
+/** Removes the folder of a carousel that was never made (in the background). */
+private fun discardDraft(storage: ProjectStorage, projectId: String) {
+    val dir = storage.projectDir(projectId)
+    Thread({ runCatching { dir.deleteRecursively() } }, "discard-draft").start()
 }
