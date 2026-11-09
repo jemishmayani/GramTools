@@ -1,7 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <application>
-        <!-- Lets the system camera write a photo into GramTools' private cache. No permission needed. -->
+        <!-- Lets the system camera write a photo into GramTools' private cache, and hands finished
+             exports to the app the user picks. No permission needed. -->
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.files"

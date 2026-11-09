@@ -10,7 +10,8 @@ import java.io.File
 object Sharing {
     const val INSTAGRAM = "com.instagram.android"
 
-    private fun authority(context: Context) = "${context.packageName}.exports"
+    /** The app's one file provider (declared with the camera's in the editor). */
+    private fun authority(context: Context) = "${context.packageName}.files"
 
     /** Whether Instagram is installed. */
     fun hasInstagram(context: Context): Boolean = context.packageManager.getLaunchIntentForPackage(INSTAGRAM) != null

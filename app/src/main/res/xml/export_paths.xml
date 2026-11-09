@@ -1,5 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<!-- Only finished exports waiting to be shared are handed to other apps. -->
-<paths>
-    <cache-path name="exports" path="exports/" />
-</paths>
