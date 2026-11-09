@@ -25,6 +25,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.OutlinedButton
@@ -62,8 +63,13 @@ import com.insula.gramtools.core.export.Exporter
 import com.insula.gramtools.core.export.PhotoExport
 import com.insula.gramtools.core.export.PhotoFormat
 import com.insula.gramtools.core.export.PhotoRequest
+import com.insula.gramtools.core.editing.Resize
+import com.insula.gramtools.core.export.VideoOptions
+import com.insula.gramtools.core.export.VideoQuality
 import com.insula.gramtools.core.export.VideoRequest
+import com.insula.gramtools.core.export.VideoResolution
 import com.insula.gramtools.core.export.VideoSettings
+import com.insula.gramtools.core.model.CanvasFormat
 import com.insula.gramtools.core.model.Project
 import com.insula.gramtools.core.ui.SegmentedToggle
 import com.insula.gramtools.core.ui.R as UiR
@@ -78,8 +84,13 @@ private const val PREVIEW_PX = 360
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ExportSheet(project: Project, exporter: Exporter, momentMs: Long, onDismiss: () -> Unit) {
+fun ExportSheet(design: Project, exporter: Exporter, momentMs: Long, onDismiss: () -> Unit) {
     val state by exporter.state.collectAsStateWithLifecycle()
+    // Export as: the design as it is, or made in another format by Resize (no copy is saved).
+    var preset by rememberSaveable { mutableStateOf<String?>(null) }
+    val project by produceState(design, design, preset) {
+        value = preset?.let { name -> runCatching { exporter.resized(design, CanvasFormat.valueOf(name)) }.getOrNull() } ?: design
+    }
     val animated = project.timeline.durationMs > 0L
     val timeMs = if (animated) momentMs else project.coverMs
     var picked by remember(project.id) { mutableStateOf(project.slides.indices.toSet()) }
@@ -88,7 +99,14 @@ fun ExportSheet(project: Project, exporter: Exporter, momentMs: Long, onDismiss:
     var asVideo by rememberSaveable { mutableStateOf(project.timeline.durationMs > 0L) }
     val hasSound = project.audio.isNotEmpty() || project.assets.values.any { it.hasAudio }
     var sound by rememberSaveable { mutableStateOf(true) }
+    var resolution by rememberSaveable { mutableIntStateOf(0) }
+    var fps by rememberSaveable { mutableIntStateOf(0) }
+    var quality by rememberSaveable { mutableIntStateOf(0) }
+    val options = VideoOptions(VideoResolution.entries[resolution], VideoSettings.FRAME_RATES[fps], VideoQuality.entries[quality])
     val previews by produceState<List<Bitmap?>?>(null, project, timeMs) { value = exporter.previews(project, timeMs, PREVIEW_PX) }
+    val photoBytes by produceState<Long?>(null, previews, picked, format) {
+        value = previews?.let { exporter.estimatedPhotoBytes(project, it, picked.sorted(), PhotoFormat.entries[format]) }
+    }
     val mine = when (val s = state) {
         is ExportState.Working -> s.projectId == project.id
         is ExportState.Finished -> s.projectId == project.id
@@ -122,7 +140,7 @@ fun ExportSheet(project: Project, exporter: Exporter, momentMs: Long, onDismiss:
             Text(
                 buildString {
                     if (asVideo) {
-                        val (vw, vh) = VideoSettings.size(project.slideSize.width, project.slideSize.height)
+                        val (vw, vh) = VideoSettings.size(project.slideSize.width, project.slideSize.height, options.resolution)
                         append(if (slides > 1) "$slides videos" else "Video")
                         append(" · ${seconds(project.timeline.durationMs)} · $vw × $vh")
                     } else {
@@ -134,6 +152,16 @@ fun ExportSheet(project: Project, exporter: Exporter, momentMs: Long, onDismiss:
                 style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(top = 2.dp, bottom = 12.dp),
             )
+            // Export as another format (Instagram's sizes), made by the same layout as Resize.
+            val current = Resize.formatOf(design)
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp)) {
+                item {
+                    FilterChip(selected = preset == null, onClick = { preset = null }, label = { Text(current?.let { "${Resize.label(it)} (as designed)" } ?: "As designed") })
+                }
+                items(CanvasFormat.entries.filter { it != current }) { f ->
+                    FilterChip(selected = preset == f.name, onClick = { preset = f.name }, label = { Text(Resize.label(f)) })
+                }
+            }
             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth().height(150.dp)) {
                 items(project.slides.indices.toList()) { i ->
                     SlidePicture(
@@ -159,6 +187,9 @@ fun ExportSheet(project: Project, exporter: Exporter, momentMs: Long, onDismiss:
                     modifier = Modifier.padding(top = 4.dp, bottom = 12.dp),
                 )
             } else {
+                VideoChoice("Resolution", VideoResolution.entries.map { it.label }, resolution) { resolution = it }
+                VideoChoice("Frame rate", VideoSettings.FRAME_RATES.map { "$it fps" }, fps) { fps = it }
+                VideoChoice("Quality", VideoQuality.entries.map { it.label }, quality) { quality = it }
                 if (hasSound) {
                     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
                         Text("Sound", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
@@ -166,14 +197,27 @@ fun ExportSheet(project: Project, exporter: Exporter, momentMs: Long, onDismiss:
                     }
                 }
                 Text(
-                    "MP4 at 30 frames a second, Instagram's Reel settings. Keep GramTools open while it's made.",
+                    "1080p, 30 fps and High are Instagram's Reel settings. Keep GramTools open while it's made.",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(bottom = 12.dp),
                 )
             }
+            val estimate = if (asVideo) {
+                val (vw, vh) = VideoSettings.size(project.slideSize.width, project.slideSize.height, options.resolution)
+                VideoSettings.estimatedBytes(project.timeline.durationMs, vw, vh, options, sound && hasSound) * picked.size
+            } else {
+                photoBytes
+            }
+            estimate?.takeIf { picked.isNotEmpty() }?.let { bytes ->
+                Text(
+                    "About ${sizeText(bytes)}",
+                    style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(bottom = 8.dp),
+                )
+            }
             if (mine) ExportProgress(state, exporter)
             fun export(to: Destination, folder: android.net.Uri? = null) = if (asVideo) {
-                exporter.exportVideo(project, VideoRequest(picked.sorted(), sound = sound && hasSound), to, folder)
+                exporter.exportVideo(project, VideoRequest(picked.sorted(), sound = sound && hasSound, options = options), to, folder)
             } else {
                 exporter.exportPhotos(project, PhotoRequest(picked.sorted(), PhotoFormat.entries[format], timeMs), to, folder)
             }
@@ -205,6 +249,11 @@ fun ExportSheet(project: Project, exporter: Exporter, momentMs: Long, onDismiss:
                     Icon(painterResource(UiR.drawable.gt_ios_share), contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(6.dp))
                     Text("Share\u2026")
+                }
+                if (picked.size > 1) {
+                    OutlinedButton(onClick = { export(Destination.ZIP) }, enabled = !working, modifier = Modifier.weight(1f)) {
+                        Text("ZIP")
+                    }
                 }
             }
         }
@@ -283,3 +332,19 @@ private fun SlidePicture(image: Bitmap?, number: Int, aspect: Float, tickable: B
 }
 
 private fun seconds(ms: Long): String = "%d:%04.1f".format(ms / 60_000, (ms % 60_000) / 1000f)
+
+/** One video choice: its name and a few options side by side. */
+@Composable
+private fun VideoChoice(label: String, options: List<String>, selected: Int, onSelect: (Int) -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(bottom = 6.dp)) {
+        Text(label, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.width(96.dp))
+        SegmentedToggle(options, selected = selected, onSelect = onSelect, modifier = Modifier.weight(1f))
+    }
+}
+
+/** A file size in the units people know: KB under a megabyte, MB with one decimal under ten. */
+internal fun sizeText(bytes: Long): String = when {
+    bytes < 1_000_000L -> "${(bytes / 1000L).coerceAtLeast(1L)} KB"
+    bytes < 10_000_000L -> "%.1f MB".format(bytes / 1_000_000.0)
+    else -> "${bytes / 1_000_000L} MB"
+}

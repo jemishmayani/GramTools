@@ -28,13 +28,15 @@ enum class Destination {
     GALLERY, SHARE, INSTAGRAM,
     /** A folder the user picked (Android 8 and 9, where the Gallery needs a permission). */
     FOLDER,
+    /** One ZIP of all the files, through the share sheet (for a computer or Drive). */
+    ZIP,
 }
 
 /** Photos to make: which [slides] (in this order), as [format], at moment [timeMs]. */
 data class PhotoRequest(val slides: List<Int>, val format: PhotoFormat, val timeMs: Long)
 
 /** Videos to make: one for each of [slides], the design's whole length, with [sound] when it has any. */
-data class VideoRequest(val slides: List<Int>, val sound: Boolean = true)
+data class VideoRequest(val slides: List<Int>, val sound: Boolean = true, val options: VideoOptions = VideoOptions())
 
 /** What the exporter is doing, for one design at a time. */
 sealed interface ExportState {
@@ -123,12 +125,9 @@ class Exporter(
                 _state.value = if (destination == Destination.GALLERY) {
                     val uris = withContext(Dispatchers.IO) { savePhotos(project, request) }
                     ExportState.Finished(project.id, "Saved $what to ${GalleryFolder.PICTURES.label}", uris, request.format.mime)
-                } else if (destination == Destination.FOLDER && folder != null) {
-                    val uris = withContext(Dispatchers.IO) { toFolder(photoFiles(project, request), folder, request.format.mime) }
-                    ExportState.Finished(project.id, "Saved $what to the folder you picked", uris, request.format.mime)
                 } else {
                     val files = withContext(Dispatchers.IO) { photoFiles(project, request) }
-                    ExportState.Finished(project.id, "$what ready", emptyList(), request.format.mime, destination, files)
+                    withContext(Dispatchers.IO) { handOver(project, files, request.format.mime, what, destination, folder) }
                 }
             } catch (e: CancellationException) {
                 _state.value = ExportState.Idle
@@ -189,6 +188,45 @@ class Exporter(
         }
     }
 
+    /** Finished private files delivered anywhere but the Gallery: a picked folder, a ZIP, or as they are for sharing. */
+    private fun handOver(project: Project, files: List<java.io.File>, mime: String, what: String, destination: Destination, folder: Uri?): ExportState =
+        when {
+            destination == Destination.FOLDER && folder != null ->
+                ExportState.Finished(project.id, "Saved $what to the folder you picked", toFolder(files, folder, mime), mime)
+            destination == Destination.ZIP -> {
+                val zip = java.io.File(files.first().parentFile, "${ExportNames.safe(project.name)}.zip")
+                ExportZip.write(files, zip)
+                files.forEach { it.delete() }
+                ExportState.Finished(project.id, "$what in one ZIP, ready", emptyList(), ZIP_MIME, destination, listOf(zip))
+            }
+            else -> ExportState.Finished(project.id, "$what ready", emptyList(), mime, destination, files)
+        }
+
+    /**
+     * [project] made in [format] by Resize, for exporting in another format without making a copy
+     * of the design first.
+     */
+    suspend fun resized(project: Project, format: com.insula.gramtools.core.model.CanvasFormat): Project = withContext(Dispatchers.Default) {
+        val measurer = com.insula.gramtools.core.render.TextMeasurer(typefaces)
+        com.insula.gramtools.core.editing.Resize.to(project, format) { measurer.height(it) }.project
+    }
+
+    /**
+     * About how big the photos of [slides] will be, in bytes: each slide's small preview is
+     * compressed the same way and scaled up by its pixel count (larger pictures compress a little
+     * better, which the [LARGER_COMPRESSES_BETTER] factor allows for).
+     */
+    suspend fun estimatedPhotoBytes(project: Project, previews: List<Bitmap?>, slides: List<Int>, format: PhotoFormat): Long = withContext(Dispatchers.Default) {
+        val (w, h) = PhotoExport.pixelSize(project)
+        slides.sumOf { i ->
+            val p = previews.getOrNull(i) ?: return@sumOf 0L
+            val out = java.io.ByteArrayOutputStream()
+            PhotoExport.write(p, format, out)
+            val scale = w.toDouble() * h / (p.width.toDouble() * p.height)
+            (out.size() * scale * LARGER_COMPRESSES_BETTER).toLong()
+        }
+    }
+
     /** An empty folder for the next share; the previous share's files are removed. */
     private fun freshShareFolder(): java.io.File {
         val root = java.io.File(context.cacheDir, SHARE_FOLDER)
@@ -205,7 +243,7 @@ class Exporter(
     fun exportVideo(project: Project, request: VideoRequest, destination: Destination = Destination.GALLERY, folder: Uri? = null) {
         if (request.slides.isEmpty() || _state.value is ExportState.Working) return
         job = scope.launch {
-            val frames = VideoSettings.frameCount(project.timeline.durationMs)
+            val frames = VideoSettings.frameCount(project.timeline.durationMs, request.options.fps)
             val total = frames * request.slides.size
             _state.value = ExportState.Working(project.id, 0, total, video = true)
             try {
@@ -215,11 +253,8 @@ class Exporter(
                 _state.value = if (destination == Destination.GALLERY) {
                     val uris = withContext(Dispatchers.IO) { saveVideos(files) }
                     ExportState.Finished(project.id, "Saved $what to ${GalleryFolder.MOVIES.label}", uris, VIDEO_MIME)
-                } else if (destination == Destination.FOLDER && folder != null) {
-                    val uris = withContext(Dispatchers.IO) { toFolder(files, folder, VIDEO_MIME) }
-                    ExportState.Finished(project.id, "Saved $what to the folder you picked", uris, VIDEO_MIME)
                 } else {
-                    ExportState.Finished(project.id, "$what ready", emptyList(), VIDEO_MIME, destination, files)
+                    withContext(Dispatchers.IO) { handOver(project, files, VIDEO_MIME, what, destination, folder) }
                 }
             } catch (e: CancellationException) {
                 _state.value = ExportState.Idle
@@ -239,7 +274,7 @@ class Exporter(
         try {
             return request.slides.mapIndexed { i, slide ->
                 val file = java.io.File(dir, names[i])
-                renderVideo(project, slide, file, request.sound) { n ->
+                renderVideo(project, slide, file, request) { n ->
                     val done = i * frames + n
                     val elapsed = android.os.SystemClock.elapsedRealtime() - started
                     // Enough frames to judge the pace before promising a time.
@@ -255,11 +290,12 @@ class Exporter(
     }
 
     /** Draws every frame of [slide] onto the encoder: the same renderer as the editor, clips decoded in order. */
-    private suspend fun renderVideo(project: Project, slide: Int, file: java.io.File, sound: Boolean, onFrame: (Int) -> Unit) {
+    private suspend fun renderVideo(project: Project, slide: Int, file: java.io.File, request: VideoRequest, onFrame: (Int) -> Unit) {
         val context = currentCoroutineContext()
-        val audio = if (sound) ExportSound.make(project, slide, storage.assetsDir(project.id)) { context.isActive } else null
+        val audio = if (request.sound) ExportSound.make(project, slide, storage.assetsDir(project.id)) { context.isActive } else null
         context.ensureActive()
-        val (w, h) = VideoSettings.size(project.slideSize.width, project.slideSize.height)
+        val options = request.options
+        val (w, h) = VideoSettings.size(project.slideSize.width, project.slideSize.height, options.resolution)
         val region = project.slideRect(slide)
         // Android 10 and later decode each clip once, in order; older phones look frames up one by one.
         val clips: ClipSource? = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) ExportClipFrames(storage.assetsDir(project.id)) else null
@@ -267,14 +303,14 @@ class Exporter(
         val sx = w / region.width
         val sy = h / region.height
         try {
-            Mp4Writer(file, w, h, audio).write(
-                frameCount = VideoSettings.frameCount(project.timeline.durationMs),
+            Mp4Writer(file, w, h, audio, options).write(
+                frameCount = VideoSettings.frameCount(project.timeline.durationMs, options.fps),
                 draw = { canvas, n ->
                     canvas.drawColor(android.graphics.Color.WHITE)
                     canvas.scale(sx, sy)
                     renderer.render(
                         canvas, project, region,
-                        timeMs = VideoSettings.frameTimeMs(n), quality = RenderQuality.EXPORT, pixelScale = sx, animate = true,
+                        timeMs = VideoSettings.frameTimeMs(n, options.fps), quality = RenderQuality.EXPORT, pixelScale = sx, animate = true,
                     )
                 },
                 onFrame = onFrame,
@@ -367,6 +403,9 @@ class Exporter(
         /** The private folder (in the app's cache) whose files are handed to other apps. */
         const val SHARE_FOLDER = "exports"
         const val VIDEO_MIME = "video/mp4"
+        const val ZIP_MIME = "application/zip"
+        /** Full-size photos compress about this much better than their small previews. */
+        private const val LARGER_COMPRESSES_BETTER = 0.75
         private const val MIN_FRAMES_FOR_ETA = 15
     }
 

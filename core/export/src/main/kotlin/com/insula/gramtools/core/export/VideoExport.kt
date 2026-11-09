@@ -13,33 +13,74 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
 
-/** Video settings: Instagram's recommended Reel settings. Pure, so they're tested on their own. */
+/** How sharp the video is: the shorter side, 1080 (Instagram's size) or 720 (smaller files). */
+enum class VideoResolution(val shortSide: Int, val label: String) {
+    FULL(1080, "1080p"),
+    HD(720, "720p"),
+}
+
+/** How many bits each second gets: High is Instagram's recommendation, Standard about half the size. */
+enum class VideoQuality(val factor: Float, val label: String) {
+    HIGH(1f, "High"),
+    STANDARD(0.5f, "Standard"),
+}
+
+/** The choices for a video, defaulting to Instagram's recommended Reel settings. */
+data class VideoOptions(
+    val resolution: VideoResolution = VideoResolution.FULL,
+    val fps: Int = VideoSettings.FPS,
+    val quality: VideoQuality = VideoQuality.HIGH,
+) {
+    init {
+        require(fps in VideoSettings.FRAME_RATES) { "Frame rate must be one of ${VideoSettings.FRAME_RATES}" }
+    }
+}
+
+/** Video settings. Pure, so they're tested on their own. */
 object VideoSettings {
     const val FPS = 30
-    /** Bits per second for a 1080 × 1920 frame; other sizes scale with their area. */
+    val FRAME_RATES = listOf(30, 60)
+    /** Bits per second for a 1080 × 1920 frame at 30 fps, High; other choices scale from it. */
     private const val FULL_BITRATE = 8_000_000
     private const val MIN_BITRATE = 2_000_000
+    /** Sixty frames a second needs about half as much again to look as good. */
+    private const val SIXTY_FPS_FACTOR = 1.5f
+    private const val AUDIO_BITRATE = 128_000
+    /** What the MP4 container adds around the video and sound. */
+    private const val CONTAINER = 1.02
     /** The longest side the phone's encoder is sure to take. */
     const val MAX_SIDE = 1920
 
-    /** Encoded size for a slide of [width] × [height]: within [MAX_SIDE], even numbers (encoders need them). */
-    fun size(width: Int, height: Int): Pair<Int, Int> {
-        val k = min(1f, MAX_SIDE / max(width, height).toFloat())
+    /**
+     * Encoded size for a slide of [width] × [height]: its shorter side at most [resolution]'s, the
+     * longer within [MAX_SIDE], even numbers (encoders need them).
+     */
+    fun size(width: Int, height: Int, resolution: VideoResolution = VideoResolution.FULL): Pair<Int, Int> {
+        val k = minOf(1f, resolution.shortSide / min(width, height).toFloat(), MAX_SIDE / max(width, height).toFloat())
         fun even(v: Float) = (v.roundToInt() / 2 * 2).coerceAtLeast(2)
         return even(width * k) to even(height * k)
     }
 
-    fun bitrate(width: Int, height: Int): Int =
-        (FULL_BITRATE.toLong() * width * height / (1080L * 1920L)).toInt().coerceAtLeast(MIN_BITRATE)
+    fun bitrate(width: Int, height: Int, fps: Int = FPS, quality: VideoQuality = VideoQuality.HIGH): Int {
+        val area = FULL_BITRATE.toDouble() * width * height / (1080.0 * 1920.0)
+        val rate = area * (if (fps > FPS) SIXTY_FPS_FACTOR else 1f) * quality.factor
+        return rate.toInt().coerceAtLeast((MIN_BITRATE * quality.factor).toInt())
+    }
 
-    /** Frames in a design [durationMs] long: one every 1/30 s, at least one. */
-    fun frameCount(durationMs: Long): Int = max(1, ceil(durationMs * FPS / 1000.0).toInt())
+    /** About how big the MP4 of a [durationMs]-long design will be, in bytes. */
+    fun estimatedBytes(durationMs: Long, width: Int, height: Int, options: VideoOptions, sound: Boolean): Long {
+        val bits = bitrate(width, height, options.fps, options.quality).toLong() + if (sound) AUDIO_BITRATE else 0
+        return (bits * durationMs / 8_000.0 * CONTAINER).toLong()
+    }
+
+    /** Frames in a design [durationMs] long at [fps], at least one. */
+    fun frameCount(durationMs: Long, fps: Int = FPS): Int = max(1, ceil(durationMs * fps / 1000.0).toInt())
 
     /** The design moment (ms) frame [n] shows. */
-    fun frameTimeMs(n: Int): Long = n * 1000L / FPS
+    fun frameTimeMs(n: Int, fps: Int = FPS): Long = n * 1000L / fps
 
     /** Frame [n]'s presentation time in the file (µs). */
-    fun frameTimeUs(n: Int): Long = n * 1_000_000L / FPS
+    fun frameTimeUs(n: Int, fps: Int = FPS): Long = n * 1_000_000L / fps
 }
 
 /** Encoded sound ready to go into the file: its format and its samples, in order. */
@@ -47,7 +88,7 @@ class EncodedAudio(val format: MediaFormat, val samples: List<Pair<ByteBuffer, M
 
 /**
  * Writes an MP4: [frameCount] frames, each drawn by [draw] straight onto the H.264 encoder's input
- * with the graphics chip, plus [audio] when given. Frames are timed by their number (1/30 s
+ * with the graphics chip, plus [audio] when given. Frames are timed by their number (1/fps s
  * apart) whatever time drawing takes. [onFrame] reports progress; [keepGoing] false stops it, and
  * the half-made file is deleted.
  */
@@ -56,6 +97,7 @@ internal class Mp4Writer(
     private val width: Int,
     private val height: Int,
     private val audio: EncodedAudio?,
+    private val options: VideoOptions = VideoOptions(),
 ) {
     @Volatile private var failure: Throwable? = null
     /** Set by the drain thread once the file has its tracks; read when closing. */
@@ -64,8 +106,8 @@ internal class Mp4Writer(
     fun write(frameCount: Int, draw: (Canvas, Int) -> Unit, onFrame: (Int) -> Unit, keepGoing: () -> Boolean) {
         val format = MediaFormat.createVideoFormat(MediaFormat.MIMETYPE_VIDEO_AVC, width, height).apply {
             setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface)
-            setInteger(MediaFormat.KEY_BIT_RATE, VideoSettings.bitrate(width, height))
-            setInteger(MediaFormat.KEY_FRAME_RATE, VideoSettings.FPS)
+            setInteger(MediaFormat.KEY_BIT_RATE, VideoSettings.bitrate(width, height, options.fps, options.quality))
+            setInteger(MediaFormat.KEY_FRAME_RATE, options.fps)
             setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, 1)
             // Frames must come out in the order they go in (they're timed by their number).
             setInteger("max-bframes", 0)
@@ -137,7 +179,7 @@ internal class Mp4Writer(
                         val buf = requireNotNull(codec.getOutputBuffer(o))
                         val config = info.flags and MediaCodec.BUFFER_FLAG_CODEC_CONFIG != 0
                         if (!config && info.size > 0 && started) {
-                            info.presentationTimeUs = VideoSettings.frameTimeUs(frame++)
+                            info.presentationTimeUs = VideoSettings.frameTimeUs(frame++, options.fps)
                             // Sound up to this frame goes in first, so the file is evenly woven.
                             while (audioTrack >= 0 && nextAudio < samples.size && samples[nextAudio].second.presentationTimeUs <= info.presentationTimeUs) {
                                 val (data, at) = samples[nextAudio++]

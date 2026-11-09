@@ -2,6 +2,7 @@ package com.insula.gramtools.core.export
 
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 
 class ExportNamesTest {
     @Test
@@ -54,5 +55,45 @@ class VideoSettingsTest {
         assertEquals(33_333L, VideoSettings.frameTimeUs(1))
         assertEquals(listOf("Trip 01.mp4", "Trip 03.mp4"), ExportNames.videos("Trip", listOf(0, 2), 3))
         assertEquals(listOf("Trip.mp4"), ExportNames.videos("Trip", listOf(0), 1))
+    }
+}
+
+class VideoOptionsTest {
+    @Test
+    fun choicesChangeSizeRateAndFrames() {
+        assertEquals(720 to 1280, VideoSettings.size(1080, 1920, VideoResolution.HD))
+        assertEquals(720 to 900, VideoSettings.size(1080, 1350, VideoResolution.HD))
+        assertEquals(12_000_000, VideoSettings.bitrate(1080, 1920, 60, VideoQuality.HIGH))
+        assertEquals(4_000_000, VideoSettings.bitrate(1080, 1920, 30, VideoQuality.STANDARD))
+        assertEquals(60, VideoSettings.frameCount(1000, 60))
+        assertEquals(500L, VideoSettings.frameTimeMs(30, 60))
+        assertEquals(16_666L, VideoSettings.frameTimeUs(1, 60))
+    }
+
+    @Test
+    fun theSizeEstimateFollowsTheBitrate() {
+        // 15 s at 8 Mbit/s plus 128 kbit/s of sound, with a little for the container: about 15.5 MB.
+        val bytes = VideoSettings.estimatedBytes(15_000, 1080, 1920, VideoOptions(), sound = true)
+        assertTrue(kotlin.math.abs(bytes - 15_544_800L) <= 1L, "$bytes")
+        val quiet = VideoSettings.estimatedBytes(15_000, 1080, 1920, VideoOptions(quality = VideoQuality.STANDARD), sound = false)
+        assertTrue(kotlin.math.abs(quiet - 7_650_000L) <= 1L, "$quiet")
+    }
+
+    @Test
+    fun aZipHoldsEveryFileInOrder() {
+        val dir = kotlin.io.path.createTempDirectory("zip").toFile()
+        val files = listOf("Trip 01.jpg", "Trip 02.jpg", "Trip 03.jpg").mapIndexed { i, n -> java.io.File(dir, n).apply { writeText("slide $i") } }
+        val zip = java.io.File(dir, "Trip.zip")
+        ExportZip.write(files, zip)
+        val names = mutableListOf<String>()
+        java.util.zip.ZipInputStream(zip.inputStream()).use { z ->
+            while (true) {
+                val e = z.nextEntry ?: break
+                names += e.name
+                assertEquals("slide ${names.size - 1}", z.readBytes().decodeToString())
+            }
+        }
+        assertEquals(files.map { it.name }, names)
+        dir.deleteRecursively()
     }
 }
