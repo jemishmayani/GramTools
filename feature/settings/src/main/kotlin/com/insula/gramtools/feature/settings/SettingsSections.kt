@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
@@ -38,6 +37,7 @@ import com.insula.gramtools.core.storage.ToolOrder
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import com.insula.gramtools.core.ui.GtIconButton
 import com.insula.gramtools.core.ui.R as UiR
 
 /** File types offered when importing fonts: font files and zips of fonts. */
@@ -97,13 +97,13 @@ internal fun FontsSection(fonts: ImportedFonts, onMessage: (String) -> Unit) {
                 list.forEach { f ->
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(f.displayName, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
-                        IconButton(onClick = {
+                        GtIconButton(UiR.drawable.gt_delete, "Remove ${f.displayName}", {
                             scope.launch {
                                 withContext(Dispatchers.IO) { fonts.delete(f.id) }
                                 reload++
                                 onMessage("Removed ${f.displayName}")
                             }
-                        }) { Icon(painterResource(UiR.drawable.gt_delete), contentDescription = "Remove ${f.displayName}") }
+                        })
                     }
                 }
             }
@@ -163,6 +163,6 @@ internal fun ToolbarOrderSection(settings: AppSettings) {
 
 @Composable
 private fun MoveButtons(canUp: Boolean, canDown: Boolean, what: String, onUp: () -> Unit, onDown: () -> Unit) {
-    IconButton(enabled = canUp, onClick = onUp) { Icon(painterResource(UiR.drawable.gt_arrow_upward), contentDescription = "Move $what earlier") }
-    IconButton(enabled = canDown, onClick = onDown) { Icon(painterResource(UiR.drawable.gt_arrow_downward), contentDescription = "Move $what later") }
+    GtIconButton(UiR.drawable.gt_arrow_upward, "Move $what earlier", onUp, enabled = canUp)
+    GtIconButton(UiR.drawable.gt_arrow_downward, "Move $what later", onDown, enabled = canDown)
 }

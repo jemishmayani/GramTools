@@ -45,6 +45,9 @@ class EditorGestures(
     private val extraSnapLines: () -> Pair<List<SnapLine>, List<SnapLine>>,
     private val onSnapEngaged: () -> Unit,
     private val onLongPressObject: (Offset) -> Unit,
+    /** Whether two- and three-finger taps undo and redo (a setting, off unless chosen). */
+    private val fingerTaps: () -> Boolean = { false },
+    private val onFingerUndo: () -> Unit = {},
 ) : CanvasGestureHandler {
 
     private val project: Project get() = store.project.value
@@ -159,6 +162,15 @@ class EditorGestures(
         override fun onEnd() = vm.dropCell(from, target)
 
         override fun onCancel() = vm.dropCell(from, null)
+    }
+
+    override fun onFingersTap(fingers: Int) {
+        if (!fingerTaps()) return
+        // Undo also cancels an open crop; redo needs something to redo.
+        val can = if (fingers == 2) store.canUndo.value || vm.cropTarget.value != null else store.canRedo.value
+        if (!can) return
+        if (fingers == 2) vm.undo() else vm.redo()
+        onFingerUndo()
     }
 
     override fun onGestureEnd() {

@@ -182,6 +182,15 @@ class AppSettings(private val dataStore: DataStore<Preferences>) {
     private fun encodeLooks(list: List<com.insula.gramtools.core.model.Look>): String = collectionsJson.encodeToString(looksSerializer, list)
 
     /** How the editor's toolbar groups and tools are arranged (Settings → Toolbar order). */
+    /** Two-finger tap undoes and three-finger tap redoes in the editor. Off unless chosen. */
+    val fingerTaps: Flow<Boolean> = dataStore.data
+        .catch { e -> if (e is IOException) emit(emptyPreferences()) else throw e }
+        .map { it[FINGER_TAPS] ?: false }
+
+    suspend fun setFingerTaps(on: Boolean) {
+        dataStore.edit { it[FINGER_TAPS] = on }
+    }
+
     val toolOrder: Flow<ToolOrder> = dataStore.data
         .catch { e -> if (e is IOException) emit(emptyPreferences()) else throw e }
         .map { prefs -> prefs[TOOL_ORDER]?.let { runCatching { collectionsJson.decodeFromString(ToolOrder.serializer(), it) }.getOrNull() } ?: ToolOrder() }
@@ -198,6 +207,7 @@ class AppSettings(private val dataStore: DataStore<Preferences>) {
         private val THEME = stringPreferencesKey("theme_mode")
         private val EDITOR_HINT = booleanPreferencesKey("editor_hint_seen")
         private val TIPS_SEEN = stringSetPreferencesKey("tips_seen")
+        private val FINGER_TAPS = booleanPreferencesKey("finger_taps")
         private val FAVORITE_FONTS = stringPreferencesKey("favorite_fonts")
         private val RECENT_FONTS = stringPreferencesKey("recent_fonts")
         private val FONT_COLLECTIONS = stringPreferencesKey("font_collections")

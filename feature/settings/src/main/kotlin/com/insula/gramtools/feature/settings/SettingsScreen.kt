@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
@@ -81,6 +82,26 @@ fun SettingsScreen(
                 HorizontalDivider(Modifier.padding(vertical = 8.dp))
                 SectionLabel("Fonts")
                 FontsSection(importedFonts) { msg -> scope.launch { snackbar.showSnackbar(msg) } }
+            }
+            HorizontalDivider(Modifier.padding(vertical = 8.dp))
+            SectionLabel("Editing")
+            val fingerTaps by settings.fingerTaps.collectAsStateWithLifecycle(initialValue = false)
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .toggleable(value = fingerTaps, role = Role.Switch) { on -> scope.launch { settings.setFingerTaps(on) } }
+                    .padding(horizontal = 24.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text("Tap with fingers to undo")
+                    Text(
+                        "Tap the design with two fingers to undo, three to redo",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                androidx.compose.material3.Switch(checked = fingerTaps, onCheckedChange = null, modifier = Modifier.padding(start = 12.dp))
             }
             HorizontalDivider(Modifier.padding(vertical = 8.dp))
             SectionLabel("Toolbar order")

@@ -34,7 +34,13 @@ interface CanvasGestureHandler {
 
     /** A long press lifted without moving. */
     fun onLongPressUp(position: Offset) {}
+
+    /** A quick tap with [fingers] (2 or 3) fingers together, none of them moving. */
+    fun onFingersTap(fingers: Int) {}
 }
+
+/** The longest a two- or three-finger tap may last, first touch to last lift. */
+internal const val FINGERS_TAP_MS = 300L
 
 /**
  * Turns raw touches into taps, double-taps, long-presses, one-finger drags and two-finger
@@ -55,6 +61,11 @@ fun Modifier.canvasGestures(handler: CanvasGestureHandler): Modifier = pointerIn
         var transforming = false
         var moved = false
         var longPressed = false
+        // For two- and three-finger taps: where each finger came down, and whether any wandered.
+        val fingerStarts = HashMap<androidx.compose.ui.input.pointer.PointerId, Offset>()
+        fingerStarts[down.id] = start
+        var mostFingers = 1
+        var wandered = false
 
         while (true) {
             val waitingForLongPress = !moved && !transforming && !longPressed
@@ -71,9 +82,16 @@ fun Modifier.canvasGestures(handler: CanvasGestureHandler): Modifier = pointerIn
             }
 
             val pressed = event.changes.filter { it.pressed }
+            for (c in pressed) {
+                val from = fingerStarts.getOrPut(c.id) { c.position }
+                if ((c.position - from).getDistance() > slop) wandered = true
+            }
+            mostFingers = maxOf(mostFingers, pressed.size)
             if (pressed.isEmpty()) {
                 val up = event.changes.first()
                 when {
+                    mostFingers in 2..3 && !wandered && !longPressed && drag == null &&
+                        up.uptimeMillis - down.uptimeMillis <= FINGERS_TAP_MS -> handler.onFingersTap(mostFingers)
                     drag != null -> drag.onEnd()
                     longPressed && !moved && !transforming -> handler.onLongPressUp(start)
                     transforming || moved || longPressed -> Unit

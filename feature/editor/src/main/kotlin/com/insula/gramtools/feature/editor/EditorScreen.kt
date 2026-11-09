@@ -220,6 +220,7 @@ private fun ReadyContent(
     val snapping by vm.snapping.collectAsStateWithLifecycle()
     val hintSeen by settings.editorHintSeen.collectAsStateWithLifecycle(initialValue = true)
     val tipsSeen by settings.tipsSeen.collectAsStateWithLifecycle(initialValue = setOf(TIP_ANIMATION))
+    val fingerTapsState = settings.fingerTaps.collectAsStateWithLifecycle(initialValue = false)
     val savedLooks by settings.savedLooks.collectAsStateWithLifecycle(initialValue = emptyList())
     val scope = rememberCoroutineScope()
     val ids = selection.toList()
@@ -623,9 +624,10 @@ private fun ReadyContent(
                                     )))
                                 }
                                 if (kind == SelectionKind.TEXT) {
-                                    add(ToolGroupSpec("text", "Text", listOf(
+                                    add(ToolGroupSpec("text", "Text", listOfNotNull(
                                         ToolSpec("styles") { GtToggleButton(UiR.drawable.gt_style, "Styles", panel == Panel.TEXT_STYLES, onCheckedChange = toggle(Panel.TEXT_STYLES)) },
-                                        ToolSpec("edit") { GtIconButton(UiR.drawable.gt_edit, "Edit text", { vm.startTextEdit(ids.first()) }) },
+                                        // Typing goes into one text at a time.
+                                        if (ids.size == 1) ToolSpec("edit") { GtIconButton(UiR.drawable.gt_edit, "Edit text", { vm.startTextEdit(ids.first()) }) } else null,
                                         ToolSpec("font") { GtToggleButton(UiR.drawable.gt_font_download, "Font", panel == Panel.TEXT_FONT, onCheckedChange = toggle(Panel.TEXT_FONT)) },
                                         ToolSpec("size") { GtToggleButton(UiR.drawable.gt_format_size, "Size", panel == Panel.TEXT_SIZE, onCheckedChange = toggle(Panel.TEXT_SIZE)) },
                                         ToolSpec("color") { GtToggleButton(UiR.drawable.gt_format_color_text, "Color", panel == Panel.TEXT_COLOR, onCheckedChange = toggle(Panel.TEXT_COLOR)) },
@@ -768,7 +770,7 @@ private fun ReadyContent(
                 if (guides.rulers) Ruler(false, viewportState, textMeasurer, rulerLabel, tick, rulerBg, Modifier.width(RulerSize).fillMaxHeight())
                 Box(Modifier.weight(1f).fillMaxHeight()) {
                     EditorCanvas(
-                        projectState, viewportState, selection, guides, vm, store, { menuAt = it },
+                        projectState, viewportState, selection, guides, vm, store, { menuAt = it }, fingerTapsState,
                         // TalkBack can't pick shapes inside the drawing: Layers lists every layer by name.
                         Modifier.fillMaxSize().semantics { contentDescription = "Design canvas. To choose a layer with TalkBack, open Layers in the top bar." },
                     )
@@ -1373,6 +1375,7 @@ private fun EditorCanvas(
     vm: EditorViewModel,
     store: EditorStore,
     onObjectMenu: (Offset) -> Unit,
+    fingerTaps: State<Boolean>,
     modifier: Modifier,
 ) {
     val renderer = remember(vm) { DocumentRenderer().apply { images = vm.images; fonts = vm.typefaces; videos = vm.clipFrames } }
@@ -1426,6 +1429,8 @@ private fun EditorCanvas(
                 extraSnapLines = { guideSnapLines(store.project.value, vm.guides.value) },
                 onSnapEngaged = { haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove) },
                 onLongPressObject = { onObjectMenu(it) },
+                fingerTaps = { fingerTaps.value },
+                onFingerUndo = { haptics.performHapticFeedback(HapticFeedbackType.LongPress) },
             )
         }
     }
