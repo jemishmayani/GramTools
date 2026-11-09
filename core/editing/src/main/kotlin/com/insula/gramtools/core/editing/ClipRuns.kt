@@ -1,0 +1,229 @@
+package com.insula.gramtools.core.editing
+
+import com.insula.gramtools.core.editing.VideoEdits.longEnoughForClips
+import com.insula.gramtools.core.editing.geometry.findNode
+import com.insula.gramtools.core.editing.geometry.removeNodes
+import com.insula.gramtools.core.editing.geometry.updateNode
+import com.insula.gramtools.core.editing.geometry.updateSiblingsOf
+import com.insula.gramtools.core.model.Animatable
+import com.insula.gramtools.core.model.Asset
+import com.insula.gramtools.core.model.ImageNode
+import com.insula.gramtools.core.model.LayerAnimation
+import com.insula.gramtools.core.model.Node
+import com.insula.gramtools.core.model.Project
+import com.insula.gramtools.core.model.Rect
+import com.insula.gramtools.core.model.Size
+import com.insula.gramtools.core.model.Transform
+import com.insula.gramtools.core.model.Vec2
+import com.insula.gramtools.core.model.VideoClip
+
+/**
+ * Clips one after another, like a simple video editor. A slide's "run" is its top-level video
+ * layers in playing order. Adding, deleting, moving and trimming a clip in a run moves everything
+ * that comes after it on that slide, so no gap or overlap is left; the design's length follows.
+ */
+object ClipRuns {
+    /** A video's own shape, as large as fits inside [area] (nothing cropped). */
+    fun fitted(asset: Asset, area: Rect): Size {
+        val w = asset.width.coerceAtLeast(1).toFloat()
+        val h = asset.height.coerceAtLeast(1).toFloat()
+        val k = minOf(area.width / w, area.height / h)
+        return Size(w * k, h * k)
+    }
+
+    private fun start(n: Node): Long = n.animation?.startMs ?: 0L
+
+    private fun clipMs(p: Project, n: ImageNode): Long? = p.assets[n.assetId]?.durationMs?.coerceAtLeast(1L)
+
+    /** When video layer [n] stops: its window's end, else its clip's end (a looping clip: the design's end). */
+    fun end(p: Project, n: ImageNode): Long {
+        n.animation?.endMs?.let { return it }
+        val clip = n.video ?: return p.timeline.durationMs
+        if (clip.loop) return p.timeline.durationMs.coerceAtLeast(start(n) + 1L)
+        val ms = clipMs(p, n) ?: return p.timeline.durationMs.coerceAtLeast(start(n) + 1L)
+        return start(n) + clip.playMs(ms)
+    }
+
+    private fun slideOf(p: Project, id: String) = SlideEdits.slideOf(p, id)
+
+    /** The top-level video layers on [slide], in playing order. */
+    fun run(p: Project, slide: Int): List<ImageNode> = p.layers
+        .filterIsInstance<ImageNode>()
+        .filter { it.isVideo && !SlideEdits.spans(p, it.id) && slideOf(p, it.id) == slide }
+        .sortedWith(compareBy({ start(it) }, { end(p, it) }))
+
+    /** True when top-level video layer [id] can be edited as part of a run. */
+    fun inRun(p: Project, id: String): Boolean = p.layers.any { it.id == id && it is ImageNode && it.isVideo }
+
+    private fun window(startMs: Long, endMs: Long?): LayerAnimation? =
+        LayerAnimation(startMs = startMs, endMs = endMs).takeUnless { it.isEmpty }
+
+    /** [n]'s window moved to [startMs]..[endMs], keeping its motions. */
+    private fun Node.timed(startMs: Long, endMs: Long?): Node {
+        val a = animation ?: return withAnimation(window(startMs, endMs))
+        return withAnimation(a.copy(startMs = startMs, endMs = endMs).takeUnless { it.isEmpty })
+    }
+
+    /**
+     * Moves every top-level layer on [slide] (but [except]) that starts at or after [fromMs] by
+     * [byMs]; one that is on screen across [fromMs] gets longer or shorter by the same.
+     */
+    private fun shift(p: Project, slide: Int, fromMs: Long, byMs: Long, except: Set<String>): Project {
+        if (byMs == 0L) return p
+        val ids = p.layers.filter { it.id !in except && it.animation != null && !SlideEdits.spans(p, it.id) && slideOf(p, it.id) == slide }.map { it.id }
+        return ids.fold(p) { acc, id ->
+            acc.updateNode(id) { n ->
+                val a = n.animation ?: return@updateNode n
+                val e = a.endMs
+                when {
+                    a.startMs >= fromMs -> {
+                        val s = (a.startMs + byMs).coerceAtLeast(0L)
+                        n.timed(s, e?.let { (it + byMs).coerceAtLeast(s + VideoEdits.MIN_PART_MS) })
+                    }
+                    e != null && e > fromMs -> n.timed(a.startMs, (e + byMs).coerceAtLeast(a.startMs + VideoEdits.MIN_PART_MS))
+                    else -> n
+                }
+            }
+        }
+    }
+
+    private fun Project.withLength(ms: Long): Project =
+        copy(timeline = timeline.copy(durationMs = ms.coerceIn(AnimationEdits.MIN_LENGTH_MS, AnimationEdits.MAX_LENGTH_MS)))
+
+    /** The run's last clip, when it reaches the design's end, holds its last frame to the end (no window end). */
+    private fun Project.lastHolds(slide: Int): Project {
+        val last = run(this, slide).lastOrNull() ?: return this
+        val a = last.animation ?: return this
+        val e = a.endMs ?: return this
+        if (last.video?.loop == true || e < timeline.durationMs) return this
+        return updateNode(last.id) { it.timed(a.startMs, null) }
+    }
+
+    /** Clips that ran to the design's end are given their own end, so new clips can follow them. */
+    private fun Project.endsMadeExplicit(clips: List<ImageNode>): Project = clips.fold(this) { acc, n ->
+        if (n.animation?.endMs != null) acc else acc.updateNode(n.id) { it.timed(start(n), end(this, n)) }
+    }
+
+    /**
+     * New video layers [ids] of [assets] on [slide], each at its own shape fitted to [area] and
+     * centred, playing one after another after the slide's last clip (from 0 s on a slide without
+     * clips). The design gets long enough for all of them.
+     */
+    fun add(assets: List<Asset>, area: Rect, ids: List<String>, slide: Int) = Command { p ->
+        require(assets.size == ids.size) { "One id per clip" }
+        if (assets.isEmpty()) return@Command p
+        val existing = run(p, slide)
+        var t = existing.maxOfOrNull { end(p, it) } ?: 0L
+        val nodes = assets.zip(ids).map { (a, id) ->
+            val play = VideoClip().playMs(a.durationMs.coerceAtLeast(1L))
+            val node = ImageNode(
+                id = id, name = "Video", size = fitted(a, area),
+                transform = Transform(position = Animatable(Vec2((area.left + area.right) / 2f, (area.top + area.bottom) / 2f))),
+                assetId = a.id,
+                video = VideoClip(),
+                animation = window(t, t + play),
+            )
+            t += play
+            node
+        }
+        val q = p.copy(assets = p.assets + assets.associateBy { it.id }).endsMadeExplicit(existing)
+        val longer = if (t > q.timeline.durationMs) q.withLength(t) else q
+        longer.copy(layers = longer.layers + nodes).longEnoughForClips().lastHolds(slide)
+    }
+
+    /**
+     * New clips [ids] of [assets] play right after video layer [afterId], in its frame (size, place
+     * and look), each picture filling the frame. Everything after it moves later; the design gets longer.
+     */
+    fun addAfter(afterId: String, assets: List<Asset>, ids: List<String>) = Command { p ->
+        require(assets.size == ids.size) { "One id per clip" }
+        val after = p.layers.firstOrNull { it.id == afterId } as? ImageNode ?: return@Command p
+        val clip = after.video ?: return@Command p
+        if (assets.isEmpty()) return@Command p
+        val slide = slideOf(p, afterId)
+        val s = end(p, after)
+        val plays = assets.map { VideoClip().playMs(it.durationMs.coerceAtLeast(1L)) }
+        val total = plays.sum()
+        var q = p.copy(assets = p.assets + assets.associateBy { it.id })
+        q = shift(q, slide, s, total, setOf(afterId))
+        q = q.updateNode(afterId) { it.timed(start(after), s) }
+        var t = s
+        val nodes = assets.zip(ids).mapIndexed { i, (a, id) ->
+            val node = after.copy(
+                id = id, name = "Video", assetId = a.id, placeholder = false,
+                crop = CropMath.cover(a.width, a.height, after.size.width, after.size.height),
+                video = VideoClip(volume = clip.volume, muted = clip.muted),
+                animation = window(t, t + plays[i]),
+            )
+            t += plays[i]
+            node
+        }
+        q = q.updateSiblingsOf(afterId) { siblings ->
+            val at = siblings.indexOfFirst { it.id == afterId }
+            siblings.toMutableList().also { it.addAll(at + 1, nodes) }
+        }
+        q.withLength(p.timeline.durationMs + total).longEnoughForClips().lastHolds(slide)
+    }
+
+    /**
+     * Removes video layer [id] and moves everything that started after it earlier by its length,
+     * so no gap is left; the design gets shorter by the same.
+     */
+    fun delete(id: String) = Command { p ->
+        val n = p.layers.firstOrNull { it.id == id } as? ImageNode ?: return@Command p
+        if (!n.isVideo) return@Command p
+        val slide = slideOf(p, id)
+        val s = start(n)
+        val e = end(p, n).coerceAtMost(p.timeline.durationMs)
+        val gap = (e - s).coerceAtLeast(0L)
+        val q = shift(p.removeNodes(setOf(id)), slide, e, -gap, emptySet())
+        // Never shorter than what's still timed to appear.
+        val floor = q.layers.maxOfOrNull { l -> l.animation?.let { it.endMs ?: (it.startMs + 1L) } ?: 0L } ?: 0L
+        q.withLength(maxOf(p.timeline.durationMs - gap, floor)).longEnoughForClips().lastHolds(slide)
+    }
+
+    /** Swaps video layer [id] with the clip before it ([by] = -1) or after it (+1) in its run. */
+    fun move(id: String, by: Int) = Command { p ->
+        val n = p.layers.firstOrNull { it.id == id } as? ImageNode ?: return@Command p
+        val slide = slideOf(p, id)
+        val run = run(p, slide)
+        val i = run.indexOfFirst { it.id == id }
+        val j = i + by
+        if (i < 0 || j !in run.indices || n.video == null) return@Command p
+        val a = run[minOf(i, j)]
+        val b = run[maxOf(i, j)]
+        val aS = start(a)
+        val aLen = end(p, a) - aS
+        val bLen = end(p, b) - start(b)
+        val gap = (start(b) - end(p, a)).coerceAtLeast(0L)
+        val bS = aS
+        val newAS = bS + bLen + gap
+        p.updateNode(b.id) { it.timed(bS, bS + bLen) }
+            .updateNode(a.id) { it.timed(newAS, newAS + aLen) }
+            .lastHolds(slide)
+    }
+
+    /**
+     * Sets the part of video layer [id]'s clip that plays ([fromMs]..[toMs] of the file; null = its
+     * end). A clip in a run with its own end gets longer or shorter, and what follows moves with it.
+     */
+    fun trim(id: String, fromMs: Long, toMs: Long?) = Command { p ->
+        val n = p.findNode(id) as? ImageNode ?: return@Command p
+        val clip = n.video ?: return@Command p
+        val ms = clipMs(p, n) ?: return@Command p
+        val to = toMs?.takeIf { it < ms }
+        if ((to ?: ms) - fromMs < VideoEdits.MIN_PART_MS) return@Command p
+        val trimmed = clip.copy(trimStartMs = fromMs.coerceIn(0L, ms - 1L), trimEndMs = to)
+        val a = n.animation
+        val oldEnd = a?.endMs
+        if (a == null || oldEnd == null || clip.loop || p.layers.none { it.id == id }) {
+            return@Command p.updateNode(id) { (it as ImageNode).copy(video = trimmed) }.longEnoughForClips()
+        }
+        val newEnd = a.startMs + trimmed.playMs(ms)
+        val delta = newEnd - oldEnd
+        val slide = slideOf(p, id)
+        val q = shift(p, slide, oldEnd, delta, setOf(id))
+            .updateNode(id) { (it as ImageNode).copy(video = trimmed).timed(a.startMs, newEnd) }
+        q.withLength(p.timeline.durationMs + delta).longEnoughForClips().lastHolds(slide)
+    }
+}

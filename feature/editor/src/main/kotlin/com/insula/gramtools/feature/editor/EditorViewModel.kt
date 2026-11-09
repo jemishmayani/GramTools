@@ -731,9 +731,20 @@ class EditorViewModel(
      * in view, or fills the selected photo or video spot with the first. Clips over 1 GB, or that
      * can't be played, are skipped with a notice.
      */
+    /** Set by [requestAddAfter]: the next picked videos play after this clip. */
+    private var addAfterId: String? = null
+
+    /** The next videos picked play right after the selected clip (Add after). */
+    fun requestAddAfter() {
+        addAfterId = selected().singleOrNull()
+    }
+
     fun importVideos(uris: List<android.net.Uri>, resolver: android.content.ContentResolver) {
         val st = store ?: return
-        if (uris.isEmpty()) return
+        if (uris.isEmpty()) {
+            addAfterId = null
+            return
+        }
         viewModelScope.launch {
             val dir = storage.assetsDir(projectId)
             var tooBig = 0
@@ -760,18 +771,27 @@ class EditorViewModel(
             }
             if (assets.isEmpty()) return@launch
             val p = st.project.value
-            val spot = selected().singleOrNull()?.let { p.findNode(it) as? com.insula.gramtools.core.model.ImageNode }
+            val spot = selected().singleOrNull()?.takeIf { addAfterId == null }?.let { p.findNode(it) as? com.insula.gramtools.core.model.ImageNode }
                 ?.takeIf { it.placeholder || it.isVideo }
             if (spot != null) {
                 st.dispatch("Add video", com.insula.gramtools.core.editing.VideoEdits.fill(spot.id, assets.first()))
                 return@launch
             }
-            val area = p.slideRect(currentSlide().coerceIn(0, p.slides.lastIndex))
             val ids = assets.map { com.insula.gramtools.core.model.newId() }
-            st.dispatch(if (assets.size == 1) "Add video" else "Add videos", com.insula.gramtools.core.editing.Command { q ->
-                assets.zip(ids).fold(q) { acc, (a, id) -> com.insula.gramtools.core.editing.VideoEdits.add(a, area, id).apply(acc) }
-            })
-            st.setSelection(setOf(ids.last()))
+            val label = if (assets.size == 1) "Add video" else "Add videos"
+            val after = addAfterId
+            addAfterId = null
+            if (after != null && p.findNode(after) != null) {
+                // Add after: they play right after that clip, in its frame.
+                st.dispatch(label, com.insula.gramtools.core.editing.ClipRuns.addAfter(after, assets, ids))
+            } else {
+                // Each at its own shape, fitted to the slide, one after another after the slide's last clip.
+                val slide = currentSlide().coerceIn(0, p.slides.lastIndex)
+                st.dispatch(label, com.insula.gramtools.core.editing.ClipRuns.add(assets, p.slideRect(slide), ids, slide))
+            }
+            st.setSelection(setOf(ids.first()))
+            // Show where the first new clip starts.
+            (st.project.value.findNode(ids.first())?.animation?.startMs)?.let { seek(it) }
         }
     }
 
