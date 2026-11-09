@@ -44,6 +44,15 @@ class AppContainer(app: Application) {
     /** Outlives screens, so final saves always complete. Runs on the main thread. */
     val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
+    /** Bundled fonts by family and weight; imported fonts by id (a deleted one falls back to Inter). */
+    val typefaces = com.insula.gramtools.core.render.TypefaceSource {
+        if (it.source == com.insula.gramtools.core.model.FontSource.IMPORTED) importedFonts.typeface(it.family)
+        else fonts.typeface(it.family, it.weight, it.italic)
+    }
+
+    /** Makes photos and videos of designs; outlives screens, so leaving the editor doesn't stop it. */
+    val exporter = com.insula.gramtools.core.export.Exporter(app, storage, typefaces, appScope)
+
     val performance: PerformanceLog? =
         if (BuildConfig.SHOW_PERFORMANCE) PerformanceLog(File(app.filesDir, "performance.json"), appScope) else null
 

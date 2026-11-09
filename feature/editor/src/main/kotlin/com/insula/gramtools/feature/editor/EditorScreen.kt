@@ -132,6 +132,8 @@ fun EditorScreen(
     templates: com.insula.gramtools.core.storage.Templates? = null,
     /** Opens the swipe preview of this project (carousels). */
     onPreview: (() -> Unit)? = null,
+    /** Makes photos of the design (Export). */
+    exporter: com.insula.gramtools.core.export.Exporter? = null,
     /** Opens the Resize sheet as soon as the design is ready (Resize… on Home). */
     openResize: Boolean = false,
     onBack: () -> Unit,
@@ -162,7 +164,7 @@ fun EditorScreen(
     when (val s = state) {
         EditorState.Loading -> Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background))
         is EditorState.Failed -> FailedContent(s.message, onBack)
-        is EditorState.Ready -> ReadyContent(vm, s.store, settings, fonts, importedFonts, brandKits, templates, snackbar, onBack, onPreview, openResize)
+        is EditorState.Ready -> ReadyContent(vm, s.store, settings, fonts, importedFonts, brandKits, templates, snackbar, onBack, onPreview, openResize, exporter)
     }
 }
 
@@ -179,6 +181,7 @@ private fun ReadyContent(
     onBack: () -> Unit,
     onPreview: (() -> Unit)? = null,
     openResize: Boolean = false,
+    exporter: com.insula.gramtools.core.export.Exporter? = null,
 ) {
     // Per-frame values (the document during a drag, the viewport during a pinch) are passed down as
     // State and read where they're drawn, so a drag redraws the canvas without rebuilding the screen.
@@ -209,6 +212,7 @@ private fun ReadyContent(
     var showLayers by rememberSaveable { mutableStateOf(false) }
     // Resize: opened from the top bar, or straight away when Home asked for it (once).
     var resizing by remember { mutableStateOf(false) }
+    var exporting by remember { mutableStateOf(false) }
     var resizeAsked by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(openResize) {
         if (openResize && !resizeAsked) {
@@ -366,11 +370,10 @@ private fun ReadyContent(
                 title = title,
                 onBack = onBack,
                 actions = {
-                    // Swipe preview: saved first, so it shows the latest edits.
                     // Play the design's animation on the canvas (any touch stops it).
                     if (animated) GtIconButton(if (playing) UiR.drawable.gt_pause else UiR.drawable.gt_play_arrow, if (playing) "Pause" else "Play", vm::togglePlay)
                     if (animated) GtToggleButton(UiR.drawable.gt_timeline, "Timeline", panel == Panel.TIMELINE, onCheckedChange = { on -> panel = if (on) Panel.TIMELINE else Panel.NONE })
-                    if (onPreview != null && (slideCount > 1 || animated)) GtIconButton(UiR.drawable.gt_visibility, "Preview", { vm.pause(); vm.endModes(); vm.flushThen(onPreview) })
+                    if (exporter != null) GtIconButton(UiR.drawable.gt_ios_share, "Export", { vm.pause(); vm.endModes(); exporting = true })
                     GtIconButton(UiR.drawable.gt_layers, "Layers", { vm.endModes(); showLayers = true })
                     GtIconButton(UiR.drawable.gt_undo, "Undo", vm::undo, enabled = canUndo || cropTarget != null)
                     GtIconButton(UiR.drawable.gt_redo, "Redo", vm::redo, enabled = canRedo)
@@ -380,6 +383,10 @@ private fun ReadyContent(
                         var more by remember { mutableStateOf(false) }
                         GtIconButton(UiR.drawable.gt_more_vert, "More", { more = true })
                         androidx.compose.material3.DropdownMenu(expanded = more, onDismissRequest = { more = false }) {
+                            // Swipe preview: saved first, so it shows the latest edits.
+                            if (onPreview != null && (slideCount > 1 || animated)) {
+                                DesignMenuItem("Preview", UiR.drawable.gt_visibility) { more = false; vm.pause(); vm.endModes(); vm.flushThen(onPreview) }
+                            }
                             DesignMenuItem("Resize", UiR.drawable.gt_aspect_ratio) { more = false; vm.pause(); vm.endModes(); vm.prepareResize(); resizing = true }
                             if (templates != null) DesignMenuItem("Save as template", UiR.drawable.gt_bookmark_add) { more = false; vm.endModes(); savingTemplate = true }
                             if (kit != null) DesignMenuItem("Apply brand", UiR.drawable.gt_palette) { more = false; vm.endModes(); confirmBrand = true }
@@ -913,6 +920,9 @@ private fun ReadyContent(
                         )
                     }
                     if (showLayers) LayersSheet(projectState.value, selection, store, vm) { showLayers = false }
+                    if (exporting && exporter != null) {
+                        com.insula.gramtools.feature.export.ExportSheet(projectState.value, exporter, vm.playhead.value) { exporting = false }
+                    }
                     if (resizing) {
                         val previews by vm.resizePreviews.collectAsStateWithLifecycle()
                         ResizeSheet(

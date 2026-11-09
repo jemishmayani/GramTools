@@ -30,13 +30,7 @@ import kotlinx.serialization.Serializable
 @Composable
 fun AppNavigation(container: AppContainer) {
     val nav = rememberNavController()
-    // Bundled fonts by family and weight; imported fonts by id (a deleted one falls back to Inter).
-    val typefaces = androidx.compose.runtime.remember(container) {
-        com.insula.gramtools.core.render.TypefaceSource {
-            if (it.source == com.insula.gramtools.core.model.FontSource.IMPORTED) container.importedFonts.typeface(it.family)
-            else container.fonts.typeface(it.family, it.weight, it.italic)
-        }
-    }
+    val typefaces = container.typefaces
     // Quick, gentle screen changes: the new screen slides in a little while fading in (the default
     // was a slow 0.7 s fade that felt laggy).
     val ease = androidx.compose.animation.core.CubicBezierEasing(0.2f, 0f, 0f, 1f)
@@ -85,6 +79,7 @@ fun AppNavigation(container: AppContainer) {
                 brandKits = container.brandKits,
                 templates = container.templates,
                 onPreview = { nav.navigate(CarouselPreviewRoute(entry.toRoute<EditorRoute>().projectId)) { launchSingleTop = true } },
+                exporter = container.exporter,
                 openResize = entry.toRoute<EditorRoute>().resize,
                 onBack = { nav.popBackStack() },
             )

@@ -64,6 +64,7 @@ dependencies {
     implementation(project(":core:render"))
     implementation(project(":core:editing"))
     implementation(project(":core:media"))
+    implementation(project(":core:export"))
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.core.splashscreen)
     implementation(libs.androidx.navigation.compose)

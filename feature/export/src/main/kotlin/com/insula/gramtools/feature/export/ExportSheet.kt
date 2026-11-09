@@ -1,0 +1,217 @@
+package com.insula.gramtools.feature.export
+
+import android.content.Intent
+import android.graphics.Bitmap
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Button
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.insula.gramtools.core.export.ExportState
+import com.insula.gramtools.core.export.Exporter
+import com.insula.gramtools.core.export.PhotoExport
+import com.insula.gramtools.core.export.PhotoFormat
+import com.insula.gramtools.core.export.PhotoRequest
+import com.insula.gramtools.core.model.Project
+import com.insula.gramtools.core.ui.SegmentedToggle
+import com.insula.gramtools.core.ui.R as UiR
+
+/** Width of the slide pictures at the top of the sheet. */
+private const val PREVIEW_PX = 360
+
+/**
+ * Export: the design as finished files. The pictures at the top are drawn by the export renderer
+ * itself; a carousel's slides each have a tick (all ticked to start). JPEG or PNG, then Save to
+ * Gallery. An animated design is exported as a photo of [momentMs] (the playhead).
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun ExportSheet(project: Project, exporter: Exporter, momentMs: Long, onDismiss: () -> Unit) {
+    val state by exporter.state.collectAsStateWithLifecycle()
+    val animated = project.timeline.durationMs > 0L
+    val timeMs = if (animated) momentMs else project.coverMs
+    var picked by remember(project.id) { mutableStateOf(project.slides.indices.toSet()) }
+    var format by rememberSaveable { mutableIntStateOf(0) }
+    val previews by produceState<List<Bitmap?>?>(null, project, timeMs) { value = exporter.previews(project, timeMs, PREVIEW_PX) }
+    val mine = when (val s = state) {
+        is ExportState.Working -> s.projectId == project.id
+        is ExportState.Finished -> s.projectId == project.id
+        is ExportState.Failed -> s.projectId == project.id
+        ExportState.Idle -> false
+    }
+    val working = state is ExportState.Working
+    ModalBottomSheet(
+        onDismissRequest = {
+            exporter.clear()
+            onDismiss()
+        },
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+    ) {
+        Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 16.dp).padding(bottom = 16.dp)) {
+            Text("Export", style = MaterialTheme.typography.titleLarge)
+            val (pw, ph) = PhotoExport.pixelSize(project)
+            val slides = project.slides.size
+            Text(
+                buildString {
+                    append(if (slides > 1) "$slides slides" else "1 photo")
+                    append(" · $pw × $ph")
+                    if (animated) append(" · the moment at ${seconds(timeMs)}")
+                },
+                style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(top = 2.dp, bottom = 12.dp),
+            )
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth().height(150.dp)) {
+                items(project.slides.indices.toList()) { i ->
+                    SlidePicture(
+                        image = previews?.getOrNull(i),
+                        number = i + 1,
+                        aspect = project.slideSize.width.toFloat() / project.slideSize.height,
+                        tickable = slides > 1,
+                        ticked = i in picked,
+                        onToggle = { picked = if (i in picked) picked - i else picked + i },
+                    )
+                }
+            }
+            Spacer(Modifier.height(12.dp))
+            SegmentedToggle(listOf("JPEG", "PNG"), selected = format, onSelect = { format = it })
+            Text(
+                if (format == 0) "JPEG: small files, what Instagram uses." else "PNG: every pixel kept, larger files.",
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(top = 4.dp, bottom = 12.dp),
+            )
+            if (mine) ExportProgress(state, exporter)
+            if (!exporter.canSaveToGallery) {
+                Text(
+                    "Saving to the Gallery on Android 8 and 9 comes in the next update.",
+                    style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(bottom = 8.dp),
+                )
+            }
+            Button(
+                onClick = {
+                    val chosen = PhotoFormat.entries[format]
+                    exporter.exportPhotos(project, PhotoRequest(picked.sorted(), chosen, timeMs))
+                },
+                enabled = picked.isNotEmpty() && !working && exporter.canSaveToGallery,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text(
+                    when {
+                        picked.size > 1 -> "Save ${picked.size} photos to Gallery"
+                        else -> "Save to Gallery"
+                    },
+                )
+            }
+        }
+    }
+}
+
+/** Progress, or the result, of this design's export. */
+@Composable
+private fun ExportProgress(state: ExportState, exporter: Exporter) {
+    val context = LocalContext.current
+    when (state) {
+        is ExportState.Working -> {
+            Text("Saving ${state.done + 1} of ${state.total}…".takeIf { state.done < state.total } ?: "Finishing…", style = MaterialTheme.typography.bodyMedium)
+            LinearProgressIndicator(
+                progress = { state.done / state.total.coerceAtLeast(1).toFloat() },
+                modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
+            )
+            TextButton(onClick = exporter::cancel) { Text("Cancel") }
+        }
+        is ExportState.Finished -> Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(bottom = 8.dp)) {
+            Text(state.message, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+            TextButton(onClick = {
+                val first = state.uris.firstOrNull() ?: return@TextButton
+                val view = Intent(Intent.ACTION_VIEW).setDataAndType(first, state.mime)
+                    .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+                runCatching { context.startActivity(view) }
+            }) { Text("Open") }
+        }
+        is ExportState.Failed -> Text(
+            state.message, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error,
+            modifier = Modifier.padding(bottom = 8.dp),
+        )
+        ExportState.Idle -> Unit
+    }
+}
+
+@Composable
+private fun SlidePicture(image: Bitmap?, number: Int, aspect: Float, tickable: Boolean, ticked: Boolean, onToggle: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    val shape = RoundedCornerShape(8.dp)
+    val width = (150 * aspect).coerceIn(60f, 260f).dp
+    Box(
+        Modifier.width(width).height(150.dp).clip(shape)
+            .background(colors.surfaceContainerHigh)
+            .border(if (tickable && ticked) 2.dp else 1.dp, if (tickable && ticked) colors.primary else colors.outlineVariant, shape)
+            .then(
+                if (tickable) Modifier.clickable(role = Role.Checkbox, onClick = onToggle).semantics {
+                    selected = ticked
+                    contentDescription = "Slide $number"
+                } else Modifier,
+            ),
+    ) {
+        if (image != null) {
+            Image(
+                image.asImageBitmap(), contentDescription = null, contentScale = ContentScale.Fit,
+                modifier = Modifier.fillMaxWidth().height(150.dp).padding(2.dp),
+            )
+        }
+        if (tickable) {
+            Box(
+                Modifier.align(Alignment.TopStart).padding(6.dp).size(22.dp).clip(CircleShape)
+                    .background(if (ticked) colors.primary else colors.surface)
+                    .border(1.dp, colors.outline, CircleShape),
+                contentAlignment = Alignment.Center,
+            ) {
+                if (ticked) Icon(painterResource(UiR.drawable.gt_check), contentDescription = null, tint = colors.onPrimary, modifier = Modifier.size(16.dp))
+            }
+        }
+    }
+}
+
+private fun seconds(ms: Long): String = "%d:%04.1f".format(ms / 60_000, (ms % 60_000) / 1000f)
