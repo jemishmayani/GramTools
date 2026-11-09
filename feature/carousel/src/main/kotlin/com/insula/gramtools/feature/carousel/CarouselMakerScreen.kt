@@ -134,7 +134,7 @@ fun CarouselMakerScreen(
     // closed in the background), the photos and song already picked are read in again.
     LaunchedEffect(Unit) {
         if (picked.isEmpty()) pick() else if (assets.isEmpty()) importPicked(picked.map(Uri::parse))
-        songUri?.let { if (song == null) importSongFrom(Uri.parse(it)) }
+        if (song == null) songUri?.let(Uri::parse)?.let(::importSongFrom)
     }
 
     Scaffold(
