@@ -28,6 +28,8 @@ class Autosaver(
     private var pending: Project? = null
     private var lastSaved: Project? = null
     private var timer: Job? = null
+    /** The last save failed: further failures stay quiet until one succeeds (no repeated messages). */
+    private var failing = false
 
     /** True when there are changes not yet written to disk. */
     val isDirty: Boolean get() = pending != null
@@ -61,17 +63,32 @@ class Autosaver(
             try {
                 withContext(ioDispatcher) { save(project) }
                 lastSaved = project
+                failing = false
             } catch (e: kotlinx.coroutines.CancellationException) {
                 if (pending == null) pending = project // not a failure: try again with the next save
                 throw e
             } catch (e: Exception) {
-                if (pending == null) pending = project // keep it for the next attempt
-                onError(e)
+                if (pending == null) {
+                    // Keep it, and try again by itself in a while (a full phone may be cleared up
+                    // without another edit). A newer edit has its own timer already.
+                    pending = project
+                    timer?.cancel()
+                    timer = scope.launch {
+                        delay(RETRY_MS)
+                        saveNow()
+                    }
+                }
+                if (!failing) {
+                    failing = true
+                    onError(e)
+                }
             }
         }
     }
 
     companion object {
         const val DEFAULT_DEBOUNCE_MS = 1_500L
+        /** How long after a failed save it's tried again, with no further edits. */
+        const val RETRY_MS = 10_000L
     }
 }

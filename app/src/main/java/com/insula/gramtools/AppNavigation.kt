@@ -3,6 +3,7 @@ package com.insula.gramtools
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.currentStateAsState
 import androidx.compose.ui.input.pointer.pointerInput
@@ -31,8 +32,9 @@ import kotlinx.serialization.Serializable
 fun AppNavigation(container: AppContainer) {
     val nav = rememberNavController()
     val typefaces = container.typefaces
-    // A note from the last crash, if there was one: offered once on Home.
-    val crashNote = androidx.compose.runtime.remember(container) { container.crashNotes.take() }
+    // A note from the last crash, if there was one: offered once on Home. Kept until answered, so
+    // turning the phone doesn't lose it and coming back to Home doesn't offer it again.
+    var crashNote by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(container.crashNotes.take()) }
     // Quick, gentle screen changes: the new screen slides in a little while fading in (the default
     // was a slow 0.7 s fade that felt laggy).
     val ease = androidx.compose.animation.core.CubicBezierEasing(0.2f, 0f, 0f, 1f)
@@ -63,6 +65,7 @@ fun AppNavigation(container: AppContainer) {
                 onResizeProject = { id -> nav.navigate(EditorRoute(id, resize = true)) { launchSingleTop = true } },
                 exporter = container.exporter,
                 crashNote = crashNote,
+                onCrashNoteDone = { crashNote = null },
                 settings = container.settings,
                 onOpenSettings = { nav.navigate(SettingsRoute) { launchSingleTop = true } },
                 onOpenBrandKits = { nav.navigate(BrandKitsRoute) { launchSingleTop = true } },

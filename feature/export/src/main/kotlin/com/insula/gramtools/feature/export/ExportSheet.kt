@@ -116,8 +116,9 @@ fun ExportSheet(design: Project, exporter: Exporter, momentMs: Long, onDismiss: 
     val working = state is ExportState.Working
     val context = LocalContext.current
     val instagram = remember { Sharing.hasInstagram(context) }
-    // Files made for Instagram or the share sheet are handed over once, as soon as they're ready.
-    var handed by remember { mutableLongStateOf(-1L) }
+    // Files made for Instagram or the share sheet are handed over once, as soon as they're ready
+    // (kept across turning the phone, so the share sheet doesn't open a second time).
+    var handed by rememberSaveable { mutableLongStateOf(-1L) }
     LaunchedEffect(state) {
         val done = state as? ExportState.Finished ?: return@LaunchedEffect
         if (done.projectId != project.id || done.destination == Destination.GALLERY || done.id == handed || done.files.isEmpty()) return@LaunchedEffect
@@ -331,7 +332,8 @@ private fun SlidePicture(image: Bitmap?, number: Int, aspect: Float, tickable: B
     }
 }
 
-private fun seconds(ms: Long): String = "%d:%04.1f".format(ms / 60_000, (ms % 60_000) / 1000f)
+// Locale.ROOT: always a full stop before the tenths, whatever the phone's language.
+private fun seconds(ms: Long): String = String.format(java.util.Locale.ROOT, "%d:%04.1f", ms / 60_000, (ms % 60_000) / 1000f)
 
 /** One video choice: its name and a few options side by side. */
 @Composable
@@ -345,6 +347,6 @@ private fun VideoChoice(label: String, options: List<String>, selected: Int, onS
 /** A file size in the units people know: KB under a megabyte, MB with one decimal under ten. */
 internal fun sizeText(bytes: Long): String = when {
     bytes < 1_000_000L -> "${(bytes / 1000L).coerceAtLeast(1L)} KB"
-    bytes < 10_000_000L -> "%.1f MB".format(bytes / 1_000_000.0)
+    bytes < 10_000_000L -> String.format(java.util.Locale.ROOT, "%.1f MB", bytes / 1_000_000.0)
     else -> "${bytes / 1_000_000L} MB"
 }

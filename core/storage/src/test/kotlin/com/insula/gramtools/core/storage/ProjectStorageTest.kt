@@ -61,6 +61,11 @@ class ProjectStorageTest {
         s.save(testProject(color = 1)); s.save(testProject(color = 2))
         // Simulate: current moved to prev, tmp written but never renamed.
         file("p1", "project.json").renameTo(file("p1", "project.json.tmp"))
+        // A fresh one may be a save still being written: it's left alone.
+        assertIs<LoadResult.Loaded>(s.load("p1"))
+        assertTrue(file("p1", "project.json.tmp").exists())
+        // An old one is a leftover from the crash.
+        file("p1", "project.json.tmp").setLastModified(System.currentTimeMillis() - 5 * 60_000L)
         val result = assertIs<LoadResult.Loaded>(s.load("p1"))
         assertTrue(result.recoveredFromPrevious)
         assertFalse(file("p1", "project.json.tmp").exists()) // leftover cleaned up

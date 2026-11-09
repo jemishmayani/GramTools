@@ -69,7 +69,11 @@ class ProjectStorage(
     fun load(id: String): LoadResult {
         val dir = projectDir(id)
         if (!dir.isDirectory) return LoadResult.NotFound
-        AtomicFiles.tmpFor(File(dir, PROJECT)).delete() // leftover from an interrupted save
+        // A leftover from an interrupted save. Only an old one: a fresh one may be a save happening
+        // right now (the editor's last save as Home reads the design), which deleting would break.
+        AtomicFiles.tmpFor(File(dir, PROJECT)).let { tmp ->
+            if (tmp.exists() && System.currentTimeMillis() - tmp.lastModified() > STALE_TMP_MS) tmp.delete()
+        }
 
         val currentError = when (val first = read(File(dir, PROJECT))) {
             is Attempt.Ok -> return first.toLoaded(dir, recovered = false)
@@ -155,6 +159,7 @@ class ProjectStorage(
 
     companion object {
         const val PROJECT = "project.json"
+        private const val STALE_TMP_MS = 60_000L
         const val PREVIOUS = "project.prev.json"
         const val META = "meta.json"
         const val THUMB = "thumb.webp"

@@ -47,19 +47,31 @@ class HomeViewModel(
     private val _state = MutableStateFlow(HomeState())
     val state: StateFlow<HomeState> = _state.asStateFlow()
 
-    /** Thumbnails decoded so far, keyed by project id and updatedAt. */
-    private val thumbCache = mutableMapOf<Pair<String, Long>, ImageBitmap?>()
+    /**
+     * Thumbnails decoded so far, keyed by project id and updatedAt. Only touched under its own
+     * lock: refreshes read it on background threads. Old versions are dropped on each refresh.
+     */
+    private val thumbCache = HashMap<Pair<String, Long>, ImageBitmap>()
+
+    /** The refresh in progress: a newer one replaces it, so an older list never lands last. */
+    private var refreshJob: kotlinx.coroutines.Job? = null
 
     fun refresh() {
-        viewModelScope.launch {
+        refreshJob?.cancel()
+        refreshJob = viewModelScope.launch {
             val items = withContext(Dispatchers.IO) {
-                storage.list().map { meta ->
+                val list = storage.list().map { meta ->
                     val key = meta.id to meta.updatedAt
-                    val thumb = thumbCache.getOrPut(key) {
-                        BitmapFactory.decodeFile(storage.thumbnailFile(meta.id).path)?.asImageBitmap()
-                    }
+                    val thumb = synchronized(thumbCache) { thumbCache[key] }
+                        ?: BitmapFactory.decodeFile(storage.thumbnailFile(meta.id).path)?.asImageBitmap()
+                            // A missing thumbnail isn't remembered: it may be written a moment later.
+                            ?.also { bmp -> synchronized(thumbCache) { thumbCache[key] = bmp } }
                     ProjectItem(meta, thumb)
                 }
+                // Edited and deleted designs' older thumbnails would otherwise pile up in memory.
+                val current = list.mapTo(HashSet()) { it.meta.id to it.meta.updatedAt }
+                synchronized(thumbCache) { thumbCache.keys.retainAll(current) }
+                list
             }
             val templateItems = withContext(Dispatchers.IO) {
                 templates?.list()?.map { t ->
@@ -146,7 +158,7 @@ class HomeViewModel(
                         file,
                     )
                     val bmp = BitmapFactory.decodeFile(file.path)?.asImageBitmap()
-                    thumbCache[item.meta.id to item.meta.updatedAt] = bmp
+                    if (bmp != null) synchronized(thumbCache) { thumbCache[item.meta.id to item.meta.updatedAt] = bmp }
                     item.meta.id to bmp
                 }.getOrNull()
             }.toMap()

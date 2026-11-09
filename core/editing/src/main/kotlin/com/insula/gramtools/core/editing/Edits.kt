@@ -345,11 +345,11 @@ object Edits {
         val existing = ids.filter { p.findNode(it) != null }
         if (existing.isEmpty()) return@Command p
         val target = if (existing.size == 1) {
-            val b = p.artboardBounds(existing.single())!!
+            val b = p.artboardBounds(existing.single()) ?: return@Command p
             val index = (b.centerX / p.slideSize.width).toInt().coerceIn(0, p.slides.lastIndex)
             p.slideRect(index)
         } else {
-            p.artboardBounds(existing)!!
+            p.artboardBounds(existing) ?: return@Command p
         }
         existing.fold(p) { acc, id ->
             val b = acc.artboardBounds(id) ?: return@fold acc

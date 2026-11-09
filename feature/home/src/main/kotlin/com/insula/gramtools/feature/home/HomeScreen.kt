@@ -76,6 +76,8 @@ fun HomeScreen(
     exporter: com.insula.gramtools.core.export.Exporter? = null,
     /** What happened when the app last closed unexpectedly, to offer sharing it (null when it didn't). */
     crashNote: String? = null,
+    /** The crash note was shared or put off: it isn't offered again. */
+    onCrashNoteDone: () -> Unit = {},
     /** For one-time tips. */
     settings: com.insula.gramtools.core.storage.AppSettings? = null,
     onOpenSettings: () -> Unit,
@@ -233,11 +235,10 @@ fun HomeScreen(
         )
     }
 
-    var crashShown by remember { mutableStateOf(false) }
-    if (crashNote != null && !crashShown) {
+    if (crashNote != null) {
         val context = androidx.compose.ui.platform.LocalContext.current
         AlertDialog(
-            onDismissRequest = { crashShown = true },
+            onDismissRequest = onCrashNoteDone,
             title = { Text("GramTools closed unexpectedly") },
             text = {
                 Text(
@@ -247,7 +248,7 @@ fun HomeScreen(
             },
             confirmButton = {
                 TextButton(onClick = {
-                    crashShown = true
+                    onCrashNoteDone()
                     val send = android.content.Intent(android.content.Intent.ACTION_SEND)
                         .setType("text/plain")
                         .putExtra(android.content.Intent.EXTRA_SUBJECT, "GramTools crash details")
@@ -255,7 +256,7 @@ fun HomeScreen(
                     runCatching { context.startActivity(android.content.Intent.createChooser(send, null)) }
                 }) { Text("Share details") }
             },
-            dismissButton = { TextButton(onClick = { crashShown = true }) { Text("Not now") } },
+            dismissButton = { TextButton(onClick = onCrashNoteDone) { Text("Not now") } },
         )
     }
     exportingProject?.let { p ->

@@ -101,4 +101,23 @@ class AutosaverTest {
         assertTrue(errors.isEmpty(), "no false 'couldn't save': $errors")
         assertEquals(listOf(p1, p2), saved) // both versions written, newest last
     }
+
+    @Test
+    fun aFailedSaveIsTriedAgainByItselfAndReportedOnce() = runTest {
+        var failures = 2
+        val a = Autosaver(scope = backgroundScope, ioDispatcher = StandardTestDispatcher(testScheduler), onError = { errors += it }) { project ->
+            if (failures > 0) { failures--; throw IOException("disk full") }
+            saved += project
+        }
+        val p = testProject()
+        a.onChanged(p); a.flush()
+        assertEquals(1, errors.size)
+        advanceTimeBy(Autosaver.RETRY_MS + 1); runCurrent()
+        // Failed again: still one message, and still waiting to be saved.
+        assertEquals(1, errors.size)
+        assertTrue(saved.isEmpty())
+        advanceTimeBy(Autosaver.RETRY_MS + 1); runCurrent()
+        assertEquals(listOf(p), saved)
+        assertFalse(a.isDirty)
+    }
 }

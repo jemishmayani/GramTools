@@ -96,9 +96,7 @@ class ClipFrames(private val assetsDir: File, private val scope: CoroutineScope)
                     wanted.remove(entry.key, entry.value)
                     val w = entry.value
                     if (cache.get(w.key) != null) continue
-                    val reader = readers[w.asset.fileName] ?: runCatching {
-                        MediaMetadataRetriever().apply { setDataSource(File(assetsDir, w.asset.fileName).path) }
-                    }.getOrNull()?.also { readers[w.asset.fileName] = it }
+                    val reader = readers[w.asset.fileName] ?: runCatching { open(w.asset.fileName) }.getOrNull()?.also { readers[w.asset.fileName] = it }
                     if (reader == null) {
                         unreadable += w.asset.fileName
                         continue
@@ -115,6 +113,18 @@ class ClipFrames(private val assetsDir: File, private val scope: CoroutineScope)
         }
     }
 
+    /** A reader for [fileName]; one that can't open the file is let go at once. */
+    private fun open(fileName: String): MediaMetadataRetriever {
+        val r = MediaMetadataRetriever()
+        try {
+            r.setDataSource(File(assetsDir, fileName).path)
+        } catch (e: Exception) {
+            runCatching { r.release() }
+            throw e
+        }
+        return r
+    }
+
     private val strips = ConcurrentHashMap<String, List<Bitmap>>()
     private val waves = ConcurrentHashMap<String, FloatArray>()
     private val stripsWanted = ConcurrentHashMap.newKeySet<String>()
@@ -129,7 +139,7 @@ class ClipFrames(private val assetsDir: File, private val scope: CoroutineScope)
         if (stripsWanted.add(key)) {
             scope.launch(worker) {
                 val frames = runCatching {
-                    val r = readers.getOrPut(asset.fileName) { MediaMetadataRetriever().apply { setDataSource(File(assetsDir, asset.fileName).path) } }
+                    val r = readers[asset.fileName] ?: open(asset.fileName).also { readers[asset.fileName] = it }
                     (0 until count).mapNotNull { i -> r.frameAt(asset, asset.durationMs * (2 * i + 1) / (2 * count), STRIP_SIDE) }
                 }.getOrNull()
                 if (!frames.isNullOrEmpty()) {
@@ -155,9 +165,12 @@ class ClipFrames(private val assetsDir: File, private val scope: CoroutineScope)
         return null
     }
 
-    /** Lets go of the open clip readers (the editor closed). */
+    /**
+     * Lets go of the open clip readers (the editor closed). Runs in a scope of its own: the
+     * editor's scope is already cancelled by then, and its readers would otherwise stay open.
+     */
     fun release() {
-        scope.launch(worker) {
+        kotlinx.coroutines.CoroutineScope(worker).launch {
             readers.values.forEach { runCatching { it.release() } }
             readers.clear()
         }

@@ -80,6 +80,24 @@ class Exporter(
     private val _state = MutableStateFlow<ExportState>(ExportState.Idle)
     val state: StateFlow<ExportState> = _state.asStateFlow()
     private var job: Job? = null
+    /**
+     * Which export is current. A cancelled export can still be finishing its last frame on another
+     * thread; anything it reports after that is ignored, so it can't overwrite the next export.
+     */
+    @Volatile private var generation = 0L
+
+    /** Sets the state, but only for the export that's still current. */
+    private fun report(gen: Long, state: ExportState) {
+        synchronized(this) { if (gen == generation) _state.value = state }
+    }
+
+    /** Claims the exporter for a new export (false if one is already running). */
+    private fun begin(state: ExportState.Working): Long? = synchronized(this) {
+        if (_state.value is ExportState.Working) return null
+        generation++
+        _state.value = state
+        generation
+    }
 
     /** Android 10 or later: the Gallery takes files without a permission. */
     @get:androidx.annotation.ChecksSdkIntAtLeast(api = android.os.Build.VERSION_CODES.Q)
@@ -115,32 +133,33 @@ class Exporter(
 
     /** Photos of [project], saved to the Gallery or made ready to hand to another app. */
     fun exportPhotos(project: Project, request: PhotoRequest, destination: Destination = Destination.GALLERY, folder: Uri? = null) {
-        if (request.slides.isEmpty() || _state.value is ExportState.Working) return
+        if (request.slides.isEmpty()) return
+        val total = request.slides.size
+        // Claimed before starting, so a quick second tap can't start a second export.
+        val gen = begin(ExportState.Working(project.id, 0, total)) ?: return
         job = scope.launch {
-            val total = request.slides.size
-            _state.value = ExportState.Working(project.id, 0, total)
             try {
                 withContext(Dispatchers.IO) { checkFiles(project) }
                 val what = if (total == 1) "1 photo" else "$total photos"
-                _state.value = if (destination == Destination.GALLERY) {
-                    val uris = withContext(Dispatchers.IO) { savePhotos(project, request) }
+                report(gen, if (destination == Destination.GALLERY) {
+                    val uris = withContext(Dispatchers.IO) { savePhotos(gen, project, request) }
                     ExportState.Finished(project.id, "Saved $what to ${GalleryFolder.PICTURES.label}", uris, request.format.mime)
                 } else {
-                    val files = withContext(Dispatchers.IO) { photoFiles(project, request) }
+                    val files = withContext(Dispatchers.IO) { photoFiles(gen, project, request) }
                     withContext(Dispatchers.IO) { handOver(project, files, request.format.mime, what, destination, folder) }
-                }
+                })
             } catch (e: CancellationException) {
-                _state.value = ExportState.Idle
+                report(gen, ExportState.Idle)
                 throw e
             } catch (e: Exception) {
-                _state.value = ExportState.Failed(project.id, failureMessage(e))
+                report(gen, ExportState.Failed(project.id, failureMessage(e)))
             } catch (_: OutOfMemoryError) {
-                _state.value = ExportState.Failed(project.id, "The phone ran out of memory. Try fewer slides at a time.")
+                report(gen, ExportState.Failed(project.id, "The phone ran out of memory. Try fewer slides at a time."))
             }
         }
     }
 
-    private suspend fun savePhotos(project: Project, request: PhotoRequest): List<Uri> {
+    private suspend fun savePhotos(gen: Long, project: Project, request: PhotoRequest): List<Uri> {
         val renderer = rendererFor(project)
         val names = ExportNames.photos(project.name, request.slides, project.slides.size, request.format)
         val saved = mutableListOf<Uri>()
@@ -153,7 +172,7 @@ class Exporter(
                 } finally {
                     bmp.recycle()
                 }
-                _state.value = ExportState.Working(project.id, i + 1, request.slides.size)
+                report(gen, ExportState.Working(project.id, i + 1, request.slides.size))
             }
             return saved
         } catch (e: Throwable) {
@@ -167,7 +186,7 @@ class Exporter(
      * Photos written to a private folder (only the newest share's files are kept), for handing to
      * another app through a content link.
      */
-    private suspend fun photoFiles(project: Project, request: PhotoRequest): List<java.io.File> {
+    private suspend fun photoFiles(gen: Long, project: Project, request: PhotoRequest): List<java.io.File> {
         val dir = freshShareFolder()
         val renderer = rendererFor(project)
         val names = ExportNames.photos(project.name, request.slides, project.slides.size, request.format)
@@ -183,7 +202,7 @@ class Exporter(
             } finally {
                 bmp.recycle()
             }
-            _state.value = ExportState.Working(project.id, i + 1, request.slides.size)
+            report(gen, ExportState.Working(project.id, i + 1, request.slides.size))
             file
         }
     }
@@ -241,33 +260,33 @@ class Exporter(
      * the Gallery or made ready to hand to another app.
      */
     fun exportVideo(project: Project, request: VideoRequest, destination: Destination = Destination.GALLERY, folder: Uri? = null) {
-        if (request.slides.isEmpty() || _state.value is ExportState.Working) return
+        if (request.slides.isEmpty()) return
+        val frames = VideoSettings.frameCount(project.timeline.durationMs, request.options.fps)
+        val total = frames * request.slides.size
+        val gen = begin(ExportState.Working(project.id, 0, total, video = true)) ?: return
         job = scope.launch {
-            val frames = VideoSettings.frameCount(project.timeline.durationMs, request.options.fps)
-            val total = frames * request.slides.size
-            _state.value = ExportState.Working(project.id, 0, total, video = true)
             try {
                 withContext(Dispatchers.IO) { checkFiles(project) }
-                val files = withContext(Dispatchers.IO) { videoFiles(project, request, frames, total) }
+                val files = withContext(Dispatchers.IO) { videoFiles(gen, project, request, frames, total) }
                 val what = if (files.size == 1) "1 video" else "${files.size} videos"
-                _state.value = if (destination == Destination.GALLERY) {
+                report(gen, if (destination == Destination.GALLERY) {
                     val uris = withContext(Dispatchers.IO) { saveVideos(files) }
                     ExportState.Finished(project.id, "Saved $what to ${GalleryFolder.MOVIES.label}", uris, VIDEO_MIME)
                 } else {
                     withContext(Dispatchers.IO) { handOver(project, files, VIDEO_MIME, what, destination, folder) }
-                }
+                })
             } catch (e: CancellationException) {
-                _state.value = ExportState.Idle
+                report(gen, ExportState.Idle)
                 throw e
             } catch (e: Exception) {
-                _state.value = ExportState.Failed(project.id, failureMessage(e))
+                report(gen, ExportState.Failed(project.id, failureMessage(e)))
             } catch (_: OutOfMemoryError) {
-                _state.value = ExportState.Failed(project.id, "The phone ran out of memory making the video.")
+                report(gen, ExportState.Failed(project.id, "The phone ran out of memory making the video."))
             }
         }
     }
 
-    private suspend fun videoFiles(project: Project, request: VideoRequest, frames: Int, total: Int): List<java.io.File> {
+    private suspend fun videoFiles(gen: Long, project: Project, request: VideoRequest, frames: Int, total: Int): List<java.io.File> {
         val dir = freshShareFolder()
         val names = ExportNames.videos(project.name, request.slides, project.slides.size)
         val started = android.os.SystemClock.elapsedRealtime()
@@ -279,7 +298,7 @@ class Exporter(
                     val elapsed = android.os.SystemClock.elapsedRealtime() - started
                     // Enough frames to judge the pace before promising a time.
                     val eta = if (done >= MIN_FRAMES_FOR_ETA) elapsed * (total - done) / done else null
-                    _state.value = ExportState.Working(project.id, done, total, video = true, etaMs = eta)
+                    report(gen, ExportState.Working(project.id, done, total, video = true, etaMs = eta))
                 }
                 file
             }
@@ -391,12 +410,15 @@ class Exporter(
     fun cancel() {
         job?.cancel()
         job = null
-        _state.value = ExportState.Idle
+        synchronized(this) {
+            generation++
+            _state.value = ExportState.Idle
+        }
     }
 
     /** Back to idle once the result has been shown. */
     fun clear() {
-        if (_state.value !is ExportState.Working) _state.value = ExportState.Idle
+        synchronized(this) { if (_state.value !is ExportState.Working) _state.value = ExportState.Idle }
     }
 
     companion object {
