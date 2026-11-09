@@ -227,7 +227,7 @@ class Exporter(
         try {
             return request.slides.mapIndexed { i, slide ->
                 val file = java.io.File(dir, names[i])
-                renderVideo(project, slide, file) { n ->
+                renderVideo(project, slide, file, request.sound) { n ->
                     val done = i * frames + n
                     val elapsed = android.os.SystemClock.elapsedRealtime() - started
                     // Enough frames to judge the pace before promising a time.
@@ -243,16 +243,19 @@ class Exporter(
     }
 
     /** Draws every frame of [slide] onto the encoder: the same renderer as the editor, clips decoded in order. */
-    private suspend fun renderVideo(project: Project, slide: Int, file: java.io.File, onFrame: (Int) -> Unit) {
+    private suspend fun renderVideo(project: Project, slide: Int, file: java.io.File, sound: Boolean, onFrame: (Int) -> Unit) {
         val context = currentCoroutineContext()
+        val audio = if (sound) ExportSound.make(project, slide, storage.assetsDir(project.id)) { context.isActive } else null
+        context.ensureActive()
         val (w, h) = VideoSettings.size(project.slideSize.width, project.slideSize.height)
         val region = project.slideRect(slide)
-        val clips = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) ExportClipFrames(storage.assetsDir(project.id)) else null
+        // Android 10 and later decode each clip once, in order; older phones look frames up one by one.
+        val clips: ClipSource? = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) ExportClipFrames(storage.assetsDir(project.id)) else null
         val renderer = rendererFor(project).apply { if (clips != null) videos = clips }
         val sx = w / region.width
         val sy = h / region.height
         try {
-            Mp4Writer(file, w, h, audio = null).write(
+            Mp4Writer(file, w, h, audio).write(
                 frameCount = VideoSettings.frameCount(project.timeline.durationMs),
                 draw = { canvas, n ->
                     canvas.drawColor(android.graphics.Color.WHITE)

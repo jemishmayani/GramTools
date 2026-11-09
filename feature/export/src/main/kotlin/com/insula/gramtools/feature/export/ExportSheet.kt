@@ -84,6 +84,8 @@ fun ExportSheet(project: Project, exporter: Exporter, momentMs: Long, onDismiss:
     var format by rememberSaveable { mutableIntStateOf(0) }
     // Animated designs: a video (default) or a photo of the moment Export was opened at.
     var asVideo by rememberSaveable { mutableStateOf(project.timeline.durationMs > 0L) }
+    val hasSound = project.audio.isNotEmpty() || project.assets.values.any { it.hasAudio }
+    var sound by rememberSaveable { mutableStateOf(true) }
     val previews by produceState<List<Bitmap?>?>(null, project, timeMs) { value = exporter.previews(project, timeMs, PREVIEW_PX) }
     val mine = when (val s = state) {
         is ExportState.Working -> s.projectId == project.id
@@ -155,6 +157,12 @@ fun ExportSheet(project: Project, exporter: Exporter, momentMs: Long, onDismiss:
                     modifier = Modifier.padding(top = 4.dp, bottom = 12.dp),
                 )
             } else {
+                if (hasSound) {
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                        Text("Sound", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+                        androidx.compose.material3.Switch(checked = sound, onCheckedChange = { sound = it })
+                    }
+                }
                 Text(
                     "MP4 at 30 frames a second, Instagram's Reel settings. Keep GramTools open while it's made.",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -169,7 +177,7 @@ fun ExportSheet(project: Project, exporter: Exporter, momentMs: Long, onDismiss:
                 )
             }
             fun export(to: Destination) = if (asVideo) {
-                exporter.exportVideo(project, VideoRequest(picked.sorted()), to)
+                exporter.exportVideo(project, VideoRequest(picked.sorted(), sound = sound && hasSound), to)
             } else {
                 exporter.exportPhotos(project, PhotoRequest(picked.sorted(), PhotoFormat.entries[format], timeMs), to)
             }

@@ -17,6 +17,9 @@ dependencies {
     api(project(":core:render"))
     implementation(project(":core:media"))
     implementation(project(":core:storage"))
+    implementation(project(":core:editing"))
+    // Already in the app for playback: its Sonic changes speed while keeping the pitch.
+    implementation(libs.androidx.media3.exoplayer)
     implementation(libs.androidx.annotation)
     api(libs.kotlinx.coroutines.core)
     testImplementation(libs.kotlin.test.junit)

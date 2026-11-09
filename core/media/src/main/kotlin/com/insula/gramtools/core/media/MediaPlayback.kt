@@ -27,10 +27,11 @@ import kotlin.math.abs
 import kotlin.math.max
 
 /** A video layer and when it's on screen, for playing it. */
-internal data class ClipSlot(val layerId: String, val asset: Asset, val clip: VideoClip, val startMs: Long, val endMs: Long)
+/** A video layer and its time on screen ([startMs] until [endMs] on the design). */
+data class ClipSlot(val layerId: String, val asset: Asset, val clip: VideoClip, val startMs: Long, val endMs: Long)
 
 /** Every video layer in [p] (in groups and collages too) with its time on screen. */
-internal fun clipSlots(p: Project): List<ClipSlot> {
+fun clipSlots(p: Project): List<ClipSlot> {
     val len = p.timeline.durationMs
     val out = ArrayList<ClipSlot>()
     fun walk(n: Node) {

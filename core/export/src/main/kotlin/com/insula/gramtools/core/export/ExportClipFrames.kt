@@ -26,8 +26,11 @@ import kotlin.math.roundToInt
  * clip starting again) seek to the nearest key frame and decode forward from there. Frames come
  * out upright, as graphics-chip bitmaps for the encoder's canvas. Android 10 and later.
  */
+/** Clip frames that hold decoders open until closed. */
+internal interface ClipSource : VideoFrames, AutoCloseable
+
 @RequiresApi(29)
-internal class ExportClipFrames(private val assetsDir: File) : VideoFrames, AutoCloseable {
+internal class ExportClipFrames(private val assetsDir: File) : ClipSource {
     private val decoders = HashMap<String, ClipDecoder>()
     private val broken = HashSet<String>()
 
