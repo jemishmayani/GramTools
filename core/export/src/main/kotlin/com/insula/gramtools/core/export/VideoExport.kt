@@ -93,7 +93,8 @@ internal class Mp4Writer(
                     onFrame(n + 1)
                 }
                 codec.signalEndOfInputStream()
-                drain.join()
+                drain.join(EOS_WAIT_MS)
+                if (drain.isAlive) throw IOException("The phone's video encoder stopped responding")
                 drain = null
                 failure?.let { throw it }
                 finished = true
@@ -164,5 +165,7 @@ internal class Mp4Writer(
     companion object {
         private const val DRAIN_TIMEOUT_US = 10_000L
         private const val STOP_WAIT_MS = 3_000L
+        /** How long the encoder may take to finish after the last frame. */
+        private const val EOS_WAIT_MS = 15_000L
     }
 }
