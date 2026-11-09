@@ -213,7 +213,9 @@ class AppSettings(private val dataStore: DataStore<Preferences>) {
         private val FONT_COLLECTIONS = stringPreferencesKey("font_collections")
         private val SAVED_STYLES = stringPreferencesKey("saved_text_styles")
         private val FONT_IMPORT_NOTICE = booleanPreferencesKey("font_import_notice_seen")
-        private val TOOL_ORDER = stringPreferencesKey("tool_order")
+        // v2 (Phase 10b): the groups were rearranged, so an order saved for the old groups is set
+        // aside once (under its old key) and the new arrangement starts fresh.
+        private val TOOL_ORDER = stringPreferencesKey("tool_order_v2")
         private val SAVED_LOOKS = stringPreferencesKey("saved_looks")
         const val LOOK_LIMIT = 30
         const val RECENT_LIMIT = 12

@@ -24,43 +24,77 @@ import com.insula.gramtools.core.editing.VideoEdits
 import com.insula.gramtools.core.editing.geometry.findNode
 import com.insula.gramtools.core.model.ImageNode
 import com.insula.gramtools.core.model.Project
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.insula.gramtools.core.ui.RangeGrip
+import com.insula.gramtools.core.ui.RangeStrip
 import com.insula.gramtools.core.ui.SliderRow
+import com.insula.gramtools.core.ui.clockTime
 
 /**
- * Clip: the part of the video that plays (trim, with the canvas showing the frame under the handle),
- * speed, sound, loop, and split at the playhead, cover and replace.
+ * Trim: the clip as a strip of its frames, with an in handle and an out handle. The canvas shows
+ * the frame under the handle being dragged. A clip in a run of clips gets shorter or longer, and
+ * the clips after it move up or along with it.
  */
+@Composable
+fun TrimPanel(project: Project, ids: List<String>, store: EditorStore, vm: EditorViewModel) = PanelSurface {
+    val node = ids.singleOrNull()?.let { project.findNode(it) } as? ImageNode ?: return@PanelSurface
+    val clip = node.video ?: return@PanelSurface
+    val asset = project.assets[node.assetId] ?: return@PanelSurface
+    val clipMs = asset.durationMs.coerceAtLeast(1L)
+    val start = node.animation?.startMs ?: 0L
+    val live = LiveEdit(store, "Trim")
+    val version by vm.clipFrames.version.collectAsStateWithLifecycle()
+    val frames = if (version >= 0) vm.clipFrames.strip(asset, 10) else null
+    val from = clip.trimStartMs
+    val to = clip.trimEndMs ?: clipMs
+    Text("Drag the handles to choose the part that plays", style = MaterialTheme.typography.labelLarge)
+    RangeStrip(
+        totalMs = clipMs, fromMs = from, toMs = to,
+        onChange = { a, b, grip ->
+            live.update(com.insula.gramtools.core.editing.ClipRuns.trim(node.id, a, if (b >= clipMs) null else b))
+            // Show the frame under the handle being dragged.
+            vm.seek(if (grip == RangeGrip.END) start + ((b - a) / clip.speed).toLong() - 1L else start)
+        },
+        onDone = live::finish,
+        label = "Part of the clip that plays",
+        minMs = VideoEdits.MIN_PART_MS,
+        modifier = Modifier.padding(vertical = 8.dp),
+        background = {
+            val f = frames ?: return@RangeStrip
+            if (f.isEmpty()) return@RangeStrip
+            val w = size.width / f.size
+            f.forEachIndexed { i, bmp ->
+                drawImage(
+                    bmp.asImageBitmap(), srcOffset = IntOffset.Zero, srcSize = IntSize(bmp.width, bmp.height),
+                    dstOffset = IntOffset((i * w).toInt(), 0), dstSize = IntSize(w.toInt() + 1, size.height.toInt()),
+                )
+            }
+        },
+    )
+    Text(
+        "${clockTime(from)} to ${clockTime(to)}  ·  plays for ${clockTime(clip.playMs(clipMs))}",
+        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+    Row(Modifier.horizontalScroll(rememberScrollState()).padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        OutlinedButton(onClick = { vm.seek(start); vm.play() }) { Text("Play") }
+        OutlinedButton(onClick = vm::splitClip) { Text("Cut at playhead") }
+        if (from > 0L || clip.trimEndMs != null) {
+            OutlinedButton(onClick = { store.dispatch("Trim", com.insula.gramtools.core.editing.ClipRuns.trim(node.id, 0L, null)) }) { Text("Whole clip") }
+        }
+    }
+}
+
+/** Speed & sound: how fast the clip plays, its sound and volume, looping; replace or use as cover. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ClipPanel(project: Project, ids: List<String>, store: EditorStore, vm: EditorViewModel, onReplace: () -> Unit) = PanelSurface {
     val node = ids.singleOrNull()?.let { project.findNode(it) } as? ImageNode ?: return@PanelSurface
     val clip = node.video ?: return@PanelSurface
     val asset = project.assets[node.assetId] ?: return@PanelSurface
-    val lengthS = (asset.durationMs.coerceAtLeast(1L)) / 1000f
-    val start = node.animation?.startMs ?: 0L
-    val live = LiveEdit(store, "Trim")
-
-    Text("Part that plays", style = MaterialTheme.typography.labelLarge)
-    val from = clip.trimStartMs / 1000f
-    val to = (clip.trimEndMs ?: asset.durationMs) / 1000f
-    RangeSlider(
-        value = from..to,
-        onValueChange = { r ->
-            val a = (r.start * 1000).toLong()
-            val b = (r.endInclusive * 1000).toLong()
-            if (b - a < VideoEdits.MIN_PART_MS) return@RangeSlider
-            val movedStart = a != clip.trimStartMs
-            live.update(VideoEdits.change(ids) { it.copy(trimStartMs = a, trimEndMs = if (b >= asset.durationMs) null else b) })
-            // Show the frame under the handle being dragged.
-            vm.seek(if (movedStart) start else start + ((b - a) / clip.speed).toLong() - 1L)
-        },
-        onValueChangeFinished = live::finish,
-        valueRange = 0f..lengthS,
-    )
-    Text(
-        "%.1f s to %.1f s  ·  plays for %.1f s".format(from, to, clip.playMs(asset.durationMs) / 1000f),
-        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-    )
     Row(Modifier.horizontalScroll(rememberScrollState()).padding(vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
         Text("Speed", style = MaterialTheme.typography.labelLarge, modifier = Modifier.width(56.dp))
         listOf(0.25f, 0.5f, 1f, 1.5f, 2f, 4f).forEach { s ->
@@ -86,7 +120,6 @@ fun ClipPanel(project: Project, ids: List<String>, store: EditorStore, vm: Edito
         Switch(checked = clip.loop, onCheckedChange = { on -> store.dispatch("Loop", VideoEdits.change(ids) { it.copy(loop = on) }) })
     }
     Row(Modifier.horizontalScroll(rememberScrollState()).padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        OutlinedButton(onClick = vm::splitClip) { Text("Split at playhead") }
         OutlinedButton(onClick = vm::setCover) { Text("Use as cover") }
         OutlinedButton(onClick = onReplace) { Text("Replace clip") }
     }

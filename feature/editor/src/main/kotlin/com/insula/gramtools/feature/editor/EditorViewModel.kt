@@ -827,9 +827,35 @@ class EditorViewModel(
         val id = selected().singleOrNull() ?: return
         val newId = com.insula.gramtools.core.model.newId()
         val before = st.project.value
-        st.dispatch("Split clip", com.insula.gramtools.core.editing.VideoEdits.split(id, _playhead.value, newId))
-        if (st.project.value === before) _notice.value = "Move the playhead inside the clip (not on a looping clip) to split it"
+        st.dispatch("Cut clip", com.insula.gramtools.core.editing.VideoEdits.split(id, _playhead.value, newId))
+        if (st.project.value === before) _notice.value = "Move the playhead inside the clip (not on a looping clip) to cut it there"
         else st.setSelection(setOf(newId))
+    }
+
+    /** Removes the selected clip; what came after it moves up, so no gap is left. */
+    fun deleteClip() {
+        val st = store ?: return
+        val id = selected().singleOrNull() ?: return
+        val start = st.project.value.findNode(id)?.animation?.startMs ?: 0L
+        st.dispatch("Delete clip", com.insula.gramtools.core.editing.ClipRuns.delete(id))
+        st.setSelection(emptySet())
+        seek(start.coerceAtMost(st.project.value.timeline.durationMs))
+    }
+
+    /** Swaps the selected clip with the one before ([by] = -1) or after it (+1). */
+    fun moveClip(by: Int) {
+        val st = store ?: return
+        val id = selected().singleOrNull() ?: return
+        st.dispatch(if (by < 0) "Move clip earlier" else "Move clip later", com.insula.gramtools.core.editing.ClipRuns.move(id, by))
+        st.project.value.findNode(id)?.animation?.startMs?.let { seek(it) }
+    }
+
+    /** Where the selected clip is in its slide's run of clips (index, count), or null when it isn't in one. */
+    fun clipRunPosition(p: Project, id: String): Pair<Int, Int>? {
+        if (!com.insula.gramtools.core.editing.ClipRuns.inRun(p, id)) return null
+        val run = com.insula.gramtools.core.editing.ClipRuns.run(p, com.insula.gramtools.core.editing.SlideEdits.slideOf(p, id))
+        val i = run.indexOfFirst { it.id == id }
+        return if (i < 0) null else i to run.size
     }
 
     /** Uses the moment at the playhead as the design's cover. */

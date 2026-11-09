@@ -268,6 +268,12 @@ private fun ReadyContent(
             ids.size == 1 && (projectState.value.findNode(ids[0]) as? com.insula.gramtools.core.model.ImageNode)?.isVideo == true
         }
     }
+    // Where the selected clip sits in its slide's run of clips (index, count); null when it isn't in one.
+    val clipRun by remember(ids) {
+        androidx.compose.runtime.derivedStateOf {
+            ids.singleOrNull()?.let { id -> vm.clipRunPosition(projectState.value, id) }
+        }
+    }
     // A collage cell: photo tools only (its frame comes from the layout), plus collage tools.
     val inCell by remember(ids) {
         androidx.compose.runtime.derivedStateOf { ids.size == 1 && projectState.value.collageOf(ids[0]) != null }
@@ -553,6 +559,7 @@ private fun ReadyContent(
                         Panel.CLIP -> ClipPanel(panelProject.value, ids, store, vm, onReplace = {
                             pickVideos.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly))
                         })
+                        Panel.TRIM -> TrimPanel(panelProject.value, ids, store, vm)
                         Panel.TIMELINE -> TimelinePanel(panelProject.value, ids, store, vm)
                         Panel.ARRANGE -> ArrangePanel(vm::arrangeSelection)
                         Panel.PIN -> PinPanel(panelProject.value, ids, store)
@@ -609,93 +616,121 @@ private fun ReadyContent(
                             GtIconButton(UiR.drawable.gt_deselect, "Deselect", { store.setSelection(emptySet()) })
                             ToolDivider()
                             val groups = buildList {
+                                val isImage = kind == SelectionKind.IMAGE
+                                val isShape = kind == SelectionKind.SHAPE || kind == SelectionKind.SHAPES
+                                if (isImage && selectedIsVideo) {
+                                    // Clip: everything about the clip's time, like a simple video editor.
+                                    val run = clipRun
+                                    add(ToolGroupSpec("clip", "Clip", listOfNotNull(
+                                        ToolSpec("clip_trim") { GtToggleButton(UiR.drawable.gt_trim, "Trim", panel == Panel.TRIM, onCheckedChange = toggle(Panel.TRIM)) },
+                                        if (!inCell) ToolSpec("clip_cut") { GtIconButton(UiR.drawable.gt_content_cut, "Cut at playhead", vm::splitClip) } else null,
+                                        if (run != null) ToolSpec("clip_add_after") {
+                                            GtIconButton(UiR.drawable.gt_add_after, "Add clips after", {
+                                                vm.requestAddAfter()
+                                                pickVideos.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly))
+                                            })
+                                        } else null,
+                                        ToolSpec("clip_edit") { GtToggleButton(UiR.drawable.gt_movie, "Speed & sound", panel == Panel.CLIP, onCheckedChange = toggle(Panel.CLIP)) },
+                                        if (run != null && run.second > 1) ToolSpec("clip_earlier") { GtIconButton(UiR.drawable.gt_chevron_left, "Move clip earlier", { vm.moveClip(-1) }, enabled = run.first > 0) } else null,
+                                        if (run != null && run.second > 1) ToolSpec("clip_later") { GtIconButton(UiR.drawable.gt_chevron_right, "Move clip later", { vm.moveClip(1) }, enabled = run.first < run.second - 1) } else null,
+                                        if (run != null) ToolSpec("clip_delete") { GtIconButton(UiR.drawable.gt_delete, "Delete clip (closes the gap)", vm::deleteClip) } else null,
+                                        ToolSpec("clip_cover") { GtIconButton(UiR.drawable.gt_bookmark_add, "Use as cover", vm::setCover) },
+                                    )))
+                                }
                                 if (kind == SelectionKind.COLLAGE || inCell) {
                                     add(ToolGroupSpec("collage", "Collage", listOfNotNull(
                                         ToolSpec("collage_layout") { GtToggleButton(UiR.drawable.gt_collage, "Layout", panel == Panel.COLLAGE_LAYOUT, onCheckedChange = toggle(Panel.COLLAGE_LAYOUT)) },
-                                        ToolSpec("collage_fill") { GtIconButton(UiR.drawable.gt_add_photo_alternate, "Add photos", { vm.requestCollageFill() }) },
+                                        ToolSpec("collage_fill") { GtIconButton(UiR.drawable.gt_add_photo_alternate, "Add photos or videos", { vm.requestCollageFill() }) },
                                         ToolSpec("collage_shuffle") { GtIconButton(UiR.drawable.gt_shuffle, "Shuffle layout", vm::shuffleCollage) },
                                         ToolSpec("collage_arrange") { GtIconButton(UiR.drawable.gt_auto_awesome, "Best fit", vm::arrangeCollage) },
                                         ToolSpec("collage_spacing") { GtToggleButton(UiR.drawable.gt_style, "Style", panel == Panel.COLLAGE_SPACING, onCheckedChange = toggle(Panel.COLLAGE_SPACING)) },
-                                        if (kind == SelectionKind.COLLAGE) ToolSpec("collage_ungroup") { GtIconButton(UiR.drawable.gt_ad_group_off, "Ungroup into photos", vm::ungroupCollage) } else null,
-                                        if (inCell) ToolSpec("collage_select") { GtIconButton(UiR.drawable.gt_collage, "Whole collage", vm::selectCollage) } else null,
-                                        if (inCell) ToolSpec("collage_remove") { GtIconButton(UiR.drawable.gt_delete, "Remove photo", vm::deleteSelection) } else null,
                                         if (inCell) ToolSpec("collage_swap") { GtIconButton(UiR.drawable.gt_swap_vert, "Swap with\u2026", vm::startSwap) } else null,
-                                        if (inCell) ToolSpec("collage_reset") { GtIconButton(UiR.drawable.gt_center_focus_strong, "Reset photo", vm::resetCellPhoto) } else null,
+                                        if (inCell) ToolSpec("collage_reset") { GtIconButton(UiR.drawable.gt_center_focus_strong, "Reset in its cell", vm::resetCellPhoto) } else null,
+                                        if (inCell) ToolSpec("collage_remove") { GtIconButton(UiR.drawable.gt_delete, "Remove from the cell", vm::deleteSelection) } else null,
+                                        if (inCell) ToolSpec("collage_select") { GtIconButton(UiR.drawable.gt_collage, "Whole collage", vm::selectCollage) } else null,
+                                        if (kind == SelectionKind.COLLAGE) ToolSpec("collage_ungroup") { GtIconButton(UiR.drawable.gt_ad_group_off, "Ungroup into photos", vm::ungroupCollage) } else null,
+                                    )))
+                                }
+                                if (isImage) {
+                                    // Edit: what the picture is and which part of it shows.
+                                    add(ToolGroupSpec("edit", "Edit", listOf(
+                                        ToolSpec("replace") {
+                                            GtIconButton(UiR.drawable.gt_find_replace, if (selectedIsVideo) "Replace clip" else "Replace", {
+                                                if (selectedIsVideo) pickVideos.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly))
+                                                else replacePhoto.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                                            })
+                                        },
+                                        ToolSpec("crop") { GtIconButton(UiR.drawable.gt_crop, "Crop", { panel = Panel.NONE; vm.beginCrop(ids.single()) }) },
+                                        ToolSpec("flip") { GtToggleButton(UiR.drawable.gt_flip, "Flip", panel == Panel.FLIP, onCheckedChange = toggle(Panel.FLIP)) },
+                                        ToolSpec("mask") { GtToggleButton(UiR.drawable.gt_hexagon, "Mask", panel == Panel.MASK, onCheckedChange = toggle(Panel.MASK)) },
                                     )))
                                 }
                                 if (kind == SelectionKind.TEXT) {
                                     add(ToolGroupSpec("text", "Text", listOfNotNull(
-                                        ToolSpec("styles") { GtToggleButton(UiR.drawable.gt_style, "Styles", panel == Panel.TEXT_STYLES, onCheckedChange = toggle(Panel.TEXT_STYLES)) },
                                         // Typing goes into one text at a time.
                                         if (ids.size == 1) ToolSpec("edit") { GtIconButton(UiR.drawable.gt_edit, "Edit text", { vm.startTextEdit(ids.first()) }) } else null,
+                                        ToolSpec("styles") { GtToggleButton(UiR.drawable.gt_style, "Styles", panel == Panel.TEXT_STYLES, onCheckedChange = toggle(Panel.TEXT_STYLES)) },
                                         ToolSpec("font") { GtToggleButton(UiR.drawable.gt_font_download, "Font", panel == Panel.TEXT_FONT, onCheckedChange = toggle(Panel.TEXT_FONT)) },
-                                        ToolSpec("size") { GtToggleButton(UiR.drawable.gt_format_size, "Size", panel == Panel.TEXT_SIZE, onCheckedChange = toggle(Panel.TEXT_SIZE)) },
-                                        ToolSpec("color") { GtToggleButton(UiR.drawable.gt_format_color_text, "Color", panel == Panel.TEXT_COLOR, onCheckedChange = toggle(Panel.TEXT_COLOR)) },
+                                        ToolSpec("size") { GtToggleButton(UiR.drawable.gt_format_size, "Text size", panel == Panel.TEXT_SIZE, onCheckedChange = toggle(Panel.TEXT_SIZE)) },
                                         ToolSpec("format") { GtToggleButton(UiR.drawable.gt_format_bold, "Format", panel == Panel.TEXT_FORMAT, onCheckedChange = toggle(Panel.TEXT_FORMAT)) },
+                                    )))
+                                    add(ToolGroupSpec("text_color", "Text color", listOf(
+                                        ToolSpec("color") { GtToggleButton(UiR.drawable.gt_format_color_text, "Color", panel == Panel.TEXT_COLOR, onCheckedChange = toggle(Panel.TEXT_COLOR)) },
                                         ToolSpec("highlight") { GtToggleButton(UiR.drawable.gt_ink_highlighter, "Highlight", panel == Panel.TEXT_MARKER, onCheckedChange = toggle(Panel.TEXT_MARKER)) },
                                         ToolSpec("outline") { GtToggleButton(UiR.drawable.gt_border_color, "Outline", panel == Panel.TEXT_OUTLINE, onCheckedChange = toggle(Panel.TEXT_OUTLINE)) },
                                         ToolSpec("shadow") { GtToggleButton(UiR.drawable.gt_shadow, "Shadow", panel == Panel.TEXT_SHADOW, onCheckedChange = toggle(Panel.TEXT_SHADOW)) },
                                     )))
-                                    add(ToolGroupSpec("lines", "Lines", listOf(
-                                        ToolSpec("align") { GtToggleButton(UiR.drawable.gt_format_align_center, "Align", panel == Panel.TEXT_ALIGN, onCheckedChange = toggle(Panel.TEXT_ALIGN)) },
+                                    add(ToolGroupSpec("paragraph", "Paragraph", listOf(
+                                        ToolSpec("align") { GtToggleButton(UiR.drawable.gt_format_align_center, "Text align", panel == Panel.TEXT_ALIGN, onCheckedChange = toggle(Panel.TEXT_ALIGN)) },
                                         ToolSpec("spacing") { GtToggleButton(UiR.drawable.gt_format_line_spacing, "Spacing", panel == Panel.TEXT_SPACING, onCheckedChange = toggle(Panel.TEXT_SPACING)) },
                                         ToolSpec("curve") { GtToggleButton(UiR.drawable.gt_line_curve, "Curve", panel == Panel.TEXT_CURVE, onCheckedChange = toggle(Panel.TEXT_CURVE)) },
                                     )))
                                     // The box behind the text: its own fill, size, shape, border and shadow.
                                     add(ToolGroupSpec("box", "Box", listOfNotNull(
                                         ToolSpec("fill") { GtToggleButton(UiR.drawable.gt_format_color_fill, if (selectedHasBox) "Fill & size" else "Add box", panel == Panel.TEXT_BACKGROUND, onCheckedChange = toggle(Panel.TEXT_BACKGROUND)) },
-                                        if (selectedHasBox) ToolSpec("border") { GtToggleButton(UiR.drawable.gt_border_style, "Border", panel == Panel.TEXT_BOX_BORDER, onCheckedChange = toggle(Panel.TEXT_BOX_BORDER)) } else null,
-                                        if (selectedHasBox) ToolSpec("shadow") { GtToggleButton(UiR.drawable.gt_shadow, "Shadow", panel == Panel.TEXT_BOX_SHADOW, onCheckedChange = toggle(Panel.TEXT_BOX_SHADOW)) } else null,
+                                        if (selectedHasBox) ToolSpec("border") { GtToggleButton(UiR.drawable.gt_border_style, "Box border", panel == Panel.TEXT_BOX_BORDER, onCheckedChange = toggle(Panel.TEXT_BOX_BORDER)) } else null,
+                                        if (selectedHasBox) ToolSpec("shadow") { GtToggleButton(UiR.drawable.gt_shadow, "Box shadow", panel == Panel.TEXT_BOX_SHADOW, onCheckedChange = toggle(Panel.TEXT_BOX_SHADOW)) } else null,
                                     )))
                                 }
-                                if (kind == SelectionKind.IMAGE && selectedIsVideo) {
-                                    add(ToolGroupSpec("clip", "Clip", listOf(
-                                        ToolSpec("clip_edit") { GtToggleButton(UiR.drawable.gt_movie, "Clip", panel == Panel.CLIP, onCheckedChange = toggle(Panel.CLIP)) },
-                                        ToolSpec("clip_split") { GtIconButton(UiR.drawable.gt_content_copy, "Split", vm::splitClip) },
-                                        ToolSpec("clip_cover") { GtIconButton(UiR.drawable.gt_bookmark_add, "Use as cover", vm::setCover) },
-                                    )))
-                                }
-                                if (kind == SelectionKind.IMAGE) {
-                                    add(ToolGroupSpec("photo", if (selectedIsVideo) "Picture" else "Photo", listOf(
-                                        ToolSpec("crop") { GtIconButton(UiR.drawable.gt_crop, "Crop", { panel = Panel.NONE; vm.beginCrop(ids.single()) }) },
-                                        ToolSpec("mask") { GtToggleButton(UiR.drawable.gt_hexagon, "Mask", panel == Panel.MASK, onCheckedChange = toggle(Panel.MASK)) },
-                                        ToolSpec("adjust") { GtToggleButton(UiR.drawable.gt_tune, "Adjust", panel == Panel.ADJUST, onCheckedChange = toggle(Panel.ADJUST)) },
-                                        ToolSpec("blur") { GtToggleButton(UiR.drawable.gt_blur_circular, "Blur", panel == Panel.BLUR, onCheckedChange = toggle(Panel.BLUR)) },
-                                        ToolSpec("flip") { GtToggleButton(UiR.drawable.gt_flip, "Flip", panel == Panel.FLIP, onCheckedChange = toggle(Panel.FLIP)) },
-                                        ToolSpec("replace") {
-                                            GtIconButton(UiR.drawable.gt_find_replace, "Replace", {
-                                                replacePhoto.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
-                                            })
-                                        },
-                                    )))
-                                }
-                                if (kind == SelectionKind.SHAPE || kind == SelectionKind.SHAPES || kind == SelectionKind.IMAGE) {
-                                    // How the shape or the photo's frame looks.
-                                    add(ToolGroupSpec("look", if (kind == SelectionKind.IMAGE) "Frame" else if (selectedIsArrow) "Arrow" else "Shape", listOfNotNull(
+                                if (isShape) {
+                                    add(ToolGroupSpec("shape", if (selectedIsArrow) "Arrow" else "Shape", listOfNotNull(
                                         if (kind == SelectionKind.SHAPE && selectedIsArrow) ToolSpec("arrow") { GtToggleButton(UiR.drawable.gt_arrow_right_alt, "Arrow", panel == Panel.ARROW, onCheckedChange = toggle(Panel.ARROW)) } else null,
-                                        if (!selectedIsArrow) ToolSpec("looks") { GtToggleButton(UiR.drawable.gt_auto_awesome, "Looks", panel == Panel.LOOKS, onCheckedChange = toggle(Panel.LOOKS)) } else null,
-                                        if (kind != SelectionKind.IMAGE) ToolSpec("fill") { GtToggleButton(UiR.drawable.gt_format_color_fill, if (selectedIsArrow) "Color" else "Fill", panel == Panel.FILL, onCheckedChange = toggle(Panel.FILL)) } else null,
-                                        if (!selectedIsArrow) ToolSpec("border") { GtToggleButton(UiR.drawable.gt_border_style, "Border", panel == Panel.BORDER, onCheckedChange = toggle(Panel.BORDER)) } else null,
-                                        if (!selectedIsArrow && hasRect) ToolSpec("corners") { GtToggleButton(UiR.drawable.gt_rounded_corner, "Corners", panel == Panel.CORNER, onCheckedChange = toggle(Panel.CORNER)) } else null,
-                                        if (!selectedIsArrow) ToolSpec("shadow") { GtToggleButton(UiR.drawable.gt_shadow, "Shadow", panel == Panel.SHADOW, onCheckedChange = toggle(Panel.SHADOW)) } else null,
                                         // Becomes a text box that keeps the shape's look; its box tools open right away.
                                         if (kind == SelectionKind.SHAPE && !selectedIsArrow) ToolSpec("to_text") { GtIconButton(UiR.drawable.gt_title, "To text box", { vm.shapeToText(); panel = Panel.TEXT_BACKGROUND }) } else null,
                                     )))
                                 }
+                                if (isImage) {
+                                    // Color: the picture's own colors and focus.
+                                    add(ToolGroupSpec("color", "Color", listOf(
+                                        ToolSpec("adjust") { GtToggleButton(UiR.drawable.gt_tune, "Adjust", panel == Panel.ADJUST, onCheckedChange = toggle(Panel.ADJUST)) },
+                                        ToolSpec("blur") { GtToggleButton(UiR.drawable.gt_blur_circular, "Blur", panel == Panel.BLUR, onCheckedChange = toggle(Panel.BLUR)) },
+                                    )))
+                                }
+                                // Style: how the layer looks from outside (fill, saved looks, border, corners, shadow, see-through).
+                                val looksFit = (isShape || isImage) && !selectedIsArrow
+                                add(ToolGroupSpec("style", "Style", listOfNotNull(
+                                    if (isShape) ToolSpec("fill") { GtToggleButton(UiR.drawable.gt_format_color_fill, if (selectedIsArrow) "Color" else "Fill", panel == Panel.FILL, onCheckedChange = toggle(Panel.FILL)) } else null,
+                                    if (looksFit) ToolSpec("looks") { GtToggleButton(UiR.drawable.gt_auto_awesome, "Looks", panel == Panel.LOOKS, onCheckedChange = toggle(Panel.LOOKS)) } else null,
+                                    if (looksFit) ToolSpec("border") { GtToggleButton(UiR.drawable.gt_border_style, "Border", panel == Panel.BORDER, onCheckedChange = toggle(Panel.BORDER)) } else null,
+                                    if (looksFit && hasRect) ToolSpec("corners") { GtToggleButton(UiR.drawable.gt_rounded_corner, "Corners", panel == Panel.CORNER, onCheckedChange = toggle(Panel.CORNER)) } else null,
+                                    if (looksFit) ToolSpec("shadow") { GtToggleButton(UiR.drawable.gt_shadow, "Shadow", panel == Panel.SHADOW, onCheckedChange = toggle(Panel.SHADOW)) } else null,
+                                    if (!inCell) ToolSpec("opacity") { GtToggleButton(UiR.drawable.gt_opacity, "Opacity", panel == Panel.OPACITY, onCheckedChange = toggle(Panel.OPACITY)) } else null,
+                                )))
                                 add(ToolGroupSpec("motion", "Motion", listOf(
                                     ToolSpec("animate") { GtToggleButton(UiR.drawable.gt_animation, "Animate", panel == Panel.ANIMATE, onCheckedChange = toggle(Panel.ANIMATE)) },
                                 )))
-                                add(ToolGroupSpec("layout", "Layout", listOfNotNull(
-                                    ToolSpec("align") { GtToggleButton(UiR.drawable.gt_align_horizontal_center, "Align", panel == Panel.ALIGN, onCheckedChange = toggle(Panel.ALIGN)) },
+                                // Arrange: where it sits, how big, which way up, against what, and in front of what.
+                                add(ToolGroupSpec("arrange", "Arrange", listOfNotNull(
                                     if (ids.size == 1) ToolSpec("position") { GtToggleButton(UiR.drawable.gt_open_with, "Position", panel == Panel.FRAME, onCheckedChange = toggle(Panel.FRAME)) } else null,
                                     if (ids.size == 1) ToolSpec("size") { GtToggleButton(UiR.drawable.gt_aspect_ratio, "Size", panel == Panel.SIZE, onCheckedChange = toggle(Panel.SIZE)) } else null,
                                     if (ids.size == 1) ToolSpec("rotate") { GtToggleButton(UiR.drawable.gt_rotate_right, "Rotate", panel == Panel.ROTATE, onCheckedChange = toggle(Panel.ROTATE)) } else null,
-                                    ToolSpec("arrange") { GtToggleButton(UiR.drawable.gt_flip_to_front, "Arrange", panel == Panel.ARRANGE, onCheckedChange = toggle(Panel.ARRANGE)) },
+                                    ToolSpec("align") { GtToggleButton(UiR.drawable.gt_align_horizontal_center, "Align", panel == Panel.ALIGN, onCheckedChange = toggle(Panel.ALIGN)) },
+                                    ToolSpec("arrange") { GtToggleButton(UiR.drawable.gt_flip_to_front, "Layer order", panel == Panel.ARRANGE, onCheckedChange = toggle(Panel.ARRANGE)) },
                                     ToolSpec("pin") { GtToggleButton(UiR.drawable.gt_anchor, "Pin", panel == Panel.PIN, onCheckedChange = toggle(Panel.PIN)) },
-                                    ToolSpec("opacity") { GtToggleButton(UiR.drawable.gt_opacity, "Opacity", panel == Panel.OPACITY, onCheckedChange = toggle(Panel.OPACITY)) },
                                 )))
                                 add(ToolGroupSpec("object", "Object", listOfNotNull(
                                     ToolSpec("duplicate") { GtIconButton(UiR.drawable.gt_content_copy, "Duplicate", vm::duplicateSelection) },
+                                    ToolSpec("copy") { GtIconButton(UiR.drawable.gt_content_paste, "Copy (paste on any slide)", vm::copySelection) },
                                     ToolSpec("delete") { GtIconButton(UiR.drawable.gt_delete, "Delete", vm::deleteSelection) },
                                     if (ids.size >= 2) ToolSpec("group") { GtIconButton(UiR.drawable.gt_ad_group, "Group", vm::groupSelection) } else null,
                                     if (kind == SelectionKind.GROUP) ToolSpec("ungroup") { GtIconButton(UiR.drawable.gt_ad_group_off, "Ungroup", vm::ungroupSelection) } else null,
@@ -705,21 +740,20 @@ private fun ReadyContent(
                                             "Select multiple", multiSelect, onCheckedChange = vm::setMultiSelect,
                                         )
                                     },
-                                    ToolSpec("copy") { GtIconButton(UiR.drawable.gt_content_paste, "Copy (paste on any slide)", vm::copySelection) },
                                     if (slideCount > 1) ToolSpec("move_slide") { GtIconButton(UiR.drawable.gt_view_carousel, "Move to slide", { movingToSlide = true }) } else null,
                                 )))
-                                if (kind == SelectionKind.TEXT || kind == SelectionKind.IMAGE) {
+                                if (kind == SelectionKind.TEXT || isImage) {
                                     add(ToolGroupSpec("template", "Template", listOfNotNull(
-                                        if (kind == SelectionKind.IMAGE) ToolSpec("use_background") {
+                                        if (isImage) ToolSpec("use_background") {
                                             GtToggleButton(UiR.drawable.gt_wallpaper, "Use as background", panel == Panel.PHOTO_BACKGROUND, onCheckedChange = toggle(Panel.PHOTO_BACKGROUND))
                                         } else null,
                                         // Placeholder: shown faded/outlined; people replace it when the design is used as a template.
                                         ToolSpec("placeholder") {
                                             GtToggleButton(
-                                                if (kind == SelectionKind.IMAGE) UiR.drawable.gt_add_photo_alternate else UiR.drawable.gt_edit_note,
+                                                if (isImage) UiR.drawable.gt_add_photo_alternate else UiR.drawable.gt_edit_note,
                                                 "Placeholder", selectedIsPlaceholder,
                                             ) { on ->
-                                                if (kind == SelectionKind.IMAGE) {
+                                                if (isImage) {
                                                     store.dispatch("Placeholder", com.insula.gramtools.core.editing.ImageEdits.setPlaceholder(ids, on))
                                                     if (on) scope.launch {
                                                         snackbar.showSnackbar("Placeholder photo: marked with a dashed outline. When this design is used as a template, people tap it to put in their own photo.")
@@ -736,7 +770,7 @@ private fun ReadyContent(
                                 }
                             }
                             // In a collage cell, moving, sizing, arranging and copying belong to the whole collage.
-                            val byId = (if (inCell) groups.filter { it.id in setOf("collage", "photo", "look", "motion", "clip") } else groups).associateBy { it.id }
+                            val byId = (if (inCell) groups.filter { it.id in setOf("clip", "collage", "edit", "color", "style", "motion") } else groups).associateBy { it.id }
                             toolOrder.groupOrder().mapNotNull { byId[it] }.filter { it.tools.isNotEmpty() }.forEachIndexed { i, g ->
                                 if (i > 0) ToolDivider()
                                 ToolGroup(g.label) {
@@ -1032,7 +1066,7 @@ private fun panelsFor(kind: SelectionKind): Set<Panel> = when (kind) {
     SelectionKind.COLLAGE -> setOf(Panel.NONE, Panel.ANIMATE, Panel.TIMELINE, Panel.COLLAGE_LAYOUT, Panel.COLLAGE_SPACING, Panel.OPACITY, Panel.ARRANGE, Panel.ALIGN, Panel.FRAME, Panel.SIZE, Panel.ROTATE)
     SelectionKind.SHAPE -> setOf(Panel.NONE, Panel.ANIMATE, Panel.TIMELINE, Panel.ARROW, Panel.LOOKS, Panel.FILL, Panel.CORNER, Panel.OPACITY, Panel.ARRANGE, Panel.ALIGN, Panel.FRAME, Panel.SIZE, Panel.ROTATE, Panel.BORDER, Panel.SHADOW)
     SelectionKind.SHAPES -> setOf(Panel.NONE, Panel.ANIMATE, Panel.TIMELINE, Panel.LOOKS, Panel.FILL, Panel.CORNER, Panel.OPACITY, Panel.ARRANGE, Panel.ALIGN, Panel.BORDER, Panel.SHADOW)
-    SelectionKind.IMAGE -> setOf(Panel.NONE, Panel.ANIMATE, Panel.TIMELINE, Panel.CLIP, Panel.LOOKS, Panel.COLLAGE_LAYOUT, Panel.COLLAGE_SPACING, Panel.PHOTO_BACKGROUND, Panel.MASK, Panel.FLIP, Panel.ADJUST, Panel.BLUR, Panel.BORDER, Panel.SHADOW, Panel.OPACITY, Panel.ARRANGE, Panel.ALIGN, Panel.FRAME, Panel.SIZE, Panel.ROTATE)
+    SelectionKind.IMAGE -> setOf(Panel.NONE, Panel.ANIMATE, Panel.TIMELINE, Panel.CLIP, Panel.TRIM, Panel.LOOKS, Panel.COLLAGE_LAYOUT, Panel.COLLAGE_SPACING, Panel.PHOTO_BACKGROUND, Panel.MASK, Panel.FLIP, Panel.ADJUST, Panel.BLUR, Panel.BORDER, Panel.SHADOW, Panel.OPACITY, Panel.ARRANGE, Panel.ALIGN, Panel.FRAME, Panel.SIZE, Panel.ROTATE)
     SelectionKind.TEXT -> setOf(
         Panel.NONE, Panel.ANIMATE, Panel.TIMELINE, Panel.TEXT_FONT, Panel.TEXT_FORMAT, Panel.TEXT_MARKER, Panel.TEXT_STYLES, Panel.TEXT_SIZE, Panel.TEXT_COLOR, Panel.TEXT_ALIGN, Panel.TEXT_SPACING, Panel.TEXT_OUTLINE,
         Panel.TEXT_SHADOW, Panel.TEXT_BACKGROUND, Panel.TEXT_BOX_BORDER, Panel.TEXT_BOX_SHADOW, Panel.TEXT_CURVE,
@@ -1088,7 +1122,7 @@ private val RulerSize = 20.dp
 private const val MAX_PICK = 20
 
 private enum class Panel {
-    NONE, ANIMATE, TIMELINE, CLIP, MUSIC, ARROW, LOOKS, COLLAGE_ADD, COLLAGE_LAYOUT, COLLAGE_SPACING, SIZE, ROTATE, PHOTO_BACKGROUND, ADD, BACKGROUND, GUIDES, FILL, CORNER, OPACITY, ARRANGE, PIN, ALIGN, FRAME, MASK, FLIP, ADJUST, BLUR, BORDER, SHADOW,
+    NONE, ANIMATE, TIMELINE, CLIP, TRIM, MUSIC, ARROW, LOOKS, COLLAGE_ADD, COLLAGE_LAYOUT, COLLAGE_SPACING, SIZE, ROTATE, PHOTO_BACKGROUND, ADD, BACKGROUND, GUIDES, FILL, CORNER, OPACITY, ARRANGE, PIN, ALIGN, FRAME, MASK, FLIP, ADJUST, BLUR, BORDER, SHADOW,
     TEXT_BOX_BORDER, TEXT_BOX_SHADOW, TEXT_FONT, TEXT_FORMAT, TEXT_MARKER, TEXT_STYLES, TEXT_SIZE, TEXT_COLOR, TEXT_ALIGN, TEXT_SPACING, TEXT_OUTLINE, TEXT_SHADOW, TEXT_BACKGROUND, TEXT_CURVE,
 }
 
@@ -1327,7 +1361,7 @@ private class ToolGroupSpec(val id: String, val label: String, val tools: List<T
 
 /** A labeled group of related tools in the toolbar (e.g. "Text", "Box", "Layout"). */
 @Composable
-private fun ToolGroup(label: String, content: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit) {
+internal fun ToolGroup(label: String, content: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit) {
     Column {
         Text(
             label.uppercase(),
@@ -1342,7 +1376,7 @@ private fun ToolGroup(label: String, content: @Composable androidx.compose.found
 
 /** A thin line between groups of related tools in the toolbar. */
 @Composable
-private fun ToolDivider() = Box(
+internal fun ToolDivider() = Box(
     Modifier.padding(horizontal = 6.dp).width(1.dp).height(40.dp).background(MaterialTheme.colorScheme.outlineVariant),
 )
 

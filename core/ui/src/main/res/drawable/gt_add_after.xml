@@ -1,0 +1,19 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="960"
+    android:viewportHeight="960">
+  <!-- Add after: a clip, then a plus where the next one goes. -->
+  <path
+      android:strokeColor="@android:color/white"
+      android:strokeWidth="64"
+      android:strokeLineJoin="round"
+      android:fillColor="#00000000"
+      android:pathData="M120,260L500,260L500,700L120,700Z"/>
+  <path
+      android:strokeColor="@android:color/white"
+      android:strokeWidth="64"
+      android:strokeLineCap="round"
+      android:fillColor="#00000000"
+      android:pathData="M720,360L720,600M600,480L840,480"/>
+</vector>

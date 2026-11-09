@@ -8,38 +8,43 @@ object ToolCatalog {
     data class Tool(val id: String, val label: String)
     data class Group(val id: String, val label: String, val tools: List<Tool>)
 
-    // Default order (as arranged by the user, 2026-10-07): photo first, then text; most used first in each.
+    // Default order (Phase 10b, 2026-11-10): each group holds one kind of job, so similar tools sit
+    // together; the groups follow the usual order of work (what it is, how it looks, where it goes).
     val groups: List<Group> = listOf(
-        Group("photo", "Photo", listOf(
-            Tool("replace", "Replace"), Tool("crop", "Crop"), Tool("flip", "Flip"), Tool("mask", "Mask"),
-            Tool("adjust", "Adjust"), Tool("blur", "Blur"),
+        Group("clip", "Clip", listOf(
+            Tool("clip_trim", "Trim"), Tool("clip_cut", "Cut"), Tool("clip_add_after", "Add after"),
+            Tool("clip_edit", "Speed & sound"), Tool("clip_earlier", "Move earlier"), Tool("clip_later", "Move later"),
+            Tool("clip_delete", "Delete clip"), Tool("clip_cover", "Use as cover"),
         )),
-        Group("clip", "Clip", listOf(Tool("clip_edit", "Clip"), Tool("clip_split", "Split"), Tool("clip_cover", "Use as cover"))),
         Group("collage", "Collage", listOf(
-            Tool("collage_layout", "Layout"), Tool("collage_shuffle", "Shuffle"), Tool("collage_fill", "Add photos"), Tool("collage_spacing", "Style"),
-            Tool("collage_arrange", "Best fit"),
-            Tool("collage_ungroup", "Ungroup"), Tool("collage_select", "Whole collage"), Tool("collage_remove", "Remove photo"),
-            Tool("collage_swap", "Swap"), Tool("collage_reset", "Reset photo"),
+            Tool("collage_layout", "Layout"), Tool("collage_fill", "Add photos or videos"), Tool("collage_shuffle", "Shuffle"),
+            Tool("collage_arrange", "Best fit"), Tool("collage_spacing", "Style"),
+            Tool("collage_swap", "Swap"), Tool("collage_reset", "Reset"), Tool("collage_remove", "Remove"),
+            Tool("collage_select", "Whole collage"), Tool("collage_ungroup", "Ungroup"),
         )),
+        Group("edit", "Edit", listOf(Tool("replace", "Replace"), Tool("crop", "Crop"), Tool("flip", "Flip"), Tool("mask", "Mask"))),
         Group("text", "Text", listOf(
-            Tool("edit", "Edit text"), Tool("styles", "Styles"), Tool("font", "Font"), Tool("size", "Size"),
-            Tool("color", "Color"), Tool("format", "Format"), Tool("highlight", "Highlight"),
-            Tool("outline", "Outline"), Tool("shadow", "Shadow"),
+            Tool("edit", "Edit text"), Tool("styles", "Styles"), Tool("font", "Font"), Tool("size", "Size"), Tool("format", "Format"),
         )),
-        Group("lines", "Lines", listOf(Tool("spacing", "Spacing"), Tool("curve", "Curve"), Tool("align", "Align"))),
+        Group("text_color", "Text color", listOf(
+            Tool("color", "Color"), Tool("highlight", "Highlight"), Tool("outline", "Outline"), Tool("shadow", "Shadow"),
+        )),
+        Group("paragraph", "Paragraph", listOf(Tool("align", "Align"), Tool("spacing", "Spacing"), Tool("curve", "Curve"))),
         Group("box", "Box (behind text)", listOf(Tool("fill", "Fill & size"), Tool("border", "Border"), Tool("shadow", "Shadow"))),
-        Group("look", "Shape / Frame", listOf(
-            Tool("arrow", "Arrow"), Tool("looks", "Looks"), Tool("fill", "Fill"), Tool("border", "Border"), Tool("corners", "Corners"),
-            Tool("shadow", "Shadow"), Tool("to_text", "To text box"),
-        )),
-        Group("layout", "Layout", listOf(
-            Tool("opacity", "Opacity"), Tool("align", "Align"), Tool("position", "Position"), Tool("size", "Size"),
-            Tool("rotate", "Rotate"), Tool("arrange", "Arrange"), Tool("pin", "Pin"),
+        Group("shape", "Shape", listOf(Tool("arrow", "Arrow"), Tool("to_text", "To text box"))),
+        Group("color", "Color", listOf(Tool("adjust", "Adjust"), Tool("blur", "Blur"))),
+        Group("style", "Style", listOf(
+            Tool("fill", "Fill"), Tool("looks", "Looks"), Tool("border", "Border"), Tool("corners", "Corners"),
+            Tool("shadow", "Shadow"), Tool("opacity", "Opacity"),
         )),
         Group("motion", "Motion", listOf(Tool("animate", "Animate"))),
+        Group("arrange", "Arrange", listOf(
+            Tool("position", "Position"), Tool("size", "Size"), Tool("rotate", "Rotate"), Tool("align", "Align"),
+            Tool("arrange", "Layer order"), Tool("pin", "Pin"),
+        )),
         Group("object", "Object", listOf(
-            Tool("group", "Group"), Tool("ungroup", "Ungroup"), Tool("duplicate", "Duplicate"), Tool("delete", "Delete"),
-            Tool("select_multiple", "Select multiple"), Tool("copy", "Copy"), Tool("move_slide", "Move to slide"),
+            Tool("duplicate", "Duplicate"), Tool("copy", "Copy"), Tool("delete", "Delete"), Tool("group", "Group"),
+            Tool("ungroup", "Ungroup"), Tool("select_multiple", "Select multiple"), Tool("move_slide", "Move to slide"),
         )),
         Group("template", "Template", listOf(Tool("use_background", "Use as background"), Tool("placeholder", "Placeholder"))),
     )

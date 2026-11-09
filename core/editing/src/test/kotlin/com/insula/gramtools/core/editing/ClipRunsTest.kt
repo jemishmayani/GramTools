@@ -19,7 +19,7 @@ class ClipRunsTest {
         Asset(id, AssetType.VIDEO, "$id.mp4", id, w, h, durationMs = ms, hasAudio = true)
     private fun empty() = project(slide = PixelSize(1080, 1920))
     private fun Project.node(id: String) = findNode(id) as ImageNode
-    private fun Project.window(id: String) = node(id).animation.let { (it?.startMs ?: 0L) to it?.endMs }
+    private fun Project.window(id: String) = findNode(id)!!.animation.let { (it?.startMs ?: 0L) to it?.endMs }
 
     /** Three clips in a run: 12 s, 5 s and 8 s. */
     private fun three(): Project = ClipRuns.add(listOf(clip("a", 12_000), clip("b", 5_000), clip("c", 8_000)), reel, listOf("a", "b", "c"), 0).apply(empty())

@@ -144,20 +144,36 @@ fun IconRow(content: @Composable () -> Unit) {
 
 @Composable
 fun AddPanel(onAdd: (ShapeType) -> Unit, onGallery: () -> Unit, onCamera: () -> Unit, onText: () -> Unit, onLogo: (() -> Unit)? = null, onPhotoSpot: (() -> Unit)? = null, onCollage: (() -> Unit)? = null, onCollageLayout: (() -> Unit)? = null, onCollageAcross: (() -> Unit)? = null, onVideo: (() -> Unit)? = null, onVideoSpot: (() -> Unit)? = null) = PanelSurface {
+    // Grouped like the toolbar: photos, video, collages, then text and shapes.
     IconRow {
-        GtIconButton(UiR.drawable.gt_title, "Text", onText)
-        onVideo?.let { GtIconButton(UiR.drawable.gt_movie, "Video", it) }
-        onCollage?.let { GtIconButton(UiR.drawable.gt_collage, "Collage from photos", it) }
-        onCollageAcross?.let { GtIconButton(UiR.drawable.gt_view_carousel, "Collage across slides", it) }
-        onCollageLayout?.let { GtIconButton(UiR.drawable.gt_grid_on, "Empty collage", it) }
-        onLogo?.let { GtIconButton(UiR.drawable.gt_palette, "Logo", it) }
-        onPhotoSpot?.let { GtIconButton(UiR.drawable.gt_add_photo_alternate, "Photo spot", it) }
-        onVideoSpot?.let { GtIconButton(UiR.drawable.gt_play_arrow, "Video spot", it) }
-        GtIconButton(UiR.drawable.gt_add_photo_alternate, "Photos", onGallery)
-        GtIconButton(UiR.drawable.gt_photo_camera, "Camera", onCamera)
-        GtIconButton(UiR.drawable.gt_rectangle, "Rectangle", { onAdd(ShapeType.RECT) })
-        GtIconButton(UiR.drawable.gt_circle, "Ellipse", { onAdd(ShapeType.ELLIPSE) })
-        GtIconButton(UiR.drawable.gt_arrow_right_alt, "Arrow", { onAdd(ShapeType.ARROW) })
+        ToolGroup("Photos") {
+            GtIconButton(UiR.drawable.gt_add_photo_alternate, "Photos", onGallery)
+            GtIconButton(UiR.drawable.gt_photo_camera, "Camera", onCamera)
+            onLogo?.let { GtIconButton(UiR.drawable.gt_palette, "Logo", it) }
+            onPhotoSpot?.let { GtIconButton(UiR.drawable.gt_add_photo_alternate, "Photo spot", it) }
+        }
+        if (onVideo != null || onVideoSpot != null) {
+            ToolDivider()
+            ToolGroup("Video") {
+                onVideo?.let { GtIconButton(UiR.drawable.gt_movie, "Videos", it) }
+                onVideoSpot?.let { GtIconButton(UiR.drawable.gt_play_arrow, "Video spot", it) }
+            }
+        }
+        if (onCollage != null || onCollageLayout != null || onCollageAcross != null) {
+            ToolDivider()
+            ToolGroup("Collage") {
+                onCollage?.let { GtIconButton(UiR.drawable.gt_collage, "Collage", it) }
+                onCollageLayout?.let { GtIconButton(UiR.drawable.gt_grid_on, "Empty collage", it) }
+                onCollageAcross?.let { GtIconButton(UiR.drawable.gt_view_carousel, "Collage across slides", it) }
+            }
+        }
+        ToolDivider()
+        ToolGroup("Text & shapes") {
+            GtIconButton(UiR.drawable.gt_title, "Text", onText)
+            GtIconButton(UiR.drawable.gt_rectangle, "Rectangle", { onAdd(ShapeType.RECT) })
+            GtIconButton(UiR.drawable.gt_circle, "Ellipse", { onAdd(ShapeType.ELLIPSE) })
+            GtIconButton(UiR.drawable.gt_arrow_right_alt, "Arrow", { onAdd(ShapeType.ARROW) })
+        }
     }
 }
 

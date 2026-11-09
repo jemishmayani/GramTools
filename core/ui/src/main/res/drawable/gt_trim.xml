@@ -1,0 +1,20 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="960"
+    android:viewportHeight="960">
+  <!-- Trim: a strip of film between an in handle and an out handle. -->
+  <path
+      android:strokeColor="@android:color/white"
+      android:strokeWidth="64"
+      android:strokeLineCap="round"
+      android:strokeLineJoin="round"
+      android:fillColor="#00000000"
+      android:pathData="M240,200L160,200L160,760L240,760M720,200L800,200L800,760L720,760"/>
+  <path
+      android:strokeColor="@android:color/white"
+      android:strokeWidth="56"
+      android:strokeLineJoin="round"
+      android:fillColor="#00000000"
+      android:pathData="M300,330L660,330L660,630L300,630Z"/>
+</vector>
