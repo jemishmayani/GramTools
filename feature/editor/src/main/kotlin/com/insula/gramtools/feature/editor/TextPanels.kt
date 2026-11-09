@@ -3,6 +3,7 @@ package com.insula.gramtools.feature.editor
 import com.insula.gramtools.core.ui.SliderRow
 import com.insula.gramtools.core.ui.AngleRow
 import com.insula.gramtools.core.ui.FillEditor
+import com.insula.gramtools.core.ui.swatchSemantics
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -545,7 +546,8 @@ private fun LineSettings(
             androidx.compose.foundation.layout.Box(
                 Modifier.size(28.dp).clip(androidx.compose.foundation.shape.CircleShape).background(androidx.compose.ui.graphics.Color(c.argb))
                     .border(if (color == c) 3.dp else 1.dp, if (color == c) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.outlineVariant, androidx.compose.foundation.shape.CircleShape)
-                    .clickable { onColor(c) },
+                    .clickable { onColor(c) }
+                    .swatchSemantics(c.argb, selected = color == c),
             )
         }
     }

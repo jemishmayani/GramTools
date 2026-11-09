@@ -104,7 +104,8 @@ private fun SwatchDot(c: Int, onSet: (Fill) -> Unit) {
     Box(
         Modifier.size(28.dp).clip(androidx.compose.foundation.shape.CircleShape).background(UiColor(c))
             .border(1.dp, MaterialTheme.colorScheme.outlineVariant, androidx.compose.foundation.shape.CircleShape)
-            .clickable { onSet(Fill.Solid(Color(if (c ushr 24 == 0) c or 0xFF000000.toInt() else c))) },
+            .clickable { onSet(Fill.Solid(Color(if (c ushr 24 == 0) c or 0xFF000000.toInt() else c))) }
+            .swatchSemantics(c),
     )
 }
 
@@ -137,7 +138,8 @@ private fun QuickColorRow(fill: Fill, expanded: Boolean, onToggle: () -> Unit, o
                     Box(
                         Modifier.size(28.dp).clip(RoundedCornerShape(8.dp)).background(brandBrush(b.fill))
                             .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(8.dp))
-                            .clickable(onClickLabel = b.name) { onSet(b.taggedFill()) },
+                            .clickable(onClickLabel = b.name) { onSet(b.taggedFill()) }
+                            .swatchSemantics(0, name = b.name.ifBlank { "Brand color" }),
                     )
                 }
             }
@@ -183,7 +185,8 @@ private fun FullFillEditor(fill: Fill, onDrag: (Fill) -> Unit, onDragEnd: () -> 
                         Modifier.size(width = 40.dp, height = 28.dp).clip(RoundedCornerShape(8.dp))
                             .background(brandBrush(b.fill))
                             .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(8.dp))
-                            .clickable(onClickLabel = b.name) { onSet(b.taggedFill()) },
+                            .clickable(onClickLabel = b.name) { onSet(b.taggedFill()) }
+                            .swatchSemantics(0, name = b.name.ifBlank { "Brand color" }),
                     )
                 }
             }
@@ -232,7 +235,8 @@ private fun FullFillEditor(fill: Fill, onDrag: (Fill) -> Unit, onDragEnd: () -> 
                     Box(
                         Modifier.size(30.dp).clip(CircleShape).background(UiColor(st.color.argb))
                             .border(if (i == selected) 3.dp else 1.dp, if (i == selected) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.outlineVariant, CircleShape)
-                            .clickable { selected = i },
+                            .clickable { selected = i }
+                            .swatchSemantics(st.color.argb, selected = i == selected, name = "Color stop ${i + 1}, ${com.insula.gramtools.core.model.ColorNames.describe(st.color.argb)}"),
                     )
                 }
                 TextButton(onClick = {
