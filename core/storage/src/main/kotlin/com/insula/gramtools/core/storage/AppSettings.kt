@@ -8,6 +8,7 @@ import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStoreFile
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
@@ -43,6 +44,16 @@ class AppSettings(private val dataStore: DataStore<Preferences>) {
 
     suspend fun markEditorHintSeen() {
         dataStore.edit { it[EDITOR_HINT] = true }
+    }
+
+    /** One-time tips already dismissed, by id. */
+    val tipsSeen: Flow<Set<String>> = dataStore.data
+        .catch { e -> if (e is IOException) emit(emptyPreferences()) else throw e }
+        .map { it[TIPS_SEEN].orEmpty() }
+
+    /** Tip [id] is never shown again. */
+    suspend fun markTipSeen(id: String) {
+        dataStore.edit { it[TIPS_SEEN] = it[TIPS_SEEN].orEmpty() + id }
     }
 
     /** Favorite font family ids, in the order they were starred. */
@@ -186,6 +197,7 @@ class AppSettings(private val dataStore: DataStore<Preferences>) {
     companion object {
         private val THEME = stringPreferencesKey("theme_mode")
         private val EDITOR_HINT = booleanPreferencesKey("editor_hint_seen")
+        private val TIPS_SEEN = stringSetPreferencesKey("tips_seen")
         private val FAVORITE_FONTS = stringPreferencesKey("favorite_fonts")
         private val RECENT_FONTS = stringPreferencesKey("recent_fonts")
         private val FONT_COLLECTIONS = stringPreferencesKey("font_collections")

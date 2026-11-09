@@ -162,7 +162,20 @@ fun EditorScreen(
     }
 
     when (val s = state) {
-        EditorState.Loading -> Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background))
+        EditorState.Loading -> Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background), contentAlignment = Alignment.Center) {
+            // Most designs open at once; a slow one shows that it's coming after a moment.
+            var slow by remember { mutableStateOf(false) }
+            LaunchedEffect(Unit) {
+                kotlinx.coroutines.delay(SLOW_OPEN_MS)
+                slow = true
+            }
+            if (slow) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    androidx.compose.material3.CircularProgressIndicator()
+                    Text("Opening the design\u2026", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 12.dp))
+                }
+            }
+        }
         is EditorState.Failed -> FailedContent(s.message, onBack)
         is EditorState.Ready -> ReadyContent(vm, s.store, settings, fonts, importedFonts, brandKits, templates, snackbar, onBack, onPreview, openResize, exporter)
     }
@@ -204,6 +217,7 @@ private fun ReadyContent(
     val guides by vm.guides.collectAsStateWithLifecycle()
     val snapping by vm.snapping.collectAsStateWithLifecycle()
     val hintSeen by settings.editorHintSeen.collectAsStateWithLifecycle(initialValue = true)
+    val tipsSeen by settings.tipsSeen.collectAsStateWithLifecycle(initialValue = setOf(TIP_ANIMATION))
     val savedLooks by settings.savedLooks.collectAsStateWithLifecycle(initialValue = emptyList())
     val scope = rememberCoroutineScope()
     val ids = selection.toList()
@@ -940,6 +954,13 @@ private fun ReadyContent(
                         FirstUseHint(Modifier.align(Alignment.TopCenter).padding(12.dp)) {
                             scope.launch { settings.markEditorHintSeen() }
                         }
+                    } else if (animated && TIP_ANIMATION !in tipsSeen) {
+                        // The first animated design: where to watch it and where its timing lives.
+                        com.insula.gramtools.core.ui.TipCard(
+                            "Tap Play to watch it move \u00b7 Timeline sets when each layer comes and goes",
+                            onDismiss = { scope.launch { settings.markTipSeen(TIP_ANIMATION) } },
+                            modifier = Modifier.align(Alignment.TopCenter).padding(12.dp),
+                        )
                     }
                 }
             }
@@ -1046,21 +1067,14 @@ private fun ObjectMenu(
 
 /** Shown once: the gestures that aren't visible as buttons. */
 @Composable
-private fun FirstUseHint(modifier: Modifier, onDismiss: () -> Unit) {
-    Surface(modifier, shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.inverseSurface, tonalElevation = 4.dp) {
-        Row(Modifier.padding(start = 16.dp, end = 4.dp, top = 4.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                "Pinch to zoom · two fingers to pan\nLong-press an object for more · long-press icons for names",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.inverseOnSurface,
-                modifier = Modifier.weight(1f, fill = false),
-            )
-            IconButton(onClick = onDismiss) {
-                Icon(painterResource(UiR.drawable.gt_close), contentDescription = "Dismiss", tint = MaterialTheme.colorScheme.inverseOnSurface)
-            }
-        }
-    }
-}
+private fun FirstUseHint(modifier: Modifier, onDismiss: () -> Unit) = com.insula.gramtools.core.ui.TipCard(
+    "Pinch to zoom \u00b7 two fingers to pan\nLong-press an object for more \u00b7 long-press icons for names",
+    onDismiss, modifier,
+)
+
+/** One-time tip ids (see AppSettings.tipsSeen). */
+private const val TIP_ANIMATION = "editor_animation"
+private const val SLOW_OPEN_MS = 300L
 
 private val RulerSize = 20.dp
 private const val MAX_PICK = 20

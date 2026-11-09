@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
@@ -75,6 +76,8 @@ fun HomeScreen(
     exporter: com.insula.gramtools.core.export.Exporter? = null,
     /** What happened when the app last closed unexpectedly, to offer sharing it (null when it didn't). */
     crashNote: String? = null,
+    /** For one-time tips. */
+    settings: com.insula.gramtools.core.storage.AppSettings? = null,
     onOpenSettings: () -> Unit,
     onOpenBrandKits: () -> Unit = {},
     /** Opens Photo dump ("photo_dump"), Panorama ("panorama") or Photos to Reel ("reel"). */
@@ -104,6 +107,7 @@ fun HomeScreen(
     val snackbar = remember { androidx.compose.material3.SnackbarHostState() }
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     fun tell(message: String) { scope.launch { snackbar.showSnackbar(message) } }
+    val tipsSeen by (settings?.tipsSeen ?: kotlinx.coroutines.flow.flowOf(setOf(TIP_LONG_PRESS))).collectAsStateWithLifecycle(initialValue = setOf(TIP_LONG_PRESS))
     // Back while picking posts to join stops picking instead of leaving the app.
     androidx.activity.compose.BackHandler(enabled = joining != null) { joining = null }
 
@@ -146,8 +150,17 @@ fun HomeScreen(
         Box(Modifier.fillMaxSize().padding(padding)) {
             when {
                 state.loading -> Unit
-                state.projects.isEmpty() -> EmptyState(onCreate = { showNewProject = true })
-                else -> LazyVerticalGrid(
+                state.projects.isEmpty() -> EmptyState(onCreate = { showNewProject = true }, onMake = onMakeCarousel)
+                else -> Column(Modifier.fillMaxSize()) {
+                // Once there are designs: where the extra actions are (shown once).
+                if (TIP_LONG_PRESS !in tipsSeen && joining == null) {
+                    com.insula.gramtools.core.ui.TipCard(
+                        "Long-press a design for Export, Resize, Duplicate and more",
+                        onDismiss = { scope.launch { settings?.markTipSeen(TIP_LONG_PRESS) } },
+                        modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp).fillMaxWidth(),
+                    )
+                }
+                LazyVerticalGrid(
                     columns = GridCells.Adaptive(150.dp),
                     contentPadding = PaddingValues(16.dp),
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -185,6 +198,7 @@ fun HomeScreen(
                             onDelete = { deleting = item },
                         )
                     }
+                }
                 }
             }
         }
@@ -260,18 +274,31 @@ fun HomeScreen(
     }
 }
 
+/** A first visit: what GramTools makes, and the three easiest ways to start. */
 @Composable
-private fun EmptyState(onCreate: () -> Unit) {
+private fun EmptyState(onCreate: () -> Unit, onMake: (String) -> Unit) {
     Column(
-        Modifier.fillMaxSize(),
+        Modifier.fillMaxSize().padding(32.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
-        LargeFloatingActionButton(onClick = onCreate) {
-            Icon(painterResource(UiR.drawable.gt_add), contentDescription = "New project", Modifier.size(36.dp))
+        Text("Make your first design", style = MaterialTheme.typography.headlineSmall)
+        Text(
+            "Posts, carousels, Stories and Reels, sized for Instagram.",
+            style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(top = 6.dp, bottom = 24.dp),
+        )
+        androidx.compose.material3.Button(onClick = onCreate, modifier = Modifier.fillMaxWidth()) {
+            Icon(painterResource(UiR.drawable.gt_add), contentDescription = null, modifier = Modifier.size(18.dp))
+            Spacer(Modifier.width(8.dp))
+            Text("New design")
         }
-        Spacer(Modifier.height(16.dp))
-        Text("New project", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        androidx.compose.material3.OutlinedButton(onClick = { onMake("photo_dump") }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) {
+            Text("Photo dump from your photos")
+        }
+        androidx.compose.material3.OutlinedButton(onClick = { onMake("reel") }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) {
+            Text("Reel from your photos")
+        }
     }
 }
 
@@ -444,3 +471,6 @@ private fun RenameDialog(initial: String, onDismiss: () -> Unit, onConfirm: (Str
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
     )
 }
+
+/** One-time tip ids (see AppSettings.tipsSeen). */
+private const val TIP_LONG_PRESS = "home_long_press"

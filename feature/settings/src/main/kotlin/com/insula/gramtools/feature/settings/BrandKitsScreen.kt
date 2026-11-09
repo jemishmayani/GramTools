@@ -186,6 +186,13 @@ private fun KitList(
                 }
             }
         }
+        if (all.isEmpty()) {
+            Text(
+                "A Brand Kit keeps your colors, fonts and logo in one place, ready for every new design.",
+                style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(vertical = 8.dp),
+            )
+        }
         OutlinedButton(onClick = onNew, modifier = Modifier.fillMaxWidth()) { Text("+ New Brand Kit") }
     }
     deleting?.let { kit ->
