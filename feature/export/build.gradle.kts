@@ -19,5 +19,6 @@ dependencies {
     implementation(project(":core:ui"))
     implementation(project(":core:model"))
     implementation(libs.androidx.lifecycle.runtime.compose)
+    implementation(libs.androidx.activity.compose)
     implementation(libs.kotlinx.coroutines.core)
 }

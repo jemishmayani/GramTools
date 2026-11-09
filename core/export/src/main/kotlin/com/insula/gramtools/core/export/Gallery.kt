@@ -5,6 +5,7 @@ import android.content.ContentValues
 import android.net.Uri
 import android.os.Build
 import android.provider.MediaStore
+import androidx.annotation.ChecksSdkIntAtLeast
 import androidx.annotation.RequiresApi
 import java.io.IOException
 import java.io.OutputStream
@@ -22,6 +23,7 @@ enum class GalleryFolder(val label: String) {
  */
 class Gallery(private val resolver: ContentResolver) {
     /** Android 10 or later: saving needs no permission. */
+    @get:ChecksSdkIntAtLeast(api = Build.VERSION_CODES.Q)
     val canSave: Boolean get() = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q
 
     /** Saves one file named [displayName] of type [mime] in [folder], written by [write]. */

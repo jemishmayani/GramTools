@@ -21,6 +21,9 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
+/** Where finished files go: the Gallery, or a private folder for handing to another app. */
+enum class Destination { GALLERY, SHARE, INSTAGRAM }
+
 /** Photos to make: which [slides] (in this order), as [format], at moment [timeMs]. */
 data class PhotoRequest(val slides: List<Int>, val format: PhotoFormat, val timeMs: Long)
 
@@ -31,8 +34,20 @@ sealed interface ExportState {
     /** [done] of [total] files made so far. */
     data class Working(val projectId: String, val done: Int, val total: Int) : ExportState
 
-    /** Finished: [message] says what was made and where; [uris] are the files, in order. */
-    data class Finished(val projectId: String, val message: String, val uris: List<Uri>, val mime: String) : ExportState
+    /**
+     * Finished: [message] says what was made and where. For the Gallery [uris] are the saved
+     * files; for sharing [files] are private copies to hand over (in order). [id] tells one
+     * result from the next, so each is handed over once.
+     */
+    data class Finished(
+        val projectId: String,
+        val message: String,
+        val uris: List<Uri>,
+        val mime: String,
+        val destination: Destination = Destination.GALLERY,
+        val files: List<java.io.File> = emptyList(),
+        val id: Long = System.nanoTime(),
+    ) : ExportState
 
     data class Failed(val projectId: String, val message: String) : ExportState
 }
@@ -42,7 +57,7 @@ sealed interface ExportState {
  * the editor doesn't stop an export. One export at a time.
  */
 class Exporter(
-    context: Context,
+    private val context: Context,
     private val storage: ProjectStorage,
     private val typefaces: TypefaceSource?,
     private val scope: CoroutineScope,
@@ -53,6 +68,7 @@ class Exporter(
     private var job: Job? = null
 
     /** Android 10 or later: the Gallery takes files without a permission. */
+    @get:androidx.annotation.ChecksSdkIntAtLeast(api = android.os.Build.VERSION_CODES.Q)
     val canSaveToGallery: Boolean get() = gallery.canSave
 
     /** A renderer that draws exactly what's exported: real photos and clip frames, no editor marks. */
@@ -83,16 +99,21 @@ class Exporter(
         return bmp
     }
 
-    /** Saves photos of [project] to the Gallery. */
-    fun exportPhotos(project: Project, request: PhotoRequest) {
+    /** Photos of [project], saved to the Gallery or made ready to hand to another app. */
+    fun exportPhotos(project: Project, request: PhotoRequest, destination: Destination = Destination.GALLERY) {
         if (request.slides.isEmpty() || _state.value is ExportState.Working) return
         job = scope.launch {
             val total = request.slides.size
             _state.value = ExportState.Working(project.id, 0, total)
             try {
-                val uris = withContext(Dispatchers.IO) { savePhotos(project, request) }
-                val what = if (uris.size == 1) "1 photo" else "${uris.size} photos"
-                _state.value = ExportState.Finished(project.id, "Saved $what to ${GalleryFolder.PICTURES.label}", uris, request.format.mime)
+                val what = if (total == 1) "1 photo" else "$total photos"
+                _state.value = if (destination == Destination.GALLERY) {
+                    val uris = withContext(Dispatchers.IO) { savePhotos(project, request) }
+                    ExportState.Finished(project.id, "Saved $what to ${GalleryFolder.PICTURES.label}", uris, request.format.mime)
+                } else {
+                    val files = withContext(Dispatchers.IO) { photoFiles(project, request) }
+                    ExportState.Finished(project.id, "$what ready", emptyList(), request.format.mime, destination, files)
+                }
             } catch (e: CancellationException) {
                 _state.value = ExportState.Idle
                 throw e
@@ -127,6 +148,40 @@ class Exporter(
         }
     }
 
+    /**
+     * Photos written to a private folder (only the newest share's files are kept), for handing to
+     * another app through a content link.
+     */
+    private suspend fun photoFiles(project: Project, request: PhotoRequest): List<java.io.File> {
+        val dir = freshShareFolder()
+        val renderer = rendererFor(project)
+        val names = ExportNames.photos(project.name, request.slides, project.slides.size, request.format)
+        return request.slides.mapIndexed { i, slide ->
+            currentCoroutineContext().ensureActive()
+            val bmp = PhotoExport.render(project, slide, renderer, request.timeMs, request.format)
+            val file = java.io.File(dir, names[i])
+            try {
+                file.outputStream().use { PhotoExport.write(bmp, request.format, it) }
+            } catch (e: Throwable) {
+                dir.deleteRecursively()
+                throw e
+            } finally {
+                bmp.recycle()
+            }
+            _state.value = ExportState.Working(project.id, i + 1, request.slides.size)
+            file
+        }
+    }
+
+    /** An empty folder for the next share; the previous share's files are removed. */
+    private fun freshShareFolder(): java.io.File {
+        val root = java.io.File(context.cacheDir, SHARE_FOLDER)
+        root.deleteRecursively()
+        val dir = java.io.File(root, System.currentTimeMillis().toString())
+        if (!dir.mkdirs()) throw java.io.IOException("Couldn't make a folder for sharing")
+        return dir
+    }
+
     /** Stops the export in progress; anything half-made is removed. */
     fun cancel() {
         job?.cancel()
@@ -137,6 +192,11 @@ class Exporter(
     /** Back to idle once the result has been shown. */
     fun clear() {
         if (_state.value !is ExportState.Working) _state.value = ExportState.Idle
+    }
+
+    companion object {
+        /** The private folder (in the app's cache) whose files are handed to other apps. */
+        const val SHARE_FOLDER = "exports"
     }
 
     private fun failureMessage(e: Exception): String = when {

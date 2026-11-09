@@ -213,6 +213,8 @@ private fun ReadyContent(
     // Resize: opened from the top bar, or straight away when Home asked for it (once).
     var resizing by remember { mutableStateOf(false) }
     var exporting by remember { mutableStateOf(false) }
+    // The moment an animated design is exported at: the playhead when Export was tapped.
+    var exportMoment by remember { androidx.compose.runtime.mutableLongStateOf(0L) }
     var resizeAsked by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(openResize) {
         if (openResize && !resizeAsked) {
@@ -373,7 +375,7 @@ private fun ReadyContent(
                     // Play the design's animation on the canvas (any touch stops it).
                     if (animated) GtIconButton(if (playing) UiR.drawable.gt_pause else UiR.drawable.gt_play_arrow, if (playing) "Pause" else "Play", vm::togglePlay)
                     if (animated) GtToggleButton(UiR.drawable.gt_timeline, "Timeline", panel == Panel.TIMELINE, onCheckedChange = { on -> panel = if (on) Panel.TIMELINE else Panel.NONE })
-                    if (exporter != null) GtIconButton(UiR.drawable.gt_ios_share, "Export", { vm.pause(); vm.endModes(); exporting = true })
+                    if (exporter != null) GtIconButton(UiR.drawable.gt_ios_share, "Export", { vm.pause(); vm.endModes(); exportMoment = vm.playhead.value; exporting = true })
                     GtIconButton(UiR.drawable.gt_layers, "Layers", { vm.endModes(); showLayers = true })
                     GtIconButton(UiR.drawable.gt_undo, "Undo", vm::undo, enabled = canUndo || cropTarget != null)
                     GtIconButton(UiR.drawable.gt_redo, "Redo", vm::redo, enabled = canRedo)
@@ -921,7 +923,7 @@ private fun ReadyContent(
                     }
                     if (showLayers) LayersSheet(projectState.value, selection, store, vm) { showLayers = false }
                     if (exporting && exporter != null) {
-                        com.insula.gramtools.feature.export.ExportSheet(projectState.value, exporter, vm.playhead.value) { exporting = false }
+                        com.insula.gramtools.feature.export.ExportSheet(projectState.value, exporter, exportMoment) { exporting = false }
                     }
                     if (resizing) {
                         val previews by vm.resizePreviews.collectAsStateWithLifecycle()

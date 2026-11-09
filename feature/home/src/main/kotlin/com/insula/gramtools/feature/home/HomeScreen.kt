@@ -71,6 +71,8 @@ fun HomeScreen(
     onOpenProject: (String) -> Unit,
     /** Opens a design with its Resize sheet showing. */
     onResizeProject: (String) -> Unit = {},
+    /** Makes photos of a design without opening it (Export…). */
+    exporter: com.insula.gramtools.core.export.Exporter? = null,
     onOpenSettings: () -> Unit,
     onOpenBrandKits: () -> Unit = {},
     /** Opens Photo dump ("photo_dump"), Panorama ("panorama") or Photos to Reel ("reel"). */
@@ -95,6 +97,8 @@ fun HomeScreen(
     var deleting by remember { mutableStateOf<ProjectItem?>(null) }
     // Join into a carousel: the posts picked so far, in order (null when not joining).
     var joining by remember { mutableStateOf<List<String>?>(null) }
+    // Export… on a design: its contents, loaded from storage, while the Export sheet is open.
+    var exportingProject by remember { mutableStateOf<com.insula.gramtools.core.model.Project?>(null) }
     val snackbar = remember { androidx.compose.material3.SnackbarHostState() }
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     fun tell(message: String) { scope.launch { snackbar.showSnackbar(message) } }
@@ -173,6 +177,9 @@ fun HomeScreen(
                             onRename = { renaming = item },
                             onDuplicate = { vm.duplicate(item.meta.id) },
                             onResize = { onResizeProject(item.meta.id) },
+                            onExport = if (exporter != null) {
+                                { vm.load(item.meta.id) { p -> if (p != null) exportingProject = p else tell("Couldn't open that design") } }
+                            } else null,
                             onDelete = { deleting = item },
                         )
                     }
@@ -210,6 +217,9 @@ fun HomeScreen(
         )
     }
 
+    exportingProject?.let { p ->
+        if (exporter != null) com.insula.gramtools.feature.export.ExportSheet(p, exporter, momentMs = p.coverMs) { exportingProject = null }
+    }
     deleting?.let { item ->
         AlertDialog(
             onDismissRequest = { deleting = null },
@@ -253,6 +263,7 @@ private fun ProjectCard(
     onRename: () -> Unit,
     onDuplicate: () -> Unit,
     onResize: () -> Unit,
+    onExport: (() -> Unit)?,
     onDelete: () -> Unit,
 ) {
     var menu by remember { mutableStateOf(false) }
@@ -335,6 +346,7 @@ private fun ProjectCard(
             DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                 MenuItem("Rename", UiR.drawable.gt_edit) { menu = false; onRename() }
                 MenuItem("Duplicate", UiR.drawable.gt_content_copy) { menu = false; onDuplicate() }
+                onExport?.let { export -> MenuItem("Export\u2026", UiR.drawable.gt_ios_share) { menu = false; export() } }
                 MenuItem("Resize\u2026", UiR.drawable.gt_aspect_ratio) { menu = false; onResize() }
                 onSplit?.let { split -> MenuItem("Split into posts", UiR.drawable.gt_view_carousel) { menu = false; split() } }
                 onJoin?.let { join -> MenuItem("Join into a carousel\u2026", UiR.drawable.gt_view_carousel) { menu = false; join() } }

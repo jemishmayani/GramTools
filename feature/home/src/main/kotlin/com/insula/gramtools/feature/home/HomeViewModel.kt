@@ -207,6 +207,13 @@ class HomeViewModel(
         }
     }
 
+    /** Design [id] from storage, handed to [onLoaded] (null when it can't be read). */
+    fun load(id: String, onLoaded: (com.insula.gramtools.core.model.Project?) -> Unit) {
+        viewModelScope.launch {
+            onLoaded(withContext(Dispatchers.IO) { (storage.load(id) as? LoadResult.Loaded)?.project })
+        }
+    }
+
     /** Every slide of carousel [id] as a post of its own (the carousel stays). */
     fun splitIntoPosts(id: String, onDone: (Int) -> Unit) {
         viewModelScope.launch {

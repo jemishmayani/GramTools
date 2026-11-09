@@ -25,13 +25,16 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -51,6 +54,7 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.insula.gramtools.core.export.Destination
 import com.insula.gramtools.core.export.ExportState
 import com.insula.gramtools.core.export.Exporter
 import com.insula.gramtools.core.export.PhotoExport
@@ -84,6 +88,18 @@ fun ExportSheet(project: Project, exporter: Exporter, momentMs: Long, onDismiss:
         ExportState.Idle -> false
     }
     val working = state is ExportState.Working
+    val context = LocalContext.current
+    val instagram = remember { Sharing.hasInstagram(context) }
+    // Files made for Instagram or the share sheet are handed over once, as soon as they're ready.
+    var handed by remember { mutableLongStateOf(-1L) }
+    LaunchedEffect(state) {
+        val done = state as? ExportState.Finished ?: return@LaunchedEffect
+        if (done.projectId != project.id || done.destination == Destination.GALLERY || done.id == handed || done.files.isEmpty()) return@LaunchedEffect
+        handed = done.id
+        val target = if (done.destination == Destination.INSTAGRAM) Sharing.INSTAGRAM else null
+        runCatching { context.startActivity(Sharing.intent(context, done.files, done.mime, target)) }
+            .onFailure { exporter.clear() }
+    }
     ModalBottomSheet(
         onDismissRequest = {
             exporter.clear()
@@ -130,20 +146,25 @@ fun ExportSheet(project: Project, exporter: Exporter, momentMs: Long, onDismiss:
                     style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(bottom = 8.dp),
                 )
             }
+            fun export(to: Destination) = exporter.exportPhotos(project, PhotoRequest(picked.sorted(), PhotoFormat.entries[format], timeMs), to)
             Button(
-                onClick = {
-                    val chosen = PhotoFormat.entries[format]
-                    exporter.exportPhotos(project, PhotoRequest(picked.sorted(), chosen, timeMs))
-                },
+                onClick = { export(Destination.GALLERY) },
                 enabled = picked.isNotEmpty() && !working && exporter.canSaveToGallery,
                 modifier = Modifier.fillMaxWidth(),
             ) {
-                Text(
-                    when {
-                        picked.size > 1 -> "Save ${picked.size} photos to Gallery"
-                        else -> "Save to Gallery"
-                    },
-                )
+                Text(if (picked.size > 1) "Save ${picked.size} photos to Gallery" else "Save to Gallery")
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) {
+                if (instagram) {
+                    OutlinedButton(onClick = { export(Destination.INSTAGRAM) }, enabled = picked.isNotEmpty() && !working, modifier = Modifier.weight(1f)) {
+                        Text("Instagram")
+                    }
+                }
+                OutlinedButton(onClick = { export(Destination.SHARE) }, enabled = picked.isNotEmpty() && !working, modifier = Modifier.weight(1f)) {
+                    Icon(painterResource(UiR.drawable.gt_ios_share), contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("Share\u2026")
+                }
             }
         }
     }
@@ -164,7 +185,7 @@ private fun ExportProgress(state: ExportState, exporter: Exporter) {
         }
         is ExportState.Finished -> Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(bottom = 8.dp)) {
             Text(state.message, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
-            TextButton(onClick = {
+            if (state.uris.isNotEmpty()) TextButton(onClick = {
                 val first = state.uris.firstOrNull() ?: return@TextButton
                 val view = Intent(Intent.ACTION_VIEW).setDataAndType(first, state.mime)
                     .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
