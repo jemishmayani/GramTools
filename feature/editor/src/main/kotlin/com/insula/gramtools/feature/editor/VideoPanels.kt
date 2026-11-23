@@ -100,7 +100,8 @@ fun ClipPanel(project: Project, ids: List<String>, store: EditorStore, vm: Edito
         listOf(0.25f, 0.5f, 1f, 1.5f, 2f, 4f).forEach { s ->
             FilterChip(
                 selected = clip.speed == s,
-                onClick = { store.dispatch("Speed", VideoEdits.change(ids) { it.copy(speed = s) }) },
+                // A clip in a run keeps its place: what follows moves up or along with it.
+                onClick = { store.dispatch("Speed", com.insula.gramtools.core.editing.ClipRuns.retime(node.id) { it.copy(speed = s) }) },
                 label = { Text(if (s < 1f) "${s}×" else "${s.toInt().takeIf { s % 1f == 0f } ?: s}×") },
             )
         }

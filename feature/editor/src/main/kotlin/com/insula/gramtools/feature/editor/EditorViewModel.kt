@@ -800,7 +800,13 @@ class EditorViewModel(
             val spot = selected().singleOrNull()?.takeIf { addAfterId == null }?.let { p.findNode(it) as? com.insula.gramtools.core.model.ImageNode }
                 ?.takeIf { it.placeholder || it.isVideo }
             if (spot != null) {
-                st.dispatch("Add video", com.insula.gramtools.core.editing.VideoEdits.fill(spot.id, assets.first()))
+                // A clip on its own (not a spot or a collage cell) takes the new clip's length in its run.
+                val ownClip = spot.isVideo && !spot.placeholder && p.layers.any { it.id == spot.id }
+                st.dispatch(
+                    if (ownClip) "Replace clip" else "Add video",
+                    if (ownClip) com.insula.gramtools.core.editing.ClipRuns.replace(spot.id, assets.first())
+                    else com.insula.gramtools.core.editing.VideoEdits.fill(spot.id, assets.first()),
+                )
                 return@launch
             }
             val ids = assets.map { com.insula.gramtools.core.model.newId() }
@@ -843,7 +849,9 @@ class EditorViewModel(
                 _notice.value = "That file couldn't be used as music. Try an MP3, M4A or WAV song."
                 return@launch
             }
-            // Next: choose the part that plays (the sheet), before it goes under the design.
+            // Next: choose the part that plays (the sheet), before it goes under the design. The
+            // design stops so the part can be heard on its own.
+            pause()
             _songPick.value = SongPick(asset, com.insula.gramtools.core.model.SongPart.initial(asset.durationMs, st.project.value.timeline.durationMs))
         }
     }

@@ -110,4 +110,34 @@ class ClipRunsTest {
         assertEquals(three().layers.map { it.animation }, back.layers.map { it.animation })
         assertEquals(25_000L, back.timeline.durationMs)
     }
+
+    @Test
+    fun aFasterClipPullsTheNextOnesIn() {
+        val p = ClipRuns.retime("a") { it.copy(speed = 2f) }.apply(three())
+        assertEquals(0L to 6_000L, p.window("a"))
+        assertEquals(6_000L to 11_000L, p.window("b"))
+        assertEquals(11_000L to null, p.window("c"))
+        assertEquals(19_000L, p.timeline.durationMs)
+    }
+
+    @Test
+    fun aReplacedClipTakesItsOwnLength() {
+        val p = ClipRuns.replace("b", clip("n", 9_000, 1920, 1080)).apply(three())
+        assertEquals("n", p.node("b").assetId)
+        assertEquals(12_000L to 21_000L, p.window("b"))
+        assertEquals(21_000L to null, p.window("c"))
+        assertEquals(29_000L, p.timeline.durationMs)
+        assertTrue(p.node("b").crop.bottom - p.node("b").crop.top < 1f || p.node("b").crop.right - p.node("b").crop.left < 1f, "fills its frame")
+    }
+
+    @Test
+    fun trimmingTheLastClipShortensTheDesign() {
+        val one = ClipRuns.add(listOf(clip("p", 12_000)), reel, listOf("p"), 0).apply(empty())
+        val p = ClipRuns.trim("p", 0, 5_000).apply(one)
+        assertEquals(5_000L, p.timeline.durationMs)
+        assertEquals(12_000L, ClipRuns.trim("p", 0, null).apply(p).timeline.durationMs)
+        // In a run, the last clip ends the design too.
+        val run = ClipRuns.trim("c", 0, 2_000).apply(three())
+        assertEquals(19_000L, run.timeline.durationMs)
+    }
 }

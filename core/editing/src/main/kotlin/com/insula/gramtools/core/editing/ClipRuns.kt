@@ -205,25 +205,66 @@ object ClipRuns {
 
     /**
      * Sets the part of video layer [id]'s clip that plays ([fromMs]..[toMs] of the file; null = its
-     * end). A clip in a run with its own end gets longer or shorter, and what follows moves with it.
+     * end). A clip in a run gets shorter or longer, and what follows moves with it.
      */
     fun trim(id: String, fromMs: Long, toMs: Long?) = Command { p ->
         val n = p.findNode(id) as? ImageNode ?: return@Command p
-        val clip = n.video ?: return@Command p
         val ms = clipMs(p, n) ?: return@Command p
         val to = toMs?.takeIf { it < ms }
         if ((to ?: ms) - fromMs < VideoEdits.MIN_PART_MS) return@Command p
-        val trimmed = clip.copy(trimStartMs = fromMs.coerceIn(0L, ms - 1L), trimEndMs = to)
-        val a = n.animation
-        val oldEnd = a?.endMs
-        if (a == null || oldEnd == null || clip.loop || p.layers.none { it.id == id }) {
-            return@Command p.updateNode(id) { (it as ImageNode).copy(video = trimmed) }.longEnoughForClips()
+        retime(id) { it.copy(trimStartMs = fromMs.coerceIn(0L, ms - 1L), trimEndMs = to) }.apply(p)
+    }
+
+    /**
+     * Video layer [id] showing clip [asset] instead (from its start, filling the layer's frame). In a
+     * run it takes the new clip's length, and what follows moves with it.
+     */
+    fun replace(id: String, asset: Asset) = Command { p ->
+        val n = p.findNode(id) as? ImageNode ?: return@Command p
+        val withAsset = p.copy(assets = p.assets + (asset.id to asset)).updateNode(id) {
+            (it as ImageNode).copy(
+                assetId = asset.id, placeholder = false,
+                crop = CropMath.cover(asset.width, asset.height, n.size.width, n.size.height),
+            )
         }
-        val newEnd = a.startMs + trimmed.playMs(ms)
-        val delta = newEnd - oldEnd
+        // Timed as the old clip was, so the change in length is measured from it.
+        retime(id, from = p) { it.copy(trimStartMs = 0L, trimEndMs = null) }.apply(withAsset)
+    }
+
+    /**
+     * Video layer [id] with [change] made to its clip (its part, speed). When the layer is in a run
+     * with its own end, it gets shorter or longer by the change, and what follows on its slide moves
+     * with it. When it's the clip that sets the design's end, the design ends with it. [from] is the
+     * design as it was (its clip measured there), when [p] already holds another change.
+     */
+    fun retime(id: String, from: Project? = null, change: (VideoClip) -> VideoClip) = Command { p ->
+        val before = from ?: p
+        val old = before.findNode(id) as? ImageNode ?: return@Command p
+        val n = p.findNode(id) as? ImageNode ?: return@Command p
+        val oldClip = old.video ?: return@Command p
+        val clip = n.video ?: return@Command p
+        val newClip = change(clip)
+        val oldMs = clipMs(before, old) ?: return@Command p
+        val newMs = clipMs(p, n) ?: return@Command p
+        val changed = p.updateNode(id) { (it as ImageNode).copy(video = newClip) }
+        val topLevel = p.layers.any { it.id == id }
+        val a = n.animation
+        val start = a?.startMs ?: 0L
+        val oldEnd = start + oldClip.playMs(oldMs)
+        val newEnd = start + newClip.playMs(newMs)
+        if (!topLevel || newClip.loop || oldClip.loop) return@Command changed.longEnoughForClips()
         val slide = slideOf(p, id)
-        val q = shift(p, slide, oldEnd, delta, setOf(id))
-            .updateNode(id) { (it as ImageNode).copy(video = trimmed).timed(a.startMs, newEnd) }
+        val windowEnd = a?.endMs
+        if (windowEnd == null) {
+            // Holds to the design's end. When this clip is what sets that end, the design ends with it.
+            val len = p.timeline.durationMs
+            if (oldEnd < len) return@Command changed.longEnoughForClips()
+            val others = changed.layers.filter { it.id != id }
+                .maxOfOrNull { l -> l.animation?.let { it.endMs ?: (it.startMs + 1L) } ?: 0L } ?: 0L
+            return@Command changed.withLength(maxOf(newEnd, others)).longEnoughForClips()
+        }
+        val delta = newEnd - windowEnd
+        val q = shift(changed, slide, windowEnd, delta, setOf(id)).updateNode(id) { it.timed(start, newEnd) }
         q.withLength(p.timeline.durationMs + delta).longEnoughForClips().lastHolds(slide)
     }
 }

@@ -89,11 +89,13 @@ fun RangeStrip(
                     },
                     onDrag = { c, _ ->
                         val d = ms(c.position.x - startX)
+                        // A strip shorter than the shortest part: the whole of it, nothing to drag.
+                        val min = minMs.coerceAtMost(total)
                         when (grip) {
-                            RangeGrip.START -> change((startFrom + d).coerceIn(0L, startTo - minMs), startTo, RangeGrip.START)
-                            RangeGrip.END -> change(startFrom, (startTo + d).coerceIn(startFrom + minMs, total), RangeGrip.END)
+                            RangeGrip.START -> change((startFrom + d).coerceIn(0L, (startTo - min).coerceAtLeast(0L)), startTo, RangeGrip.START)
+                            RangeGrip.END -> change(startFrom, (startTo + d).coerceIn((startFrom + min).coerceAtMost(total), total), RangeGrip.END)
                             RangeGrip.MOVE -> {
-                                val len = startTo - startFrom
+                                val len = (startTo - startFrom).coerceIn(0L, total)
                                 val s = (startFrom + d).coerceIn(0L, total - len)
                                 change(s, s + len, RangeGrip.MOVE)
                             }
