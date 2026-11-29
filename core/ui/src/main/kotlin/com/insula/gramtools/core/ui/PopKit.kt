@@ -1,8 +1,11 @@
 package com.insula.gramtools.core.ui
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
@@ -19,6 +22,8 @@ import androidx.compose.material3.PlainTooltip
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -68,13 +73,17 @@ fun PopButton(
     content: @Composable RowScope.() -> Unit,
 ) {
     val alpha = if (enabled) 1f else 0.45f
+    val press = remember { MutableInteractionSource() }
+    val fill by animateColorAsState(color.copy(alpha = color.alpha * alpha), Motion.quick(), label = "fill")
     Row(
         modifier
             .then(if (raised && enabled) Modifier.popShadow(shape) else Modifier)
+            // Raised: sinks into its shadow. Flat: shrinks a little.
+            .popPress(press, sink = if (raised) Pop.Shadow else 0.dp, scale = if (raised) 1f else 0.96f)
             .clip(shape)
-            .background(color.copy(alpha = color.alpha * alpha))
+            .background(fill)
             .popBorder(shape)
-            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+            .clickable(interactionSource = press, indication = LocalIndication.current, enabled = enabled, role = Role.Button, onClick = onClick)
             .defaultMinSize(minHeight = 48.dp)
             .padding(contentPadding),
         horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
@@ -97,13 +106,18 @@ fun PopCard(
     onClick: (() -> Unit)? = null,
     content: @Composable () -> Unit,
 ) {
+    val press = remember { MutableInteractionSource() }
     Box(
         modifier
             .then(if (raised) Modifier.popShadow(shape, 4.dp) else Modifier)
+            .then(if (onClick != null) Modifier.popPress(press, sink = if (raised) 4.dp else 0.dp, scale = if (raised) 1f else 0.98f) else Modifier)
             .clip(shape)
             .background(color)
             .popBorder(shape)
-            .then(if (onClick != null) Modifier.clickable(role = Role.Button, onClick = onClick) else Modifier),
+            .then(
+                if (onClick != null) Modifier.clickable(interactionSource = press, indication = LocalIndication.current, role = Role.Button, onClick = onClick)
+                else Modifier,
+            ),
     ) {
         val ink = if (color == MaterialTheme.colorScheme.surfaceContainerLow || color == MaterialTheme.colorScheme.surface) {
             MaterialTheme.colorScheme.onSurface
@@ -123,18 +137,23 @@ fun PopChip(
 ) {
     val shape = RoundedCornerShape(50)
     val scheme = MaterialTheme.colorScheme
-    val fill = if (selected) scheme.primary else color
-    val ink = when {
-        selected -> scheme.onPrimary
-        color == scheme.surfaceContainerLow -> scheme.onSurface
-        else -> Pop.Ink
-    }
+    val fill by animateColorAsState(if (selected) scheme.primary else color, Motion.quick(), label = "chip")
+    val ink by animateColorAsState(
+        when {
+            selected -> scheme.onPrimary
+            color == scheme.surfaceContainerLow -> scheme.onSurface
+            else -> Pop.Ink
+        },
+        Motion.quick(), label = "chipInk",
+    )
+    val press = remember { MutableInteractionSource() }
     Box(
         modifier
+            .popPress(press)
             .clip(shape)
             .background(fill)
             .popBorder(shape)
-            .clickable(role = Role.Button, onClick = onClick)
+            .clickable(interactionSource = press, indication = LocalIndication.current, role = Role.Button, onClick = onClick)
             .defaultMinSize(minHeight = 44.dp)
             .padding(horizontal = 16.dp),
         contentAlignment = Alignment.Center,
@@ -155,6 +174,7 @@ fun PopIconButton(
     enabled: Boolean = true,
 ) {
     val shape = RoundedCornerShape(14.dp)
+    val press = remember { MutableInteractionSource() }
     androidx.compose.material3.TooltipBox(
         positionProvider = androidx.compose.material3.TooltipDefaults.rememberTooltipPositionProvider(androidx.compose.material3.TooltipAnchorPosition.Below),
         tooltip = { PlainTooltip { Text(label) } },
@@ -164,10 +184,14 @@ fun PopIconButton(
         Box(
             Modifier
                 .size(44.dp)
+                .popPress(press, scale = 0.9f)
                 .clip(shape)
                 .background(color)
                 .popBorder(shape)
-                .clickable(enabled = enabled, role = Role.Button, onClickLabel = label, onClick = onClick),
+                .clickable(
+                    interactionSource = press, indication = LocalIndication.current,
+                    enabled = enabled, role = Role.Button, onClickLabel = label, onClick = onClick,
+                ),
             contentAlignment = Alignment.Center,
         ) {
             val ink = if (color == MaterialTheme.colorScheme.surfaceContainerLow) MaterialTheme.colorScheme.onSurface else Pop.Ink

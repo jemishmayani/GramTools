@@ -11,6 +11,7 @@ import androidx.compose.material3.TooltipBox
 import androidx.compose.material3.TooltipDefaults
 import androidx.compose.material3.rememberTooltipState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.foundation.layout.Column
 import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.size
@@ -75,23 +76,35 @@ private fun ToolTile(
     val colors = MaterialTheme.colorScheme
     val tint = LocalToolTint.current
     val shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp)
-    val fill = when {
-        selected -> colors.primary
-        tint != null -> tint
-        else -> colors.surfaceContainerLow
-    }
-    val ink = when {
-        selected -> colors.onPrimary
-        tint != null -> Pop.Ink
-        else -> colors.onSurface
-    }
+    // A tool turning on or off fades between its colours rather than snapping.
+    val fill by androidx.compose.animation.animateColorAsState(
+        when {
+            selected -> colors.primary
+            tint != null -> tint
+            else -> colors.surfaceContainerLow
+        }.let { it.copy(alpha = if (enabled) 1f else 0.5f) },
+        Motion.quick(), label = "tool",
+    )
+    val ink by androidx.compose.animation.animateColorAsState(
+        when {
+            selected -> colors.onPrimary
+            tint != null -> Pop.Ink
+            else -> colors.onSurface
+        },
+        Motion.quick(), label = "toolInk",
+    )
+    val press = androidx.compose.runtime.remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
     androidx.compose.foundation.layout.Box(
         Modifier
             .size(48.dp)
+            .popPress(press, scale = 0.9f)
             .clip(shape)
-            .background(fill.copy(alpha = if (enabled) 1f else 0.5f))
+            .background(fill)
             .popBorder(shape, if (enabled) Pop.Outline else 1.dp)
-            .clickable(enabled = enabled, role = androidx.compose.ui.semantics.Role.Button, onClickLabel = label, onClick = onClick),
+            .clickable(
+                interactionSource = press, indication = androidx.compose.foundation.LocalIndication.current,
+                enabled = enabled, role = androidx.compose.ui.semantics.Role.Button, onClickLabel = label, onClick = onClick,
+            ),
         contentAlignment = Alignment.Center,
     ) {
         Icon(
