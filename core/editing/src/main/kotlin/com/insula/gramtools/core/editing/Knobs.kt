@@ -11,6 +11,9 @@ sealed interface Knob<T> {
     val id: String
     val label: String
 
+    /** Shown only when this holds (e.g. a shadow's direction once the shadow is angled). */
+    val showWhen: (T) -> Boolean
+
     /** A number on a slider; [display] turns the value into what's shown next to it. */
     class Slider<T>(
         override val id: String,
@@ -19,6 +22,7 @@ sealed interface Knob<T> {
         val display: (Float) -> String,
         val get: (T) -> Float,
         val set: (T, Float) -> T,
+        override val showWhen: (T) -> Boolean = { true },
     ) : Knob<T>
 
     /** A color (or gradient, when [gradients]). */
@@ -28,6 +32,7 @@ sealed interface Knob<T> {
         val get: (T) -> Fill,
         val set: (T, Fill) -> T,
         val gradients: Boolean = true,
+        override val showWhen: (T) -> Boolean = { true },
     ) : Knob<T>
 
     /** A direction in degrees (0 = right, 90 = down). */
@@ -37,6 +42,17 @@ sealed interface Knob<T> {
         val get: (T) -> Float,
         val set: (T, Float) -> T,
         val default: Float = 90f,
+        override val showWhen: (T) -> Boolean = { true },
+    ) : Knob<T>
+
+    /** One of a few [options] (e.g. Inside, Centre, Outside), by index. */
+    class Choice<T>(
+        override val id: String,
+        override val label: String,
+        val options: List<String>,
+        val get: (T) -> Int,
+        val set: (T, Int) -> T,
+        override val showWhen: (T) -> Boolean = { true },
     ) : Knob<T>
 }
 

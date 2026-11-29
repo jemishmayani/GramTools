@@ -50,6 +50,7 @@ class CollageStylesTest {
                     }
                     is Knob.Paint -> k.set(styled, Fill.Solid(Color.Black))
                     is Knob.Angle -> Unit
+                    is Knob.Choice -> Unit
                 }
             }
         }

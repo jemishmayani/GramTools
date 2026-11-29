@@ -22,11 +22,23 @@ import com.insula.gramtools.core.ui.SliderRow
 fun <T> KnobControls(knobs: List<Knob<T>>, current: T, store: EditorStore, label: String, change: ((T) -> T) -> Command) {
     val live = LiveEdit(store, label)
     knobs.forEach { k ->
+        if (!k.showWhen(current)) return@forEach
         when (k) {
             is Knob.Slider -> SliderRow(
                 k.label, k.get(current).coerceIn(k.range.start, k.range.endInclusive), k.range, k.display,
                 { v -> live.update(change { t -> k.set(t, v) }) }, live::finish,
             )
+            is Knob.Choice -> {
+                Text(
+                    k.label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 6.dp),
+                )
+                com.insula.gramtools.core.ui.SegmentedToggle(
+                    k.options, selected = k.get(current),
+                    onSelect = { i -> store.dispatch(label, change { t -> k.set(t, i) }) },
+                    modifier = Modifier.padding(vertical = 4.dp),
+                )
+            }
             is Knob.Angle -> AngleRow(k.label, k.get(current), { v -> live.update(change { t -> k.set(t, v) }) }, live::finish, default = k.default)
             is Knob.Paint -> {
                 Text(

@@ -90,6 +90,14 @@ class EffectsRenderTest {
     }
 
     @Test
+    fun aFrameOutsideTheShapeCastsTheShadowToo() {
+        // Shape 30..70, a 10 px frame outside it (20..80), the shadow 12 px lower: it reaches 92.
+        val bmp = render(project(box(border = Border(10f, Color.fromHex("#FFFF0000"), BorderPosition.OUTSIDE), shadow = Shadow(Color.Black, blur = 2f, offset = Vec2(0f, 12f)))))
+        val belowFrame = bmp.getPixel(50, 88)
+        assertTrue(red(belowFrame) < 200, "expected the frame's shadow below it, was ${"#%08X".format(belowFrame)}")
+    }
+
+    @Test
     fun shadowDarkensBelowAndBeside() {
         val bmp = render(project(box(shadow = Shadow(Color.Black, blur = 6f, offset = Vec2(0f, 10f)))))
         val below = bmp.getPixel(50, 75) // under the shape's bottom edge (70)

@@ -92,7 +92,7 @@ object LookKnobs {
         get = { it.shadow()?.paint ?: Fill.Solid(Color.Black) },
         set = { n, f -> n.withShadow(shadowOf(n).painted(f)) })
 
-    private fun distance(label: String, max: Float) = Knob.Slider<Node>("shadow-distance", label, 0f..max, ::percent,
+    private fun distance(label: String, max: Float, showWhen: (Node) -> Boolean = { true }) = Knob.Slider<Node>("shadow-distance", label, 0f..max, ::percent, showWhen = showWhen,
         get = { n -> n.shadow()?.let { hypot(it.offset.x, it.offset.y) / u(n) } ?: 0f },
         set = { n, v ->
             val s = shadowOf(n)
@@ -101,8 +101,8 @@ object LookKnobs {
             n.withShadow(s.copy(offset = Vec2((cos(a) * d).toFloat(), (sin(a) * d).toFloat())))
         })
 
-    private fun direction() = Knob.Angle<Node>("shadow-angle", "Direction", default = 45f,
-        get = { n -> n.shadow()?.offset?.let { Math.toDegrees(atan2(it.y.toDouble(), it.x.toDouble())).toFloat().let { d -> if (d < 0) d + 360f else d } } ?: 45f },
+    private fun direction(default: Float = 45f, showWhen: (Node) -> Boolean = { true }) = Knob.Angle<Node>("shadow-angle", "Direction", default = default, showWhen = showWhen,
+        get = { n -> n.shadow()?.offset?.let(::degrees) ?: default },
         set = { n, deg ->
             val s = shadowOf(n)
             val d = hypot(s.offset.x, s.offset.y).coerceAtLeast(0.02f * u(n))
@@ -110,13 +110,55 @@ object LookKnobs {
             n.withShadow(s.copy(offset = Vec2((cos(a) * d).toFloat(), (sin(a) * d).toFloat())))
         })
 
-    /** Lift: how high the layer floats; shadow spread and drop grow together. */
+    /** Lift: how high the layer floats; shadow spread and drop grow together (in its direction, when angled). */
     private fun lift() = Knob.Slider<Node>("lift", "Lift", 0f..0.3f, ::percent,
         get = { (it.shadow()?.blur ?: 0f) / u(it) },
         set = { n, v ->
             val s = shadowOf(n)
-            n.withShadow(s.copy(blur = (v * u(n)).coerceAtMost(MAX_BLUR), offset = Vec2(0f, v * 0.55f * u(n))))
+            val a = Math.toRadians(if (angled(n)) degrees(s.offset).toDouble() else STRAIGHT_DOWN.toDouble())
+            val d = v * 0.55f * u(n)
+            n.withShadow(s.copy(blur = (v * u(n)).coerceAtMost(MAX_BLUR), offset = Vec2((cos(a) * d).toFloat(), (sin(a) * d).toFloat())))
         })
+
+    /** A shadow's direction in degrees (0 = right, 90 = down). */
+    private fun degrees(o: Vec2): Float = Math.toDegrees(atan2(o.y.toDouble(), o.x.toDouble())).toFloat().let { d -> if (d < 0) d + 360f else d }
+
+    private const val STRAIGHT_DOWN = 90f
+
+    /** True when [n]'s shadow falls at an angle rather than straight down. */
+    private fun angled(n: Node): Boolean {
+        val o = n.shadow()?.offset ?: return false
+        return hypot(o.x, o.y) > 1e-3f && kotlin.math.abs(degrees(o) - STRAIGHT_DOWN) > 0.5f
+    }
+
+    /**
+     * Straight down (the default: light from above) or at an angle (light from one side). Angled, the
+     * shadow's direction and distance can be set.
+     */
+    private fun shadowFalls() = Knob.Choice<Node>("shadow-falls", "Shadow falls", listOf("Straight down", "At an angle"),
+        get = { if (angled(it)) 1 else 0 },
+        set = { n, i ->
+            val s = shadowOf(n)
+            val d = hypot(s.offset.x, s.offset.y).coerceAtLeast(0.03f * u(n))
+            val a = Math.toRadians(if (i == 1) ANGLED.toDouble() else STRAIGHT_DOWN.toDouble())
+            n.withShadow(s.copy(offset = Vec2((cos(a) * d).toFloat(), (sin(a) * d).toFloat())))
+        })
+
+    /** An angled shadow starts down and to the right (light from the top left). */
+    private const val ANGLED = 45f
+
+    /** Where shadows fall: the choice, then direction and distance once angled. */
+    private fun shadowDirection(): List<Knob<Node>> =
+        listOf(shadowFalls(), direction(ANGLED, ::angled), distance("Distance", 0.15f, ::angled))
+
+    private val POSITIONS = listOf(BorderPosition.INSIDE, BorderPosition.CENTER, BorderPosition.OUTSIDE)
+
+    /** Where the frame sits: inside the edge (covering it), centred on it, or outside (the layer stays whole). */
+    private fun framePosition(label: String = "Frame sits", default: BorderPosition) = Knob.Choice<Node>(
+        "border-position", label, listOf("Inside", "Centre", "Outside"),
+        get = { n -> POSITIONS.indexOf(n.border()?.position ?: default) },
+        set = { n, i -> n.border()?.let { n.withBorder(it.copy(position = POSITIONS[i])) } ?: n },
+    )
 
     /** Neon: the tube and its glow share one color. */
     private fun neonColor() = Knob.Paint<Node>("neon-color", "Color", gradients = false,
@@ -133,21 +175,31 @@ object LookKnobs {
      */
     fun forLook(id: String?): List<Knob<Node>>? = when (id) {
         null, LookEdits.NONE -> emptyList()
-        "soft-card" -> listOf(roundness(), softness("Softness", 0.3f), intensity("Darkness"))
-        "floating", "lifted" -> listOf(lift(), intensity("Darkness"), roundness())
+        "soft-card" -> listOf(roundness(), softness("Softness", 0.3f), intensity("Darkness")) + shadowDirection()
+        "floating", "lifted" -> listOf(lift(), intensity("Darkness"), roundness()) + shadowDirection()
         "bubble", "rounded", "pill" -> listOf(roundness())
-        "outline", "thick-outline", "hairline" -> listOf(borderWidth("Thickness", 0.08f, BorderPosition.CENTER, Color.Black), borderPaint("Line color"), roundness())
-        "hard-shadow" -> listOf(distance("Offset", 0.15f), direction(), shadowPaint("Shadow color"), borderWidth("Outline", 0.05f, BorderPosition.CENTER, Color.Black))
+        "outline", "thick-outline" -> listOf(
+            borderWidth("Thickness", 0.08f, BorderPosition.CENTER, Color.Black), framePosition("Line sits", BorderPosition.CENTER), borderPaint("Line color"), roundness(),
+        )
+        "hard-shadow" -> listOf(
+            distance("Offset", 0.15f), direction(), shadowPaint("Shadow color"),
+            borderWidth("Outline", 0.05f, BorderPosition.CENTER, Color.Black), framePosition("Outline sits", BorderPosition.CENTER),
+        )
         "offset-block" -> listOf(distance("Offset", 0.15f), direction(), shadowPaint("Block color"), roundness())
-        "sticker" -> listOf(borderWidth("Edge", 0.1f, BorderPosition.OUTSIDE), borderPaint("Edge color"), intensity("Shadow"))
+        "sticker" -> listOf(borderWidth("Edge", 0.1f, BorderPosition.OUTSIDE), framePosition("Edge sits", BorderPosition.OUTSIDE), borderPaint("Edge color"), intensity("Shadow")) +
+            shadowDirection()
         "glow" -> listOf(softness("Glow size", 0.3f), intensity("Intensity"), shadowPaint("Glow color"))
-        "neon" -> listOf(borderWidth("Tube", 0.05f, BorderPosition.CENTER), softness("Glow size", 0.3f), neonColor())
+        "neon" -> listOf(borderWidth("Tube", 0.05f, BorderPosition.CENTER), framePosition("Tube sits", BorderPosition.CENTER), softness("Glow size", 0.3f), neonColor())
         "aura" -> listOf(softness("Glow size", 0.3f), intensity("Intensity"), shadowPaint("Colors", gradients = true))
-        "dreamy" -> listOf(softness("Glow size", 0.3f), distance("Drop", 0.15f), shadowPaint("Color"))
-        "polaroid" -> listOf(borderWidth("Frame", 0.12f), borderPaint("Frame color"), intensity("Shadow"))
-        "gallery" -> listOf(borderWidth("Mat", 0.15f), borderPaint("Mat color"), intensity("Shadow"))
-        "dark-frame" -> listOf(borderWidth("Frame", 0.12f), borderPaint("Frame color"), roundness())
-        "gradient-ring" -> listOf(borderWidth("Ring", 0.06f, BorderPosition.CENTER), borderPaint("Colors"), roundness())
+        "dreamy" -> listOf(softness("Glow size", 0.3f), shadowPaint("Color")) + shadowDirection().let { (falls, angle, _) -> listOf(falls, angle, distance("Drop", 0.15f)) }
+        // Frames wrap the photo by default (outside, so none of it is covered); each can move in.
+        "polaroid" -> listOf(borderWidth("Frame", 0.12f, BorderPosition.OUTSIDE), framePosition(default = BorderPosition.OUTSIDE), borderPaint("Frame color"), intensity("Shadow")) +
+            shadowDirection()
+        "gallery" -> listOf(borderWidth("Mat", 0.15f, BorderPosition.OUTSIDE), framePosition("Mat sits", BorderPosition.OUTSIDE), borderPaint("Mat color"), intensity("Shadow")) +
+            shadowDirection()
+        "dark-frame" -> listOf(borderWidth("Frame", 0.12f, BorderPosition.OUTSIDE), framePosition(default = BorderPosition.OUTSIDE), borderPaint("Frame color"), roundness())
+        "gradient-ring" -> listOf(borderWidth("Ring", 0.06f, BorderPosition.OUTSIDE), framePosition("Ring sits", BorderPosition.OUTSIDE), borderPaint("Colors"), roundness())
+        "hairline" -> listOf(borderWidth("Thickness", 0.08f, BorderPosition.OUTSIDE, Color.Black), framePosition("Line sits", BorderPosition.OUTSIDE), borderPaint("Line color"), roundness())
         else -> null
     }
 }

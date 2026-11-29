@@ -498,7 +498,7 @@ fun BorderPanel(project: Project, ids: List<String>, store: EditorStore, box: Bo
         if (existing != null) RemoveButton("Remove border") { store.dispatch("Border", set(null)) }
     }
     com.insula.gramtools.core.ui.SegmentedToggle(
-        listOf("Inside", "Center", "Outside"),
+        listOf("Inside", "Centre", "Outside"),
         selected = if (existing == null) -1 else positions.indexOf(border.position),
         onSelect = { i -> store.dispatch("Border", set(border.copy(position = positions[i]))) },
         modifier = Modifier.padding(vertical = 6.dp),
@@ -1053,7 +1053,7 @@ fun LooksPanel(
             }
             val positions = com.insula.gramtools.core.model.BorderPosition.entries
             com.insula.gramtools.core.ui.SegmentedToggle(
-                listOf("Inside", "Center", "Outside"),
+                listOf("Inside", "Centre", "Outside"),
                 selected = if (current.border == null) -1 else positions.indexOf(border.position),
                 onSelect = { i -> setNow(current.copy(border = border.copy(position = positions[i]))) },
                 modifier = Modifier.padding(vertical = 4.dp),
@@ -1120,6 +1120,10 @@ fun LooksPanel(
 }
 
 /** The main color of a paint (a gradient's first stop), for small previews. */
+/** The little "photo" in each look's tile: sky over mint, light enough to read on any panel. */
+private val TILE_PHOTO_TOP = com.insula.gramtools.core.ui.Pop.Sky
+private val TILE_PHOTO_BOTTOM = com.insula.gramtools.core.ui.Pop.Mint
+
 private fun mainColor(f: Fill): Int = when (f) {
     is Fill.Solid -> f.color.argb
     is Fill.LinearGradient -> f.stops.first().color.argb
@@ -1142,24 +1146,39 @@ private fun LookTile(look: com.insula.gramtools.core.model.Look, selected: Boole
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         androidx.compose.foundation.layout.Box(Modifier.size(56.dp), contentAlignment = Alignment.Center) {
-            val shape = androidx.compose.foundation.shape.RoundedCornerShape(side * look.corner.coerceIn(0f, 0.5f))
+            // A light "photo" (readable on light and dark panels) with the look's frame placed as the
+            // look places it: covering its edge (inside), on it (centre) or around it (outside).
+            val b = look.border
+            val frame = b?.let { (side * it.width).coerceIn(1.dp, 6.dp) } ?: 0.dp
+            val outer = when (b?.position) {
+                com.insula.gramtools.core.model.BorderPosition.OUTSIDE -> side + frame * 2
+                com.insula.gramtools.core.model.BorderPosition.CENTER -> side + frame
+                else -> side
+            }
+            val photo = outer - frame * 2
+            val round = outer * look.corner.coerceIn(0f, 0.5f)
+            val shape = androidx.compose.foundation.shape.RoundedCornerShape(round)
+            val inner = androidx.compose.foundation.shape.RoundedCornerShape((round - frame).coerceAtLeast(0.dp))
             val sh = look.shadow
             val shadowColor = androidx.compose.ui.graphics.Color(sh?.let { mainColor(it.paint) } ?: 0).copy(alpha = 1f)
-            Spacer(
-                Modifier.size(side)
+            androidx.compose.foundation.layout.Box(
+                Modifier.size(outer)
                     .then(
                         if (sh != null) Modifier.shadow(
                             elevation = (side * (sh.blur + kotlin.math.hypot(sh.offset.x, sh.offset.y)) * 1.6f).coerceIn(2.dp, 14.dp),
                             shape = shape, clip = false, ambientColor = shadowColor, spotColor = shadowColor,
                         ) else Modifier,
                     )
-                    .background(MaterialTheme.colorScheme.surfaceVariant, shape)
-                    .then(
-                        look.border?.let { b ->
-                            Modifier.border((side * b.width).coerceIn(1.dp, 6.dp), androidx.compose.ui.graphics.Color(mainColor(b.paint)), shape)
-                        } ?: Modifier,
+                    .background(if (b != null) androidx.compose.ui.graphics.Color(mainColor(b.paint)) else TILE_PHOTO_TOP, shape),
+                contentAlignment = Alignment.Center,
+            ) {
+                Spacer(
+                    Modifier.size(photo).background(
+                        androidx.compose.ui.graphics.Brush.verticalGradient(listOf(TILE_PHOTO_TOP, TILE_PHOTO_BOTTOM)),
+                        if (b != null) inner else shape,
                     ),
-            )
+                )
+            }
         }
         Text(look.name, style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
     }

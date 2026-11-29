@@ -44,7 +44,8 @@ fun SliderRow(
         Modifier.doubleTapToReset { onChange(reset); onFinished() },
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(label, style = MaterialTheme.typography.labelLarge, modifier = Modifier.width(72.dp))
+        // Wide enough for "Smoothness" or "Roundness" on one line (they used to break mid-word).
+        Text(label, style = MaterialTheme.typography.labelLarge, modifier = Modifier.width(LABEL_WIDTH))
         Slider(value, onChange, Modifier.weight(1f), valueRange = range, onValueChangeFinished = onFinished)
         // Tap the value to type an exact number, in the same units it is shown in (%, °, px, ×).
         EditableValue(label, display(value)) { typed ->
@@ -53,6 +54,9 @@ fun SliderRow(
         }
     }
 }
+
+/** Room for a slider's name. */
+private val LABEL_WIDTH = 96.dp
 
 /** First number in [s] ("72%", "-15°", "3.5×"), or null. */
 internal fun numberIn(s: String): Float? = Regex("-?\\d+(?:[.,]\\d+)?").find(s)?.value?.replace(',', '.')?.toFloatOrNull()
@@ -137,7 +141,7 @@ fun AngleRow(
     val change by androidx.compose.runtime.rememberUpdatedState(onChange)
     val finish by androidx.compose.runtime.rememberUpdatedState(onFinished)
     Row(Modifier.doubleTapToReset { onChange(default); onFinished() }, verticalAlignment = Alignment.CenterVertically) {
-        Text(label, style = MaterialTheme.typography.labelLarge, modifier = Modifier.width(72.dp))
+        Text(label, style = MaterialTheme.typography.labelLarge, modifier = Modifier.width(LABEL_WIDTH))
         androidx.compose.foundation.Canvas(
             Modifier.size(40.dp).pointerInput(range) {
                 fun angleAt(p: androidx.compose.ui.geometry.Offset): Float {

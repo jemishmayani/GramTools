@@ -57,7 +57,7 @@ object LookEdits {
             )),
             LookGroup("Bold", listOf(
                 Look("outline", "Outline", corner = 0.04f, border = Border(0.012f, ink, BorderPosition.CENTER)),
-                Look("thick-outline", "Thick outline", corner = 0.04f, border = Border(0.035f, ink, BorderPosition.INSIDE)),
+                Look("thick-outline", "Thick outline", corner = 0.04f, border = Border(0.035f, ink, BorderPosition.CENTER)),
                 Look("hard-shadow", "Hard shadow", corner = 0.02f, border = Border(0.012f, ink, BorderPosition.CENTER),
                     shadow = Shadow(ink, blur = 0f, offset = Vec2(0.04f, 0.04f))),
                 Look("offset-block", "Offset block", corner = 0.04f, shadow = Shadow(accent.alpha(0xFF), blur = 0f, offset = Vec2(0.05f, 0.05f))),
@@ -73,11 +73,11 @@ object LookEdits {
                 Look("dreamy", "Dreamy", corner = 0.1f, shadow = Shadow(primary.alpha(0x80), blur = 0.12f, offset = Vec2(0f, 0.06f))),
             )),
             LookGroup("Frames", listOf(
-                Look("polaroid", "Polaroid", corner = 0.008f, border = Border(0.05f, Color.White, BorderPosition.INSIDE), shadow = soft(0.05f, 0.02f, 0x38)),
-                Look("gallery", "Gallery mat", border = Border(0.08f, Color.White, BorderPosition.INSIDE), shadow = soft(0.04f, 0.015f, 0x26)),
-                Look("dark-frame", "Dark frame", corner = 0.01f, border = Border(0.05f, ink, BorderPosition.INSIDE)),
-                Look("gradient-ring", "Gradient ring", corner = 0.06f, border = Border(0.025f, primary, BorderPosition.CENTER, fill = gradient)),
-                Look("hairline", "Hairline", border = Border(0.004f, ink, BorderPosition.CENTER)),
+                Look("polaroid", "Polaroid", corner = 0.008f, border = Border(0.05f, Color.White, BorderPosition.OUTSIDE), shadow = soft(0.05f, 0.02f, 0x38)),
+                Look("gallery", "Gallery mat", border = Border(0.08f, Color.White, BorderPosition.OUTSIDE), shadow = soft(0.04f, 0.015f, 0x26)),
+                Look("dark-frame", "Dark frame", corner = 0.01f, border = Border(0.05f, ink, BorderPosition.OUTSIDE)),
+                Look("gradient-ring", "Gradient ring", corner = 0.06f, border = Border(0.025f, primary, BorderPosition.OUTSIDE, fill = gradient)),
+                Look("hairline", "Hairline", border = Border(0.004f, ink, BorderPosition.OUTSIDE)),
             )),
         )
     }

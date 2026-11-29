@@ -766,7 +766,7 @@ class DocumentRenderer {
     private fun drawImage(canvas: Canvas, node: ImageNode, opacity: Float, scale: Float) {
         val w = node.size.width
         val h = node.size.height
-        node.shadow?.let { drawShadow(canvas, it, node.mask, w, h, node.cornerRadius, opacity, scale, node.maskSides, node.maskInner, node.maskSquare, slot = node.id) }
+        node.shadow?.let { drawShadow(canvas, it, node.mask, w, h, node.cornerRadius, opacity, scale, node.maskSides, node.maskInner, node.maskSquare, slot = node.id, grow = node.border.reach()) }
         val count = canvas.save()
         // Rectangles (rounded or not) and ovals are painted as that shape filled with the photo, so
         // only a rectangle clip is needed (almost free on the GPU); other shapes need a shape clip.
@@ -867,6 +867,13 @@ class DocumentRenderer {
         return b.bitmap to b.scale
     }
 
+    /** How far [this] border reaches past the layer's outline: all of it outside, half of it centred. */
+    private fun Border?.reach(): Float = when (this?.position) {
+        BorderPosition.OUTSIDE -> width
+        BorderPosition.CENTER -> width / 2f
+        else -> 0f
+    }
+
     /**
      * A border of exactly [Border.width], placed by [Border.position]: inside the outline (stroke
      * twice as wide, clipped to the shape), outside it (same, clipped away from the shape), or centered.
@@ -924,7 +931,17 @@ class DocumentRenderer {
         sides: Int = 5, inner: Float = 0.45f, square: Boolean = false,
         /** Whose shadow (layer id): while resizing, its last shadow is stretched instead of recomputed every frame. */
         slot: String,
+        /** How far a frame reaches past the outline (outside or centred borders): the shadow falls from it too. */
+        grow: Float = 0f,
     ) {
+        if (grow > 0f) {
+            // The framed outline: grown on every side, corners rounder by the same.
+            // Undone by translating back (no save/restore needed: the shadow changes nothing else).
+            canvas.translate(-grow, -grow)
+            drawShadow(canvas, shadow, mask, w + 2f * grow, h + 2f * grow, if (corner > 0f) corner + grow else 0f, opacity, scale, sides, inner, square, slot)
+            canvas.translate(grow, grow)
+            return
+        }
         if (w <= 0f || h <= 0f) return
         // Work resolution: on-screen size, capped so huge layers stay cheap.
         val px = quantize((pixelScale * scale).coerceIn(0.05f, 1f).let { k -> minOf(k, MAX_SHADOW_PX / maxOf(w, h)) })
@@ -1015,7 +1032,7 @@ class DocumentRenderer {
             traceShape(canvas, node, opacity, trim, scale, outlineMask)
             return
         }
-        node.shadow?.let { drawShadow(canvas, it, outlineMask, node.size.width, node.size.height, node.cornerRadius, opacity, scale, slot = node.id) }
+        node.shadow?.let { drawShadow(canvas, it, outlineMask, node.size.width, node.size.height, node.cornerRadius, opacity, scale, slot = node.id, grow = node.border.reach()) }
         drawShapeFill(canvas, node, opacity)
         node.border?.let { drawBorder(canvas, it, outlineMask, node.size.width, node.size.height, node.cornerRadius, opacity) }
     }
@@ -1032,7 +1049,7 @@ class DocumentRenderer {
         val h = node.size.height
         val fillIn = ((trim - 0.6f) / 0.4f).coerceIn(0f, 1f)
         if (fillIn > 0f) {
-            node.shadow?.let { drawShadow(canvas, it, outlineMask, w, h, node.cornerRadius, opacity * fillIn, scale, slot = node.id) }
+            node.shadow?.let { drawShadow(canvas, it, outlineMask, w, h, node.cornerRadius, opacity * fillIn, scale, slot = node.id, grow = node.border.reach()) }
             drawShapeFill(canvas, node, opacity * fillIn)
         }
         val border = node.border
