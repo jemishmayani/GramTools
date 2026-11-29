@@ -53,6 +53,9 @@ android {
         // Gradle and AGP updates are tracked by hand; this check fails the clean-lint gate on
         // every new release, whatever the code.
         disable += "AndroidGradlePluginVersion"
+        // Same for library releases: an update is a deliberate step (the next Compose, for one,
+        // needs compileSdk 37.1), not something a new release should turn into a lint failure.
+        disable += "GradleDependency"
     }
 }
 
