@@ -10,6 +10,7 @@ import androidx.compose.foundation.gestures.calculatePan
 import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -55,7 +56,9 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.insula.gramtools.core.editing.AnimationEdits
 import android.graphics.Bitmap
 import com.insula.gramtools.core.editing.EditorStore
+import com.insula.gramtools.core.editing.KeyedProperty
 import com.insula.gramtools.core.editing.VideoEdits
+import com.insula.gramtools.core.model.Easing
 import com.insula.gramtools.core.model.ImageNode
 import com.insula.gramtools.core.model.Node
 import com.insula.gramtools.core.model.Project
@@ -87,10 +90,16 @@ fun TimelinePanel(project: Project, ids: List<String>, store: EditorStore, vm: E
     LaunchedEffect(Unit) {
         snapshotFlow { playhead.value }.collect { t -> window = view.value.showing(t) }
     }
+    // The keyframe picked in a lane (its layer, moment and property; null property = all of them).
+    var picked by remember { mutableStateOf<PickedKey?>(null) }
+    LaunchedEffect(ids) {
+        val p = picked
+        if (p != null && p.id !in ids) picked = null
+    }
     Row(verticalAlignment = Alignment.CenterVertically) {
         GtIconButton(if (playing) UiR.drawable.gt_pause else UiR.drawable.gt_play_arrow, if (playing) "Pause" else "Play", vm::togglePlay)
         TimeLabel(playhead, len)
-        KeyframeButton(project, ids, store, vm)
+        KeyframeButtons(project, ids, store, vm, playhead) { picked = it }
         androidx.compose.material3.TextButton(onClick = { window = view.value.toggle(playhead.value) }) {
             Text(if (view.value.zoomed) "Fit (%.1f\u00d7)".format(view.value.zoom) else "Zoom")
         }
@@ -131,12 +140,26 @@ fun TimelinePanel(project: Project, ids: List<String>, store: EditorStore, vm: E
     // One bar per layer, front-most first, like the Layers list; the music lane at the bottom.
     Column(
         Modifier.pinchToZoom(view) { window = it }
-            .heightIn(max = 260.dp).verticalScroll(rememberScrollState()).padding(top = 4.dp),
+            .heightIn(max = 340.dp).verticalScroll(rememberScrollState()).padding(top = 4.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         Ruler(view)
-        project.layers.asReversed().forEach { n -> LayerBar(project, n, n.id in ids, store, vm, playhead, mediaVersion, view) }
+        project.layers.asReversed().forEach { n ->
+            LayerBar(project, n, n.id in ids, store, vm, playhead, mediaVersion, view)
+            // The selected layer's keyframes: every moment, then one lane per property it keys.
+            if (ids.singleOrNull() == n.id && com.insula.gramtools.core.editing.KeyframeEdits.hasKeyframes(n)) {
+                (listOf<KeyedProperty?>(null) + com.insula.gramtools.core.editing.KeyframeEdits.keyed(n)).forEach { prop ->
+                    KeyframeLane(n, prop, len, store, vm, playhead, view, picked) { picked = it }
+                }
+            }
+        }
         MusicLane(project, store, vm, playhead, mediaVersion, view)
+    }
+    // The picked keyframe: step between keyframes, type its time, delete it, choose its ease.
+    val pick = picked
+    val pickedNode = pick?.let { p -> project.layers.firstOrNull { it.id == p.id } }
+    if (pick != null && pickedNode != null && pick.timeMs in pick.times(pickedNode)) {
+        KeyframeBar(pick, pickedNode, len, store, vm) { picked = it }
     }
 }
 
@@ -188,14 +211,220 @@ private fun TimeLabel(playhead: State<Long>, len: Long) {
     Text("%.1f / %.1f s".format(playhead.value / 1000f, len / 1000f), style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(horizontal = 8.dp))
 }
 
-/** Adds (or updates) a keyframe of the selected layer at the playhead. */
+/** Adds (or updates) a keyframe of the selected layer at the playhead, or removes the one there. */
 @Composable
-private fun KeyframeButton(project: Project, ids: List<String>, store: EditorStore, vm: EditorViewModel) {
+private fun KeyframeButtons(project: Project, ids: List<String>, store: EditorStore, vm: EditorViewModel, playhead: State<Long>, onPick: (PickedKey?) -> Unit) {
     val id = ids.singleOrNull() ?: return
     val node = project.layers.firstOrNull { it.id == id } ?: return
-    androidx.compose.material3.TextButton(onClick = {
-        store.dispatch("Keyframe", com.insula.gramtools.core.editing.KeyframeEdits.add(id, vm.playhead.value))
-    }) { Text(if (com.insula.gramtools.core.editing.KeyframeEdits.hasKeyframes(node)) "Keyframe here" else "Add keyframe") }
+    val keyed = com.insula.gramtools.core.editing.KeyframeEdits.hasKeyframes(node)
+    GtIconButton(UiR.drawable.gt_keyframe, if (keyed) "Keyframe at playhead" else "Add keyframe", {
+        val t = vm.playhead.value
+        store.dispatch("Keyframe", com.insula.gramtools.core.editing.KeyframeEdits.add(id, t))
+        onPick(PickedKey(id, t, null))
+    })
+    if (playhead.value in com.insula.gramtools.core.editing.KeyframeEdits.times(node)) {
+        GtIconButton(UiR.drawable.gt_keyframe_remove, "Remove keyframe here", {
+            store.dispatch("Delete keyframe", com.insula.gramtools.core.editing.KeyframeEdits.remove(id, vm.playhead.value))
+            onPick(null)
+        })
+    }
+}
+
+/** A keyframe picked in a lane: its layer, moment, and property (null: that moment in every property). */
+private data class PickedKey(val id: String, val timeMs: Long, val property: KeyedProperty?) {
+    fun times(n: Node): List<Long> =
+        if (property == null) com.insula.gramtools.core.editing.KeyframeEdits.times(n) else com.insula.gramtools.core.editing.KeyframeEdits.times(n, property)
+}
+
+/**
+ * One lane of the selected layer's keyframes as diamonds: every moment (null [property]) or one
+ * property's. Tap a diamond to pick it and show that pose; drag it to move it in time (it snaps to
+ * the playhead, the layer's ends and the other keyframes, and never passes a neighbour).
+ */
+@Composable
+private fun KeyframeLane(
+    n: Node,
+    property: KeyedProperty?,
+    len: Long,
+    store: EditorStore,
+    vm: EditorViewModel,
+    playhead: State<Long>,
+    view: State<TimelineWindow>,
+    picked: PickedKey?,
+    onPick: (PickedKey?) -> Unit,
+) {
+    val key = PickedKey(n.id, 0L, property)
+    val times = key.times(n)
+    val latestTimes by rememberUpdatedState(times)
+    val pick by rememberUpdatedState(onPick)
+    val live = LiveEdit(store, "Move keyframe")
+    val colors = MaterialTheme.colorScheme
+    val line = com.insula.gramtools.core.ui.LocalPop.current.line
+    val a = n.animation
+    val layerStart = a?.startMs ?: 0L
+    val layerEnd = a?.endMs ?: len
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(
+            property?.label ?: "Keyframes", style = MaterialTheme.typography.labelSmall, maxLines = 1,
+            color = colors.onSurfaceVariant, modifier = Modifier.width(NAME_WIDTH).padding(start = 10.dp),
+        )
+        Canvas(
+            Modifier.weight(1f).height(26.dp)
+                .pointerInput(n.id, property) {
+                    fun nearest(x: Float): Long? = latestTimes.minByOrNull { abs(view.value.x(it, size.width.toFloat()) - x) }
+                        ?.takeIf { abs(view.value.x(it, size.width.toFloat()) - x) <= 22.dp.toPx() }
+                    detectTapGestures { o ->
+                        val t = nearest(o.x) ?: return@detectTapGestures
+                        vm.pause()
+                        vm.seek(t)
+                        pick(key.copy(timeMs = t))
+                    }
+                }
+                .pointerInput(n.id, property) {
+                    var cur = -1L
+                    var from = 0L
+                    var moved = 0f
+                    detectHorizontalDragGestures(
+                        onDragStart = { o ->
+                            cur = latestTimes.minByOrNull { abs(view.value.x(it, size.width.toFloat()) - o.x) }
+                                ?.takeIf { abs(view.value.x(it, size.width.toFloat()) - o.x) <= 22.dp.toPx() } ?: -1L
+                            from = cur
+                            moved = 0f
+                            if (cur >= 0L) {
+                                vm.pause()
+                                pick(key.copy(timeMs = cur))
+                            }
+                        },
+                        onDragEnd = { live.finish() },
+                        onDragCancel = { live.finish() },
+                    ) { change, dx ->
+                        if (cur < 0L) return@detectHorizontalDragGestures
+                        change.consume()
+                        moved += dx
+                        val want = from + view.value.duration(moved, size.width.toFloat())
+                        // Snap to the playhead, the layer's ends and the other keyframes.
+                        val targets = latestTimes.filter { it != cur } + listOf(vm.playhead.value, layerStart, layerEnd)
+                        val near = (view.value.spanMs * 0.02f).toLong()
+                        val snapped = targets.minByOrNull { abs(it - want) }?.takeIf { abs(it - want) <= near } ?: want
+                        val now = store.project.value.layers.firstOrNull { it.id == n.id } ?: return@detectHorizontalDragGestures
+                        val t = snapped.coerceIn(com.insula.gramtools.core.editing.KeyframeEdits.moveRange(now, cur, maxOf(len, cur), property))
+                        if (t != cur) {
+                            live.update(com.insula.gramtools.core.editing.KeyframeEdits.move(n.id, cur, t, property))
+                            cur = t
+                            pick(key.copy(timeMs = t))
+                            vm.seek(t)
+                        }
+                    }
+                },
+        ) {
+            val w = size.width
+            val v = view.value
+            val mid = size.height / 2f
+            drawLine(colors.outlineVariant, Offset(0f, mid), Offset(w, mid), strokeWidth = 1.dp.toPx())
+            val r = 7.dp.toPx()
+            times.forEach { t ->
+                val x = v.x(t, w)
+                if (x < -r || x > w + r) return@forEach
+                val isPicked = picked != null && picked.id == n.id && picked.property == property && picked.timeMs == t
+                val atPlayhead = t == playhead.value
+                val rr = if (isPicked) r * 1.3f else r
+                val diamond = androidx.compose.ui.graphics.Path().apply {
+                    moveTo(x, mid - rr)
+                    lineTo(x + rr, mid)
+                    lineTo(x, mid + rr)
+                    lineTo(x - rr, mid)
+                    close()
+                }
+                val fill = when {
+                    isPicked -> com.insula.gramtools.core.ui.Pop.Pink
+                    atPlayhead -> line
+                    else -> com.insula.gramtools.core.ui.Pop.Butter
+                }
+                drawPath(diamond, fill)
+                drawPath(diamond, line, style = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.5.dp.toPx()))
+            }
+            val px = v.x(playhead.value, w)
+            drawLine(colors.primary, Offset(px, 0f), Offset(px, size.height), strokeWidth = 2.dp.toPx())
+        }
+    }
+}
+
+/** The picked keyframe's controls: previous / next, its time, delete, and its ease. */
+@Composable
+private fun KeyframeBar(pick: PickedKey, n: Node, len: Long, store: EditorStore, vm: EditorViewModel, onPick: (PickedKey?) -> Unit) {
+    val times = pick.times(n)
+    val i = times.indexOf(pick.timeMs)
+    fun go(t: Long) {
+        vm.pause()
+        vm.seek(t)
+        onPick(pick.copy(timeMs = t))
+    }
+    val ease = com.insula.gramtools.core.editing.KeyframeEdits.easingAt(n, pick.timeMs, pick.property)
+    com.insula.gramtools.core.ui.PopCard(Modifier.fillMaxWidth().padding(top = 8.dp)) {
+        Column(Modifier.padding(horizontal = 10.dp, vertical = 8.dp)) {
+            Text(
+                "Keyframe ${i + 1} of ${times.size}" + (pick.property?.let { " \u00b7 ${it.label}" } ?: " \u00b7 all properties"),
+                style = MaterialTheme.typography.labelLarge,
+            )
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                GtIconButton(UiR.drawable.gt_chevron_left, "Previous keyframe", { times.getOrNull(i - 1)?.let(::go) }, enabled = i > 0)
+                com.insula.gramtools.core.ui.NumberField(
+                    "Time (s)", pick.timeMs / 1000f,
+                    { s ->
+                        val range = com.insula.gramtools.core.editing.KeyframeEdits.moveRange(n, pick.timeMs, maxOf(len, pick.timeMs), pick.property)
+                        val t = (s * 1000f).toLong().coerceIn(range)
+                        store.dispatch("Move keyframe", com.insula.gramtools.core.editing.KeyframeEdits.move(n.id, pick.timeMs, t, pick.property))
+                        go(t)
+                    },
+                    Modifier.width(110.dp), decimals = 2,
+                )
+                GtIconButton(UiR.drawable.gt_chevron_right, "Next keyframe", { times.getOrNull(i + 1)?.let(::go) }, enabled = i < times.lastIndex)
+                GtIconButton(UiR.drawable.gt_delete, "Delete keyframe", {
+                    store.dispatch("Delete keyframe", com.insula.gramtools.core.editing.KeyframeEdits.remove(n.id, pick.timeMs, pick.property))
+                    onPick(null)
+                })
+            }
+            Text(
+                if (i == times.lastIndex) "Ease (used when a keyframe follows)" else "Ease to the next keyframe",
+                style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(top = 6.dp, bottom = 2.dp),
+            )
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                EASES.forEach { (e, name) ->
+                    androidx.compose.material3.FilterChip(
+                        selected = ease == e,
+                        onClick = { store.dispatch("Ease", com.insula.gramtools.core.editing.KeyframeEdits.setEasing(n.id, pick.timeMs, e, pick.property)) },
+                        label = { Text(name) },
+                        leadingIcon = { EaseCurve(e) },
+                    )
+                }
+            }
+        }
+    }
+}
+
+private val EASES = listOf(
+    Easing.LINEAR to "Linear", Easing.SMOOTH to "Smooth", Easing.EASE_IN to "Ease in", Easing.EASE_OUT to "Ease out",
+    Easing.EASE_IN_OUT to "In & out", Easing.HOLD to "Hold", Easing.SPRING to "Spring", Easing.BACK_OUT to "Overshoot",
+)
+
+/** A small drawing of an ease: how the value travels from one keyframe to the next. */
+@Composable
+private fun EaseCurve(e: Easing) {
+    val ink = MaterialTheme.colorScheme.onSurface
+    Canvas(Modifier.width(22.dp).height(16.dp)) {
+        val path = androidx.compose.ui.graphics.Path()
+        val steps = 24
+        for (k in 0..steps) {
+            val x = k / steps.toFloat()
+            // Hold jumps at the end: drawn as flat, then up.
+            val y = if (e == Easing.HOLD) (if (k == steps) 1f else 0f) else e.transform(x)
+            val px = x * size.width
+            val py = size.height * (0.85f - 0.7f * y)
+            if (k == 0) path.moveTo(px, py) else path.lineTo(px, py)
+        }
+        drawPath(path, ink, style = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.5.dp.toPx()))
+    }
 }
 
 private enum class Grip { START, END, MOVE }
@@ -223,6 +452,7 @@ private fun LayerBar(project: Project, n: Node, selected: Boolean, store: Editor
     val snapTo by rememberUpdatedState(others)
     val live = LiveEdit(store, "Time on screen")
     val trimLive = LiveEdit(store, "Trim clip")
+    val line = com.insula.gramtools.core.ui.LocalPop.current.line
     Row(verticalAlignment = Alignment.CenterVertically) {
         Text(
             n.name, style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis,
@@ -292,26 +522,34 @@ private fun LayerBar(project: Project, n: Node, selected: Boolean, store: Editor
             val v = view.value
             val x0 = v.x(start, w)
             val x1 = v.x(end, w)
-            val barColor = if (selected) colors.primary else colors.secondary
-            drawRoundRect(barColor.copy(alpha = 0.28f), Offset(x0, 3.dp.toPx()), Size((x1 - x0).coerceAtLeast(2f), size.height - 6.dp.toPx()), CornerRadius(4.dp.toPx()))
+            // Pastel Pop: the selected layer lilac and outlined, the others sky; In and Out stronger.
+            val barColor = if (selected) com.insula.gramtools.core.ui.Pop.Lilac else com.insula.gramtools.core.ui.Pop.Sky
+            drawRoundRect(barColor.copy(alpha = 0.55f), Offset(x0, 3.dp.toPx()), Size((x1 - x0).coerceAtLeast(2f), size.height - 6.dp.toPx()), CornerRadius(4.dp.toPx()))
+            if (selected) {
+                drawRoundRect(
+                    line, Offset(x0, 3.dp.toPx()), Size((x1 - x0).coerceAtLeast(2f), size.height - 6.dp.toPx()), CornerRadius(4.dp.toPx()),
+                    style = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.5.dp.toPx()),
+                )
+            }
             strip?.let { drawClipStrip(it, start, end, v) }
             // In and Out: the stronger parts at the ends.
             a?.enter?.let { m ->
                 val ix0 = v.x(start + m.delayMs, w)
                 val ix1 = v.x((start + m.delayMs + m.durationMs).coerceAtMost(end), w)
-                drawRoundRect(barColor.copy(alpha = 0.75f), Offset(ix0, 3.dp.toPx()), Size((ix1 - ix0).coerceAtLeast(2f), size.height - 6.dp.toPx()), CornerRadius(4.dp.toPx()))
+                drawRoundRect(barColor, Offset(ix0, 3.dp.toPx()), Size((ix1 - ix0).coerceAtLeast(2f), size.height - 6.dp.toPx()), CornerRadius(4.dp.toPx()))
             }
             a?.exit?.let { m ->
                 val ox1 = v.x(end - m.delayMs, w)
                 val ox0 = v.x((end - m.delayMs - m.durationMs).coerceAtLeast(start), w)
-                drawRoundRect(barColor.copy(alpha = 0.75f), Offset(ox0, 3.dp.toPx()), Size((ox1 - ox0).coerceAtLeast(2f), size.height - 6.dp.toPx()), CornerRadius(4.dp.toPx()))
+                drawRoundRect(barColor, Offset(ox0, 3.dp.toPx()), Size((ox1 - ox0).coerceAtLeast(2f), size.height - 6.dp.toPx()), CornerRadius(4.dp.toPx()))
             }
             // Grips at both ends.
-            drawRoundRect(barColor, Offset(x0, 5.dp.toPx()), Size(3.dp.toPx(), size.height - 10.dp.toPx()), CornerRadius(2.dp.toPx()))
-            drawRoundRect(barColor, Offset(x1 - 3.dp.toPx(), 5.dp.toPx()), Size(3.dp.toPx(), size.height - 10.dp.toPx()), CornerRadius(2.dp.toPx()))
-            // Keyframes as dots.
+            drawRoundRect(line, Offset(x0, 5.dp.toPx()), Size(3.dp.toPx(), size.height - 10.dp.toPx()), CornerRadius(2.dp.toPx()))
+            drawRoundRect(line, Offset(x1 - 3.dp.toPx(), 5.dp.toPx()), Size(3.dp.toPx(), size.height - 10.dp.toPx()), CornerRadius(2.dp.toPx()))
+            // Keyframes as small butter dots (the selected layer's are edited in the lanes below).
             com.insula.gramtools.core.editing.KeyframeEdits.times(n).forEach { t ->
-                drawCircle(colors.tertiary, 4.dp.toPx(), Offset(v.x(t, w), size.height / 2f))
+                drawCircle(com.insula.gramtools.core.ui.Pop.Butter, 4.dp.toPx(), Offset(v.x(t, w), size.height / 2f))
+                drawCircle(line, 4.dp.toPx(), Offset(v.x(t, w), size.height / 2f), style = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.dp.toPx()))
             }
             val px = v.x(playhead.value, w)
             drawLine(colors.primary, Offset(px, 0f), Offset(px, size.height), strokeWidth = 2.dp.toPx())
