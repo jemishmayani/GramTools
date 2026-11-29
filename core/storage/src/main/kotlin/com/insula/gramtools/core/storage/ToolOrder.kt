@@ -12,7 +12,7 @@ object ToolCatalog {
     // together; the groups follow the usual order of work (what it is, how it looks, where it goes).
     val groups: List<Group> = listOf(
         Group("clip", "Clip", listOf(
-            Tool("clip_trim", "Trim"), Tool("clip_cut", "Cut"), Tool("clip_add_after", "Add after"),
+            Tool("clip_length", "Length"), Tool("clip_trim", "Trim"), Tool("clip_cut", "Cut"), Tool("clip_add_after", "Add after"),
             Tool("clip_edit", "Speed & sound"), Tool("clip_earlier", "Move earlier"), Tool("clip_later", "Move later"),
             Tool("clip_delete", "Delete clip"), Tool("clip_cover", "Use as cover"),
         )),
@@ -37,7 +37,7 @@ object ToolCatalog {
             Tool("fill", "Fill"), Tool("looks", "Looks"), Tool("border", "Border"), Tool("corners", "Corners"),
             Tool("shadow", "Shadow"), Tool("opacity", "Opacity"),
         )),
-        Group("motion", "Motion", listOf(Tool("animate", "Animate"))),
+        Group("motion", "Motion", listOf(Tool("animate", "Animate"), Tool("length", "Length"))),
         Group("arrange", "Arrange", listOf(
             Tool("position", "Position"), Tool("size", "Size"), Tool("rotate", "Rotate"), Tool("align", "Align"),
             Tool("arrange", "Layer order"), Tool("pin", "Pin"),

@@ -1,0 +1,14 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="960"
+    android:viewportHeight="960">
+  <!-- Length: a stopwatch. -->
+  <path
+      android:strokeColor="@android:color/white"
+      android:strokeWidth="64"
+      android:strokeLineCap="round"
+      android:strokeLineJoin="round"
+      android:fillColor="#00000000"
+      android:pathData="M180,540A300,300 0,1 1,780,540A300,300 0,1 1,180,540ZM480,540L480,380M400,120L560,120M480,120L480,240M720,250L780,190"/>
+</vector>
