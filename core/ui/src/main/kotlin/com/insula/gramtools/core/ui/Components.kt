@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.border
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
@@ -51,8 +50,8 @@ private fun Labeled(label: String, enabled: Boolean, button: @Composable () -> U
         button()
         Text(
             label,
-            style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp, lineHeight = 13.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Medium),
-            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = if (enabled) 1f else 0.38f),
+            style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp, lineHeight = 13.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold),
+            color = MaterialTheme.colorScheme.onSurface.copy(alpha = if (enabled) 1f else 0.38f),
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             textAlign = TextAlign.Center,
@@ -62,8 +61,8 @@ private fun Labeled(label: String, enabled: Boolean, button: @Composable () -> U
 }
 
 /**
- * A toolbar tile (direction B): white with a hairline border; near-black with a white icon when
- * active. Used when tool labels are on (the editor's toolbar and panels).
+ * A toolbar tile (Pastel Pop): its group's pastel ([LocalToolTint]) with an ink outline; filled ink
+ * with a light icon when active. Used when tool labels are on (the editor's toolbar and panels).
  */
 @Composable
 private fun ToolTile(
@@ -74,20 +73,31 @@ private fun ToolTile(
     onClick: () -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
-    val shape = androidx.compose.foundation.shape.RoundedCornerShape(14.dp)
+    val tint = LocalToolTint.current
+    val shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp)
+    val fill = when {
+        selected -> colors.primary
+        tint != null -> tint
+        else -> colors.surfaceContainerLow
+    }
+    val ink = when {
+        selected -> colors.onPrimary
+        tint != null -> Pop.Ink
+        else -> colors.onSurface
+    }
     androidx.compose.foundation.layout.Box(
         Modifier
             .size(48.dp)
             .clip(shape)
-            .background(if (selected) colors.primary else colors.surface)
-            .border(1.dp, if (selected) colors.primary else colors.outlineVariant, shape)
+            .background(fill.copy(alpha = if (enabled) 1f else 0.5f))
+            .popBorder(shape, if (enabled) Pop.Outline else 1.dp)
             .clickable(enabled = enabled, role = androidx.compose.ui.semantics.Role.Button, onClickLabel = label, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
         Icon(
             painterResource(icon),
             contentDescription = label,
-            tint = (if (selected) colors.onPrimary else colors.onSurface).copy(alpha = if (enabled) 1f else 0.35f),
+            tint = ink.copy(alpha = if (enabled) 1f else 0.4f),
             modifier = Modifier.size(22.dp),
         )
     }

@@ -200,6 +200,9 @@ fun LicensesScreen(fonts: FontLibrary, onBack: () -> Unit) {
     val interLicense = remember(resources) {
         resources.openRawResource(UiR.raw.inter_ofl).bufferedReader().use { it.readText() }
     }
+    val bricolageLicense = remember(resources) {
+        resources.openRawResource(UiR.raw.bricolage_ofl).bufferedReader().use { it.readText() }
+    }
     var expanded by remember { mutableStateOf<String?>(null) }
     Scaffold(
         topBar = {
@@ -210,7 +213,10 @@ fun LicensesScreen(fonts: FontLibrary, onBack: () -> Unit) {
         },
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(24.dp)) {
-            Text("Inter (app interface)", style = MaterialTheme.typography.titleMedium)
+            Text("Bricolage Grotesque (app interface)", style = MaterialTheme.typography.titleMedium)
+            Text("SIL Open Font License 1.1", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(bricolageLicense, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 8.dp, bottom = 24.dp))
+            Text("Inter (the default font for designs)", style = MaterialTheme.typography.titleMedium)
             Text("SIL Open Font License 1.1", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Text(interLicense, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 8.dp, bottom = 24.dp))
             Text("Material Symbols", style = MaterialTheme.typography.titleMedium)

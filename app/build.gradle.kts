@@ -50,6 +50,9 @@ android {
     lint {
         // targetSdk 36 is a deliberate choice (Play's current requirement); compileSdk is 37.
         disable += "OldTargetApi"
+        // Gradle and AGP updates are tracked by hand; this check fails the clean-lint gate on
+        // every new release, whatever the code.
+        disable += "AndroidGradlePluginVersion"
     }
 }
 
