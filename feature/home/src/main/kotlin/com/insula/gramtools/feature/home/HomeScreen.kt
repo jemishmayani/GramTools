@@ -5,6 +5,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -23,7 +24,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
@@ -58,6 +59,12 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.insula.gramtools.core.model.ProjectKind
 import com.insula.gramtools.core.storage.ProjectStorage
 import com.insula.gramtools.core.ui.GtIconButton
+import com.insula.gramtools.core.ui.Pop
+import com.insula.gramtools.core.ui.PopButton
+import com.insula.gramtools.core.ui.PopCard
+import com.insula.gramtools.core.ui.PopChip
+import com.insula.gramtools.core.ui.PopIconButton
+import com.insula.gramtools.core.ui.popBorder
 import com.insula.gramtools.core.ui.R as UiR
 import kotlinx.coroutines.launch
 
@@ -121,10 +128,22 @@ fun HomeScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("GramTools", style = MaterialTheme.typography.titleLarge) },
+                title = {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        // The app's mark: a lilac tile with a G, outlined like everything you press.
+                        Box(
+                            Modifier.size(36.dp).clip(RoundedCornerShape(11.dp)).background(Pop.Lilac).popBorder(RoundedCornerShape(11.dp)),
+                            contentAlignment = Alignment.Center,
+                        ) { Text("G", style = MaterialTheme.typography.titleLarge, color = Pop.Ink) }
+                        Spacer(Modifier.width(10.dp))
+                        Text("GramTools", style = MaterialTheme.typography.titleLarge)
+                    }
+                },
                 actions = {
-                    GtIconButton(UiR.drawable.gt_palette, "Brand Kits", onOpenBrandKits)
-                    GtIconButton(UiR.drawable.gt_settings, "Settings", onOpenSettings)
+                    PopIconButton(UiR.drawable.gt_palette, "Brand Kits", onOpenBrandKits)
+                    Spacer(Modifier.width(8.dp))
+                    PopIconButton(UiR.drawable.gt_settings, "Settings", onOpenSettings)
+                    Spacer(Modifier.width(8.dp))
                 },
             )
         },
@@ -141,66 +160,87 @@ fun HomeScreen(
                 )
             }
         },
-        floatingActionButton = {
-            if (state.projects.isNotEmpty() && joining == null) {
-                FloatingActionButton(onClick = { showNewProject = true }) {
-                    Icon(painterResource(UiR.drawable.gt_add), contentDescription = "New project")
-                }
-            }
-        },
     ) { padding ->
         Box(Modifier.fillMaxSize().padding(padding)) {
-            when {
-                state.loading -> Unit
-                state.projects.isEmpty() -> EmptyState(onCreate = { showNewProject = true }, onMake = onMakeCarousel)
-                else -> Column(Modifier.fillMaxSize()) {
-                // Once there are designs: where the extra actions are (shown once).
-                if (TIP_LONG_PRESS !in tipsSeen && joining == null) {
-                    com.insula.gramtools.core.ui.TipCard(
-                        "Long-press a design for Export, Resize, Duplicate and more",
-                        onDismiss = { scope.launch { settings?.markTipSeen(TIP_LONG_PRESS) } },
-                        modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp).fillMaxWidth(),
-                    )
-                }
-                LazyVerticalGrid(
-                    columns = GridCells.Adaptive(150.dp),
-                    contentPadding = PaddingValues(16.dp),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    verticalArrangement = Arrangement.spacedBy(16.dp),
-                ) {
-                    items(state.projects, key = { it.meta.id }) { item ->
-                        val picked = joining
-                        val firstSize = picked?.firstOrNull()?.let { id -> state.projects.firstOrNull { it.meta.id == id }?.meta?.slideSize }
-                        val single = item.meta.kind == ProjectKind.POST && item.meta.slideCount == 1
-                        ProjectCard(
-                            item = item,
-                            joinOrder = picked?.indexOf(item.meta.id)?.takeIf { it >= 0 }?.plus(1),
-                            joinable = picked?.let { single && (firstSize == null || item.meta.slideSize == firstSize) },
-                            onToggleJoin = {
-                                val now = joining ?: return@ProjectCard
-                                joining = when {
-                                    item.meta.id in now -> now - item.meta.id
-                                    now.size >= com.insula.gramtools.core.editing.SlideEdits.MAX_SLIDES -> now
-                                    else -> now + item.meta.id
-                                }
+            if (!state.loading) LazyVerticalGrid(
+                columns = GridCells.Adaptive(150.dp),
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 24.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp),
+            ) {
+                val full: (androidx.compose.foundation.lazy.grid.LazyGridItemSpanScope.() -> androidx.compose.foundation.lazy.grid.GridItemSpan) =
+                    { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }
+                if (joining == null) {
+                    item(key = "hero", span = full) {
+                        HomeHero(
+                            onNew = { showNewProject = true },
+                            onFormat = { f -> vm.create(com.insula.gramtools.core.model.NewProjects.format(f, System.currentTimeMillis()), onOpenProject) },
+                            onCarousel = {
+                                vm.create(
+                                    com.insula.gramtools.core.model.NewProjects.carousel(com.insula.gramtools.core.model.CarouselAspect.PORTRAIT, 3, System.currentTimeMillis()),
+                                    onOpenProject,
+                                )
                             },
-                            onSplit = if (item.meta.kind == ProjectKind.CAROUSEL) {
-                                { vm.splitIntoPosts(item.meta.id) { n -> tell(if (n > 0) "Made $n posts from the carousel" else "Couldn't split the carousel. Check the phone has free space and try again.") } }
-                            } else null,
-                            onJoin = if (single) {
-                                { joining = listOf(item.meta.id); tell("Tap the other posts in the order you want them") }
-                            } else null,
-                            onOpen = { onOpenProject(item.meta.id) },
-                            onRename = { renaming = item },
-                            onDuplicate = { vm.duplicate(item.meta.id) },
-                            onResize = { onResizeProject(item.meta.id) },
-                            onExport = if (exporter != null) {
-                                { vm.load(item.meta.id) { p -> if (p != null) exportingProject = p else tell("Couldn't open that design. Tap it to see what's wrong.") } }
-                            } else null,
-                            onDelete = { deleting = item },
                         )
                     }
+                    item(key = "makers", span = full) { MakeForMe(onMakeCarousel) }
+                    // Once there are designs: where the extra actions are (shown once).
+                    if (state.projects.isNotEmpty() && TIP_LONG_PRESS !in tipsSeen) {
+                        item(key = "tip", span = full) {
+                            com.insula.gramtools.core.ui.TipCard(
+                                "Long-press a design for Export, Resize, Duplicate and more",
+                                onDismiss = { scope.launch { settings?.markTipSeen(TIP_LONG_PRESS) } },
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                        }
+                    }
+                    item(key = "designs", span = full) {
+                        Text("Your designs", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 4.dp))
+                    }
+                    if (state.projects.isEmpty()) {
+                        item(key = "none", span = full) {
+                            PopCard(Modifier.fillMaxWidth()) {
+                                Text(
+                                    "Your designs show up here. Start with New design or pick a size above.",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    modifier = Modifier.padding(18.dp),
+                                )
+                            }
+                        }
+                    }
                 }
+                itemsIndexed(state.projects, key = { _, it -> it.meta.id }) { index, item ->
+                    val picked = joining
+                    val firstSize = picked?.firstOrNull()?.let { id -> state.projects.firstOrNull { it.meta.id == id }?.meta?.slideSize }
+                    val single = item.meta.kind == ProjectKind.POST && item.meta.slideCount == 1
+                    ProjectCard(
+                        item = item,
+                        tint = Pop.pastel(index),
+                        joinOrder = picked?.indexOf(item.meta.id)?.takeIf { it >= 0 }?.plus(1),
+                        joinable = picked?.let { single && (firstSize == null || item.meta.slideSize == firstSize) },
+                        onToggleJoin = {
+                            val now = joining ?: return@ProjectCard
+                            joining = when {
+                                item.meta.id in now -> now - item.meta.id
+                                now.size >= com.insula.gramtools.core.editing.SlideEdits.MAX_SLIDES -> now
+                                else -> now + item.meta.id
+                            }
+                        },
+                        onSplit = if (item.meta.kind == ProjectKind.CAROUSEL) {
+                            { vm.splitIntoPosts(item.meta.id) { n -> tell(if (n > 0) "Made $n posts from the carousel" else "Couldn't split the carousel. Check the phone has free space and try again.") } }
+                        } else null,
+                        onJoin = if (single) {
+                            { joining = listOf(item.meta.id); tell("Tap the other posts in the order you want them") }
+                        } else null,
+                        onOpen = { onOpenProject(item.meta.id) },
+                        onRename = { renaming = item },
+                        onDuplicate = { vm.duplicate(item.meta.id) },
+                        onResize = { onResizeProject(item.meta.id) },
+                        onExport = if (exporter != null) {
+                            { vm.load(item.meta.id) { p -> if (p != null) exportingProject = p else tell("Couldn't open that design. Tap it to see what's wrong.") } }
+                        } else null,
+                        onDelete = { deleting = item },
+                    )
                 }
             }
         }
@@ -275,30 +315,60 @@ fun HomeScreen(
     }
 }
 
-/** A first visit: what GramTools makes, and the three easiest ways to start. */
+/** The butter card: what to make, New design, and the sizes to start from in one tap. */
 @Composable
-private fun EmptyState(onCreate: () -> Unit, onMake: (String) -> Unit) {
-    Column(
-        Modifier.fillMaxSize().padding(32.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center,
-    ) {
-        Text("Make your first design", style = MaterialTheme.typography.headlineSmall)
-        Text(
-            "Posts, carousels, Stories and Reels, sized for Instagram.",
-            style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(top = 6.dp, bottom = 24.dp),
-        )
-        androidx.compose.material3.Button(onClick = onCreate, modifier = Modifier.fillMaxWidth()) {
-            Icon(painterResource(UiR.drawable.gt_add), contentDescription = null, modifier = Modifier.size(18.dp))
-            Spacer(Modifier.width(8.dp))
-            Text("New design")
+private fun HomeHero(onNew: () -> Unit, onFormat: (com.insula.gramtools.core.model.CanvasFormat) -> Unit, onCarousel: () -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        PopCard(Modifier.fillMaxWidth(), color = Pop.Butter, raised = true) {
+            Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                Text("Make something\nscroll-stopping.", style = MaterialTheme.typography.headlineMedium, color = Pop.Ink)
+                PopButton(onClick = onNew, modifier = Modifier.fillMaxWidth(), color = Pop.Ink, contentColor = androidx.compose.ui.graphics.Color.White, raised = false) {
+                    Icon(painterResource(UiR.drawable.gt_add), contentDescription = null, modifier = Modifier.size(20.dp))
+                    Text("New design")
+                }
+            }
         }
-        androidx.compose.material3.OutlinedButton(onClick = { onMake("photo_dump") }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) {
-            Text("Photo dump from your photos")
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text("Pick a size", style = MaterialTheme.typography.titleMedium)
+            // One row that scrolls sideways, room left for each pill's hard edge.
+            Row(
+                Modifier.horizontalScroll(androidx.compose.foundation.rememberScrollState()).padding(bottom = 4.dp, end = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                PopChip("Post 1:1", { onFormat(com.insula.gramtools.core.model.CanvasFormat.SQUARE) }, color = Pop.Lilac)
+                PopChip("Portrait 4:5", { onFormat(com.insula.gramtools.core.model.CanvasFormat.PORTRAIT) }, color = Pop.Mint)
+                PopChip("Story", { onFormat(com.insula.gramtools.core.model.CanvasFormat.STORY) }, color = Pop.Pink)
+                PopChip("Reel", { onFormat(com.insula.gramtools.core.model.CanvasFormat.REEL) }, color = Pop.Sky)
+                PopChip("Carousel", onCarousel)
+            }
         }
-        androidx.compose.material3.OutlinedButton(onClick = { onMake("reel") }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) {
-            Text("Reel from your photos")
+    }
+}
+
+/** Ready-made starts: Photo dump, Panorama and Reel from photos, as outlined rows. */
+@Composable
+private fun MakeForMe(onMake: (String) -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text("Make it for me", style = MaterialTheme.typography.titleMedium)
+        MakerRow("Photo dump", "A carousel from your photos", Pop.Pink, UiR.drawable.gt_add_photo_alternate) { onMake("photo_dump") }
+        MakerRow("Panorama", "One wide photo across slides", Pop.Sky, UiR.drawable.gt_view_carousel) { onMake("panorama") }
+        MakerRow("Reel from photos", "Photos to music, ready to post", Pop.Mint, UiR.drawable.gt_movie) { onMake("reel") }
+    }
+}
+
+@Composable
+private fun MakerRow(title: String, line: String, tint: androidx.compose.ui.graphics.Color, icon: Int, onClick: () -> Unit) {
+    PopCard(Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.medium, onClick = onClick) {
+        Row(Modifier.padding(horizontal = 10.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(
+                Modifier.size(40.dp).clip(RoundedCornerShape(12.dp)).background(tint).popBorder(RoundedCornerShape(12.dp)),
+                contentAlignment = Alignment.Center,
+            ) { Icon(painterResource(icon), contentDescription = null, tint = Pop.Ink, modifier = Modifier.size(20.dp)) }
+            Column(Modifier.weight(1f).padding(start = 12.dp)) {
+                Text(title, style = MaterialTheme.typography.titleSmall)
+                Text(line, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            Icon(painterResource(UiR.drawable.gt_chevron_right), contentDescription = null, modifier = Modifier.size(20.dp))
         }
     }
 }
@@ -307,6 +377,8 @@ private fun EmptyState(onCreate: () -> Unit, onMake: (String) -> Unit) {
 @Composable
 private fun ProjectCard(
     item: ProjectItem,
+    /** The pastel behind a design without a thumbnail yet. */
+    tint: androidx.compose.ui.graphics.Color,
     /** Joining: its place in the new carousel (1 = first), null when not picked. */
     joinOrder: Int?,
     /** Joining: whether it can be picked; null when not joining. */
@@ -325,7 +397,7 @@ private fun ProjectCard(
     val meta = item.meta
     Column {
         Box {
-            val shape = RoundedCornerShape(10.dp)
+            val shape = RoundedCornerShape(16.dp)
             val carousel = meta.kind == ProjectKind.CAROUSEL
             // Carousels: a small stack of cards (the cover in front, the next slides behind it,
             // drawn into the thumbnail), Instagram-style page dots on the cover and a slide count.
@@ -335,9 +407,10 @@ private fun ProjectCard(
                 Modifier
                     .fillMaxWidth()
                     .aspectRatio(aspect)
-                    .clip(shape)
-                    .background(if (carousel && item.thumbnail != null) androidx.compose.ui.graphics.Color.Transparent else MaterialTheme.colorScheme.surfaceVariant)
                     .alpha(if (joinable == false) 0.35f else 1f)
+                    .clip(shape)
+                    .background(if (carousel && item.thumbnail != null) androidx.compose.ui.graphics.Color.Transparent else tint)
+                    .then(if (carousel && item.thumbnail != null) Modifier else Modifier.popBorder(shape))
                     .then(
                         if (joinable != null) Modifier.combinedClickable(enabled = joinable, onClick = onToggleJoin)
                         else Modifier.combinedClickable(onClick = onOpen, onLongClick = { menu = true }),
@@ -409,7 +482,7 @@ private fun ProjectCard(
             }
         }
         Spacer(Modifier.height(6.dp))
-        Text(meta.name, style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(meta.name, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
         Text(
             meta.subtitle(),
             style = MaterialTheme.typography.labelSmall,

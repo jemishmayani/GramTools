@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.LocalTextStyle
@@ -138,5 +139,41 @@ fun PopChip(
         contentAlignment = Alignment.Center,
     ) {
         Text(text, style = MaterialTheme.typography.labelLarge, color = ink)
+    }
+}
+
+/** A top-bar icon button in Pastel Pop: a 44 dp outlined tile. Long-press shows [label]. */
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+@Composable
+fun PopIconButton(
+    @androidx.annotation.DrawableRes icon: Int,
+    label: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    color: Color = MaterialTheme.colorScheme.surfaceContainerLow,
+    enabled: Boolean = true,
+) {
+    val shape = RoundedCornerShape(14.dp)
+    androidx.compose.material3.TooltipBox(
+        positionProvider = androidx.compose.material3.TooltipDefaults.rememberTooltipPositionProvider(androidx.compose.material3.TooltipAnchorPosition.Below),
+        tooltip = { androidx.compose.material3.PlainTooltip { Text(label) } },
+        state = androidx.compose.material3.rememberTooltipState(),
+        modifier = modifier,
+    ) {
+        Box(
+            Modifier
+                .size(44.dp)
+                .clip(shape)
+                .background(color)
+                .popBorder(shape)
+                .clickable(enabled = enabled, role = Role.Button, onClickLabel = label, onClick = onClick),
+            contentAlignment = Alignment.Center,
+        ) {
+            val ink = if (color == MaterialTheme.colorScheme.surfaceContainerLow) MaterialTheme.colorScheme.onSurface else Pop.Ink
+            androidx.compose.material3.Icon(
+                androidx.compose.ui.res.painterResource(icon), contentDescription = label,
+                tint = ink.copy(alpha = if (enabled) 1f else 0.4f), modifier = Modifier.size(22.dp),
+            )
+        }
     }
 }
