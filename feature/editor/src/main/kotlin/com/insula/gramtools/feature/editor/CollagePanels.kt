@@ -224,3 +224,60 @@ private fun CollageSpacingControls(c: CollageNode, id: String, store: EditorStor
         )
     }
 }
+
+/**
+ * A collage photo in its frame: zoom, nudge, centre or reset it. Dragging and pinching the photo on
+ * the canvas do the same; this is the exact way.
+ */
+@Composable
+fun CellPhotoPanel(project: Project, id: String, store: EditorStore, onReset: () -> Unit) = PanelSurface {
+    val node = project.findNode(id) as? com.insula.gramtools.core.model.ImageNode ?: return@PanelSurface
+    val asset = project.assets[node.assetId] ?: return@PanelSurface
+    val cover = com.insula.gramtools.core.editing.CropMath.cover(asset.width, asset.height, node.size.width, node.size.height)
+    val zoom = (cover.width / node.crop.width).coerceIn(1f, MAX_CELL_ZOOM)
+    val live = LiveEdit(store, "Zoom photo")
+    Text(
+        "Drag the photo on the canvas to move it in its frame and pinch to zoom, or use these.",
+        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(bottom = 4.dp),
+    )
+    SliderRow(
+        "Zoom", zoom, 1f..MAX_CELL_ZOOM, { "${(it * 100).roundToInt()}%" },
+        { z ->
+            live.update(com.insula.gramtools.core.editing.ImageEdits.update(listOf(id)) { n ->
+                val now = cover.width / n.crop.width
+                n.copy(crop = com.insula.gramtools.core.editing.CropMath.zoom(n.crop, z / now))
+            })
+        },
+        live::finish, default = 1f,
+    )
+    fun nudge(dx: Float, dy: Float) = store.dispatch(
+        "Nudge photo",
+        com.insula.gramtools.core.editing.ImageEdits.update(listOf(id)) { n ->
+            val sx = if (n.flipX) -dx else dx
+            val sy = if (n.flipY) -dy else dy
+            n.copy(crop = com.insula.gramtools.core.editing.CropMath.pan(n.crop, n.size.width, n.size.height, sx * n.size.width, sy * n.size.height))
+        },
+        id,
+    )
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.padding(top = 4.dp)) {
+        com.insula.gramtools.core.ui.GtIconButton(com.insula.gramtools.core.ui.R.drawable.gt_chevron_left, "Move left", { nudge(-NUDGE, 0f) })
+        com.insula.gramtools.core.ui.GtIconButton(com.insula.gramtools.core.ui.R.drawable.gt_arrow_upward, "Move up", { nudge(0f, -NUDGE) })
+        com.insula.gramtools.core.ui.GtIconButton(com.insula.gramtools.core.ui.R.drawable.gt_arrow_downward, "Move down", { nudge(0f, NUDGE) })
+        com.insula.gramtools.core.ui.GtIconButton(com.insula.gramtools.core.ui.R.drawable.gt_chevron_right, "Move right", { nudge(NUDGE, 0f) })
+    }
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 8.dp)) {
+        androidx.compose.material3.OutlinedButton(onClick = {
+            store.dispatch("Centre photo", com.insula.gramtools.core.editing.ImageEdits.update(listOf(id)) { n ->
+                val c = n.crop
+                n.copy(crop = com.insula.gramtools.core.model.ImageCrop((1f - c.width) / 2f, (1f - c.height) / 2f, (1f + c.width) / 2f, (1f + c.height) / 2f))
+            })
+        }) { Text("Centre") }
+        androidx.compose.material3.OutlinedButton(onClick = onReset) { Text("Reset") }
+    }
+}
+
+private const val MAX_CELL_ZOOM = 4f
+
+/** How far a nudge moves the photo: a share of its frame. */
+private const val NUDGE = 0.03f

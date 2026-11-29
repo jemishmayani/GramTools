@@ -84,7 +84,10 @@ class EditorGestures(
         } else {
             // Keep a child selected if the tap lands on it again; otherwise pick the top-level object.
             val keepChild = path?.firstOrNull { it.id in selection && it != path.first() }
-            store.setSelection(setOfNotNull((keepChild ?: path?.first())?.id))
+            // A collage photo is picked straight away (drag then moves it in its frame); the gaps
+            // between photos pick the whole collage.
+            val cellHit = (path?.lastOrNull() as? ImageNode)?.takeIf { path.size > 1 && project.isCollageCell(it.id) }
+            store.setSelection(setOfNotNull((keepChild ?: cellHit ?: path?.first())?.id))
             // Tapping an empty photo spot opens the photo picker to fill it.
             val spot = path?.lastOrNull() as? ImageNode
             if (spot != null && spot.placeholder && project.assets[spot.assetId] == null) {
@@ -177,6 +180,7 @@ class EditorGestures(
         if (zoomingCell) {
             zoomingCell = false
             if (store.isInTransaction) store.commit()
+            vm.setCellAdjust(null)
         }
         vm.setInteracting(false)
     }
@@ -195,6 +199,7 @@ class EditorGestures(
             if (!zoomingCell) {
                 zoomingCell = true
                 store.beginTransaction("Zoom photo", cell)
+                vm.setCellAdjust(cell)
             }
             val local = project.localToArtboard(cell)?.invert() ?: return
             val d = local.mapVector(Vec2(pan.x / v.zoom, pan.y / v.zoom))
@@ -309,6 +314,16 @@ class EditorGestures(
         val path = hit(position)
         if (path == null) return if (vm.multiSelect.value) MarqueeSession(position, selection) else PanSession(position)
         if (cell != null && path.any { it.id == cell }) return CellPanSession(cell, position)
+        // Working inside a collage: dragging another of its photos picks that one and moves it in its frame.
+        if (cell != null) {
+            val other = (path.lastOrNull() as? ImageNode)?.takeIf {
+                project.isCollageCell(it.id) && it.assetId.isNotEmpty() && path.any { n -> n is com.insula.gramtools.core.model.CollageNode && n.cells.any { c -> c.id == cell } }
+            }
+            if (other != null) {
+                store.setSelection(setOf(other.id))
+                return CellPanSession(other.id, position)
+            }
+        }
         val target = path.firstOrNull { it.id in selection }
         val ids = if (target != null) selection else setOf(path.first().id).also { store.setSelection(it) }
         return MoveSession(ids, position)
@@ -589,6 +604,20 @@ class EditorGestures(
     private inner class CellPanSession(private val id: String, private val start: Offset) : EditSession("Move photo", id) {
         private val startNode = project.findNode(id) as? ImageNode
         private val toLocal = project.localToArtboard(id)?.invert()
+
+        init {
+            vm.setCellAdjust(id)
+        }
+
+        override fun onEnd() {
+            super.onEnd()
+            vm.setCellAdjust(null)
+        }
+
+        override fun onCancel() {
+            super.onCancel()
+            vm.setCellAdjust(null)
+        }
 
         override fun onDrag(position: Offset) {
             val v = viewport ?: return

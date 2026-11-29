@@ -15,6 +15,9 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
@@ -84,6 +87,20 @@ class LiveEdit(private val store: EditorStore, private val label: String) {
 
 @Composable
 fun PanelSurface(content: @Composable () -> Unit) {
+    if (LocalWideEditor.current) {
+        // Tablet: a full-height column beside the tool rail, scrolling when it's taller.
+        Surface(
+            modifier = Modifier.width(SIDE_PANEL_WIDTH).fillMaxHeight(),
+            color = MaterialTheme.colorScheme.surfaceContainerLow,
+            border = androidx.compose.foundation.BorderStroke(com.insula.gramtools.core.ui.Pop.Outline, com.insula.gramtools.core.ui.LocalPop.current.line),
+        ) {
+            Column(
+                Modifier.fillMaxSize().verticalScroll(rememberScrollState()).navigationBarsPadding().padding(16.dp)
+                    .animateContentSize(androidx.compose.animation.core.spring(stiffness = androidx.compose.animation.core.Spring.StiffnessMediumLow)),
+            ) { content() }
+        }
+        return
+    }
     val windowPx = androidx.compose.ui.platform.LocalWindowInfo.current.containerSize.height.toFloat()
     val fraction = LocalPanelHeight.current
     val maxHeight = with(androidx.compose.ui.platform.LocalDensity.current) { (windowPx * fraction.floatValue).toDp() }
@@ -107,6 +124,16 @@ fun PanelSurface(content: @Composable () -> Unit) {
         }
     }
 }
+
+/** True on a tablet: panels open as a column beside the tool rail rather than from the bottom. */
+val LocalWideEditor = androidx.compose.runtime.staticCompositionLocalOf { false }
+
+/** How wide a tablet's tool panel is. */
+val SIDE_PANEL_WIDTH = 380.dp
+
+/** A panel with its own surface: the side column's size on a tablet, unchanged on phones. */
+@Composable
+fun Modifier.sidePanel(): Modifier = if (LocalWideEditor.current) width(SIDE_PANEL_WIDTH).fillMaxHeight() else this
 
 /** Share of the screen a tool panel may take; dragged with the grabber, shared by all panels. */
 val LocalPanelHeight = androidx.compose.runtime.staticCompositionLocalOf<androidx.compose.runtime.MutableFloatState> {

@@ -657,6 +657,11 @@ class EditorViewModel(
     }
 
     /** A collage photo being carried by a long-press drag: its cell and where the finger is (screen pixels). */
+    /** A collage photo being moved or zoomed inside its frame: the rest of the photo shows faintly. */
+    private val _cellAdjust = MutableStateFlow<String?>(null)
+    val cellAdjust: StateFlow<String?> = _cellAdjust.asStateFlow()
+    fun setCellAdjust(id: String?) { _cellAdjust.value = id }
+
     private val _cellDrag = MutableStateFlow<Pair<String, Vec2>?>(null)
     val cellDrag: StateFlow<Pair<String, Vec2>?> = _cellDrag.asStateFlow()
     fun setCellDrag(cell: String, at: Vec2) { _cellDrag.value = cell to at }

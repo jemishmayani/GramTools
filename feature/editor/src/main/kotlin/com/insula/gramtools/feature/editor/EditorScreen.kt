@@ -67,6 +67,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Surface
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
@@ -391,48 +392,12 @@ private fun ReadyContent(
         }
     }
 
-    Scaffold(
-        topBar = {
-            EditorTopBar(
-                title = title,
-                onBack = onBack,
-                actions = {
-                    // Play the design's animation on the canvas (any touch stops it).
-                    if (animated) GtIconButton(if (playing) UiR.drawable.gt_pause else UiR.drawable.gt_play_arrow, if (playing) "Pause" else "Play", vm::togglePlay)
-                    if (animated) GtToggleButton(UiR.drawable.gt_timeline, "Timeline", panel == Panel.TIMELINE, onCheckedChange = { on -> panel = if (on) Panel.TIMELINE else Panel.NONE })
-                    if (exporter != null) {
-                        // The one action that finishes a design: butter, raised like the option you picked.
-                        com.insula.gramtools.core.ui.PopIconButton(
-                            UiR.drawable.gt_ios_share, "Export",
-                            { vm.pause(); vm.endModes(); exportMoment = vm.playhead.value; exporting = true },
-                            modifier = Modifier.padding(horizontal = 4.dp).popShadow(RoundedCornerShape(14.dp)),
-                            color = com.insula.gramtools.core.ui.Pop.Butter,
-                        )
-                    }
-                    GtIconButton(UiR.drawable.gt_layers, "Layers", { vm.endModes(); showLayers = true })
-                    GtIconButton(UiR.drawable.gt_undo, "Undo", vm::undo, enabled = canUndo || cropTarget != null)
-                    GtIconButton(UiR.drawable.gt_redo, "Redo", vm::redo, enabled = canRedo)
-                    // Whole-design actions, in a menu so the bar fits narrow phones. They finish typing or
-                    // cropping first, so their edits stay separate steps.
-                    Box {
-                        var more by remember { mutableStateOf(false) }
-                        GtIconButton(UiR.drawable.gt_more_vert, "More", { more = true })
-                        androidx.compose.material3.DropdownMenu(expanded = more, onDismissRequest = { more = false }) {
-                            // Swipe preview: saved first, so it shows the latest edits.
-                            if (onPreview != null && (slideCount > 1 || animated)) {
-                                DesignMenuItem("Preview", UiR.drawable.gt_visibility) { more = false; vm.pause(); vm.endModes(); vm.flushThen(onPreview) }
-                            }
-                            DesignMenuItem("Resize", UiR.drawable.gt_aspect_ratio) { more = false; vm.pause(); vm.endModes(); vm.prepareResize(); resizing = true }
-                            if (templates != null) DesignMenuItem("Save as template", UiR.drawable.gt_bookmark_add) { more = false; vm.endModes(); savingTemplate = true }
-                            if (kit != null) DesignMenuItem("Apply brand", UiR.drawable.gt_palette) { more = false; vm.endModes(); confirmBrand = true }
-                        }
-                    }
-                },
-            )
-        },
-        bottomBar = {
-            // Lift the panels and toolbar above the keyboard (the app draws edge to edge).
-            Column(Modifier.imePadding()) {
+    // Tablets (and phones held sideways): the Lightroom-style layout, tools on the right.
+    val wide = rememberWideEditor()
+    val dock: @Composable () -> Unit = {
+            // Lift the panels and toolbar above the keyboard (the app draws edge to edge). On a
+            // tablet they sit in a column on the right: the open tool's panel, then the tool rail.
+            DockContainer(wide) {
               // Panels and the toolbar show the design as it was when a canvas drag began and catch up
               // when the finger lifts, so nothing here is worked out again on every frame of a drag.
               val designColors by vm.suggestions.collectAsStateWithLifecycle()
@@ -446,6 +411,7 @@ private fun ReadyContent(
               CompositionLocalProvider(
                   LocalToolLabels provides true,
                   LocalPanelHeight provides panelHeight,
+                  LocalWideEditor provides wide,
                   com.insula.gramtools.core.ui.LocalBrandSwatches provides brandSwatches,
                   com.insula.gramtools.core.ui.LocalColorSuggestions provides suggestions,
               ) {
@@ -571,7 +537,9 @@ private fun ReadyContent(
                         })
                         Panel.TRIM -> TrimPanel(panelProject.value, ids, store, vm)
                         Panel.LENGTH -> LengthPanel(panelProject.value, ids, store)
-                        Panel.TIMELINE -> TimelinePanel(panelProject.value, ids, store, vm)
+                        Panel.CELL_PHOTO -> if (ids.size == 1) CellPhotoPanel(panelProject.value, ids.single(), store, vm::resetCellPhoto)
+                        // On a tablet the Timeline docks under the canvas instead.
+                        Panel.TIMELINE -> if (!wide) TimelinePanel(panelProject.value, ids, store, vm)
                         Panel.ARRANGE -> ArrangePanel(vm::arrangeSelection)
                         Panel.PIN -> PinPanel(panelProject.value, ids, store)
                         Panel.ALIGN -> AlignPanel(ids.size, vm::alignSelection, vm::distributeSelection)
@@ -612,7 +580,7 @@ private fun ReadyContent(
                                 fadeOut(com.insula.gramtools.core.ui.Motion.quick()) using SizeTransform(clip = false) { _, _ -> com.insula.gramtools.core.ui.Motion.medium() }
                         },
                         label = "toolbar",
-                    ) { shownKind -> Row(verticalAlignment = Alignment.CenterVertically) { when (shownKind) {
+                    ) { shownKind -> ToolStrip { when (shownKind) {
                         SelectionKind.NONE -> {
                             GtToggleButton(UiR.drawable.gt_add, "Add shape", panel == Panel.ADD, onCheckedChange = toggle(Panel.ADD))
                             GtToggleButton(UiR.drawable.gt_wallpaper, "Background", panel == Panel.BACKGROUND, onCheckedChange = toggle(Panel.BACKGROUND))
@@ -680,7 +648,11 @@ private fun ReadyContent(
                                                 else replacePhoto.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
                                             })
                                         },
-                                        ToolSpec("crop") { GtIconButton(UiR.drawable.gt_crop, "Crop", { panel = Panel.NONE; vm.beginCrop(ids.single()) }) },
+                                        // In a collage the frame comes from the layout: the photo is moved, zoomed or reset in it.
+                                        ToolSpec("crop") {
+                                            if (inCell) GtToggleButton(UiR.drawable.gt_crop, "Photo in frame", panel == Panel.CELL_PHOTO, onCheckedChange = toggle(Panel.CELL_PHOTO))
+                                            else GtIconButton(UiR.drawable.gt_crop, "Crop", { panel = Panel.NONE; vm.beginCrop(ids.single()) })
+                                        },
                                         ToolSpec("flip") { GtToggleButton(UiR.drawable.gt_flip, "Flip", panel == Panel.FLIP, onCheckedChange = toggle(Panel.FLIP)) },
                                         ToolSpec("mask") { GtToggleButton(UiR.drawable.gt_hexagon, "Mask", panel == Panel.MASK, onCheckedChange = toggle(Panel.MASK)) },
                                     )))
@@ -808,7 +780,48 @@ private fun ReadyContent(
                 }
               }
             }
+    }
+    Scaffold(
+        topBar = {
+            EditorTopBar(
+                title = title,
+                onBack = onBack,
+                actions = {
+                    // Play the design's animation on the canvas (any touch stops it).
+                    if (animated) GtIconButton(if (playing) UiR.drawable.gt_pause else UiR.drawable.gt_play_arrow, if (playing) "Pause" else "Play", vm::togglePlay)
+                    if (animated) GtToggleButton(UiR.drawable.gt_timeline, "Timeline", panel == Panel.TIMELINE, onCheckedChange = { on -> panel = if (on) Panel.TIMELINE else Panel.NONE })
+                    if (exporter != null) {
+                        // The one action that finishes a design: butter, raised like the option you picked.
+                        com.insula.gramtools.core.ui.PopIconButton(
+                            UiR.drawable.gt_ios_share, "Export",
+                            { vm.pause(); vm.endModes(); exportMoment = vm.playhead.value; exporting = true },
+                            modifier = Modifier.padding(horizontal = 4.dp).popShadow(RoundedCornerShape(14.dp)),
+                            color = com.insula.gramtools.core.ui.Pop.Butter,
+                        )
+                    }
+                    GtIconButton(UiR.drawable.gt_layers, "Layers", { vm.endModes(); showLayers = true })
+                    GtIconButton(UiR.drawable.gt_undo, "Undo", vm::undo, enabled = canUndo || cropTarget != null)
+                    GtIconButton(UiR.drawable.gt_redo, "Redo", vm::redo, enabled = canRedo)
+                    // Whole-design actions, in a menu so the bar fits narrow phones. They finish typing or
+                    // cropping first, so their edits stay separate steps.
+                    Box {
+                        var more by remember { mutableStateOf(false) }
+                        GtIconButton(UiR.drawable.gt_more_vert, "More", { more = true })
+                        androidx.compose.material3.DropdownMenu(expanded = more, onDismissRequest = { more = false }) {
+                            // Swipe preview: saved first, so it shows the latest edits.
+                            if (onPreview != null && (slideCount > 1 || animated)) {
+                                DesignMenuItem("Preview", UiR.drawable.gt_visibility) { more = false; vm.pause(); vm.endModes(); vm.flushThen(onPreview) }
+                            }
+                            DesignMenuItem("Resize", UiR.drawable.gt_aspect_ratio) { more = false; vm.pause(); vm.endModes(); vm.prepareResize(); resizing = true }
+                            if (templates != null) DesignMenuItem("Save as template", UiR.drawable.gt_bookmark_add) { more = false; vm.endModes(); savingTemplate = true }
+                            if (kit != null) DesignMenuItem("Apply brand", UiR.drawable.gt_palette) { more = false; vm.endModes(); confirmBrand = true }
+                        }
+                    }
+                },
+            )
         },
+        // Phones: panels and the toolbar at the bottom. Tablets: beside the canvas (see the content).
+        bottomBar = { if (!wide) dock() },
         snackbarHost = { SnackbarHost(snackbar) },
         containerColor = MaterialTheme.colorScheme.surfaceContainer,
     ) { padding ->
@@ -817,7 +830,8 @@ private fun ReadyContent(
         val rulerLabel = MaterialTheme.typography.labelSmall.copy(color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 9.sp)
         val tick = MaterialTheme.colorScheme.onSurfaceVariant
         val rulerBg = MaterialTheme.colorScheme.surface
-        Column(Modifier.fillMaxSize().padding(padding)) {
+        Row(Modifier.fillMaxSize().padding(padding)) {
+        Column(Modifier.weight(1f).fillMaxHeight()) {
             if (guides.rulers) {
                 Row(Modifier.fillMaxWidth().height(RulerSize)) {
                     Box(Modifier.size(RulerSize).background(rulerBg))
@@ -1037,6 +1051,18 @@ private fun ReadyContent(
                         FirstUseHint(Modifier.align(Alignment.TopCenter).padding(12.dp)) {
                             scope.launch { settings.markEditorHintSeen() }
                         }
+                    } else if (inCell && cropTarget == null) {
+                        // A collage photo: how to move it in its frame, and the way back to the whole collage.
+                        Column(Modifier.align(Alignment.TopCenter).padding(12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                            if (TIP_CELL !in tipsSeen) {
+                                com.insula.gramtools.core.ui.TipCard(
+                                    "Drag to move the photo in its frame \u00b7 pinch to zoom",
+                                    onDismiss = { scope.launch { settings.markTipSeen(TIP_CELL) } },
+                                    modifier = Modifier.padding(bottom = 8.dp),
+                                )
+                            }
+                            com.insula.gramtools.core.ui.PopChip("Whole collage", vm::selectCollage)
+                        }
                     } else if (animated && TIP_ANIMATION !in tipsSeen) {
                         // The first animated design: where to watch it and where its timing lives.
                         com.insula.gramtools.core.ui.TipCard(
@@ -1078,6 +1104,14 @@ private fun ReadyContent(
                     ),
                 )
             }
+            // Tablet: the Timeline docks under the canvas, as wide as the canvas.
+            if (wide && panel == Panel.TIMELINE) {
+                CompositionLocalProvider(LocalToolLabels provides true, LocalPanelHeight provides panelHeight) {
+                    TimelinePanel(panelProject.value, ids, store, vm)
+                }
+            }
+        }
+        if (wide) dock()
         }
     }
 }
@@ -1107,7 +1141,7 @@ private fun panelsFor(kind: SelectionKind): Set<Panel> = when (kind) {
     SelectionKind.COLLAGE -> setOf(Panel.NONE, Panel.ANIMATE, Panel.TIMELINE, Panel.LENGTH, Panel.COLLAGE_LAYOUT, Panel.COLLAGE_SPACING, Panel.OPACITY, Panel.ARRANGE, Panel.ALIGN, Panel.FRAME, Panel.SIZE, Panel.ROTATE)
     SelectionKind.SHAPE -> setOf(Panel.NONE, Panel.ANIMATE, Panel.TIMELINE, Panel.LENGTH, Panel.ARROW, Panel.LOOKS, Panel.FILL, Panel.CORNER, Panel.OPACITY, Panel.ARRANGE, Panel.ALIGN, Panel.FRAME, Panel.SIZE, Panel.ROTATE, Panel.BORDER, Panel.SHADOW)
     SelectionKind.SHAPES -> setOf(Panel.NONE, Panel.ANIMATE, Panel.TIMELINE, Panel.LOOKS, Panel.FILL, Panel.CORNER, Panel.OPACITY, Panel.ARRANGE, Panel.ALIGN, Panel.BORDER, Panel.SHADOW)
-    SelectionKind.IMAGE -> setOf(Panel.NONE, Panel.ANIMATE, Panel.TIMELINE, Panel.LENGTH, Panel.CLIP, Panel.TRIM, Panel.LOOKS, Panel.COLLAGE_LAYOUT, Panel.COLLAGE_SPACING, Panel.PHOTO_BACKGROUND, Panel.MASK, Panel.FLIP, Panel.ADJUST, Panel.BLUR, Panel.BORDER, Panel.SHADOW, Panel.OPACITY, Panel.ARRANGE, Panel.ALIGN, Panel.FRAME, Panel.SIZE, Panel.ROTATE)
+    SelectionKind.IMAGE -> setOf(Panel.NONE, Panel.ANIMATE, Panel.TIMELINE, Panel.LENGTH, Panel.CELL_PHOTO, Panel.CLIP, Panel.TRIM, Panel.LOOKS, Panel.COLLAGE_LAYOUT, Panel.COLLAGE_SPACING, Panel.PHOTO_BACKGROUND, Panel.MASK, Panel.FLIP, Panel.ADJUST, Panel.BLUR, Panel.BORDER, Panel.SHADOW, Panel.OPACITY, Panel.ARRANGE, Panel.ALIGN, Panel.FRAME, Panel.SIZE, Panel.ROTATE)
     SelectionKind.TEXT -> setOf(
         Panel.NONE, Panel.ANIMATE, Panel.TIMELINE, Panel.LENGTH, Panel.TEXT_FONT, Panel.TEXT_FORMAT, Panel.TEXT_MARKER, Panel.TEXT_STYLES, Panel.TEXT_SIZE, Panel.TEXT_COLOR, Panel.TEXT_ALIGN, Panel.TEXT_SPACING, Panel.TEXT_OUTLINE,
         Panel.TEXT_SHADOW, Panel.TEXT_BACKGROUND, Panel.TEXT_BOX_BORDER, Panel.TEXT_BOX_SHADOW, Panel.TEXT_CURVE,
@@ -1157,13 +1191,14 @@ private fun FirstUseHint(modifier: Modifier, onDismiss: () -> Unit) = com.insula
 
 /** One-time tip ids (see AppSettings.tipsSeen). */
 private const val TIP_ANIMATION = "editor_animation"
+private const val TIP_CELL = "editor_collage_photo"
 private const val SLOW_OPEN_MS = 300L
 
 private val RulerSize = 20.dp
 private const val MAX_PICK = 20
 
 private enum class Panel {
-    NONE, ANIMATE, TIMELINE, CLIP, TRIM, LENGTH, MUSIC, ARROW, LOOKS, COLLAGE_ADD, COLLAGE_LAYOUT, COLLAGE_SPACING, SIZE, ROTATE, PHOTO_BACKGROUND, ADD, BACKGROUND, GUIDES, FILL, CORNER, OPACITY, ARRANGE, PIN, ALIGN, FRAME, MASK, FLIP, ADJUST, BLUR, BORDER, SHADOW,
+    NONE, ANIMATE, TIMELINE, CLIP, TRIM, LENGTH, CELL_PHOTO, MUSIC, ARROW, LOOKS, COLLAGE_ADD, COLLAGE_LAYOUT, COLLAGE_SPACING, SIZE, ROTATE, PHOTO_BACKGROUND, ADD, BACKGROUND, GUIDES, FILL, CORNER, OPACITY, ARRANGE, PIN, ALIGN, FRAME, MASK, FLIP, ADJUST, BLUR, BORDER, SHADOW,
     TEXT_BOX_BORDER, TEXT_BOX_SHADOW, TEXT_FONT, TEXT_FORMAT, TEXT_MARKER, TEXT_STYLES, TEXT_SIZE, TEXT_COLOR, TEXT_ALIGN, TEXT_SPACING, TEXT_OUTLINE, TEXT_SHADOW, TEXT_BACKGROUND, TEXT_CURVE,
 }
 
@@ -1174,7 +1209,7 @@ private fun GuidesPanel(
     onGuides: (GuideSettings) -> Unit,
     onSnapping: (Boolean) -> Unit,
 ) {
-    Surface(color = MaterialTheme.colorScheme.surface) {
+    Surface(color = MaterialTheme.colorScheme.surface, modifier = Modifier.sidePanel()) {
         Row(
             Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp, vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -1408,6 +1443,45 @@ private class ToolSpec(val id: String, val content: @Composable () -> Unit)
 /** A toolbar group: its id, the label shown above it, and the tools that apply to the selection. */
 private class ToolGroupSpec(val id: String, val label: String, val tools: List<ToolSpec>)
 
+/** True for the Lightroom-style editor: at least 840 dp wide, or 600 dp and wider than tall. */
+@Composable
+private fun rememberWideEditor(): Boolean {
+    val size = androidx.compose.ui.platform.LocalWindowInfo.current.containerSize
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val w = with(density) { size.width.toDp() }
+    val h = with(density) { size.height.toDp() }
+    return w >= 840.dp || (w >= 600.dp && w > h)
+}
+
+/** Panels and toolbar: stacked at the bottom on phones, side by side on the right on tablets. */
+@Composable
+private fun DockContainer(wide: Boolean, content: @Composable () -> Unit) {
+    if (wide) Row(Modifier.fillMaxHeight().imePadding()) { content() }
+    else Column(Modifier.imePadding()) { content() }
+}
+
+/** The tools for the selection: a row on phones; on a tablet's rail, groups stacked two tiles a row. */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@Composable
+private fun ToolStrip(content: @Composable () -> Unit) {
+    if (LocalToolRail.current) {
+        androidx.compose.foundation.layout.FlowRow(
+            Modifier.width(RAIL_WIDTH - 16.dp),
+            maxItemsInEachRow = 2,
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) { content() }
+    } else {
+        Row(verticalAlignment = Alignment.CenterVertically) { content() }
+    }
+}
+
+/** True inside the tablet's tool rail. */
+private val LocalToolRail = androidx.compose.runtime.staticCompositionLocalOf { false }
+
+/** How wide the tablet's tool rail is: two tool tiles with their labels. */
+private val RAIL_WIDTH = 184.dp
+
 /** A labeled group of related tools in the toolbar (e.g. "Text", "Box", "Layout"). */
 @Composable
 internal fun ToolGroup(
@@ -1416,7 +1490,8 @@ internal fun ToolGroup(
     tint: androidx.compose.ui.graphics.Color? = null,
     content: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit,
 ) {
-    Column {
+    val rail = LocalToolRail.current
+    Column(if (rail) Modifier.fillMaxWidth().padding(bottom = 4.dp) else Modifier) {
         Text(
             label,
             style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold),
@@ -1430,20 +1505,49 @@ internal fun ToolGroup(
                 ),
         )
         CompositionLocalProvider(com.insula.gramtools.core.ui.LocalToolTint provides tint) {
-            Row(verticalAlignment = Alignment.CenterVertically, content = content)
+            if (rail) ToolGroupGrid(content)
+            else Row(verticalAlignment = Alignment.CenterVertically, content = content)
         }
     }
+}
+
+/** A tool group's tiles on the tablet rail: two a row. */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@Composable
+private fun ToolGroupGrid(content: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit) {
+    androidx.compose.foundation.layout.FlowRow(
+        maxItemsInEachRow = 2,
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        verticalArrangement = Arrangement.spacedBy(2.dp),
+        content = { content() },
+    )
 }
 
 /** A thin line between groups of related tools in the toolbar. */
 @Composable
 internal fun ToolDivider() = Box(
-    Modifier.padding(horizontal = 6.dp).width(2.dp).height(40.dp).background(MaterialTheme.colorScheme.outlineVariant),
+    if (LocalToolRail.current) Modifier.padding(vertical = 6.dp).fillMaxWidth().height(2.dp).background(MaterialTheme.colorScheme.outlineVariant)
+    else Modifier.padding(horizontal = 6.dp).width(2.dp).height(40.dp).background(MaterialTheme.colorScheme.outlineVariant),
 )
 
 @Composable
 private fun EditorBottomBar(content: @Composable RowScope.() -> Unit) {
     SideEffect { PerfProbe.count("Toolbar rebuild") }
+    if (LocalWideEditor.current) {
+        // Tablet: a rail down the right edge, groups stacked, scrolling when they don't fit.
+        Surface(color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.fillMaxHeight()) {
+            Row {
+                androidx.compose.material3.VerticalDivider(thickness = com.insula.gramtools.core.ui.Pop.Outline, color = com.insula.gramtools.core.ui.LocalPop.current.line)
+                Column(
+                    Modifier.fillMaxHeight().width(RAIL_WIDTH).verticalScroll(rememberScrollState())
+                        .navigationBarsPadding().padding(horizontal = 8.dp, vertical = 10.dp),
+                ) {
+                    CompositionLocalProvider(LocalToolRail provides true) { Row(content = content) }
+                }
+            }
+        }
+        return
+    }
     Surface(color = MaterialTheme.colorScheme.surfaceContainerLow) {
         Column {
             androidx.compose.material3.HorizontalDivider(thickness = com.insula.gramtools.core.ui.Pop.Outline, color = com.insula.gramtools.core.ui.LocalPop.current.line)
@@ -1494,6 +1598,7 @@ private fun EditorCanvas(
     val playheadState = vm.playhead.collectAsStateWithLifecycle()
     val momentState = vm.moment.collectAsStateWithLifecycle()
     val cellDragState = vm.cellDrag.collectAsStateWithLifecycle()
+    val cellAdjustState = vm.cellAdjust.collectAsStateWithLifecycle()
     val margin = with(density) { 24.dp.toPx() }
     val artboardEdge = MaterialTheme.colorScheme.outlineVariant
     val slideLine = MaterialTheme.colorScheme.secondary
@@ -1625,6 +1730,8 @@ private fun EditorCanvas(
         drawGuides(project, guides, v, gridColor, zoneColor, cropColor, style, textMeasurer, cropLabelStyle)
         drawGestureVisuals(project, visuals, v, style)
         vm.cropTarget.value?.let { id -> drawCropGhost(project, id, v, vm.images) }
+        // A collage photo being moved or zoomed in its frame: the rest of it shows faintly too.
+        cellAdjustState.value?.let { id -> drawCropGhost(project, id, v, vm.images) }
         // In crop mode the handles crop (no rotation handle); otherwise they resize and rotate.
         drawSelection(project, selection, v, style, showHandles = true, rotationHandle = vm.cropTarget.value == null, dropTarget = dropTargetState.value)
         drawPlaceholderOutlines(project, v, style)

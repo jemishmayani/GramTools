@@ -170,13 +170,16 @@ fun FontBrowserPanel(
     val windowHeightPx = androidx.compose.ui.platform.LocalWindowInfo.current.containerSize.height
     // Same adjustable height as every tool panel (drag the grabber).
     val panelHeight = with(androidx.compose.ui.platform.LocalDensity.current) { (windowHeightPx * LocalPanelHeight.current.floatValue).toDp() }
+    val wide = LocalWideEditor.current
     androidx.compose.material3.Surface(
+        modifier = Modifier.sidePanel(),
         color = MaterialTheme.colorScheme.surface,
-        shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp),
+        shape = if (wide) androidx.compose.ui.graphics.RectangleShape else RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp),
         shadowElevation = 8.dp,
     ) {
-        Column(Modifier.fillMaxWidth().height(panelHeight)) {
-            PanelGrabber(windowHeightPx.toFloat())
+        // On a tablet it fills the side column; on a phone it takes the adjustable panel height.
+        Column(if (wide) Modifier.fillMaxWidth() else Modifier.fillMaxWidth().height(panelHeight)) {
+            if (!wide) PanelGrabber(windowHeightPx.toFloat())
             com.insula.gramtools.core.ui.WorkBanner(importWork, color = com.insula.gramtools.core.ui.Pop.Lilac)
             PrimaryScrollableTabRow(selectedTabIndex = tab.ordinal, edgePadding = 8.dp) {
                 FontTab.entries.forEach { t -> Tab(selected = tab == t, onClick = { tab = t }, text = { Text(t.label) }) }

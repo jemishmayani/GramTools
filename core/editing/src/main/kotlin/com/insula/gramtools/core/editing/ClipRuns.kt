@@ -276,7 +276,7 @@ object ClipRuns {
         val n = p.findNode(id) ?: return AnimationEdits.MAX_LENGTH_MS
         val clip = (n as? ImageNode)?.takeIf { it.isVideo }?.video
         if (clip != null && !clip.loop) {
-            val ms = clipMs(p, n as ImageNode) ?: return AnimationEdits.MAX_LENGTH_MS
+            val ms = clipMs(p, n) ?: return AnimationEdits.MAX_LENGTH_MS
             return ((ms - clip.trimStartMs) / clip.speed).toLong().coerceAtLeast(VideoEdits.MIN_PART_MS)
         }
         return (AnimationEdits.MAX_LENGTH_MS - start(n)).coerceAtLeast(VideoEdits.MIN_PART_MS)
@@ -303,7 +303,7 @@ object ClipRuns {
         val want = ms.coerceIn(VideoEdits.MIN_PART_MS, maxLengthMs(p, id))
         val clip = (n as? ImageNode)?.takeIf { it.isVideo }?.video
         if (clip != null && !clip.loop) {
-            val fileMs = clipMs(p, n as ImageNode) ?: return@Command p
+            val fileMs = clipMs(p, n) ?: return@Command p
             val to = clip.trimStartMs + (want * clip.speed).toLong()
             return@Command retime(id) { it.copy(trimEndMs = to.takeIf { e -> e < fileMs }) }.apply(p)
         }
