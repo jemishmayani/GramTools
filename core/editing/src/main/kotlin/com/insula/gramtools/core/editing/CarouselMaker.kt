@@ -60,6 +60,13 @@ object CarouselMaker {
     /** Each photo shows for this long in a Reel made from photos (when the song is long enough). */
     const val REEL_PHOTO_MS = 2_500L
 
+    /** Shortest and longest a photo shows in a Reel paced to a song (a slow zoom keeps a long one moving). */
+    const val REEL_MIN_PHOTO_MS = 1_500L
+    const val REEL_MAX_PHOTO_MS = 8_000L
+
+    /** How long each of [photos] photos shows so they fill a [partMs]-long part of a song. */
+    fun reelPhotoMs(partMs: Long, photos: Int): Long = (partMs / photos.coerceAtLeast(1)).coerceIn(REEL_MIN_PHOTO_MS, REEL_MAX_PHOTO_MS)
+
     /**
      * A Reel from [photos] and an optional [song]: each photo fills the screen in turn with a slow
      * zoom, fading in over the one before. With a song, the photos share the first part of it
@@ -78,7 +85,7 @@ object CarouselMaker {
         val h = base.slideSize.height.toFloat()
         val n = photos.size.coerceAtLeast(1)
         val songPart = song?.takeIf { it.durationMs > 0L }?.let { s -> (part ?: com.insula.gramtools.core.model.SongPart(0L, s.durationMs)).within(s.durationMs) }
-        val each = if (songPart != null) (songPart.lengthMs / n).coerceIn(1_500L, 4_000L) else REEL_PHOTO_MS
+        val each = if (songPart != null) reelPhotoMs(songPart.lengthMs, n) else REEL_PHOTO_MS
         val fade = 400L
         val length = (each * n).coerceAtMost(AnimationEdits.MAX_LENGTH_MS)
         val layers = photos.mapIndexed { i, a ->

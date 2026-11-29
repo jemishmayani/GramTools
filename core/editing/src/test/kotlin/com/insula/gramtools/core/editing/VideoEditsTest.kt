@@ -141,7 +141,12 @@ class PhotosToReelTest {
         assertEquals(15_000L, fromPart.timeline.durationMs) // 5 × 3 s
         assertEquals(60_000L, fromPart.audio.single().trimStartMs)
         assertEquals(75_000L, fromPart.audio.single().trimEndMs)
-        // Without a song: 2.5 s each.
+        // A long part: the photos stay longer (up to 8 s each), so the Reel plays the whole part.
+        val longPart = CarouselMaker.photosToReel((1..5).map(::photo), long, 0L, part = com.insula.gramtools.core.model.SongPart(60_000, 96_000))
+        assertEquals(36_000L, longPart.timeline.durationMs) // 5 × 7.2 s
+        assertEquals(8_000L, CarouselMaker.reelPhotoMs(60_000, 5))
+        assertEquals(1_500L, CarouselMaker.reelPhotoMs(3_000, 5))
+                // Without a song: 2.5 s each.
         assertEquals(5 * CarouselMaker.REEL_PHOTO_MS, CarouselMaker.photosToReel((1..5).map(::photo), null, 0L).timeline.durationMs)
     }
 }

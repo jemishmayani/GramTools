@@ -160,10 +160,13 @@ fun CarouselMakerScreen(
         }
         com.insula.gramtools.core.ui.SongPartSheet(
             songMs = s.durationMs.coerceAtLeast(1L), peaks = peaks, initial = chosenPart(s),
-            designMs = 0L,
+            // About 4 s a photo fits; the photos are paced to whatever part is picked (1.5 to 8 s each).
+            designMs = 4_000L * assets.size.coerceAtLeast(1),
             onPlay = preview::play, onStop = preview::stop, position = preview::positionMs,
             onUse = { part -> songFrom = part.fromMs; songTo = part.toMs; choosingPart = false },
             onCancel = { choosingPart = false },
+            fitLabel = "Fit the photos",
+            note = { ms -> reelNote(ms, assets.size) },
         )
     }
     // Open the picker right away the first time. After the phone is turned (or GramTools was
@@ -215,7 +218,7 @@ fun CarouselMakerScreen(
                     }
                 }
                 if (assets.isNotEmpty()) {
-                    val each = song?.let { (chosenPart(it).lengthMs / assets.size).coerceIn(1_500L, 4_000L) } ?: CarouselMaker.REEL_PHOTO_MS
+                    val each = song?.let { CarouselMaker.reelPhotoMs(chosenPart(it).lengthMs, assets.size) } ?: CarouselMaker.REEL_PHOTO_MS
                     Text(
                         "Each photo shows for %.1f s, with a slow zoom; %.0f s in all.".format(each / 1000f, each * assets.size / 1000f),
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -304,4 +307,18 @@ private tailrec fun android.content.Context.findActivity(): android.app.Activity
 private fun discardDraft(storage: ProjectStorage, projectId: String) {
     val dir = storage.projectDir(projectId)
     Thread({ runCatching { dir.deleteRecursively() } }, "discard-draft").start()
+}
+
+/** What a [partMs]-long part of the song makes of a Reel of [photos] photos. */
+private fun reelNote(partMs: Long, photos: Int): String? {
+    if (photos <= 0) return null
+    val each = CarouselMaker.reelPhotoMs(partMs, photos)
+    val reel = each * photos
+    fun s(ms: Long) = if (ms % 1000L == 0L) "${ms / 1000L} s" else "%.1f s".format(ms / 1000f)
+    val base = "$photos photos \u00d7 ${s(each)} each: a ${s(reel)} Reel."
+    return when {
+        reel < partMs - 50L -> "$base The song stops there (8 s a photo at most). Add photos or pick a shorter part."
+        reel > partMs + 50L -> "$base The music ends ${s(reel - partMs)} before the photos (1.5 s a photo at least)."
+        else -> base
+    }
 }

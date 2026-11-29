@@ -5,15 +5,15 @@ import android.media.MediaExtractor
 import android.media.MediaFormat
 import java.io.File
 import java.nio.ByteOrder
-import kotlin.math.abs
-import kotlin.math.max
 
 /**
  * A song's loudness over time, for drawing its waveform: [POINTS] values from 0 to 1, evenly
- * spread over the whole file. Decodes the audio once; blocking (call in the background).
+ * spread over the whole file (about 5 a second for a 3-minute song, enough to zoom in on). Loudness
+ * is each moment's RMS in decibels against the loudest moment ([SongAnalysis.loudness]), so quiet
+ * verses and loud choruses look different. Decodes the audio once; blocking (call in the background).
  */
 object Waveforms {
-    const val POINTS = 400
+    const val POINTS = 1000
 
     fun read(file: File): FloatArray? = runCatching {
         val extractor = MediaExtractor()
@@ -27,7 +27,8 @@ object Waveforms {
             val durationUs = if (format.containsKey(MediaFormat.KEY_DURATION)) format.getLong(MediaFormat.KEY_DURATION) else return null
             if (durationUs <= 0L) return null
             val codec = MediaCodec.createDecoderByType(format.getString(MediaFormat.KEY_MIME)!!)
-            val peaks = FloatArray(POINTS)
+            val sums = DoubleArray(POINTS)
+            val counts = IntArray(POINTS)
             try {
                 codec.configure(format, null, null, 0)
                 codec.start()
@@ -61,14 +62,18 @@ object Waveforms {
                             out.limit(info.offset + info.size)
                             val shorts = out.asShortBuffer()
                             val slot = ((info.presentationTimeUs.toDouble() / durationUs) * POINTS).toInt().coerceIn(0, POINTS - 1)
-                            var peak = 0
                             // Every 8th sample is plenty for a picture of loudness.
+                            var sum = 0.0
                             var k = 0
+                            var n = 0
                             while (k < shorts.limit()) {
-                                peak = max(peak, abs(shorts.get(k).toInt()))
+                                val v = shorts.get(k) / 32768.0
+                                sum += v * v
+                                n++
                                 k += 8
                             }
-                            peaks[slot] = max(peaks[slot], peak / 32768f)
+                            sums[slot] += sum
+                            counts[slot] += n
                         }
                         codec.releaseOutputBuffer(o, false)
                         if (info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0) outputDone = true
@@ -78,9 +83,8 @@ object Waveforms {
                 runCatching { codec.stop() }
                 codec.release()
             }
-            // Fill gaps between decoded chunks so the line has no holes.
-            for (i in 1 until POINTS) if (peaks[i] == 0f) peaks[i] = peaks[i - 1] * 0.9f
-            peaks
+            if (counts.all { it == 0 }) return null
+            com.insula.gramtools.core.model.SongAnalysis.loudness(sums, counts)
         } finally {
             extractor.release()
         }
