@@ -165,7 +165,13 @@ fun EditorScreen(
         }
     }
 
-    when (val s = state) {
+    // The design fades in when it's ready, rather than appearing all at once.
+    AnimatedContent(
+        targetState = state,
+        contentKey = { it::class },
+        transitionSpec = { fadeIn(com.insula.gramtools.core.ui.Motion.medium()) togetherWith fadeOut(com.insula.gramtools.core.ui.Motion.quick()) },
+        label = "editorState",
+    ) { s -> when (s) {
         // Most designs open at once; a slow one shows that it's coming after a moment.
         EditorState.Loading -> com.insula.gramtools.core.ui.LoadingBar(
             "Opening the design\u2026",
@@ -174,7 +180,7 @@ fun EditorScreen(
         )
         is EditorState.Failed -> FailedContent(s.message, onBack)
         is EditorState.Ready -> ReadyContent(vm, s.store, settings, fonts, importedFonts, brandKits, templates, snackbar, onBack, onPreview, openResize, exporter)
-    }
+    } }
 }
 
 @Composable
@@ -597,7 +603,15 @@ private fun ReadyContent(
                     )
                 } else EditorBottomBar {
                     SideEffect { PerfProbe.count("Toolbar contents rebuild") }
-                    when (kind) {
+                    AnimatedContent(
+                        targetState = kind,
+                        // A new selection brings its own tools: they rise in as the old ones fade.
+                        transitionSpec = {
+                            (fadeIn(com.insula.gramtools.core.ui.Motion.medium()) + slideInVertically(com.insula.gramtools.core.ui.Motion.medium()) { it / 3 }) togetherWith
+                                fadeOut(com.insula.gramtools.core.ui.Motion.quick()) using SizeTransform(clip = false) { _, _ -> com.insula.gramtools.core.ui.Motion.medium() }
+                        },
+                        label = "toolbar",
+                    ) { shownKind -> Row(verticalAlignment = Alignment.CenterVertically) { when (shownKind) {
                         SelectionKind.NONE -> {
                             GtToggleButton(UiR.drawable.gt_add, "Add shape", panel == Panel.ADD, onCheckedChange = toggle(Panel.ADD))
                             GtToggleButton(UiR.drawable.gt_wallpaper, "Background", panel == Panel.BACKGROUND, onCheckedChange = toggle(Panel.BACKGROUND))
@@ -784,7 +798,7 @@ private fun ReadyContent(
                                 }
                             }
                         }
-                    }
+                    } } }
                 }
               }
             }

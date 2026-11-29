@@ -59,6 +59,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.insula.gramtools.core.model.ProjectKind
 import com.insula.gramtools.core.storage.ProjectStorage
 import com.insula.gramtools.core.ui.GtIconButton
+import com.insula.gramtools.core.ui.Motion
 import com.insula.gramtools.core.ui.Pop
 import com.insula.gramtools.core.ui.PopButton
 import com.insula.gramtools.core.ui.PopCard
@@ -195,16 +196,16 @@ fun HomeScreen(
                             com.insula.gramtools.core.ui.TipCard(
                                 "Long-press a design for Export, Resize, Duplicate and more",
                                 onDismiss = { scope.launch { settings?.markTipSeen(TIP_LONG_PRESS) } },
-                                modifier = Modifier.fillMaxWidth(),
+                                modifier = Modifier.fillMaxWidth().animateItem(fadeInSpec = Motion.medium(), placementSpec = Motion.long(), fadeOutSpec = Motion.quick()),
                             )
                         }
                     }
                     item(key = "designs", span = full) {
-                        Text("Your designs", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 4.dp))
+                        Text("Your designs", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 4.dp).animateItem(placementSpec = Motion.long()))
                     }
                     if (state.projects.isEmpty()) {
                         item(key = "none", span = full) {
-                            PopCard(Modifier.fillMaxWidth()) {
+                            PopCard(Modifier.fillMaxWidth().animateItem(fadeInSpec = Motion.medium(), placementSpec = Motion.long(), fadeOutSpec = Motion.quick())) {
                                 Text(
                                     "Your designs show up here. Start with New design or pick a size above.",
                                     style = MaterialTheme.typography.bodyMedium,
@@ -215,6 +216,8 @@ fun HomeScreen(
                     }
                 }
                 itemsIndexed(state.projects, key = { _, it -> it.meta.id }) { index, item ->
+                  // A design added, deleted, split or joined fades in or out and the rest glide into place.
+                  Box(Modifier.animateItem(fadeInSpec = Motion.medium(), placementSpec = Motion.long(), fadeOutSpec = Motion.quick())) {
                     val picked = joining
                     val firstSize = picked?.firstOrNull()?.let { id -> state.projects.firstOrNull { it.meta.id == id }?.meta?.slideSize }
                     val single = item.meta.kind == ProjectKind.POST && item.meta.slideCount == 1
@@ -246,6 +249,7 @@ fun HomeScreen(
                         } else null,
                         onDelete = { deleting = item },
                     )
+                  }
                 }
             }
         }

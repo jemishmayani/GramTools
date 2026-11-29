@@ -1,5 +1,6 @@
 package com.insula.gramtools.feature.settings
 
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -86,11 +87,24 @@ fun SettingsScreen(
             )
         },
     ) { padding ->
+        // Sub-pages slide in from the right and back out, like screens; the main page keeps its place.
+        val mainScroll = rememberScrollState()
+        androidx.compose.animation.AnimatedContent(
+            targetState = page,
+            modifier = Modifier.fillMaxSize().padding(padding),
+            transitionSpec = {
+                val forward = targetState != SettingsPage.MAIN
+                val motion = com.insula.gramtools.core.ui.Motion
+                (androidx.compose.animation.slideInHorizontally(motion.medium()) { if (forward) it / 4 else -it / 4 } + androidx.compose.animation.fadeIn(motion.medium())) togetherWith
+                    (androidx.compose.animation.slideOutHorizontally(motion.medium()) { if (forward) -it / 4 else it / 4 } + androidx.compose.animation.fadeOut(motion.quick()))
+            },
+            label = "settingsPage",
+        ) { shown ->
         Column(
-            Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp),
+            Modifier.fillMaxSize().verticalScroll(if (shown == SettingsPage.MAIN) mainScroll else rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp),
             verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp),
         ) {
-            when (page) {
+            when (shown) {
                 SettingsPage.MAIN -> {
                     GroupLabel("Look")
                     PopCard(Modifier.fillMaxWidth()) {
@@ -183,6 +197,7 @@ fun SettingsScreen(
                     Column(Modifier.padding(bottom = 16.dp)) { PerformanceSection(performance, isDebugBuild, onCreateTestProject) }
                 }
             }
+        }
         }
     }
 }
