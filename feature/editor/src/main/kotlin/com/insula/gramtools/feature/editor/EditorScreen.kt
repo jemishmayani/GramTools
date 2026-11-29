@@ -1539,8 +1539,9 @@ private fun EditorBottomBar(content: @Composable RowScope.() -> Unit) {
             Row {
                 androidx.compose.material3.VerticalDivider(thickness = com.insula.gramtools.core.ui.Pop.Outline, color = com.insula.gramtools.core.ui.LocalPop.current.line)
                 Column(
+                    // The screen's padding already keeps it clear of the navigation bar.
                     Modifier.fillMaxHeight().width(RAIL_WIDTH).verticalScroll(rememberScrollState())
-                        .navigationBarsPadding().padding(horizontal = 8.dp, vertical = 10.dp),
+                        .padding(horizontal = 8.dp, vertical = 10.dp),
                 ) {
                     CompositionLocalProvider(LocalToolRail provides true) { Row(content = content) }
                 }
