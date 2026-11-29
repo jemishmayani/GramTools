@@ -16,6 +16,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -56,21 +57,21 @@ internal fun FontsSection(fonts: ImportedFonts, onMessage: (String) -> Unit) {
     val scope = rememberCoroutineScope()
     var reload by remember { mutableIntStateOf(0) }
     var list by remember { mutableStateOf(emptyList<ImportedFont>()) }
-    var busy by remember { mutableStateOf(false) }
+    val tracker = remember { com.insula.gramtools.core.ui.WorkTracker() }
+    val work by tracker.current.collectAsState()
+    val busy = work != null
     var expanded by remember { mutableStateOf(false) }
     LaunchedEffect(reload) { list = withContext(Dispatchers.IO) { fonts.list() } }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
         if (uris.isEmpty()) return@rememberLauncherForActivityResult
-        busy = true
         scope.launch {
-            val all = withContext(Dispatchers.IO) {
+            val all = tracker.run("Importing fonts", if (uris.size > 1) uris.size else 0) { withContext(Dispatchers.IO) {
                 val parts = uris.map { uri ->
-                    runCatching { context.contentResolver.openInputStream(uri)?.use { fonts.importAll(it, uri.lastPathSegment ?: "font") } }.getOrNull()
-                        ?: ImportSummary(emptyList(), emptyList(), listOf("Couldn't open that file."))
+                    (runCatching { context.contentResolver.openInputStream(uri)?.use { fonts.importAll(it, uri.lastPathSegment ?: "font") } }.getOrNull()
+                        ?: ImportSummary(emptyList(), emptyList(), listOf("Couldn't open that file."))).also { step() }
                 }
                 ImportSummary(parts.flatMap { it.added }, parts.flatMap { it.already }, parts.flatMap { it.problems })
-            }
-            busy = false
+            } }
             reload++
             onMessage(all.message)
         }
@@ -92,6 +93,7 @@ internal fun FontsSection(fonts: ImportedFonts, onMessage: (String) -> Unit) {
                 }
             }
         }
+        com.insula.gramtools.core.ui.WorkBanner(work, color = com.insula.gramtools.core.ui.Pop.Lilac, delayMs = 0L)
         AnimatedVisibility(expanded && list.isNotEmpty()) {
             Column {
                 list.forEach { f ->

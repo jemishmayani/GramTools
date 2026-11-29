@@ -166,20 +166,12 @@ fun EditorScreen(
     }
 
     when (val s = state) {
-        EditorState.Loading -> Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background), contentAlignment = Alignment.Center) {
-            // Most designs open at once; a slow one shows that it's coming after a moment.
-            var slow by remember { mutableStateOf(false) }
-            LaunchedEffect(Unit) {
-                kotlinx.coroutines.delay(SLOW_OPEN_MS)
-                slow = true
-            }
-            if (slow) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    androidx.compose.material3.CircularProgressIndicator()
-                    Text("Opening the design\u2026", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 12.dp))
-                }
-            }
-        }
+        // Most designs open at once; a slow one shows that it's coming after a moment.
+        EditorState.Loading -> com.insula.gramtools.core.ui.LoadingBar(
+            "Opening the design\u2026",
+            Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background),
+            delayMs = SLOW_OPEN_MS,
+        )
         is EditorState.Failed -> FailedContent(s.message, onBack)
         is EditorState.Ready -> ReadyContent(vm, s.store, settings, fonts, importedFonts, brandKits, templates, snackbar, onBack, onPreview, openResize, exporter)
     }
@@ -820,6 +812,7 @@ private fun ReadyContent(
                         // TalkBack can't pick shapes inside the drawing: Layers lists every layer by name.
                         Modifier.fillMaxSize().semantics { contentDescription = "Design canvas. To choose a layer with TalkBack, open Layers in the top bar." },
                     )
+                    EditorWorkBanner(vm, Modifier.align(Alignment.TopCenter).padding(12.dp))
                     menuAt?.let { at ->
                         Box(Modifier.offset { IntOffset(at.x.roundToInt(), at.y.roundToInt()) }) {
                             ObjectMenu(
@@ -1356,6 +1349,13 @@ private fun DesignMenuItem(text: String, icon: Int, onClick: () -> Unit) {
         leadingIcon = { Icon(painterResource(icon), contentDescription = null) },
         onClick = onClick,
     )
+}
+
+/** The editor's progress banner, floating over the top of the canvas (its own update scope). */
+@Composable
+private fun EditorWorkBanner(vm: EditorViewModel, modifier: Modifier = Modifier) {
+    val work by vm.work.collectAsStateWithLifecycle()
+    com.insula.gramtools.core.ui.WorkBanner(work, modifier, card = true)
 }
 
 @Composable

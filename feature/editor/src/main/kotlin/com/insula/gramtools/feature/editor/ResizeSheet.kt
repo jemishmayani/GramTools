@@ -19,7 +19,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -35,6 +34,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
@@ -147,9 +147,17 @@ private fun FormatCard(
         Box(Modifier.fillMaxWidth().height(110.dp), contentAlignment = Alignment.Center) {
             when {
                 isCurrent -> Text("Current", style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
-                preview == null -> CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp)
+                preview == null -> com.insula.gramtools.core.ui.PopProgressBar(null, Modifier.padding(horizontal = 16.dp), height = 8.dp)
                 preview.image == null -> Text("No preview", style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
-                else -> Image(preview.image.asImageBitmap(), contentDescription = null, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize())
+                else -> {
+                    // The preview fades in when it's ready.
+                    val shown = remember(preview.image) { androidx.compose.animation.core.Animatable(0f) }
+                    androidx.compose.runtime.LaunchedEffect(shown) { shown.animateTo(1f, com.insula.gramtools.core.ui.Motion.medium()) }
+                    Image(
+                        preview.image.asImageBitmap(), contentDescription = null, contentScale = ContentScale.Fit,
+                        modifier = Modifier.fillMaxSize().graphicsLayer { alpha = shown.value },
+                    )
+                }
             }
             if (picked) {
                 Box(Modifier.align(Alignment.TopStart).size(22.dp).clip(CircleShape).background(colors.primary), contentAlignment = Alignment.Center) {

@@ -32,6 +32,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -137,17 +138,19 @@ fun FontBrowserPanel(
         scope.launch { settings.markFontUsed(fontKey(ref)) }
     }
 
-    // One or more font files, or zips of fonts.
+    // One or more font files, or zips of fonts, with a bar at the top of the panel while they're read.
+    val importing = remember { com.insula.gramtools.core.ui.WorkTracker() }
+    val importWork by importing.current.collectAsState()
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
         if (uris.isEmpty()) return@rememberLauncherForActivityResult
         scope.launch {
-            val summaries = withContext(Dispatchers.IO) {
+            val summaries = importing.run("Importing fonts", if (uris.size > 1) uris.size else 0) { withContext(Dispatchers.IO) {
                 uris.map { uri ->
-                    runCatching {
+                    (runCatching {
                         context.contentResolver.openInputStream(uri)?.use { imported.importAll(it, uri.lastPathSegment ?: "font") }
-                    }.getOrNull() ?: com.insula.gramtools.core.fonts.ImportSummary(emptyList(), emptyList(), listOf("Couldn't open that file."))
+                    }.getOrNull() ?: com.insula.gramtools.core.fonts.ImportSummary(emptyList(), emptyList(), listOf("Couldn't open that file."))).also { step() }
                 }
-            }
+            } }
             val all = com.insula.gramtools.core.fonts.ImportSummary(
                 summaries.flatMap { it.added }, summaries.flatMap { it.already }, summaries.flatMap { it.problems },
             )
@@ -174,6 +177,7 @@ fun FontBrowserPanel(
     ) {
         Column(Modifier.fillMaxWidth().height(panelHeight)) {
             PanelGrabber(windowHeightPx.toFloat())
+            com.insula.gramtools.core.ui.WorkBanner(importWork, color = com.insula.gramtools.core.ui.Pop.Lilac)
             PrimaryScrollableTabRow(selectedTabIndex = tab.ordinal, edgePadding = 8.dp) {
                 FontTab.entries.forEach { t -> Tab(selected = tab == t, onClick = { tab = t }, text = { Text(t.label) }) }
             }

@@ -2,6 +2,7 @@ package com.insula.gramtools.core.ui
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
@@ -16,6 +17,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -104,9 +106,16 @@ fun PopProgressBar(
 /**
  * What a screen is busy with, as a label over a [PopProgressBar]. Slides in when [work] has run for
  * [delayMs] (quick jobs don't flash), and when it ends the bar fills to the end before it slides away.
+ * With [card] it floats as an outlined card (over a canvas); otherwise it sits flat in a column.
  */
 @Composable
-fun WorkBanner(work: Work?, modifier: Modifier = Modifier, color: Color = Pop.Mint, delayMs: Long = SHOW_AFTER_MS) {
+fun WorkBanner(
+    work: Work?,
+    modifier: Modifier = Modifier,
+    color: Color = Pop.Mint,
+    card: Boolean = false,
+    delayMs: Long = SHOW_AFTER_MS,
+) {
     val last = remember { LastWork() }
     if (work != null) last.value = work
     var visible by remember { mutableStateOf(false) }
@@ -132,7 +141,12 @@ fun WorkBanner(work: Work?, modifier: Modifier = Modifier, color: Color = Pop.Mi
         modifier = modifier,
     ) {
         val w = work ?: last.value ?: return@AnimatedVisibility
-        Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
+        val shape = MaterialTheme.shapes.medium
+        val look = if (card) {
+            Modifier.widthIn(max = 420.dp).popShadow(shape).clip(shape)
+                .background(MaterialTheme.colorScheme.surfaceContainerLow).popBorder(shape).padding(horizontal = 14.dp, vertical = 10.dp)
+        } else Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+        Column(Modifier.fillMaxWidth().then(look)) {
             Text(
                 if (finishing) w.label else w.text,
                 style = MaterialTheme.typography.labelLarge,
@@ -140,6 +154,33 @@ fun WorkBanner(work: Work?, modifier: Modifier = Modifier, color: Color = Pop.Mi
                 modifier = Modifier.padding(bottom = 6.dp).semantics { liveRegion = LiveRegionMode.Polite },
             )
             PopProgressBar(if (finishing) 1f else if (w.known) w.fraction else null, color = color)
+        }
+    }
+}
+
+/**
+ * A whole screen waiting for something (opening a design, drawing slides): [label] over a bar, in
+ * the middle of [modifier]. Fades in only after [delayMs], so a quick load shows nothing at all.
+ */
+@Composable
+fun LoadingBar(
+    label: String,
+    modifier: Modifier = Modifier,
+    progress: Float? = null,
+    color: Color = Pop.Lilac,
+    delayMs: Long = SHOW_AFTER_MS,
+) {
+    var visible by remember { mutableStateOf(delayMs <= 0L) }
+    LaunchedEffect(Unit) {
+        delay(delayMs)
+        visible = true
+    }
+    androidx.compose.foundation.layout.Box(modifier, contentAlignment = androidx.compose.ui.Alignment.Center) {
+        AnimatedVisibility(visible, enter = fadeIn(Motion.medium()), exit = fadeOut(Motion.quick())) {
+            Column(horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally) {
+                Text(label, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.padding(bottom = 14.dp))
+                PopProgressBar(progress, Modifier.widthIn(max = 220.dp), color = color)
+            }
         }
     }
 }

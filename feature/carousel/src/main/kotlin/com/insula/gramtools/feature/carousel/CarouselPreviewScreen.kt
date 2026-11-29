@@ -71,6 +71,8 @@ fun CarouselPreviewScreen(
     typefaces: TypefaceSource?,
     onBack: () -> Unit,
 ) {
+    // Slides drawn so far, of how many, for the bar while the preview is being made.
+    val drawn = remember { androidx.compose.runtime.mutableStateOf(0 to 0) }
     val preview by produceState<Preview?>(null, projectId) {
         value = withContext(Dispatchers.IO) {
             val project = (storage.load(projectId) as? LoadResult.Loaded)?.project ?: return@withContext null
@@ -80,7 +82,9 @@ fun CarouselPreviewScreen(
                 videos = com.insula.gramtools.core.media.SyncClipFrames(storage.assetsDir(projectId))
                 showPlaceholders = false
             }
-            Preview(project, project.slides.indices.map { i -> runCatching { draw(renderer, project, i) }.getOrNull() }, renderer)
+            val count = project.slides.size
+            drawn.value = 0 to count
+            Preview(project, project.slides.indices.map { i -> runCatching { draw(renderer, project, i) }.getOrNull().also { drawn.value = i + 1 to count } }, renderer)
         }
     }
     var tab by rememberSaveable { mutableIntStateOf(0) }
@@ -108,7 +112,12 @@ fun CarouselPreviewScreen(
             SegmentedToggle(listOf("Swipe", "Profile grid"), selected = tab, onSelect = { tab = it }, modifier = Modifier.padding(vertical = 8.dp))
             val p = preview
             if (p == null) {
-                Text("Drawing slides…", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(16.dp))
+                val (done, total) = drawn.value
+                com.insula.gramtools.core.ui.LoadingBar(
+                    if (total > 1) "Drawing slides \u00b7 ${(done + 1).coerceAtMost(total)} of $total" else "Drawing the preview\u2026",
+                    Modifier.fillMaxWidth().weight(1f),
+                    progress = if (total > 1) done / total.toFloat() else null,
+                )
                 return@Column
             }
             val aspect = p.project.slideSize.width.toFloat() / p.project.slideSize.height

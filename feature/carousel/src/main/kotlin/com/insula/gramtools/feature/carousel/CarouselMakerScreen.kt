@@ -26,6 +26,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -81,6 +82,9 @@ fun CarouselMakerScreen(
     var perSlide by rememberSaveable { mutableIntStateOf(1) }
     var slides by rememberSaveable { mutableIntStateOf(3) }
     var working by remember { mutableStateOf(false) }
+    // Copying photos, reading the song, making the carousel: shown as a bar under the top bar.
+    val tracker = remember { com.insula.gramtools.core.ui.WorkTracker() }
+    val work by tracker.current.collectAsState()
     var problem by remember { mutableStateOf<String?>(null) }
     // Brand Kits are optional: off unless chosen here.
     var useBrand by rememberSaveable { mutableStateOf(false) }
@@ -103,7 +107,9 @@ fun CarouselMakerScreen(
         working = true
         scope.launch {
             val dir = storage.assetsDir(projectId).apply { mkdirs() }
-            val imported = withContext(Dispatchers.IO) { uris.mapNotNull { importPhoto(context, it, dir) } }
+            val imported = tracker.run(if (uris.size == 1) "Adding the photo" else "Adding photos", if (uris.size > 1) uris.size else 0) {
+                withContext(Dispatchers.IO) { uris.mapNotNull { importPhoto(context, it, dir).also { step() } } }
+            }
             assets = imported
             if (imported.size < uris.size) problem = "${uris.size - imported.size} photo(s) couldn't be added"
             if (mode == CarouselMakerMode.PANORAMA) imported.firstOrNull()?.let { slides = CarouselMaker.suggestedPanoramaSlides(it, aspect) }
@@ -124,7 +130,7 @@ fun CarouselMakerScreen(
         working = true
         scope.launch {
             val dir = storage.assetsDir(projectId).apply { mkdirs() }
-            song = withContext(Dispatchers.IO) { importSong(context, uri, dir) }
+            song = tracker.run("Reading the song") { withContext(Dispatchers.IO) { importSong(context, uri, dir) } }
             if (song == null) problem = "That file couldn't be used as music"
             else if (choose) choosingPart = true
             working = false
@@ -169,13 +175,16 @@ fun CarouselMakerScreen(
 
     Scaffold(
         topBar = {
-            TopAppBar(title = { Text(mode.title) }, navigationIcon = { com.insula.gramtools.core.ui.PopIconButton(UiR.drawable.gt_arrow_back, "Back", onBack, modifier = Modifier.padding(start = 8.dp, end = 4.dp)) })
+            Column {
+                TopAppBar(title = { Text(mode.title) }, navigationIcon = { com.insula.gramtools.core.ui.PopIconButton(UiR.drawable.gt_arrow_back, "Back", onBack, modifier = Modifier.padding(start = 8.dp, end = 4.dp)) })
+                com.insula.gramtools.core.ui.WorkBanner(work, color = com.insula.gramtools.core.ui.Pop.Pink)
+            }
         },
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding).padding(horizontal = 20.dp).verticalScroll(rememberScrollState())) {
             Text(
                 when {
-                    working -> "Adding photos…"
+                    working && assets.isEmpty() -> "Adding photos…"
                     assets.isEmpty() -> if (mode == CarouselMakerMode.PANORAMA) "Pick one wide photo to spread across slides." else "Pick up to 20 photos."
                     mode == CarouselMakerMode.PANORAMA -> "1 photo"
                     else -> "${assets.size} photo${if (assets.size == 1) "" else "s"}"
@@ -245,7 +254,7 @@ fun CarouselMakerScreen(
                     // Two quick taps make one carousel.
                     if (working || created) return@Button
                     working = true
-                    scope.launch {
+                    scope.launch { tracker.run(if (mode == CarouselMakerMode.REEL) "Making your Reel" else "Making your carousel") {
                         val now = System.currentTimeMillis()
                         val made = when (mode) {
                             CarouselMakerMode.PHOTO_DUMP -> CarouselMaker.photoDump(assets, aspect, perSlide, now, brand.takeIf { useBrand })
@@ -261,7 +270,7 @@ fun CarouselMakerScreen(
                         }
                         created = true
                         onCreated(projectId)
-                    }
+                    } }
                 },
                 enabled = !working && assets.isNotEmpty(),
                 modifier = Modifier.fillMaxWidth(),

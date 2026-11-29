@@ -4,6 +4,7 @@ import android.content.Intent
 import android.graphics.Bitmap
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -27,7 +28,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
@@ -263,10 +263,21 @@ fun ExportSheet(design: Project, exporter: Exporter, momentMs: Long, onDismiss: 
 
 /** Progress, or the result, of this design's export. */
 @Composable
-private fun ExportProgress(state: ExportState, exporter: Exporter) {
+private fun ExportProgress(current: ExportState, exporter: Exporter) {
     val context = LocalContext.current
-    when (state) {
-        is ExportState.Working -> {
+    // Progress and the result swap with a soft fade; the sheet's height glides to fit.
+    androidx.compose.animation.AnimatedContent(
+        targetState = current,
+        modifier = Modifier.fillMaxWidth(),
+        contentKey = { it::class },
+        transitionSpec = {
+            androidx.compose.animation.fadeIn(com.insula.gramtools.core.ui.Motion.medium()) togetherWith
+                androidx.compose.animation.fadeOut(com.insula.gramtools.core.ui.Motion.quick()) using
+                androidx.compose.animation.SizeTransform(clip = false) { _, _ -> com.insula.gramtools.core.ui.Motion.medium() }
+        },
+        label = "export",
+    ) { state -> when (state) {
+        is ExportState.Working -> Column(Modifier.fillMaxWidth()) {
             val words = when {
                 state.done >= state.total -> "Finishing…"
                 state.video -> "Making the video: ${state.done * 100 / state.total.coerceAtLeast(1)}%" +
@@ -274,9 +285,11 @@ private fun ExportProgress(state: ExportState, exporter: Exporter) {
                 else -> "Saving ${state.done + 1} of ${state.total}…"
             }
             Text(words, style = MaterialTheme.typography.bodyMedium)
-            LinearProgressIndicator(
-                progress = { state.done / state.total.coerceAtLeast(1).toFloat() },
-                modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
+            // Glides between frames rather than jumping; stripes drift while a slow step runs.
+            com.insula.gramtools.core.ui.PopProgressBar(
+                state.done / state.total.coerceAtLeast(1).toFloat(),
+                Modifier.padding(vertical = 10.dp),
+                color = com.insula.gramtools.core.ui.Pop.Butter,
             )
             TextButton(onClick = exporter::cancel) { Text("Cancel") }
         }
@@ -294,7 +307,7 @@ private fun ExportProgress(state: ExportState, exporter: Exporter) {
             modifier = Modifier.padding(bottom = 8.dp),
         )
         ExportState.Idle -> Unit
-    }
+    } }
 }
 
 @Composable

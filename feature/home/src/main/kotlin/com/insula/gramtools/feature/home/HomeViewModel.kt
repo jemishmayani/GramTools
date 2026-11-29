@@ -47,6 +47,10 @@ class HomeViewModel(
     private val _state = MutableStateFlow(HomeState())
     val state: StateFlow<HomeState> = _state.asStateFlow()
 
+    /** What Home is busy with (copying, splitting, joining…), for the progress banner. */
+    private val tracker = com.insula.gramtools.core.ui.WorkTracker()
+    val work: StateFlow<com.insula.gramtools.core.ui.Work?> = tracker.current
+
     /**
      * Thumbnails decoded so far, keyed by project id and updatedAt. Only touched under its own
      * lock: refreshes read it on background threads. Old versions are dropped on each refresh.
@@ -171,19 +175,19 @@ class HomeViewModel(
     fun createFromTemplate(id: String, onCreated: (String) -> Unit) {
         BuiltInTemplates.byId(id)?.let { builtIn ->
             viewModelScope.launch {
-                val project = withContext(Dispatchers.IO) {
+                val project = tracker.run("Starting your design") { withContext(Dispatchers.IO) {
                     val now = System.currentTimeMillis()
                     prepared(builtIn, activeBrand()).copy(id = newId(), createdAt = now, updatedAt = now).also { saveWithThumbnail(it) }
-                }
+                } }
                 onCreated(project.id)
             }
             return
         }
         val t = templates ?: return
         viewModelScope.launch {
-            val project = withContext(Dispatchers.IO) {
+            val project = tracker.run("Starting your design") { withContext(Dispatchers.IO) {
                 t.instantiate(id, storage, System.currentTimeMillis())?.also { saveWithThumbnail(it) }
-            } ?: return@launch
+            } } ?: return@launch
             onCreated(project.id)
         }
     }
@@ -199,7 +203,7 @@ class HomeViewModel(
     /** Saves a new project with its thumbnail, then reports its id. */
     fun create(project: Project, onCreated: (String) -> Unit) {
         viewModelScope.launch {
-            withContext(Dispatchers.IO) { saveWithThumbnail(project) }
+            tracker.run("Starting your design") { withContext(Dispatchers.IO) { saveWithThumbnail(project) } }
             onCreated(project.id)
         }
     }
@@ -208,13 +212,13 @@ class HomeViewModel(
 
     fun duplicate(id: String) {
         viewModelScope.launch {
-            withContext(Dispatchers.IO) {
+            tracker.run("Duplicating") { withContext(Dispatchers.IO) {
                 val source = (storage.load(id) as? LoadResult.Loaded)?.project ?: return@withContext
                 val now = System.currentTimeMillis()
                 val copy = source.copy(id = newId(), name = "${source.name} copy", createdAt = now)
                 storage.copyAssets(source.id, copy.id)
                 saveWithThumbnail(copy)
-            }
+            } }
             refresh()
         }
     }
@@ -229,15 +233,17 @@ class HomeViewModel(
     /** Every slide of carousel [id] as a post of its own (the carousel stays). */
     fun splitIntoPosts(id: String, onDone: (Int) -> Unit) {
         viewModelScope.launch {
-            val made = withContext(Dispatchers.IO) {
+            val made = tracker.run("Splitting into posts") { withContext(Dispatchers.IO) {
                 val source = (storage.load(id) as? LoadResult.Loaded)?.project ?: return@withContext 0
                 if (source.slides.size < 2) return@withContext 0
                 val now = System.currentTimeMillis()
-                com.insula.gramtools.core.editing.Resize.postsOf(source).mapIndexed { i, post ->
+                val posts = com.insula.gramtools.core.editing.Resize.postsOf(source)
+                progress(0, posts.size)
+                posts.mapIndexed { i, post ->
                     val copy = post.copy(id = newId(), name = "${source.name} \u00b7 ${i + 1}", createdAt = now + i, updatedAt = now + i)
-                    runCatching { storage.copyAssets(source.id, copy.id); saveWithThumbnail(copy) }.isSuccess
+                    runCatching { storage.copyAssets(source.id, copy.id); saveWithThumbnail(copy) }.isSuccess.also { step() }
                 }.count { it }
-            }
+            } }
             refresh()
             onDone(made)
         }
@@ -246,7 +252,7 @@ class HomeViewModel(
     /** One new carousel from posts [ids] (in that order, same size); the posts stay. */
     fun joinIntoCarousel(ids: List<String>, onDone: (Boolean) -> Unit) {
         viewModelScope.launch {
-            val ok = withContext(Dispatchers.IO) {
+            val ok = tracker.run("Joining into a carousel") { withContext(Dispatchers.IO) {
                 val posts = ids.mapNotNull { (storage.load(it) as? LoadResult.Loaded)?.project }
                 if (posts.size != ids.size) return@withContext false
                 val now = System.currentTimeMillis()
@@ -256,7 +262,7 @@ class HomeViewModel(
                     posts.forEach { storage.copyAssets(it.id, joined.id) }
                     saveWithThumbnail(joined)
                 }.isSuccess
-            }
+            } }
             refresh()
             onDone(ok)
         }

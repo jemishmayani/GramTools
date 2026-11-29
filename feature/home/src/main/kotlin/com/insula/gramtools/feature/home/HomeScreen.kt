@@ -127,6 +127,7 @@ fun HomeScreen(
 
     Scaffold(
         topBar = {
+          Column {
             TopAppBar(
                 title = {
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -146,6 +147,9 @@ fun HomeScreen(
                     Spacer(Modifier.width(8.dp))
                 },
             )
+            // Duplicating, splitting, joining: a bar under the top bar while it runs.
+            HomeWorkBanner(vm)
+          }
         },
         snackbarHost = { androidx.compose.material3.SnackbarHost(snackbar) },
         bottomBar = {
@@ -162,6 +166,7 @@ fun HomeScreen(
         },
     ) { padding ->
         Box(Modifier.fillMaxSize().padding(padding)) {
+            if (state.loading) com.insula.gramtools.core.ui.LoadingBar("Getting your designs\u2026", Modifier.fillMaxSize())
             if (!state.loading) LazyVerticalGrid(
                 columns = GridCells.Adaptive(150.dp),
                 contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 24.dp),
@@ -548,3 +553,10 @@ private fun RenameDialog(initial: String, onDismiss: () -> Unit, onConfirm: (Str
 
 /** One-time tip ids (see AppSettings.tipsSeen). */
 private const val TIP_LONG_PRESS = "home_long_press"
+
+/** Home's progress banner (its own update scope, so the list doesn't redraw as counts change). */
+@Composable
+private fun HomeWorkBanner(vm: HomeViewModel) {
+    val work by vm.work.collectAsStateWithLifecycle()
+    com.insula.gramtools.core.ui.WorkBanner(work, color = Pop.Butter)
+}

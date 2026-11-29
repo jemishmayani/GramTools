@@ -63,6 +63,14 @@ class EditorViewModel(
     private val _notice = MutableStateFlow<String?>(null)
     val notice: StateFlow<String?> = _notice.asStateFlow()
 
+    /** What the editor is busy with (copying photos, reading a song…), for the progress banner. */
+    private val tracker = com.insula.gramtools.core.ui.WorkTracker()
+    val work: StateFlow<com.insula.gramtools.core.ui.Work?> = tracker.current
+
+    /** Runs [block] as work the banner shows; several files are counted, one sweeps. */
+    private suspend fun <T> busy(label: String, files: Int = 0, block: suspend com.insula.gramtools.core.ui.WorkTracker.Job.() -> T): T =
+        tracker.run(label, if (files > 1) files else 0, block)
+
     private var autosaver: Autosaver? = null
 
     /** Decoded photos for the canvas; survives rotation with the ViewModel. */
@@ -425,7 +433,7 @@ class EditorViewModel(
         val st = store ?: return
         val project = st.project.value
         viewModelScope.launch {
-            val ok = withContext(Dispatchers.IO) {
+            val ok = busy("Saving the template") { withContext(Dispatchers.IO) {
                 runCatching {
                     val info = templates.save(project, name, category, storage.assetsDir(projectId), System.currentTimeMillis())
                     val thumb = Thumbnails.render(
@@ -435,7 +443,7 @@ class EditorViewModel(
                     )
                     Thumbnails.write(thumb, templates.thumbnailFile(info.id))
                 }.isSuccess
-            }
+            } }
             _notice.value = if (ok) "Saved as template \u201c$name\u201d" else "Couldn't save the template. Check the phone has free space and try again."
         }
     }
@@ -536,7 +544,7 @@ class EditorViewModel(
         val target = selectedCollage()
         viewModelScope.launch {
             // Collages take photos and videos (each video plays as a clip in its cell).
-            val assets = importPhotosAndVideos(uris, resolver)
+            val assets = busy("Filling the collage", uris.size) { importPhotosAndVideos(uris, resolver, this) }
             if (assets.isEmpty()) return@launch
             endModes()
             when (purpose) {
@@ -639,7 +647,7 @@ class EditorViewModel(
         val st = store ?: return
         val id = selected().singleOrNull() ?: return
         viewModelScope.launch {
-            val asset = importPhotosAndVideos(listOf(uri), resolver).firstOrNull() ?: return@launch
+            val asset = busy("Swapping the photo") { importPhotosAndVideos(listOf(uri), resolver, this) }.firstOrNull() ?: return@launch
             if (asset.type == com.insula.gramtools.core.model.AssetType.VIDEO) {
                 st.dispatch("Add video", com.insula.gramtools.core.editing.VideoEdits.fill(id, asset))
             } else {
@@ -676,7 +684,7 @@ class EditorViewModel(
         val st = store ?: return
         val slide = backgroundSlide
         viewModelScope.launch {
-            val asset = importAssets(listOf(uri), resolver).firstOrNull() ?: return@launch
+            val asset = busy("Setting the background") { importAssets(listOf(uri), resolver) }.firstOrNull() ?: return@launch
             if (slide != null && st.project.value.slides.size > 1) {
                 st.dispatch("Background", com.insula.gramtools.core.editing.Command { p ->
                     com.insula.gramtools.core.editing.SlideEdits.setSlideBackground(slide, com.insula.gramtools.core.model.Fill.ImageFill(asset.id))
@@ -706,7 +714,12 @@ class EditorViewModel(
     }
 
     /** Copies photos into the project; failures are skipped with a notice. */
-    private suspend fun importAssets(uris: List<android.net.Uri>, resolver: android.content.ContentResolver, deleteAfter: java.io.File? = null): List<com.insula.gramtools.core.model.Asset> {
+    private suspend fun importAssets(
+        uris: List<android.net.Uri>,
+        resolver: android.content.ContentResolver,
+        deleteAfter: java.io.File? = null,
+        job: com.insula.gramtools.core.ui.WorkTracker.Job? = null,
+    ): List<com.insula.gramtools.core.model.Asset> {
         val dir = storage.assetsDir(projectId)
         val results = withContext(Dispatchers.IO) {
             uris.map { uri ->
@@ -722,7 +735,7 @@ class EditorViewModel(
                         id = stored.sha256, type = com.insula.gramtools.core.model.AssetType.IMAGE,
                         fileName = stored.fileName, sha256 = stored.sha256, width = info.width, height = info.height,
                     )
-                }
+                }.also { job?.step() }
             }.also { deleteAfter?.delete() }
         }
         val failed = results.count { it.isFailure }
@@ -750,7 +763,11 @@ class EditorViewModel(
      * Copies picked video clips into the project. Clips over 1 GB, or that can't be played, are
      * skipped with a notice.
      */
-    private suspend fun importVideoAssets(uris: List<android.net.Uri>, resolver: android.content.ContentResolver): List<com.insula.gramtools.core.model.Asset> {
+    private suspend fun importVideoAssets(
+        uris: List<android.net.Uri>,
+        resolver: android.content.ContentResolver,
+        job: com.insula.gramtools.core.ui.WorkTracker.Job? = null,
+    ): List<com.insula.gramtools.core.model.Asset> {
         if (uris.isEmpty()) return emptyList()
         val dir = storage.assetsDir(projectId)
         var tooBig = 0
@@ -766,7 +783,7 @@ class EditorViewModel(
                         id = sha, type = com.insula.gramtools.core.model.AssetType.VIDEO, fileName = file.name, sha256 = sha,
                         width = info.width, height = info.height, durationMs = info.durationMs, hasAudio = info.hasAudio,
                     )
-                }.onFailure { if (it is com.insula.gramtools.core.storage.TooLargeException) tooBig++ }.getOrNull()
+                }.onFailure { if (it is com.insula.gramtools.core.storage.TooLargeException) tooBig++ }.also { job?.step() }.getOrNull()
             }
         }
         val failed = uris.size - assets.size
@@ -779,9 +796,13 @@ class EditorViewModel(
     }
 
     /** Picked photos and videos copied in: photos first, then clips (each kind keeps its order). */
-    private suspend fun importPhotosAndVideos(uris: List<android.net.Uri>, resolver: android.content.ContentResolver): List<com.insula.gramtools.core.model.Asset> {
+    private suspend fun importPhotosAndVideos(
+        uris: List<android.net.Uri>,
+        resolver: android.content.ContentResolver,
+        job: com.insula.gramtools.core.ui.WorkTracker.Job? = null,
+    ): List<com.insula.gramtools.core.model.Asset> {
         val (videos, photos) = uris.partition { resolver.getType(it)?.startsWith("video/") == true }
-        return importAssets(photos, resolver) + importVideoAssets(videos, resolver)
+        return importAssets(photos, resolver, job = job) + importVideoAssets(videos, resolver, job)
     }
 
     fun importVideos(uris: List<android.net.Uri>, resolver: android.content.ContentResolver) {
@@ -791,7 +812,7 @@ class EditorViewModel(
             return
         }
         viewModelScope.launch {
-            val assets = importVideoAssets(uris, resolver)
+            val assets = busy(if (uris.size == 1) "Adding the video" else "Adding videos", uris.size) { importVideoAssets(uris, resolver, this) }
             if (assets.isEmpty()) {
                 addAfterId = null
                 return@launch
@@ -832,7 +853,7 @@ class EditorViewModel(
         val st = store ?: return
         viewModelScope.launch {
             val dir = storage.assetsDir(projectId)
-            val asset = withContext(Dispatchers.IO) {
+            val asset = busy("Adding the song") { withContext(Dispatchers.IO) {
                 runCatching {
                     val ext = android.webkit.MimeTypeMap.getSingleton().getExtensionFromMimeType(resolver.getType(uri)) ?: "m4a"
                     val file = resolver.openInputStream(uri)?.use { com.insula.gramtools.core.storage.AssetStore.importMedia(it, dir, ext) }
@@ -844,7 +865,7 @@ class EditorViewModel(
                         durationMs = info.durationMs, hasAudio = true,
                     )
                 }.getOrNull()
-            }
+            } }
             if (asset == null) {
                 _notice.value = "That file couldn't be used as music. Try an MP3, M4A or WAV song."
                 return@launch
@@ -948,7 +969,7 @@ class EditorViewModel(
         val st = store ?: return
         if (uris.isEmpty()) return
         viewModelScope.launch {
-            val assets = importAssets(uris, resolver, deleteAfter)
+            val assets = busy(if (uris.size == 1) "Adding the photo" else "Adding photos", uris.size) { importAssets(uris, resolver, deleteAfter, this) }
             if (assets.isNotEmpty()) {
                 val ids = assets.map { com.insula.gramtools.core.model.newId() }
                 st.dispatch(if (assets.size == 1) "Add image" else "Add images", com.insula.gramtools.core.editing.Edits.addImages(assets, visibleSlideArea(st.project.value), ids))
@@ -1313,13 +1334,13 @@ class EditorViewModel(
                 walk(layers)
             }
             val assets = design.assets.filterKeys { it in used }
-            withContext(Dispatchers.IO) {
+            busy("Adding the slide") { withContext(Dispatchers.IO) {
                 val target = storage.assetsDir(projectId).apply { mkdirs() }
                 assets.values.forEach { a ->
                     val from = assetsFrom?.let { java.io.File(it, a.fileName) }
                     if (from != null && from.isFile) from.copyTo(java.io.File(target, a.fileName), overwrite = true)
                 }
-            }
+            } }
             val background = design.slides.getOrNull(index)?.background ?: design.background.takeIf { it != p.background }
             slideAction(
                 "Add slide",

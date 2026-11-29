@@ -85,6 +85,14 @@ fun SongPartSheet(
                 height = 72.dp,
                 background = { drawWaveform(peaks, wave) },
             )
+            // The waveform takes a moment to work out for a long song: a sweeping bar until it's there.
+            androidx.compose.animation.AnimatedVisibility(
+                peaks == null,
+                enter = androidx.compose.animation.fadeIn(Motion.quick()),
+                exit = androidx.compose.animation.fadeOut(Motion.medium()) + androidx.compose.animation.shrinkVertically(Motion.medium()),
+            ) {
+                PopProgressBar(null, Modifier.padding(top = 8.dp), color = Pop.Sky, height = 8.dp)
+            }
             Row(Modifier.fillMaxWidth().padding(top = 6.dp)) {
                 Text(clockTime(part.fromMs), style = MaterialTheme.typography.labelMedium)
                 Spacer(Modifier.weight(1f))

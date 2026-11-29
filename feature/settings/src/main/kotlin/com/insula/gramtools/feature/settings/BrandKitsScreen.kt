@@ -40,6 +40,7 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -215,10 +216,12 @@ private fun KitEditor(kit: BrandKit, kits: BrandKits, fonts: FontLibrary, onSave
     LaunchedEffect(kit) { if (kit != draft && kit.logos != draft.logos) draft = draft.copy(logos = kit.logos) }
     fun commit(k: BrandKit) { draft = k; onSave(k) }
 
+    val addingLogo = remember { com.insula.gramtools.core.ui.WorkTracker() }
+    val logoWork by addingLogo.current.collectAsState()
     val pickLogo = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
         scope.launch {
-            val logo = withContext(Dispatchers.IO) {
+            val logo = addingLogo.run("Adding the logo") { withContext(Dispatchers.IO) {
                 runCatching {
                     val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: return@runCatching null
                     val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
@@ -227,7 +230,7 @@ private fun KitEditor(kit: BrandKit, kits: BrandKits, fonts: FontLibrary, onSave
                     val ext = if (bounds.outMimeType == "image/png") "png" else if (bounds.outMimeType == "image/webp") "webp" else "jpg"
                     kits.addLogoFile(bytes, ext, bounds.outWidth, bounds.outHeight)
                 }.getOrNull()
-            }
+            } }
             if (logo != null) commit(draft.copy(logos = draft.logos + logo))
         }
     }
@@ -300,8 +303,9 @@ private fun KitEditor(kit: BrandKit, kits: BrandKits, fonts: FontLibrary, onSave
                     }
                 }
             }
-            OutlinedButton(onClick = { pickLogo.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }) { Text("+ Add logo") }
+            OutlinedButton(onClick = { pickLogo.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }, enabled = logoWork == null) { Text("+ Add logo") }
         }
+        com.insula.gramtools.core.ui.WorkBanner(logoWork, color = com.insula.gramtools.core.ui.Pop.Pink)
         Text(
             "PNG logos keep their transparency. Brand text styles are built from these fonts and colors, and appear first in the editor's Styles.",
             style = MaterialTheme.typography.labelSmall,
