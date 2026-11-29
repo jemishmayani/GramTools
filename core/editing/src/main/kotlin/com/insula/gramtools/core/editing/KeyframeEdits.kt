@@ -1,5 +1,6 @@
 package com.insula.gramtools.core.editing
 
+import com.insula.gramtools.core.editing.geometry.findNode
 import com.insula.gramtools.core.editing.geometry.updateNode
 import com.insula.gramtools.core.editing.geometry.withCommon
 import com.insula.gramtools.core.model.Animatable
@@ -17,6 +18,9 @@ import com.insula.gramtools.core.model.valueAt
  * Once a property has keyframes, editing the layer changes the keyframe at the playhead (adding
  * one there if needed) instead of the whole path.
  */
+/** The properties a keyframe can hold, in the order the Timeline lists them. */
+enum class KeyedProperty(val label: String) { POSITION("Position"), SIZE("Size"), ROTATION("Rotation"), OPACITY("Opacity") }
+
 object KeyframeEdits {
     /** Edits that pose a layer (gestures and the Position, Size, Rotate and Opacity tools). */
     val POSING = setOf("Move", "Resize", "Rotate", "Position", "Size", "Opacity", "Nudge", "Align", "Distribute")
@@ -57,20 +61,110 @@ object KeyframeEdits {
         }.let { q -> if (q.timeline.durationMs > 0L) q else q.copy(timeline = q.timeline.copy(durationMs = AnimationEdits.DEFAULT_LENGTH_MS)) }
     }
 
-    /** Removes layer [id]'s keyframes at [timeMs]; a property left with one keyframe holds it as its value. */
-    fun remove(id: String, timeMs: Long) = Command { p ->
-        fun <T> Animatable<T>.without(): Animatable<T> {
-            val rest = keyframes.filter { it.timeMs != timeMs }
-            return when {
-                rest.size == keyframes.size -> this
-                rest.size <= 1 -> Animatable(rest.firstOrNull()?.value ?: value)
-                else -> copy(keyframes = rest)
+    /**
+     * Removes layer [id]'s keyframes at [timeMs] ([property] only, or every property when null); a
+     * property left with one keyframe holds it as its value.
+     */
+    fun remove(id: String, timeMs: Long, property: KeyedProperty? = null) = Command { p ->
+        p.updateNode(id) { n ->
+            n.mapKeyed(property, object : KeyframeChange {
+                override fun <T> on(a: Animatable<T>): Animatable<T> {
+                    val rest = a.keyframes.filter { it.timeMs != timeMs }
+                    return when {
+                        rest.size == a.keyframes.size -> a
+                        rest.size <= 1 -> Animatable(rest.firstOrNull()?.value ?: a.value)
+                        else -> a.copy(keyframes = rest)
+                    }
+                }
+            })
+        }
+    }
+
+    /** The properties of [n] that have keyframes, in a fixed order. */
+    fun keyed(n: Node): List<KeyedProperty> = KeyedProperty.entries.filter { n.keyframeTimes(it).isNotEmpty() }
+
+    /** The moments [property] of [n] has keyframes. */
+    fun times(n: Node, property: KeyedProperty): List<Long> = n.keyframeTimes(property)
+
+    /** The ease out of [n]'s keyframe at [timeMs] ([property], or the first property keyed there). */
+    fun easingAt(n: Node, timeMs: Long, property: KeyedProperty? = null): Easing? =
+        (property?.let { listOf(it) } ?: KeyedProperty.entries).firstNotNullOfOrNull { prop ->
+            when (prop) {
+                KeyedProperty.POSITION -> n.transform.position.keyframes.firstOrNull { it.timeMs == timeMs }?.easing
+                KeyedProperty.SIZE -> n.transform.scale.keyframes.firstOrNull { it.timeMs == timeMs }?.easing
+                KeyedProperty.ROTATION -> n.transform.rotation.keyframes.firstOrNull { it.timeMs == timeMs }?.easing
+                KeyedProperty.OPACITY -> n.opacity.keyframes.firstOrNull { it.timeMs == timeMs }?.easing
             }
         }
-        p.updateNode(id) { n ->
-            val t = n.transform
-            n.withCommon(transform = t.copy(position = t.position.without(), scale = t.scale.without(), rotation = t.rotation.without()), opacity = n.opacity.without())
+
+    /**
+     * How far layer [id]'s keyframe at [fromMs] may move: strictly between its neighbours (in every
+     * property it moves with), and within 0..[lengthMs].
+     */
+    fun moveRange(n: Node, fromMs: Long, lengthMs: Long, property: KeyedProperty? = null): LongRange {
+        var lo = 0L
+        var hi = lengthMs.coerceAtLeast(0L)
+        (property?.let { listOf(it) } ?: KeyedProperty.entries).forEach { prop ->
+            val ts = n.keyframeTimes(prop)
+            if (fromMs !in ts) return@forEach
+            ts.lastOrNull { it < fromMs }?.let { lo = maxOf(lo, it + 1L) }
+            ts.firstOrNull { it > fromMs }?.let { hi = minOf(hi, it - 1L) }
         }
+        return lo..maxOf(lo, hi)
+    }
+
+    /**
+     * Moves layer [id]'s keyframe at [fromMs] to [toMs] ([property] only, or that moment in every
+     * property). It can't pass a neighbouring keyframe or leave the design, so the order stays.
+     */
+    fun move(id: String, fromMs: Long, toMs: Long, property: KeyedProperty? = null) = Command { p ->
+        val n = p.findNode(id) ?: return@Command p
+        val to = toMs.coerceIn(moveRange(n, fromMs, maxOf(p.timeline.durationMs, fromMs), property))
+        if (to == fromMs) return@Command p
+        p.updateNode(id) { node ->
+            node.mapKeyed(property, object : KeyframeChange {
+                override fun <T> on(a: Animatable<T>): Animatable<T> =
+                    if (a.keyframes.none { it.timeMs == fromMs }) a
+                    else a.copy(keyframes = a.keyframes.map { if (it.timeMs == fromMs) it.copy(timeMs = to) else it }.sortedBy { it.timeMs })
+            })
+        }
+    }
+
+    /** Sets the ease out of layer [id]'s keyframe at [timeMs] ([property] only, or every property). */
+    fun setEasing(id: String, timeMs: Long, easing: Easing, property: KeyedProperty? = null) = Command { p ->
+        p.updateNode(id) { node ->
+            node.mapKeyed(property, object : KeyframeChange {
+                override fun <T> on(a: Animatable<T>): Animatable<T> =
+                    if (a.keyframes.none { it.timeMs == timeMs }) a
+                    else a.copy(keyframes = a.keyframes.map { if (it.timeMs == timeMs) it.copy(easing = easing) else it })
+            })
+        }
+    }
+
+    private fun Node.keyframeTimes(property: KeyedProperty): List<Long> = when (property) {
+        KeyedProperty.POSITION -> transform.position.keyframes.map { it.timeMs }
+        KeyedProperty.SIZE -> transform.scale.keyframes.map { it.timeMs }
+        KeyedProperty.ROTATION -> transform.rotation.keyframes.map { it.timeMs }
+        KeyedProperty.OPACITY -> opacity.keyframes.map { it.timeMs }
+    }
+
+    /** Applies [f] to the animated properties [only] names (all four when null). */
+    private fun Node.mapKeyed(only: KeyedProperty?, f: KeyframeChange): Node {
+        fun on(prop: KeyedProperty) = only == null || only == prop
+        val t = transform
+        val tr = t.copy(
+            position = if (on(KeyedProperty.POSITION)) f.on(t.position) else t.position,
+            scale = if (on(KeyedProperty.SIZE)) f.on(t.scale) else t.scale,
+            rotation = if (on(KeyedProperty.ROTATION)) f.on(t.rotation) else t.rotation,
+        )
+        val op = if (on(KeyedProperty.OPACITY)) f.on(opacity) else opacity
+        if (tr == t && op == opacity) return this
+        return withCommon(transform = tr, opacity = op)
+    }
+
+    /** A change to one property's keyframes, whatever its value type. */
+    private interface KeyframeChange {
+        fun <T> on(a: Animatable<T>): Animatable<T>
     }
 
     /**

@@ -267,4 +267,78 @@ object ClipRuns {
         val q = shift(changed, slide, windowEnd, delta, setOf(id)).updateNode(id) { it.timed(start, newEnd) }
         q.withLength(p.timeline.durationMs + delta).longEnoughForClips().lastHolds(slide)
     }
+
+    /**
+     * The longest layer [id] can be: for a clip that doesn't loop, what's left of its file after its
+     * start, at its speed; otherwise as long as a design may be.
+     */
+    fun maxLengthMs(p: Project, id: String): Long {
+        val n = p.findNode(id) ?: return AnimationEdits.MAX_LENGTH_MS
+        val clip = (n as? ImageNode)?.takeIf { it.isVideo }?.video
+        if (clip != null && !clip.loop) {
+            val ms = clipMs(p, n as ImageNode) ?: return AnimationEdits.MAX_LENGTH_MS
+            return ((ms - clip.trimStartMs) / clip.speed).toLong().coerceAtLeast(VideoEdits.MIN_PART_MS)
+        }
+        return (AnimationEdits.MAX_LENGTH_MS - start(n)).coerceAtLeast(VideoEdits.MIN_PART_MS)
+    }
+
+    /** When layer [id] appears. */
+    fun startOf(p: Project, id: String): Long = p.findNode(id)?.let(::start) ?: 0L
+
+    /** How long layer [id] is on screen. */
+    fun lengthOf(p: Project, id: String): Long {
+        val n = p.findNode(id) ?: return 0L
+        val end = if (n is ImageNode && n.isVideo) end(p, n) else n.animation?.endMs ?: p.timeline.durationMs
+        return (end - start(n)).coerceAtLeast(0L)
+    }
+
+    /**
+     * Layer [id] on screen for [ms] (a clip that doesn't loop: up to [maxLengthMs], by playing more or
+     * less of its file). Layers that come after it on its slide move by the change, so no gap or
+     * overlap is left, and the design gets longer or shorter with them. A layer that held to the
+     * design's end sets the design's end, unless something else runs longer.
+     */
+    fun setLength(id: String, ms: Long) = Command { p ->
+        val n = p.findNode(id) ?: return@Command p
+        val want = ms.coerceIn(VideoEdits.MIN_PART_MS, maxLengthMs(p, id))
+        val clip = (n as? ImageNode)?.takeIf { it.isVideo }?.video
+        if (clip != null && !clip.loop) {
+            val fileMs = clipMs(p, n as ImageNode) ?: return@Command p
+            val to = clip.trimStartMs + (want * clip.speed).toLong()
+            return@Command retime(id) { it.copy(trimEndMs = to.takeIf { e -> e < fileMs }) }.apply(p)
+        }
+        val s = start(n)
+        val len = p.timeline.durationMs
+        val holds = n.animation?.endMs == null
+        val oldEnd = n.animation?.endMs ?: len
+        val newEnd = s + want
+        if (newEnd == oldEnd) return@Command p
+        if (p.layers.none { it.id == id }) {
+            // Inside a group or collage: just its own time; the design gets long enough for it.
+            return@Command p.updateNode(id) { it.timed(s, newEnd) }.withLength(maxOf(len, newEnd)).longEnoughForClips()
+        }
+        val slide = slideOf(p, id)
+        val followers = p.layers.any {
+            it.id != id && it.animation != null && start(it) >= oldEnd && !SlideEdits.spans(p, it.id) && slideOf(p, it.id) == slide
+        }
+        val delta = newEnd - oldEnd
+        val moved = if (followers && !holds) shift(p, slide, oldEnd, delta, setOf(id)) else p
+        val newLen = when {
+            holds -> maxOf(newEnd, p.layers.filter { it.id != id }.maxOfOrNull { l -> l.animation?.let { it.endMs ?: (it.startMs + 1L) } ?: 0L } ?: 0L)
+            followers -> len + delta
+            else -> maxOf(len, newEnd)
+        }
+        moved.updateNode(id) { it.timed(s, if (holds && newEnd >= newLen) null else newEnd) }.withLength(newLen).longEnoughForClips()
+    }
+
+    /** Layer [id] appearing at [ms] instead, for the same length; the design gets long enough for it. */
+    fun setStart(id: String, ms: Long) = Command { p ->
+        val n = p.findNode(id) ?: return@Command p
+        val old = start(n)
+        val s = ms.coerceIn(0L, (AnimationEdits.MAX_LENGTH_MS - lengthOf(p, id)).coerceAtLeast(0L))
+        if (s == old) return@Command p
+        val e = n.animation?.endMs?.let { s + (it - old) }
+        val q = p.updateNode(id) { it.timed(s, e) }
+        (if (e != null && e > q.timeline.durationMs) q.withLength(e) else q).longEnoughForClips()
+    }
 }
