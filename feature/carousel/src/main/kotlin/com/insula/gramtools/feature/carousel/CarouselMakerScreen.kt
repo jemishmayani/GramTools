@@ -169,7 +169,7 @@ fun CarouselMakerScreen(
 
     Scaffold(
         topBar = {
-            TopAppBar(title = { Text(mode.title) }, navigationIcon = { GtIconButton(UiR.drawable.gt_arrow_back, "Back", onBack) })
+            TopAppBar(title = { Text(mode.title) }, navigationIcon = { com.insula.gramtools.core.ui.PopIconButton(UiR.drawable.gt_arrow_back, "Back", onBack, modifier = Modifier.padding(start = 8.dp, end = 4.dp)) })
         },
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding).padding(horizontal = 20.dp).verticalScroll(rememberScrollState())) {

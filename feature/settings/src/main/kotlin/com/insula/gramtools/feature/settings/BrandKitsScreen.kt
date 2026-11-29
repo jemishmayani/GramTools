@@ -98,7 +98,7 @@ fun BrandKitsScreen(kits: BrandKits, fonts: FontLibrary, onBack: () -> Unit) {
         topBar = {
             TopAppBar(
                 title = { Text(if (editing != null) "Edit Brand Kit" else "Brand Kits") },
-                navigationIcon = { GtIconButton(UiR.drawable.gt_arrow_back, "Back", { if (editing != null) editingId = null else onBack() }) },
+                navigationIcon = { com.insula.gramtools.core.ui.PopIconButton(UiR.drawable.gt_arrow_back, "Back", { if (editing != null) editingId = null else onBack() }, modifier = Modifier.padding(start = 8.dp, end = 4.dp)) },
             )
         },
     ) { padding ->

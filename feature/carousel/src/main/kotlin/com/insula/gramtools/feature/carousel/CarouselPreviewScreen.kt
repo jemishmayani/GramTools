@@ -99,7 +99,7 @@ fun CarouselPreviewScreen(
         topBar = {
             TopAppBar(
                 title = { Text("Preview") },
-                navigationIcon = { GtIconButton(UiR.drawable.gt_arrow_back, "Back", onBack) },
+                navigationIcon = { com.insula.gramtools.core.ui.PopIconButton(UiR.drawable.gt_arrow_back, "Back", onBack, modifier = Modifier.padding(start = 8.dp, end = 4.dp)) },
             )
         },
         containerColor = MaterialTheme.colorScheme.surfaceContainer,

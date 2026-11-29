@@ -35,9 +35,24 @@ import androidx.compose.runtime.mutableStateOf
 import com.insula.gramtools.core.storage.PerformanceLog
 import com.insula.gramtools.core.storage.ThemeMode
 import com.insula.gramtools.core.ui.GtIconButton
+import com.insula.gramtools.core.ui.PopCard
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import kotlinx.coroutines.launch
 import com.insula.gramtools.core.ui.R as UiR
 
+/** The pages of Settings: the main page and the longer lists it opens. */
+private enum class SettingsPage(val title: String) {
+    MAIN("Settings"), FONTS("Your fonts"), TOOLBAR("Toolbar order"), PERFORMANCE("Performance")
+}
+
+/**
+ * Settings, in four groups: Look (theme), Your brand (Brand kits, fonts), Editor (finger taps,
+ * toolbar order) and Help and about (tips, licenses, version, performance). Longer lists open a
+ * page of their own; Back returns to the main page.
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SettingsScreen(
@@ -48,81 +63,166 @@ fun SettingsScreen(
     onCreateTestProject: ((texts: Boolean) -> Unit)? = null,
     importedFonts: com.insula.gramtools.core.fonts.ImportedFonts? = null,
     onOpenLicenses: () -> Unit,
+    onOpenBrandKits: () -> Unit = {},
     onBack: () -> Unit,
 ) {
     val theme by settings.themeMode.collectAsStateWithLifecycle(initialValue = ThemeMode.LIGHT)
     val scope = rememberCoroutineScope()
     val snackbar = androidx.compose.runtime.remember { androidx.compose.material3.SnackbarHostState() }
+    var page by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(SettingsPage.MAIN) }
+    androidx.activity.compose.BackHandler(enabled = page != SettingsPage.MAIN) { page = SettingsPage.MAIN }
     Scaffold(
         snackbarHost = { androidx.compose.material3.SnackbarHost(snackbar) },
         topBar = {
             TopAppBar(
-                navigationIcon = { GtIconButton(UiR.drawable.gt_arrow_back, "Back", onBack) },
-                title = { Text("Settings") },
+                navigationIcon = {
+                    com.insula.gramtools.core.ui.PopIconButton(
+                        UiR.drawable.gt_arrow_back, "Back",
+                        { if (page == SettingsPage.MAIN) onBack() else page = SettingsPage.MAIN },
+                        modifier = Modifier.padding(start = 8.dp, end = 4.dp),
+                    )
+                },
+                title = { Text(page.title) },
             )
         },
     ) { padding ->
-        Column(Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState())) {
-            SectionLabel("Theme")
-            ThemeMode.entries.forEach { mode ->
-                Row(
-                    Modifier
-                        .fillMaxWidth()
-                        .selectable(selected = mode == theme, role = Role.RadioButton) {
-                            scope.launch { settings.setThemeMode(mode) }
+        Column(
+            Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp),
+            verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp),
+        ) {
+            when (page) {
+                SettingsPage.MAIN -> {
+                    GroupLabel("Look")
+                    PopCard(Modifier.fillMaxWidth()) {
+                        Column(Modifier.padding(16.dp), verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(10.dp)) {
+                            Text("Theme", style = MaterialTheme.typography.titleSmall)
+                            Row(horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp)) {
+                                ThemeMode.entries.forEachIndexed { i, mode ->
+                                    com.insula.gramtools.core.ui.PopChip(
+                                        mode.label(), { scope.launch { settings.setThemeMode(mode) } },
+                                        modifier = Modifier.semantics { selected = mode == theme },
+                                        color = com.insula.gramtools.core.ui.Pop.pastel(i),
+                                        selected = mode == theme,
+                                    )
+                                }
+                            }
                         }
-                        .padding(horizontal = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    RadioButton(selected = mode == theme, onClick = null, modifier = Modifier.padding(12.dp))
-                    Text(mode.label())
+                    }
+
+                    GroupLabel("Your brand")
+                    PopCard(Modifier.fillMaxWidth()) {
+                        Column {
+                            SettingsRow("Brand kits", "Your colors, fonts and logo for every design", onClick = onOpenBrandKits)
+                            if (importedFonts != null) {
+                                val count = remember(page) { importedFonts.list().size }
+                                RowDivider()
+                                SettingsRow(
+                                    "Your fonts",
+                                    if (count == 0) "Add your own TTF or OTF fonts" else if (count == 1) "1 font added" else "$count fonts added",
+                                    onClick = { page = SettingsPage.FONTS },
+                                )
+                            }
+                        }
+                    }
+
+                    GroupLabel("Editor")
+                    PopCard(Modifier.fillMaxWidth()) {
+                        Column {
+                            val fingerTaps by settings.fingerTaps.collectAsStateWithLifecycle(initialValue = false)
+                            Row(
+                                Modifier
+                                    .fillMaxWidth()
+                                    .toggleable(value = fingerTaps, role = Role.Switch) { on -> scope.launch { settings.setFingerTaps(on) } }
+                                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Column(Modifier.weight(1f)) {
+                                    Text("Tap with fingers to undo", style = MaterialTheme.typography.titleSmall)
+                                    Text(
+                                        "Tap the design with two fingers to undo, three to redo",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                                androidx.compose.material3.Switch(checked = fingerTaps, onCheckedChange = null, modifier = Modifier.padding(start = 12.dp))
+                            }
+                            RowDivider()
+                            SettingsRow("Toolbar order", "Arrange the editor's tool groups and tools", onClick = { page = SettingsPage.TOOLBAR })
+                        }
+                    }
+
+                    GroupLabel("Help and about")
+                    PopCard(Modifier.fillMaxWidth()) {
+                        Column {
+                            SettingsRow("Show tips again", "Bring back the one-time tips", onClick = {
+                                scope.launch {
+                                    settings.resetTips()
+                                    snackbar.showSnackbar("Tips will show again on Home and in the editor")
+                                }
+                            }, chevron = false)
+                            RowDivider()
+                            SettingsRow("Licenses", "Fonts and icons used by GramTools", onClick = onOpenLicenses)
+                            if (performance != null) {
+                                RowDivider()
+                                SettingsRow("Performance", "Speed measurements, for testing", onClick = { page = SettingsPage.PERFORMANCE })
+                            }
+                            RowDivider()
+                            SettingsRow("Version", versionName, onClick = null, chevron = false)
+                        }
+                    }
                 }
-            }
-            if (importedFonts != null) {
-                HorizontalDivider(Modifier.padding(vertical = 8.dp))
-                SectionLabel("Fonts")
-                FontsSection(importedFonts) { msg -> scope.launch { snackbar.showSnackbar(msg) } }
-            }
-            HorizontalDivider(Modifier.padding(vertical = 8.dp))
-            SectionLabel("Editing")
-            val fingerTaps by settings.fingerTaps.collectAsStateWithLifecycle(initialValue = false)
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .toggleable(value = fingerTaps, role = Role.Switch) { on -> scope.launch { settings.setFingerTaps(on) } }
-                    .padding(horizontal = 24.dp, vertical = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column(Modifier.weight(1f)) {
-                    Text("Tap with fingers to undo")
-                    Text(
-                        "Tap the design with two fingers to undo, three to redo",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+                SettingsPage.FONTS -> if (importedFonts != null) PopCard(Modifier.fillMaxWidth()) {
+                    Column(Modifier.padding(vertical = 8.dp)) {
+                        FontsSection(importedFonts) { msg -> scope.launch { snackbar.showSnackbar(msg) } }
+                    }
                 }
-                androidx.compose.material3.Switch(checked = fingerTaps, onCheckedChange = null, modifier = Modifier.padding(start = 12.dp))
-            }
-            HorizontalDivider(Modifier.padding(vertical = 8.dp))
-            SectionLabel("Toolbar order")
-            ToolbarOrderSection(settings)
-            HorizontalDivider(Modifier.padding(vertical = 8.dp))
-            Text(
-                "Licenses",
-                Modifier.fillMaxWidth().clickable(onClick = onOpenLicenses).padding(horizontal = 24.dp, vertical = 16.dp),
-            )
-            Text(
-                "Version $versionName",
-                Modifier.padding(horizontal = 24.dp, vertical = 16.dp),
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            if (performance != null) {
-                HorizontalDivider(Modifier.padding(vertical = 8.dp))
-                PerformanceSection(performance, isDebugBuild, onCreateTestProject)
+                SettingsPage.TOOLBAR -> PopCard(Modifier.fillMaxWidth()) {
+                    Column(Modifier.padding(vertical = 8.dp)) { ToolbarOrderSection(settings) }
+                }
+                SettingsPage.PERFORMANCE -> if (performance != null) PopCard(Modifier.fillMaxWidth()) {
+                    Column(Modifier.padding(bottom = 16.dp)) { PerformanceSection(performance, isDebugBuild, onCreateTestProject) }
+                }
             }
         }
     }
 }
+
+/** A group's name above its card on the main page. */
+@Composable
+private fun GroupLabel(text: String) {
+    Text(
+        text,
+        style = MaterialTheme.typography.titleMedium,
+        modifier = Modifier.padding(start = 4.dp, top = 12.dp, bottom = 2.dp).semantics { heading() },
+    )
+}
+
+/** One row of a Settings card: its name, a line about it, and an arrow when it opens something. */
+@Composable
+private fun SettingsRow(title: String, subtitle: String?, onClick: (() -> Unit)?, chevron: Boolean = onClick != null) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
+            .padding(horizontal = 16.dp, vertical = 12.dp)
+            .heightIn(min = 40.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.titleSmall)
+            subtitle?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+        }
+        if (chevron) {
+            androidx.compose.material3.Icon(
+                androidx.compose.ui.res.painterResource(UiR.drawable.gt_chevron_right), contentDescription = null,
+                modifier = Modifier.padding(start = 8.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun RowDivider() = HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant, modifier = Modifier.padding(horizontal = 16.dp))
 
 /** Phase 0 acceptance readout. Medians of the last 10 samples against the spec's targets. */
 @Composable
@@ -207,7 +307,7 @@ fun LicensesScreen(fonts: FontLibrary, onBack: () -> Unit) {
     Scaffold(
         topBar = {
             TopAppBar(
-                navigationIcon = { GtIconButton(UiR.drawable.gt_arrow_back, "Back", onBack) },
+                navigationIcon = { com.insula.gramtools.core.ui.PopIconButton(UiR.drawable.gt_arrow_back, "Back", onBack, modifier = Modifier.padding(start = 8.dp, end = 4.dp)) },
                 title = { Text("Licenses") },
             )
         },

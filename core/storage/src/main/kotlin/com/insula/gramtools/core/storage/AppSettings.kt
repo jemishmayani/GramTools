@@ -56,6 +56,11 @@ class AppSettings(private val dataStore: DataStore<Preferences>) {
         dataStore.edit { it[TIPS_SEEN] = it[TIPS_SEEN].orEmpty() + id }
     }
 
+    /** Every one-time tip shows again (Settings › Show tips again). */
+    suspend fun resetTips() {
+        dataStore.edit { it.remove(TIPS_SEEN) }
+    }
+
     /** Favorite font family ids, in the order they were starred. */
     val favoriteFonts: Flow<List<String>> = listFlow(FAVORITE_FONTS)
 

@@ -143,6 +143,7 @@ fun AppNavigation(container: AppContainer) {
                     }
                 },
                 onOpenLicenses = { nav.navigate(LicensesRoute) { launchSingleTop = true } },
+                onOpenBrandKits = { nav.navigate(BrandKitsRoute) { launchSingleTop = true } },
                 onBack = { nav.popBackStack() },
             )
             }
