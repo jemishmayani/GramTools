@@ -87,10 +87,12 @@ fun PanelSurface(content: @Composable () -> Unit) {
     val windowPx = androidx.compose.ui.platform.LocalWindowInfo.current.containerSize.height.toFloat()
     val fraction = LocalPanelHeight.current
     val maxHeight = with(androidx.compose.ui.platform.LocalDensity.current) { (windowPx * fraction.floatValue).toDp() }
+    // Pastel Pop: a white (raised, on dark) panel with the ink outline.
+    val panelShape = androidx.compose.foundation.shape.RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
     Surface(
-        color = MaterialTheme.colorScheme.surface,
-        shape = androidx.compose.foundation.shape.RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp),
-        shadowElevation = 8.dp,
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        shape = panelShape,
+        border = androidx.compose.foundation.BorderStroke(com.insula.gramtools.core.ui.Pop.Outline, com.insula.gramtools.core.ui.LocalPop.current.line),
     ) {
         // Sections that appear or disappear (e.g. a choice revealing more settings) glide instead of jumping.
         Column(Modifier.fillMaxWidth().animateContentSize(androidx.compose.animation.core.spring(stiffness = androidx.compose.animation.core.Spring.StiffnessMediumLow))) {
@@ -146,7 +148,7 @@ fun IconRow(content: @Composable () -> Unit) {
 fun AddPanel(onAdd: (ShapeType) -> Unit, onGallery: () -> Unit, onCamera: () -> Unit, onText: () -> Unit, onLogo: (() -> Unit)? = null, onPhotoSpot: (() -> Unit)? = null, onCollage: (() -> Unit)? = null, onCollageLayout: (() -> Unit)? = null, onCollageAcross: (() -> Unit)? = null, onVideo: (() -> Unit)? = null, onVideoSpot: (() -> Unit)? = null) = PanelSurface {
     // Grouped like the toolbar: photos, video, collages, then text and shapes.
     IconRow {
-        ToolGroup("Photos") {
+        ToolGroup("Photos", com.insula.gramtools.core.ui.Pop.pastel(0)) {
             GtIconButton(UiR.drawable.gt_add_photo_alternate, "Photos", onGallery)
             GtIconButton(UiR.drawable.gt_photo_camera, "Camera", onCamera)
             onLogo?.let { GtIconButton(UiR.drawable.gt_palette, "Logo", it) }
@@ -154,21 +156,21 @@ fun AddPanel(onAdd: (ShapeType) -> Unit, onGallery: () -> Unit, onCamera: () -> 
         }
         if (onVideo != null || onVideoSpot != null) {
             ToolDivider()
-            ToolGroup("Video") {
+            ToolGroup("Video", com.insula.gramtools.core.ui.Pop.pastel(1)) {
                 onVideo?.let { GtIconButton(UiR.drawable.gt_movie, "Videos", it) }
                 onVideoSpot?.let { GtIconButton(UiR.drawable.gt_play_arrow, "Video spot", it) }
             }
         }
         if (onCollage != null || onCollageLayout != null || onCollageAcross != null) {
             ToolDivider()
-            ToolGroup("Collage") {
+            ToolGroup("Collage", com.insula.gramtools.core.ui.Pop.pastel(2)) {
                 onCollage?.let { GtIconButton(UiR.drawable.gt_collage, "Collage", it) }
                 onCollageLayout?.let { GtIconButton(UiR.drawable.gt_grid_on, "Empty collage", it) }
                 onCollageAcross?.let { GtIconButton(UiR.drawable.gt_view_carousel, "Collage across slides", it) }
             }
         }
         ToolDivider()
-        ToolGroup("Text & shapes") {
+        ToolGroup("Text & shapes", com.insula.gramtools.core.ui.Pop.pastel(3)) {
             GtIconButton(UiR.drawable.gt_title, "Text", onText)
             GtIconButton(UiR.drawable.gt_rectangle, "Rectangle", { onAdd(ShapeType.RECT) })
             GtIconButton(UiR.drawable.gt_circle, "Ellipse", { onAdd(ShapeType.ELLIPSE) })

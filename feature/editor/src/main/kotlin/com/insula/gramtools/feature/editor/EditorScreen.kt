@@ -79,6 +79,8 @@ import androidx.lifecycle.createSavedStateHandle
 import com.insula.gramtools.core.model.Vec2
 import kotlin.math.roundToInt
 import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.RoundedCornerShape
+import com.insula.gramtools.core.ui.popShadow
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -400,7 +402,15 @@ private fun ReadyContent(
                     // Play the design's animation on the canvas (any touch stops it).
                     if (animated) GtIconButton(if (playing) UiR.drawable.gt_pause else UiR.drawable.gt_play_arrow, if (playing) "Pause" else "Play", vm::togglePlay)
                     if (animated) GtToggleButton(UiR.drawable.gt_timeline, "Timeline", panel == Panel.TIMELINE, onCheckedChange = { on -> panel = if (on) Panel.TIMELINE else Panel.NONE })
-                    if (exporter != null) GtIconButton(UiR.drawable.gt_ios_share, "Export", { vm.pause(); vm.endModes(); exportMoment = vm.playhead.value; exporting = true })
+                    if (exporter != null) {
+                        // The one action that finishes a design: butter, raised like the option you picked.
+                        com.insula.gramtools.core.ui.PopIconButton(
+                            UiR.drawable.gt_ios_share, "Export",
+                            { vm.pause(); vm.endModes(); exportMoment = vm.playhead.value; exporting = true },
+                            modifier = Modifier.padding(horizontal = 4.dp).popShadow(RoundedCornerShape(14.dp)),
+                            color = com.insula.gramtools.core.ui.Pop.Butter,
+                        )
+                    }
                     GtIconButton(UiR.drawable.gt_layers, "Layers", { vm.endModes(); showLayers = true })
                     GtIconButton(UiR.drawable.gt_undo, "Undo", vm::undo, enabled = canUndo || cropTarget != null)
                     GtIconButton(UiR.drawable.gt_redo, "Redo", vm::redo, enabled = canRedo)
@@ -775,7 +785,7 @@ private fun ReadyContent(
                             val byId = (if (inCell) groups.filter { it.id in setOf("clip", "collage", "edit", "color", "style", "motion") } else groups).associateBy { it.id }
                             toolOrder.groupOrder().mapNotNull { byId[it] }.filter { it.tools.isNotEmpty() }.forEachIndexed { i, g ->
                                 if (i > 0) ToolDivider()
-                                ToolGroup(g.label) {
+                                ToolGroup(g.label, com.insula.gramtools.core.ui.Pop.pastel(i)) {
                                     toolOrder.toolOrder(g.id).mapNotNull { id -> g.tools.firstOrNull { it.id == id } }.forEach { t ->
                                         androidx.compose.runtime.key(g.id, t.id) { t.content() }
                                     }
@@ -1353,10 +1363,11 @@ private fun EditorTopBar(title: String, onBack: () -> Unit, actions: @Composable
     Surface(color = MaterialTheme.colorScheme.surface) {
       Column {
         Row(
-            Modifier.fillMaxWidth().statusBarsPadding().height(56.dp).padding(horizontal = 4.dp),
+            Modifier.fillMaxWidth().statusBarsPadding().height(60.dp).padding(horizontal = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            GtIconButton(UiR.drawable.gt_arrow_back, "Back", onBack)
+            Spacer(Modifier.width(6.dp))
+            com.insula.gramtools.core.ui.PopIconButton(UiR.drawable.gt_arrow_back, "Back", onBack)
             Text(
                 title,
                 style = MaterialTheme.typography.titleMedium.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Bold),
@@ -1366,7 +1377,7 @@ private fun EditorTopBar(title: String, onBack: () -> Unit, actions: @Composable
             )
             actions()
         }
-        androidx.compose.material3.HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+        androidx.compose.material3.HorizontalDivider(thickness = com.insula.gramtools.core.ui.Pop.Outline, color = com.insula.gramtools.core.ui.LocalPop.current.line)
       }
     }
 }
@@ -1379,31 +1390,43 @@ private class ToolGroupSpec(val id: String, val label: String, val tools: List<T
 
 /** A labeled group of related tools in the toolbar (e.g. "Text", "Box", "Layout"). */
 @Composable
-internal fun ToolGroup(label: String, content: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit) {
+internal fun ToolGroup(
+    label: String,
+    /** The group's pastel: its label pill and its tiles take it (Pastel Pop). */
+    tint: androidx.compose.ui.graphics.Color? = null,
+    content: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit,
+) {
     Column {
         Text(
-            label.uppercase(),
-            style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, letterSpacing = 0.8.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold),
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            label,
+            style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold),
+            color = if (tint != null) com.insula.gramtools.core.ui.Pop.Ink else MaterialTheme.colorScheme.onSurfaceVariant,
             maxLines = 1,
-            modifier = Modifier.padding(start = 6.dp, bottom = 2.dp),
+            modifier = Modifier
+                .padding(start = 6.dp, bottom = 4.dp)
+                .then(
+                    if (tint != null) Modifier.clip(RoundedCornerShape(50)).background(tint).padding(horizontal = 8.dp, vertical = 2.dp)
+                    else Modifier,
+                ),
         )
-        Row(verticalAlignment = Alignment.CenterVertically, content = content)
+        CompositionLocalProvider(com.insula.gramtools.core.ui.LocalToolTint provides tint) {
+            Row(verticalAlignment = Alignment.CenterVertically, content = content)
+        }
     }
 }
 
 /** A thin line between groups of related tools in the toolbar. */
 @Composable
 internal fun ToolDivider() = Box(
-    Modifier.padding(horizontal = 6.dp).width(1.dp).height(40.dp).background(MaterialTheme.colorScheme.outlineVariant),
+    Modifier.padding(horizontal = 6.dp).width(2.dp).height(40.dp).background(MaterialTheme.colorScheme.outlineVariant),
 )
 
 @Composable
 private fun EditorBottomBar(content: @Composable RowScope.() -> Unit) {
     SideEffect { PerfProbe.count("Toolbar rebuild") }
-    Surface(color = MaterialTheme.colorScheme.surface) {
+    Surface(color = MaterialTheme.colorScheme.surfaceContainerLow) {
         Column {
-            androidx.compose.material3.HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            androidx.compose.material3.HorizontalDivider(thickness = com.insula.gramtools.core.ui.Pop.Outline, color = com.insula.gramtools.core.ui.LocalPop.current.line)
             Row(
                 Modifier.fillMaxWidth().navigationBarsPadding().heightIn(min = 72.dp).horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
