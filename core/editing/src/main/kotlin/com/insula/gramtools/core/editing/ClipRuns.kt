@@ -31,7 +31,7 @@ object ClipRuns {
         return Size(w * k, h * k)
     }
 
-    private fun start(n: Node): Long = n.animation?.startMs ?: 0L
+    internal fun start(n: Node): Long = n.animation?.startMs ?: 0L
 
     private fun clipMs(p: Project, n: ImageNode): Long? = p.assets[n.assetId]?.durationMs?.coerceAtLeast(1L)
 
@@ -44,7 +44,7 @@ object ClipRuns {
         return start(n) + clip.playMs(ms)
     }
 
-    private fun slideOf(p: Project, id: String) = SlideEdits.slideOf(p, id)
+    internal fun slideOf(p: Project, id: String) = SlideEdits.slideOf(p, id)
 
     /** The top-level video layers on [slide], in playing order. */
     fun run(p: Project, slide: Int): List<ImageNode> = p.layers
@@ -59,7 +59,7 @@ object ClipRuns {
         LayerAnimation(startMs = startMs, endMs = endMs).takeUnless { it.isEmpty }
 
     /** [n]'s window moved to [startMs]..[endMs], keeping its motions. */
-    private fun Node.timed(startMs: Long, endMs: Long?): Node {
+    internal fun Node.timed(startMs: Long, endMs: Long?): Node {
         val a = animation ?: return withAnimation(window(startMs, endMs))
         return withAnimation(a.copy(startMs = startMs, endMs = endMs).takeUnless { it.isEmpty })
     }
@@ -68,7 +68,7 @@ object ClipRuns {
      * Moves every top-level layer on [slide] (but [except]) that starts at or after [fromMs] by
      * [byMs]; one that is on screen across [fromMs] gets longer or shorter by the same.
      */
-    private fun shift(p: Project, slide: Int, fromMs: Long, byMs: Long, except: Set<String>): Project {
+    internal fun shift(p: Project, slide: Int, fromMs: Long, byMs: Long, except: Set<String>): Project {
         if (byMs == 0L) return p
         val ids = p.layers.filter { it.id !in except && it.animation != null && !SlideEdits.spans(p, it.id) && slideOf(p, it.id) == slide }.map { it.id }
         return ids.fold(p) { acc, id ->
@@ -87,7 +87,7 @@ object ClipRuns {
         }
     }
 
-    private fun Project.withLength(ms: Long): Project =
+    internal fun Project.withLength(ms: Long): Project =
         copy(timeline = timeline.copy(durationMs = ms.coerceIn(AnimationEdits.MIN_LENGTH_MS, AnimationEdits.MAX_LENGTH_MS)))
 
     /** The run's last clip, when it reaches the design's end, holds its last frame to the end (no window end). */
