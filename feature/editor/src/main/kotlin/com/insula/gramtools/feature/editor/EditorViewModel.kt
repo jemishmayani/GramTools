@@ -178,7 +178,12 @@ class EditorViewModel(
         val center = if (v != null && viewW > 0f) v.toArtboard(Vec2(viewW / 2f, viewH / 2f)) else Vec2(p.slideSize.width / 2f, p.slideSize.height / 2f)
         val clamped = Vec2(center.x.coerceIn(0f, p.artboardWidth.toFloat()), center.y.coerceIn(0f, p.artboardHeight.toFloat()))
         val shape = com.insula.gramtools.core.editing.Edits.newShape(type, clamped, p.slideSize.width * 0.3f, Fill.Solid(NewShapeColor))
-        st.dispatch("Add shape", com.insula.gramtools.core.editing.Edits.add(shape))
+        val what = when (type) {
+            com.insula.gramtools.core.model.ShapeType.RECT -> "rectangle"
+            com.insula.gramtools.core.model.ShapeType.ELLIPSE -> "ellipse"
+            com.insula.gramtools.core.model.ShapeType.ARROW -> "arrow"
+        }
+        st.dispatch("Add $what", com.insula.gramtools.core.editing.Edits.add(shape))
         st.setSelection(setOf(shape.id))
     }
 

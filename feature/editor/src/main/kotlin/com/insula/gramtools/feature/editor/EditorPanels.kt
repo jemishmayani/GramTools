@@ -172,7 +172,13 @@ fun IconRow(content: @Composable () -> Unit) {
 
 @Composable
 fun AddPanel(onAdd: (ShapeType) -> Unit, onGallery: () -> Unit, onCamera: () -> Unit, onText: () -> Unit, onLogo: (() -> Unit)? = null, onPhotoSpot: (() -> Unit)? = null, onCollage: (() -> Unit)? = null, onCollageLayout: (() -> Unit)? = null, onCollageAcross: (() -> Unit)? = null, onVideo: (() -> Unit)? = null, onVideoSpot: (() -> Unit)? = null) = PanelSurface {
-    // Grouped like the toolbar: photos, video, collages, then text and shapes.
+    // Everything that can go on a slide, grouped like the toolbar: photos, video, collages, text, shapes.
+    Text(
+        "Add to this slide",
+        style = MaterialTheme.typography.labelLarge,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(bottom = 6.dp),
+    )
     IconRow {
         ToolGroup("Photos", com.insula.gramtools.core.ui.Pop.pastel(0)) {
             GtIconButton(UiR.drawable.gt_add_photo_alternate, "Photos", onGallery)
@@ -196,8 +202,11 @@ fun AddPanel(onAdd: (ShapeType) -> Unit, onGallery: () -> Unit, onCamera: () -> 
             }
         }
         ToolDivider()
-        ToolGroup("Text & shapes", com.insula.gramtools.core.ui.Pop.pastel(3)) {
-            GtIconButton(UiR.drawable.gt_title, "Text", onText)
+        ToolGroup("Text", com.insula.gramtools.core.ui.Pop.pastel(3)) {
+            GtIconButton(UiR.drawable.gt_title, "Text box", onText)
+        }
+        ToolDivider()
+        ToolGroup("Shapes", com.insula.gramtools.core.ui.Pop.pastel(4)) {
             GtIconButton(UiR.drawable.gt_rectangle, "Rectangle", { onAdd(ShapeType.RECT) })
             GtIconButton(UiR.drawable.gt_circle, "Ellipse", { onAdd(ShapeType.ELLIPSE) })
             GtIconButton(UiR.drawable.gt_arrow_right_alt, "Arrow", { onAdd(ShapeType.ARROW) })

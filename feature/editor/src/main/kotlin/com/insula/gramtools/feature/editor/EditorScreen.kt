@@ -582,7 +582,8 @@ private fun ReadyContent(
                         label = "toolbar",
                     ) { shownKind -> ToolStrip { when (shownKind) {
                         SelectionKind.NONE -> {
-                            GtToggleButton(UiR.drawable.gt_add, "Add shape", panel == Panel.ADD, onCheckedChange = toggle(Panel.ADD))
+                            // Adds anything: photos, video, collages, text and shapes (the panel groups them).
+                            GtToggleButton(UiR.drawable.gt_add, "Add", panel == Panel.ADD, onCheckedChange = toggle(Panel.ADD))
                             GtToggleButton(UiR.drawable.gt_wallpaper, "Background", panel == Panel.BACKGROUND, onCheckedChange = toggle(Panel.BACKGROUND))
                             if (canPaste) GtIconButton(UiR.drawable.gt_content_paste, "Paste", vm::paste)
                             GtToggleButton(UiR.drawable.gt_animation, "Animate", panel == Panel.ANIMATE, onCheckedChange = toggle(Panel.ANIMATE))
