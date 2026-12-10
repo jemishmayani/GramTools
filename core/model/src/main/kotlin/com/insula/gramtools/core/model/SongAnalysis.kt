@@ -10,13 +10,16 @@ import kotlin.math.sqrt
  * wall, as peaks of today's loud masters are), and where its highlights (a chorus, a drop) likely are.
  */
 object SongAnalysis {
-    /** How far below the loudest moment still shows as a sliver, in decibels. */
+    /** The most and least a waveform spans below its loudest moment, in decibels. */
     private const val RANGE_DB = 30.0
+    private const val MIN_RANGE_DB = 12.0
 
     /**
      * Loudness 0..1 per slot from each slot's sum of squared samples (0..1 scale) and how many
-     * samples it holds: decibels of the slot's RMS, from [RANGE_DB] below the loudest slot to the
-     * loudest. Slots nothing was decoded into take the one before them.
+     * samples it holds: decibels of the slot's RMS, scaled to the song's own range (from just under
+     * its quietest stretches to its loudest, 12 to 30 dB), so a loudly mastered song whose verses are
+     * only a few dB quieter than its chorus still shows them apart. Slots nothing was decoded into
+     * take the one before them.
      */
     fun loudness(sumSquares: DoubleArray, counts: IntArray): FloatArray {
         val n = minOf(sumSquares.size, counts.size)
@@ -28,9 +31,14 @@ object SongAnalysis {
         val known = db.filter { !it.isNaN() }
         if (known.isEmpty()) return FloatArray(n)
         val hi = known.max()
-        val lo = hi - RANGE_DB
-        return FloatArray(n) { i -> if (db[i].isNaN()) 0f else ((db[i] - lo) / RANGE_DB).toFloat().coerceIn(MIN_SHOWN, 1f) }
+        val quiet = known.sorted()[(known.size * QUIET_SHARE).toInt().coerceAtMost(known.size - 1)]
+        val lo = (quiet - 3.0).coerceIn(hi - RANGE_DB, hi - MIN_RANGE_DB)
+        val range = hi - lo
+        return FloatArray(n) { i -> if (db[i].isNaN()) 0f else ((db[i] - lo) / range).toFloat().coerceIn(MIN_SHOWN, 1f) }
     }
+
+    /** The quietest stretches: this share of the song is quieter (the rest of the scale starts there). */
+    private const val QUIET_SHARE = 0.05
 
     /** The quietest a slot is drawn, so silence still shows as a line. */
     private const val MIN_SHOWN = 0.03f

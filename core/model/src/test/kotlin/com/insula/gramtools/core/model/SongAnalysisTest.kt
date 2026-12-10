@@ -12,11 +12,21 @@ class SongAnalysisTest {
         val counts = intArrayOf(10, 10, 10, 0)
         val sums = DoubleArray(4) { i -> amp[i] * amp[i] * counts[i] }
         val l = SongAnalysis.loudness(sums, counts)
+        // The scale runs from 3 dB under the quietest stretch (-20 dB) to the loudest: 23 dB.
         assertEquals(1f, l[0], 0.001f)
-        assertEquals(0.8f, l[1], 0.01f, "half the amplitude is 6 dB down of 30")
-        assertEquals(0.333f, l[2], 0.01f, "a tenth is 20 dB down")
+        assertEquals(0.739f, l[1], 0.01f, "half the amplitude is 6 dB down")
+        assertEquals(0.13f, l[2], 0.01f, "a tenth is 20 dB down")
         assertEquals(l[2], l[3], "a gap takes the slot before it")
         assertTrue(l.all { it in 0f..1f })
+    }
+
+    @Test
+    fun aLoudlyMasteredSongStillShowsItsQuieterVerses() {
+        // A verse only 4 dB under the chorus (amplitude 0.63): still clearly lower, not a flat wall.
+        val amp = DoubleArray(20) { i -> if (i < 10) 0.63 else 1.0 }
+        val l = SongAnalysis.loudness(DoubleArray(20) { amp[it] * amp[it] }, IntArray(20) { 1 })
+        assertTrue(l[0] < 0.75f, "verse ${l[0]}")
+        assertEquals(1f, l[19], 0.001f)
     }
 
     @Test
