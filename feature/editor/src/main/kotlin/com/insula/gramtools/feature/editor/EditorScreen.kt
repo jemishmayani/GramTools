@@ -226,6 +226,11 @@ private fun ReadyContent(
     val scope = rememberCoroutineScope()
     val ids = selection.toList()
     var panel by rememberSaveable { mutableStateOf(Panel.NONE) }
+    // The Timeline view: tracks under the canvas and the timeline's actions in place of the toolbar.
+    var timelineMode by rememberSaveable { mutableStateOf(false) }
+    var ripple by rememberSaveable { mutableStateOf(true) }
+    var musicPicked by remember { mutableStateOf(false) }
+    var totalOpen by remember { mutableStateOf(false) }
     var menuAt by remember { mutableStateOf<Offset?>(null) }
     var showLayers by rememberSaveable { mutableStateOf(false) }
     // Resize: opened from the top bar, or straight away when Home asked for it (once).
@@ -538,8 +543,8 @@ private fun ReadyContent(
                         Panel.TRIM -> TrimPanel(panelProject.value, ids, store, vm)
                         Panel.LENGTH -> LengthPanel(panelProject.value, ids, store)
                         Panel.CELL_PHOTO -> if (ids.size == 1) CellPhotoPanel(panelProject.value, ids.single(), store, vm::resetCellPhoto)
-                        // On a tablet the Timeline docks under the canvas instead.
-                        Panel.TIMELINE -> if (!wide) TimelinePanel(panelProject.value, ids, store, vm)
+                        // The Timeline is its own view now (top bar), not a panel.
+                        Panel.TIMELINE -> Unit
                         Panel.ARRANGE -> ArrangePanel(vm::arrangeSelection)
                         Panel.PIN -> PinPanel(panelProject.value, ids, store)
                         Panel.ALIGN -> AlignPanel(ids.size, vm::alignSelection, vm::distributeSelection)
@@ -570,7 +575,10 @@ private fun ReadyContent(
                         onCancel = { vm.finishCrop(false) },
                         onDone = { vm.finishCrop(true) },
                     )
-                } else EditorBottomBar {
+                } else if (timelineMode) TimelineActions(
+                    panelProject.value, ids, store, vm, ripple, musicPicked, { musicPicked = it },
+                    panel, { panel = it }, onTotal = { totalOpen = true }, onCanvas = { timelineMode = false; musicPicked = false },
+                ) else EditorBottomBar {
                     SideEffect { PerfProbe.count("Toolbar contents rebuild") }
                     AnimatedContent(
                         targetState = kind,
@@ -790,7 +798,13 @@ private fun ReadyContent(
                 actions = {
                     // Play the design's animation on the canvas (any touch stops it).
                     if (animated) GtIconButton(if (playing) UiR.drawable.gt_pause else UiR.drawable.gt_play_arrow, if (playing) "Pause" else "Play", vm::togglePlay)
-                    if (animated) GtToggleButton(UiR.drawable.gt_timeline, "Timeline", panel == Panel.TIMELINE, onCheckedChange = { on -> panel = if (on) Panel.TIMELINE else Panel.NONE })
+                    // The Timeline view, for any design (a still one gets a length there).
+                    GtToggleButton(UiR.drawable.gt_timeline, "Timeline", timelineMode, onCheckedChange = { on ->
+                        vm.endModes()
+                        panel = Panel.NONE
+                        musicPicked = false
+                        timelineMode = on
+                    })
                     if (exporter != null) {
                         // The one action that finishes a design: butter, raised like the option you picked.
                         com.insula.gramtools.core.ui.PopIconButton(
@@ -1105,12 +1119,15 @@ private fun ReadyContent(
                     ),
                 )
             }
-            // Tablet: the Timeline docks under the canvas, as wide as the canvas.
-            if (wide && panel == Panel.TIMELINE) {
-                CompositionLocalProvider(LocalToolLabels provides true, LocalPanelHeight provides panelHeight) {
-                    TimelinePanel(panelProject.value, ids, store, vm)
-                }
+            // The Timeline view: the tracks under the canvas (the canvas stays live above them).
+            if (timelineMode) {
+                TimelineEditor(
+                    panelProject.value, ids, store, vm, ripple, { ripple = it }, musicPicked, { musicPicked = it },
+                    onTotal = { totalOpen = true },
+                    modifier = Modifier.weight(1.3f),
+                )
             }
+            if (totalOpen) TotalLengthDialog(projectState.value, store) { totalOpen = false }
         }
         if (wide) dock()
         }
@@ -1443,6 +1460,150 @@ private class ToolSpec(val id: String, val content: @Composable () -> Unit)
 
 /** A toolbar group: its id, the label shown above it, and the tools that apply to the selection. */
 private class ToolGroupSpec(val id: String, val label: String, val tools: List<ToolSpec>)
+
+/**
+ * The Timeline view's actions, in place of the toolbar: for the selected layer (cut, time, motion,
+ * clip), for the music when its track is picked, or for the whole design.
+ */
+@Composable
+private fun TimelineActions(
+    project: com.insula.gramtools.core.model.Project,
+    ids: List<String>,
+    store: EditorStore,
+    vm: EditorViewModel,
+    ripple: Boolean,
+    musicPicked: Boolean,
+    onMusicPicked: (Boolean) -> Unit,
+    panel: Panel,
+    onPanel: (Panel) -> Unit,
+    onTotal: () -> Unit,
+    onCanvas: () -> Unit,
+) = EditorBottomBar {
+    val t = com.insula.gramtools.core.editing.TimelineEdits
+    fun at() = vm.playhead.value
+    fun toggle(p: Panel): (Boolean) -> Unit = { on -> onPanel(if (on) p else Panel.NONE) }
+    val id = ids.singleOrNull()?.takeIf { i -> project.layers.any { it.id == i } }
+    val node = id?.let { i -> project.layers.first { it.id == i } }
+    ToolStrip {
+        when {
+            musicPicked && project.audio.isNotEmpty() -> {
+                ToolGroup("Music", com.insula.gramtools.core.ui.Pop.pastel(1)) {
+                    GtIconButton(UiR.drawable.gt_trim_start, "Cut before", { store.dispatch("Cut music", t.cutMusicBefore(at())) })
+                    GtIconButton(UiR.drawable.gt_trim_end, "Cut after", { store.dispatch("Cut music", t.cutMusicAfter(at())) })
+                    GtIconButton(UiR.drawable.gt_move_here, "Move here", { store.dispatch("Move music", t.moveMusicTo(at())) })
+                    GtToggleButton(UiR.drawable.gt_tune, "Volume & fades", panel == Panel.MUSIC, onCheckedChange = toggle(Panel.MUSIC))
+                    GtIconButton(UiR.drawable.gt_delete, "Remove", {
+                        store.dispatch("Remove music", com.insula.gramtools.core.editing.MusicEdits.remove)
+                        onMusicPicked(false)
+                    })
+                }
+            }
+            id != null && node != null -> {
+                ToolGroup("Cut", com.insula.gramtools.core.ui.Pop.pastel(0)) {
+                    GtIconButton(UiR.drawable.gt_content_cut, "Split", {
+                        val part = com.insula.gramtools.core.model.newId()
+                        store.dispatch("Split", t.split(id, at(), part))
+                    })
+                    GtIconButton(UiR.drawable.gt_trim_start, "Cut before", { store.dispatch("Cut before", t.cutBefore(id, at())) })
+                    GtIconButton(UiR.drawable.gt_trim_end, "Cut after", { store.dispatch("Cut after", t.cutAfter(id, at())) })
+                    GtIconButton(UiR.drawable.gt_move_here, "Move here", { store.dispatch("Move to playhead", t.moveTo(id, at())) })
+                }
+                ToolDivider()
+                ToolGroup("Time", com.insula.gramtools.core.ui.Pop.pastel(2)) {
+                    GtToggleButton(UiR.drawable.gt_timer, "Length", panel == Panel.LENGTH, onCheckedChange = toggle(Panel.LENGTH))
+                    GtIconButton(UiR.drawable.gt_content_copy, "Duplicate", {
+                        val copy = com.insula.gramtools.core.model.newId()
+                        store.dispatch("Duplicate", t.duplicateAfter(id, copy))
+                        store.setSelection(setOf(copy))
+                    })
+                    GtIconButton(UiR.drawable.gt_delete, if (ripple) "Delete, close gap" else "Delete", {
+                        store.dispatch("Delete", if (ripple) t.deleteRippled(id) else com.insula.gramtools.core.editing.Edits.delete(listOf(id)))
+                        store.setSelection(emptySet())
+                    })
+                }
+                ToolDivider()
+                ToolGroup("Motion", com.insula.gramtools.core.ui.Pop.pastel(3)) {
+                    GtToggleButton(UiR.drawable.gt_animation, "Animate", panel == Panel.ANIMATE, onCheckedChange = toggle(Panel.ANIMATE))
+                    GtIconButton(UiR.drawable.gt_keyframe, "Keyframe", { store.dispatch("Keyframe", com.insula.gramtools.core.editing.KeyframeEdits.add(id, at())) })
+                }
+                if ((node as? com.insula.gramtools.core.model.ImageNode)?.video != null) {
+                    ToolDivider()
+                    ToolGroup("Clip", com.insula.gramtools.core.ui.Pop.pastel(4)) {
+                        GtToggleButton(UiR.drawable.gt_tune, "Speed & sound", panel == Panel.CLIP, onCheckedChange = toggle(Panel.CLIP))
+                    }
+                }
+                ToolDivider()
+                GtIconButton(UiR.drawable.gt_edit, "Edit on canvas", onCanvas)
+            }
+            else -> {
+                ToolGroup("Design", com.insula.gramtools.core.ui.Pop.pastel(0)) {
+                    GtIconButton(UiR.drawable.gt_timer, "Total length", onTotal)
+                    GtIconButton(UiR.drawable.gt_fit_page, "Fit to content", { store.dispatch("Total length", t.fitToContent) })
+                    if (project.audio.isNotEmpty()) GtIconButton(UiR.drawable.gt_music_note, "Fit to music", { store.dispatch("Total length", t.fitToMusic) })
+                }
+                ToolDivider()
+                ToolGroup("Add", com.insula.gramtools.core.ui.Pop.pastel(1)) {
+                    GtToggleButton(UiR.drawable.gt_add, "Add", panel == Panel.ADD, onCheckedChange = toggle(Panel.ADD))
+                    GtToggleButton(UiR.drawable.gt_music_note, "Music", panel == Panel.MUSIC, onCheckedChange = toggle(Panel.MUSIC))
+                }
+                ToolDivider()
+                GtIconButton(UiR.drawable.gt_edit, "Edit on canvas", onCanvas)
+            }
+        }
+    }
+}
+
+/**
+ * The design's total length: typed, stepped by half a second, a quick pick, or fitted to the
+ * content or the music. Layers past a shorter end are cut there (it says how many).
+ */
+@Composable
+private fun TotalLengthDialog(project: com.insula.gramtools.core.model.Project, store: EditorStore, onDismiss: () -> Unit) {
+    val t = com.insula.gramtools.core.editing.TimelineEdits
+    val now = project.timeline.durationMs
+    var ms by remember { mutableStateOf(if (now > 0L) now else 10_000L) }
+    val clipped = project.layers.count { n -> (n.animation?.startMs ?: 0L) >= ms - 100L }
+    fun set(v: Long) {
+        ms = v.coerceIn(com.insula.gramtools.core.editing.AnimationEdits.MIN_LENGTH_MS, com.insula.gramtools.core.editing.AnimationEdits.MAX_LENGTH_MS)
+    }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Design length") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    GtIconButton(UiR.drawable.gt_remove, "Half a second shorter", { set(ms - 500L) })
+                    com.insula.gramtools.core.ui.NumberField("Seconds", ms / 1000f, { s -> set((s * 1000f).toLong()) }, Modifier.width(120.dp), decimals = 1)
+                    GtIconButton(UiR.drawable.gt_add, "Half a second longer", { set(ms + 500L) })
+                }
+                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf(5_000L, 10_000L, 15_000L, 30_000L, 60_000L, 90_000L).forEach { v ->
+                        com.insula.gramtools.core.ui.PopChip("${v / 1000} s", { set(v) }, selected = ms == v)
+                    }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    androidx.compose.material3.OutlinedButton(onClick = { set(t.contentEnd(project)) }) { Text("Fit to content") }
+                    if (project.audio.isNotEmpty()) {
+                        androidx.compose.material3.OutlinedButton(onClick = { set(t.musicEnd(project, project.audio.first())) }) { Text("Fit to music") }
+                    }
+                }
+                if (clipped > 0) {
+                    Text(
+                        "$clipped layer${if (clipped == 1) "" else "s"} start${if (clipped == 1) "s" else ""} after this end and will be moved in.",
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            androidx.compose.material3.Button(onClick = {
+                store.dispatch("Total length", t.setTotal(ms))
+                onDismiss()
+            }) { Text("Set") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+    )
+}
 
 /** True for the Lightroom-style editor: at least 840 dp wide, or 600 dp and wider than tall. */
 @Composable

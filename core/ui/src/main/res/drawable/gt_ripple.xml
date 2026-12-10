@@ -1,0 +1,14 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="960"
+    android:viewportHeight="960">
+  <!-- Ripple: the next item moves up to close the gap. -->
+  <path
+      android:strokeColor="@android:color/white"
+      android:strokeWidth="64"
+      android:strokeLineCap="round"
+      android:strokeLineJoin="round"
+      android:fillColor="#00000000"
+      android:pathData="M120,340L340,340L340,620L120,620ZM620,340L840,340L840,620L620,620ZM560,480L420,480M470,420L410,480L470,540"/>
+</vector>
