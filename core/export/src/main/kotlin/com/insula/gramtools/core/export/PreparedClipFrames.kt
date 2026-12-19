@@ -35,8 +35,9 @@ internal class ClipNeeds : VideoFrames {
  * Clip frames decoded before the video is made, one clip at a time, at the size each clip is drawn
  * (a collage cell's pixels, the clip's own shape kept), and kept as small pictures on disk. Making
  * the video then only reads pictures: no decoders compete with each other or with the encoder, so
- * a collage of 4K clips exports about as fast as one clip. A moment that couldn't be prepared is
- * looked up in [backup].
+ * a collage of 4K clips exports about as fast as one clip. Clips are read as plain pixels first
+ * ([YuvClipReader], which handles 10-bit and HDR phone videos); anything missed goes through the
+ * graphics-chip decoder; a moment that still couldn't be prepared is looked up in [backup].
  */
 @RequiresApi(29)
 internal class PreparedClipFrames(private val dir: File, private val backup: ClipSource) : ClipSource {
@@ -48,29 +49,53 @@ internal class PreparedClipFrames(private val dir: File, private val backup: Cli
         dir.mkdirs()
         var index = 0
         for ((name, wanted) in needs.moments) {
-            val asset = needs.assets[name] ?: continue
+            if (name !in needs.assets) continue
             val (needW, needH) = needs.pixels[name] ?: continue
-            val decoder = runCatching { ClipDecoder(File(assetsDir, name)) }.getOrNull()
             val made = HashMap<Long, File>()
+            val clip = index
+            fun save(ms: Long, picture: Bitmap) {
+                val f = File(dir, "c${clip}_$ms.jpg")
+                f.outputStream().buffered().use { picture.compress(Bitmap.CompressFormat.JPEG, JPEG_QUALITY, it) }
+                made[ms] = f
+            }
+            fun size(w: Int, h: Int): Pair<Int, Int> {
+                // Only as many pixels as the clip is drawn at, keeping its shape.
+                val k = minOf(1f, max(needW / w.toFloat(), needH / h.toFloat()))
+                return (w * k).roundToInt().coerceAtLeast(2) to (h * k).roundToInt().coerceAtLeast(2)
+            }
             try {
-                // In order, so the decoder only ever moves forward.
-                for (ms in wanted.sorted()) {
-                    if (!keepGoing()) return
-                    onFrame()
-                    val hw = decoder?.let { d -> runCatching { d.frameAt(ms) }.getOrNull() } ?: continue
-                    val soft = hw.copy(Bitmap.Config.ARGB_8888, false) ?: continue
-                    // Only as many pixels as the clip is drawn at, keeping its shape.
-                    val k = minOf(1f, max(needW / soft.width.toFloat(), needH / soft.height.toFloat()))
-                    val tw = (soft.width * k).roundToInt().coerceAtLeast(2)
-                    val th = (soft.height * k).roundToInt().coerceAtLeast(2)
-                    val small = if (tw == soft.width && th == soft.height) soft else Bitmap.createScaledBitmap(soft, tw, th, true).also { soft.recycle() }
-                    val f = File(dir, "c${index}_$ms.jpg")
-                    f.outputStream().buffered().use { small.compress(Bitmap.CompressFormat.JPEG, JPEG_QUALITY, it) }
-                    small.recycle()
-                    made[ms] = f
+                runCatching {
+                    YuvClipReader(File(assetsDir, name)).use { reader ->
+                        val (tw, th) = size(reader.width, reader.height)
+                        var previous: Bitmap? = null
+                        reader.read(wanted, tw, th, keepGoing) { ms, picture ->
+                            onFrame()
+                            save(ms, picture)
+                            if (previous !== picture) previous?.recycle()
+                            previous = picture
+                        }
+                        previous?.recycle()
+                    }
+                }
+                val rest = wanted.filter { it !in made }.sorted()
+                if (rest.isNotEmpty() && keepGoing()) {
+                    val decoder = runCatching { ClipDecoder(File(assetsDir, name)) }.getOrNull()
+                    try {
+                        for (ms in rest) {
+                            if (!keepGoing()) return
+                            onFrame()
+                            val hw = decoder?.let { d -> runCatching { d.frameAt(ms) }.getOrNull() } ?: continue
+                            val soft = hw.copy(Bitmap.Config.ARGB_8888, false) ?: continue
+                            val (tw, th) = size(soft.width, soft.height)
+                            val small = if (tw == soft.width && th == soft.height) soft else Bitmap.createScaledBitmap(soft, tw, th, true).also { soft.recycle() }
+                            save(ms, small)
+                            small.recycle()
+                        }
+                    } finally {
+                        decoder?.close()
+                    }
                 }
             } finally {
-                decoder?.close()
                 files[name] = made
                 index++
             }
