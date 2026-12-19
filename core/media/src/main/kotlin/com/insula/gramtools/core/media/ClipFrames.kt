@@ -197,3 +197,23 @@ class SyncClipFrames(private val assetsDir: File) : VideoFrames {
         }
     }.getOrNull()
 }
+
+/**
+ * Exact frames read straight from each clip's file, one reader kept open per clip until [close]:
+ * slower than decoding in order, but it reads anything the phone's gallery can show (HDR, clips a
+ * hardware decoder won't open while others are open). The export's backup for a clip its fast
+ * decoder can't handle.
+ */
+class HeldClipFrames(private val assetsDir: File) : VideoFrames, AutoCloseable {
+    private val readers = HashMap<String, MediaMetadataRetriever>()
+
+    override fun frame(asset: Asset, sourceMs: Long, minWidth: Int, minHeight: Int): Bitmap? = runCatching {
+        val r = readers.getOrPut(asset.fileName) { MediaMetadataRetriever().apply { setDataSource(File(assetsDir, asset.fileName).path) } }
+        r.frameAt(asset, sourceMs, frameSide(minWidth, minHeight))
+    }.getOrNull()
+
+    override fun close() {
+        readers.values.forEach { runCatching { it.release() } }
+        readers.clear()
+    }
+}

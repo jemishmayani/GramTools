@@ -25,6 +25,10 @@ import kotlin.math.roundToInt
  * of being looked up frame by frame (which takes a tenth of a second each). Jumps back (a looping
  * clip starting again) seek to the nearest key frame and decode forward from there. Frames come
  * out upright, as graphics-chip bitmaps for the encoder's canvas. Android 10 and later.
+ *
+ * A clip the fast decoder can't handle (it won't open, or gives no pictures: a phone may refuse a
+ * third 4K decoder while a collage's other clips and the encoder are running, or an HDR clip) is
+ * read frame by frame instead ([HeldClipFrames]), so it's slower but never an empty grey box.
  */
 /** Clip frames that hold decoders open until closed. */
 internal interface ClipSource : VideoFrames, AutoCloseable
@@ -33,8 +37,29 @@ internal interface ClipSource : VideoFrames, AutoCloseable
 internal class ExportClipFrames(private val assetsDir: File) : ClipSource {
     private val decoders = HashMap<String, ClipDecoder>()
     private val broken = HashSet<String>()
+    private val misses = HashMap<String, Int>()
+    private val backup = com.insula.gramtools.core.media.HeldClipFrames(assetsDir)
 
     override fun frame(asset: Asset, sourceMs: Long, minWidth: Int, minHeight: Int): Bitmap? {
+        val name = asset.fileName
+        if (name !in broken) {
+            val fast = fastFrame(asset, sourceMs)
+            if (fast != null) {
+                misses.remove(name)
+                return fast
+            }
+            // No picture a few times running: this clip is read frame by frame from now on.
+            val n = (misses[name] ?: 0) + 1
+            misses[name] = n
+            if (n >= MAX_MISSES) {
+                broken += name
+                decoders.remove(name)?.let { runCatching { it.close() } }
+            }
+        }
+        return backup.frame(asset, sourceMs, minWidth, minHeight)
+    }
+
+    private fun fastFrame(asset: Asset, sourceMs: Long): Bitmap? {
         if (asset.fileName in broken) return null
         val decoder = decoders[asset.fileName] ?: runCatching { ClipDecoder(File(assetsDir, asset.fileName)) }
             .getOrNull()?.also { decoders[asset.fileName] = it }
@@ -52,6 +77,12 @@ internal class ExportClipFrames(private val assetsDir: File) : ClipSource {
     override fun close() {
         decoders.values.forEach { runCatching { it.close() } }
         decoders.clear()
+        backup.close()
+    }
+
+    private companion object {
+        /** Frames in a row without a picture before a clip is read frame by frame instead. */
+        const val MAX_MISSES = 3
     }
 }
 
@@ -89,8 +120,17 @@ private class ClipDecoder(file: File) : AutoCloseable {
         )
         reader.setOnImageAvailableListener({ arrived.release() }, Handler(thread.looper))
         codec = MediaCodec.createDecoderByType(requireNotNull(format.getString(MediaFormat.KEY_MIME)))
-        // The decoder turns sideways phone videos upright as it draws them.
-        codec.configure(format, reader.surface, null, 0)
+        // The decoder turns sideways phone videos upright as it draws them. An HDR clip (phones
+        // record night and 10-bit video this way) is asked for in ordinary colours, where the phone
+        // can do that; if it won't take the request, the clip is decoded as it is.
+        val sdr = android.os.Build.VERSION.SDK_INT >= 33 && runCatching {
+            MediaFormat(format).apply { setInteger(MediaFormat.KEY_COLOR_TRANSFER_REQUEST, MediaFormat.COLOR_TRANSFER_SDR_VIDEO) }
+                .let { codec.configure(it, reader.surface, null, 0) }
+        }.isSuccess
+        if (!sdr) {
+            if (android.os.Build.VERSION.SDK_INT >= 33) codec.reset()
+            codec.configure(format, reader.surface, null, 0)
+        }
         codec.start()
     }
 
