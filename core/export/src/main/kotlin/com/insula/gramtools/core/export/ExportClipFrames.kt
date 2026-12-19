@@ -88,7 +88,7 @@ internal class ExportClipFrames(private val assetsDir: File) : ClipSource {
 
 /** One clip's decoder, rendering chosen frames into an image queue the canvas can draw from. */
 @RequiresApi(29)
-private class ClipDecoder(file: File) : AutoCloseable {
+internal class ClipDecoder(file: File) : AutoCloseable {
     private val extractor = MediaExtractor()
     private val codec: MediaCodec
     private val reader: ImageReader

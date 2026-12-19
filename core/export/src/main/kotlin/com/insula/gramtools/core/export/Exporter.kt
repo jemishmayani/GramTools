@@ -319,28 +319,61 @@ class Exporter(
         val (w, h) = VideoSettings.size(project.slideSize.width, project.slideSize.height, options.resolution)
         val region = project.slideRect(slide)
         // Android 10 and later decode each clip once, in order; older phones look frames up one by one.
-        val clips: ClipSource? = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) ExportClipFrames(storage.assetsDir(project.id)) else null
-        val renderer = rendererFor(project).apply { if (clips != null) videos = clips }
+        val frameCount = VideoSettings.frameCount(project.timeline.durationMs, options.fps)
         val sx = w / region.width
         val sy = h / region.height
+        fun drawFrame(renderer: DocumentRenderer, canvas: android.graphics.Canvas, n: Int) {
+            canvas.drawColor(android.graphics.Color.WHITE)
+            canvas.scale(sx, sy)
+            renderer.render(
+                canvas, project, region,
+                timeMs = VideoSettings.frameTimeMs(n, options.fps), quality = RenderQuality.EXPORT, pixelScale = sx, animate = true,
+            )
+        }
+        var clips: ClipSource? = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) ExportClipFrames(storage.assetsDir(project.id)) else null
+        // Several clips at once (a video collage): decode them first, one at a time, at the size
+        // they're drawn; then making the video only reads small pictures. Half the progress each.
+        var prepared = false
+        if (clips != null && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q && videoLayers(project) >= 2) {
+            val needs = ClipNeeds()
+            val probe = rendererFor(project).apply { videos = needs }
+            val picture = android.graphics.Picture()
+            for (n in 0 until frameCount) {
+                context.ensureActive()
+                drawFrame(probe, picture.beginRecording(w, h), n)
+                picture.endRecording()
+            }
+            val ready = PreparedClipFrames(java.io.File(file.parentFile, "clips-${file.nameWithoutExtension}"), clips)
+            val total = needs.count.coerceAtLeast(1)
+            var done = 0
+            ready.prepare(storage.assetsDir(project.id), needs, onFrame = { onFrame(++done * frameCount / (2 * total)) }, keepGoing = { context.isActive })
+            context.ensureActive()
+            clips = ready
+            prepared = true
+        }
+        val renderer = rendererFor(project).apply { if (clips != null) videos = clips }
         try {
             Mp4Writer(file, w, h, audio, options).write(
-                frameCount = VideoSettings.frameCount(project.timeline.durationMs, options.fps),
-                draw = { canvas, n ->
-                    canvas.drawColor(android.graphics.Color.WHITE)
-                    canvas.scale(sx, sy)
-                    renderer.render(
-                        canvas, project, region,
-                        timeMs = VideoSettings.frameTimeMs(n, options.fps), quality = RenderQuality.EXPORT, pixelScale = sx, animate = true,
-                    )
-                },
-                onFrame = onFrame,
+                frameCount = frameCount,
+                draw = { canvas, n -> drawFrame(renderer, canvas, n) },
+                onFrame = { n -> onFrame(if (prepared) frameCount / 2 + n / 2 else n) },
                 keepGoing = { context.isActive },
             )
         } finally {
             clips?.close()
         }
         context.ensureActive()
+    }
+
+    /** How many video layers [project] has, in groups and collages too. */
+    private fun videoLayers(project: Project): Int {
+        fun count(n: com.insula.gramtools.core.model.Node): Int = when (n) {
+            is com.insula.gramtools.core.model.ImageNode -> if (n.video != null) 1 else 0
+            is com.insula.gramtools.core.model.GroupNode -> n.children.sumOf(::count)
+            is com.insula.gramtools.core.model.CollageNode -> n.cells.sumOf(::count)
+            else -> 0
+        }
+        return project.layers.sumOf(::count)
     }
 
     /** Copies finished videos into the Gallery, all or nothing; the private copies are removed. */
