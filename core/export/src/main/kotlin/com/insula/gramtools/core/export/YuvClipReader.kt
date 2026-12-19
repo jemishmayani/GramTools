@@ -1,7 +1,6 @@
 package com.insula.gramtools.core.export
 
 import android.graphics.Bitmap
-import android.graphics.ImageFormat
 import android.media.Image
 import android.media.MediaCodec
 import android.media.MediaCodecInfo
@@ -117,7 +116,7 @@ internal class YuvClipReader(file: File) : AutoCloseable {
         val u = planes[1]
         val v = planes[2]
         // 10-bit (P010) keeps each sample in two bytes, the top eight bits in the second.
-        val wide = image.format == ImageFormat.YCBCR_P010
+        val wide = image.format == FORMAT_P010
         val hi = if (wide) 1 else 0
         val yBuf = y.buffer
         val uBuf = u.buffer
@@ -167,6 +166,8 @@ internal class YuvClipReader(file: File) : AutoCloseable {
 
     private companion object {
         const val TIMEOUT_US = 10_000L
+        /** ImageFormat.YCBCR_P010: named from Android 12, but decoders on older phones use the same number. */
+        const val FORMAT_P010 = 0x36
         /** About 3 s without a picture: the decoder is stuck. */
         const val MAX_IDLE = 300
     }
