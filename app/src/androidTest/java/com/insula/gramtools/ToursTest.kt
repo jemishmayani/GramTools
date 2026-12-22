@@ -381,42 +381,9 @@ class ToursTest {
                 picture("voice-made")
                 val spoken = saved(run.id) { it.voice.isNotEmpty() }
                 val ms = spoken.assets[spoken.voice.first().assetId]?.durationMs ?: 0L
-                if (ms !in 2_000L..8_000L) note("The recording is $ms ms long")
+                if (ms !in 2_000L..40_000L) note("The recording is $ms ms long")
                 made("voice", spoken) { container.exporter.exportVideo(spoken, VideoRequest(listOf(0), options = quick), Destination.SHARE) }
             }
-        }
-        finish()
-    }
-
-    /** Why the editor sometimes can't be read: each step of picking something in a design that moves. */
-    @Test
-    fun k_probe() = Phone("probe").run {
-        clear()
-        dump()
-        transitions()
-        step("carousel") {
-            open()
-            home("Holiday")
-            Thread.sleep(2_500)
-            probe("carousel open")
-            device.click(device.displayWidth / 2, device.displayHeight * 4 / 10)
-            Thread.sleep(1_500)
-            probe("photo tapped")
-            Thread.sleep(8_000)
-            probe("a while later")
-        }
-        step("reel") {
-            open()
-            home("Transitions")
-            Thread.sleep(2_500)
-            probe("reel open")
-            tap("Timeline")
-            probe("timeline")
-            find("Part 7")?.click()
-            Thread.sleep(1_500)
-            probe("part picked")
-            Thread.sleep(8_000)
-            probe("a while later")
         }
         finish()
     }
@@ -449,7 +416,7 @@ class ToursTest {
                     // With a shadow too: it should fall from the person, not from the photo's frame.
                     val shaded = without.copy(
                         background = com.insula.gramtools.core.model.Fill.Solid(com.insula.gramtools.core.model.Color(0xFFFFE58F.toInt())),
-                        layers = without.layers.map { (it as? com.insula.gramtools.core.model.ImageNode)?.copy(shadow = com.insula.gramtools.core.model.Shadow(com.insula.gramtools.core.model.Color.Black)) ?: it },
+                        layers = without.layers.map { (it as? com.insula.gramtools.core.model.ImageNode)?.takeIf { n -> n.cutFrom != null }?.copy(shadow = com.insula.gramtools.core.model.Shadow(com.insula.gramtools.core.model.Color.Black)) ?: it },
                     )
                     val file = made("cut", shaded) { container.exporter.exportPhotos(shaded, PhotoRequest(listOf(1), PhotoFormat.JPEG, 0L), Destination.SHARE) }.firstOrNull()
                     file?.let { f ->

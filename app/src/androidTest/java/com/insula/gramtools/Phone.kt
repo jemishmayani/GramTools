@@ -54,11 +54,17 @@ class Phone(private val tour: String) {
 
     // --- Finding and tapping ---
 
+    /** The test's own copy of what's on screen can go stale after a design has played: it's asked for afresh. */
+    private fun refresh() {
+        if (android.os.Build.VERSION.SDK_INT >= 34 && device.findObjects(By.pkg(PACKAGE)).isEmpty()) instrumentation.uiAutomation.clearCache()
+    }
+
     fun find(words: String, waitMs: Long = 6_000L): UiObject2? {
         val end = System.currentTimeMillis() + waitMs
         while (true) {
             (device.findObject(By.text(words)) ?: device.findObject(By.desc(words)))?.let { return it }
             if (System.currentTimeMillis() > end) return null
+            refresh()
             Thread.sleep(100)
         }
     }
@@ -69,6 +75,7 @@ class Phone(private val tour: String) {
         while (true) {
             (device.findObject(By.text(p)) ?: device.findObject(By.desc(p)))?.let { return it }
             if (System.currentTimeMillis() > end) return null
+            refresh()
             Thread.sleep(100)
         }
     }
@@ -101,7 +108,6 @@ class Phone(private val tour: String) {
             device.swipe(device.displayWidth * from / 10, y, device.displayWidth * to / 10, y, 50)
             Thread.sleep(700)
         }
-        if (find(words, 400L) == null && device.findObjects(By.pkg(PACKAGE).clazz(Pattern.compile(".*"))).isEmpty()) note("no answer looking for \"$words\"")
         repeat(12) { i ->
             if (find(words, 400L) != null && press { find(words, 1_000L) }) {
                 Thread.sleep(900)
@@ -144,21 +150,6 @@ class Phone(private val tour: String) {
             scrollDown()
         }
         note("$name isn't on Home")
-    }
-
-    /** For the log: whether the app can be read, how long that takes, and how many frames it draws while nothing should move. */
-    fun probe(moment: String) {
-        val automation = instrumentation.uiAutomation
-        val began = System.currentTimeMillis()
-        val root = runCatching { automation.rootInActiveWindow }.getOrNull()
-        val took = System.currentTimeMillis() - began
-        fun frames() = Regex("Total frames rendered: (\\d+)").find(device.executeShellCommand("dumpsys gfxinfo $PACKAGE"))?.groupValues?.get(1)?.toIntOrNull() ?: -1
-        val first = frames()
-        Thread.sleep(2_000)
-        val drawn = frames() - first
-        log("$moment: root ${if (root == null) "missing" else "${root.packageName}, ${root.childCount} children"} in $took ms; $drawn frames in 2 s; ${device.findObjects(By.pkg(PACKAGE)).size} things on screen; " +
-            "windows ${runCatching { automation.windows.joinToString { "${it.title}/${it.isActive}/${it.root != null}" } }.getOrNull()}")
-        if (root == null) device.executeShellCommand("logcat -d -t 60 --pid=${android.os.Process.myPid()}").lines().filter { "PhoneTest" !in it }.takeLast(40).forEach { log("    ${it.take(260)}") }
     }
 
     /** For the log: something measured, not a problem. */
