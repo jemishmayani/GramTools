@@ -108,7 +108,7 @@ private fun List<Node>.removeAll(ids: Set<String>): List<Node> = mapNotNull { no
         node is GroupNode -> node.copy(children = node.children.removeAll(ids))
         // Removing a collage cell's photo empties the cell (it becomes a photo spot); the cell stays.
         node is CollageNode && node.cells.any { it.id in ids } -> node.copy(
-            cells = node.cells.map { c -> if (c.id in ids) c.copy(assetId = "", placeholder = true) else c },
+            cells = node.cells.map { c -> if (c.id in ids) c.copy(assetId = "", placeholder = true, cutFrom = null) else c },
         )
         else -> node
     }

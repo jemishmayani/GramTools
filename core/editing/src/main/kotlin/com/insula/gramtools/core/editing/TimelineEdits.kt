@@ -51,7 +51,7 @@ object TimelineEdits {
             val holds = n.animation?.endMs == null && !(n is ImageNode && n.video?.loop == false)
             if (holds) start(n) + HOLD_MS else endOf(p, n)
         }
-        val music = p.audio.map { musicEnd(p, it) }
+        val music = (p.audio + p.voice).map { musicEnd(p, it) }
         return (layers + music).maxOrNull() ?: 0L
     }
 
@@ -92,7 +92,7 @@ object TimelineEdits {
             points += endOf(p, n)
             points += KeyframeEdits.times(n)
         }
-        p.audio.forEach { points += it.startMs; points += musicEnd(p, it) }
+        (p.audio + p.voice).forEach { points += it.startMs; points += musicEnd(p, it) }
         return points.filter { it in 0L..len }.distinct().sorted()
     }
 
@@ -109,7 +109,7 @@ object TimelineEdits {
         val end = a.endMs ?: p.timeline.durationMs
         if (atMs <= a.startMs + MIN || atMs >= end - MIN) return@Command p
         val first = n.withAnimation(a.copy(endMs = atMs, exit = null))
-        val second = n.deepCopy(newId).withAnimation(a.cutAt(atMs).takeUnless { it.isEmpty })
+        val second = n.deepCopy(newId).plainCut().withAnimation(a.cutAt(atMs).takeUnless { it.isEmpty })
         p.updateSiblingsOf(id) { siblings ->
             val i = siblings.indexOfFirst { it.id == id }
             siblings.toMutableList().also { it[i] = first; it.add(i + 1, second) }
@@ -169,7 +169,7 @@ object TimelineEdits {
         val moved = if (followers) ClipRuns.shift(p, ClipRuns.slideOf(p, id), next, gap, setOf(id)) else p
         val newLen = if (followers || e >= len) len + gap else maxOf(len, copyEnd)
         val original = n.timed(s, e)
-        val copy = n.deepCopy(newId).timed(next, copyEnd.takeIf { it < newLen })
+        val copy = n.deepCopy(newId).plainCut().timed(next, copyEnd.takeIf { it < newLen })
         moved.withLength(newLen).updateSiblingsOf(id) { siblings ->
             val i = siblings.indexOfFirst { it.id == id }
             siblings.toMutableList().also { it[i] = original; it.add(i + 1, copy) }
@@ -198,6 +198,9 @@ object TimelineEdits {
             }
         }
     }
+
+    /** Without a transition from the one before: a cut within one photo, or a copy of it. */
+    private fun com.insula.gramtools.core.model.Node.plainCut(): com.insula.gramtools.core.model.Node = if (this is ImageNode && transition != null) copy(transition = null) else this
 
     private fun Project.music(change: (AudioTrack) -> AudioTrack): Project {
         val t = audio.firstOrNull() ?: return this

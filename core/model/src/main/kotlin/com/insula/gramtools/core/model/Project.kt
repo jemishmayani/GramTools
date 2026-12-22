@@ -33,6 +33,8 @@ data class Project(
     val resizedFrom: String? = null,
     /** v22: the words to post with it: caption and hashtags. */
     val caption: String = "",
+    /** v23: voice recordings over the design, each playing once from its own moment. */
+    val voice: List<AudioTrack> = emptyList(),
 ) {
     init {
         require(slides.isNotEmpty()) { "A project needs at least one slide" }

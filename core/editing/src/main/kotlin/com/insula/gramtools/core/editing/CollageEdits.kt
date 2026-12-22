@@ -37,7 +37,7 @@ object CollageEdits {
      * that loops (so shorter clips keep playing until the longest ends); a photo has no clip.
      */
     private fun filled(photo: ImageNode, asset: Asset, frame: Size) = photo.copy(
-        assetId = asset.id, placeholder = false, crop = CropMath.cover(asset.width, asset.height, frame.width, frame.height),
+        assetId = asset.id, placeholder = false, cutFrom = null, crop = CropMath.cover(asset.width, asset.height, frame.width, frame.height),
         video = if (asset.type == com.insula.gramtools.core.model.AssetType.VIDEO) com.insula.gramtools.core.model.VideoClip(loop = true) else null,
     )
 

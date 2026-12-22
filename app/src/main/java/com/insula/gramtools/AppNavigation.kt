@@ -128,7 +128,10 @@ fun AppNavigation(container: AppContainer) {
                         heading = k.headingFont, body = k.bodyFont,
                     )
                 }
-                com.insula.gramtools.feature.carousel.CarouselMakerScreen(
+                val opened: (String) -> Unit = { id -> nav.navigate(EditorRoute(id)) { popUpTo<CarouselMakerRoute> { inclusive = true } } }
+                if (entry.toRoute<CarouselMakerRoute>().mode == "text") {
+                    com.insula.gramtools.feature.carousel.CarouselTextScreen(container.storage, brand, typefaces, onCreated = opened, onBack = { nav.popBackStack() })
+                } else com.insula.gramtools.feature.carousel.CarouselMakerScreen(
                     mode = when (entry.toRoute<CarouselMakerRoute>().mode) {
                         "panorama" -> com.insula.gramtools.feature.carousel.CarouselMakerMode.PANORAMA
                         "reel" -> com.insula.gramtools.feature.carousel.CarouselMakerMode.REEL
@@ -139,7 +142,7 @@ fun AppNavigation(container: AppContainer) {
                     typefaces = typefaces,
                     shared = androidx.compose.runtime.remember { container.shared.take() },
                     // The new carousel opens in the editor; Back from there goes Home, not to the maker.
-                    onCreated = { id -> nav.navigate(EditorRoute(id)) { popUpTo<CarouselMakerRoute> { inclusive = true } } },
+                    onCreated = opened,
                     onBack = { nav.popBackStack() },
                 )
             }

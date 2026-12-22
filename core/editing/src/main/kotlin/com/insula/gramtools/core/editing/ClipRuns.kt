@@ -225,7 +225,7 @@ object ClipRuns {
         var t = s
         val nodes = assets.zip(ids).mapIndexed { i, (a, id) ->
             val node = after.copy(
-                id = id, name = "Video", assetId = a.id, placeholder = false,
+                id = id, name = "Video", assetId = a.id, placeholder = false, transition = null, cutFrom = null,
                 crop = CropMath.cover(a.width, a.height, after.size.width, after.size.height),
                 video = VideoClip(volume = clip.volume, muted = clip.muted),
                 animation = window(t, t + plays[i]),
@@ -297,7 +297,7 @@ object ClipRuns {
         val n = p.findNode(id) as? ImageNode ?: return@Command p
         val withAsset = p.copy(assets = p.assets + (asset.id to asset)).updateNode(id) {
             (it as ImageNode).copy(
-                assetId = asset.id, placeholder = false,
+                assetId = asset.id, placeholder = false, cutFrom = null,
                 crop = CropMath.cover(asset.width, asset.height, n.size.width, n.size.height),
             )
         }

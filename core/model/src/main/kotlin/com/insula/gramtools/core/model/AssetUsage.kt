@@ -6,7 +6,10 @@ fun Project.usedAssetIds(): Set<String> {
     fun walk(nodes: List<Node>) {
         nodes.forEach { n ->
             when (n) {
-                is ImageNode -> used += n.assetId
+                is ImageNode -> {
+                    used += n.assetId
+                    n.cutFrom?.let { used += it } // v23: to put the background back
+                }
                 is GroupNode -> walk(n.children)
                 is CollageNode -> walk(n.cells)
                 is ShapeNode, is TextNode -> Unit
@@ -17,6 +20,7 @@ fun Project.usedAssetIds(): Set<String> {
     (background as? Fill.ImageFill)?.let { used += it.assetId }
     slides.forEach { slide -> (slide.background as? Fill.ImageFill)?.let { used += it.assetId } }
     audio.forEach { used += it.assetId } // v20: music
+    voice.forEach { used += it.assetId } // v23: recordings
     used -= "" // empty photo spots
     return used
 }

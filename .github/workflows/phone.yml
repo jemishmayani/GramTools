@@ -43,6 +43,7 @@ jobs:
           M="$ANDROID_HOME/cmdline-tools/latest/bin"
           yes | "$M/sdkmanager" --licenses > /dev/null || true
           "$M/sdkmanager" "platforms;android-37.0" "build-tools;36.0.0" platform-tools emulator "system-images;android-34;default;x86_64" > /dev/null
+          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
           mkdir -p "$ANDROID_AVD_HOME"
           echo no | "$M/avdmanager" create avd -n phone -d pixel_6 -k "system-images;android-34;default;x86_64" --force
 
@@ -53,6 +54,7 @@ jobs:
         run: |
           nohup "$ANDROID_HOME/emulator/emulator" -avd phone -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -camera-back none -memory 4096 -partition-size 6000 > emulator.log 2>&1 &
           timeout 300 adb wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 2; done'
+          sleep 5
           adb shell input keyevent 82
           adb shell wm size
 

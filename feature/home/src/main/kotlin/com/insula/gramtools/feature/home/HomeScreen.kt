@@ -103,7 +103,7 @@ fun HomeScreen(
     onSharedDone: () -> Unit = {},
     /** Opens design [id] and adds [shared] to it. */
     onAddSharedTo: (String) -> Unit = {},
-    /** Opens Photo dump ("photo_dump"), Panorama ("panorama") or Photos to Reel ("reel"). */
+    /** Opens Photo dump ("photo_dump"), Carousel from text ("text"), Panorama ("panorama") or Photos to Reel ("reel"). */
     onMakeCarousel: (String) -> Unit = {},
 ) {
     val vm: HomeViewModel = viewModel {
@@ -448,6 +448,7 @@ private fun MakeForMe(onMake: (String) -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text("Make it for me", style = MaterialTheme.typography.titleMedium)
         MakerRow("Photo dump", "A carousel from your photos and videos", Pop.Pink, UiR.drawable.gt_add_photo_alternate) { onMake("photo_dump") }
+        MakerRow("Carousel from text", "Paste a script, get a slide for each part", Pop.Lilac, UiR.drawable.gt_title) { onMake("text") }
         MakerRow("Panorama", "One wide photo across slides", Pop.Sky, UiR.drawable.gt_view_carousel) { onMake("panorama") }
         MakerRow("Reel from photos", "Photos and videos to music, ready to post", Pop.Mint, UiR.drawable.gt_movie) { onMake("reel") }
     }

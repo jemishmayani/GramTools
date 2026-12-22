@@ -180,6 +180,15 @@ object Motions {
                 val k = lerp(0.5f, 1f, r).coerceAtLeast(0.01f)
                 MotionState(rotation = turn, scaleX = k, scaleY = k, opacity = fadeIn)
             }
+            // The whole frame's width (times strength, for another way): one picture pushing the next, for transitions.
+            "push" -> (PUSH * s * unit * away).let { d ->
+                when (m.direction ?: MotionDirection.LEFT) {
+                    MotionDirection.UP -> MotionState(dy = d)
+                    MotionDirection.DOWN -> MotionState(dy = -d)
+                    MotionDirection.LEFT -> MotionState(dx = d)
+                    MotionDirection.RIGHT -> MotionState(dx = -d)
+                }
+            }
             "wipe" -> MotionState(reveal = Reveal(r.coerceIn(0f, 1f), m.direction ?: MotionDirection.RIGHT))
             "blur" -> MotionState(blur = BLUR * s * unit * away.coerceAtLeast(0f), opacity = r.coerceIn(0f, 1f))
             "bounce" -> {
@@ -263,5 +272,6 @@ object Motions {
     /** Natural travel of Rise/Drop and of Slide, and Blur-in's starting blur, on a 1080-wide slide. */
     private const val RISE = 90f
     private const val SLIDE = 320f
+    private const val PUSH = 1080f
     private const val BLUR = 28f
 }

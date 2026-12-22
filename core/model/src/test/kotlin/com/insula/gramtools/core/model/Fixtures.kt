@@ -68,7 +68,7 @@ fun fullFixtureProject(): Project {
                 ),
             ),
             ImageNode(
-                id = "photo-1",
+                id = "photo-1", cutFrom = "whole-1",
                 size = Size(800f, 1000f),
                 transform = Transform(position = Animatable(Vec2(2700f, 675f)), rotation = Animatable(-5f)),
                 assetId = "a1",
@@ -121,17 +121,20 @@ fun fullFixtureProject(): Project {
                 assetId = "v1",
                 crop = ImageCrop(0f, 0.1f, 1f, 0.9f),
                 video = VideoClip(trimStartMs = 1000, trimEndMs = 9000, speed = 1.5f, volume = 0.6f, loop = true, fadeInMs = 300, fadeOutMs = 700),
+                transition = Transition(TransitionKind.PUSH, 600, MotionDirection.LEFT),
             ),
         ),
         assets = mapOf(
             "a1" to Asset("a1", AssetType.IMAGE, "abc.jpg", "abc123", 4000, 3000),
             "v1" to Asset("v1", AssetType.VIDEO, "clip.mp4", "def456", 1080, 1920, durationMs = 12_500, hasAudio = true),
             "m1" to Asset("m1", AssetType.AUDIO, "song.m4a", "aac789", durationMs = 180_000),
+            "r1" to Asset("r1", AssetType.AUDIO, "voice.m4a", "rec1", durationMs = 4000, hasAudio = true),
         ),
         audio = listOf(AudioTrack("track-1", "m1", startMs = 0, trimStartMs = 30_000, trimEndMs = 60_000, volume = 0.8f, fadeInMs = 500, fadeOutMs = 1500, muted = true)),
         coverMs = 400,
         resizedFrom = "project-0",
         caption = "Three ways to sleep better\n#sleep #health",
+        voice = listOf(AudioTrack("voice-1", "r1", startMs = 200, duckUnderClips = false)),
         timeline = Timeline(durationMs = 1000, fps = 30),
     )
 }

@@ -60,7 +60,7 @@ object VideoEdits {
         val filled = p.copy(assets = p.assets + (asset.id to asset)).updateNode(spotId) { n ->
             val img = n as? ImageNode ?: return@updateNode n
             img.copy(
-                assetId = asset.id, placeholder = false,
+                assetId = asset.id, placeholder = false, cutFrom = null,
                 crop = CropMath.cover(asset.width, asset.height, img.size.width, img.size.height),
                 video = (img.video ?: VideoClip(loop = collage != null)).let { it.copy(trimStartMs = 0, trimEndMs = null) },
             )
@@ -99,7 +99,7 @@ object VideoEdits {
         // The sound carries on across the cut: only the first part fades in, only the second fades out.
         val first = n.copy(video = clip.copy(trimEndMs = cut, fadeOutMs = 0), animation = a.copy(endMs = atMs, exit = null))
         val second = n.copy(
-            id = newId, video = clip.copy(trimStartMs = cut, fadeInMs = 0),
+            id = newId, video = clip.copy(trimStartMs = cut, fadeInMs = 0), transition = null,
             animation = a.cutAt(atMs).takeUnless { it.isEmpty },
         )
         p.updateSiblingsOf(id) { siblings ->

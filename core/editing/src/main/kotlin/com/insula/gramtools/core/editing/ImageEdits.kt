@@ -252,7 +252,7 @@ object ImageEdits {
             // Filling a placeholder makes it a normal photo.
             // A photo in place of a clip is a still photo (no clip left behind).
             node.copy(
-                assetId = asset.id, crop = CropMath.cover(asset.width, asset.height, node.size.width, node.size.height), placeholder = false,
+                assetId = asset.id, crop = CropMath.cover(asset.width, asset.height, node.size.width, node.size.height), placeholder = false, cutFrom = null,
                 video = node.video.takeIf { asset.type == com.insula.gramtools.core.model.AssetType.VIDEO },
             )
         }

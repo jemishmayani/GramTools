@@ -25,6 +25,22 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.junit.runners.MethodSorters
 
+private const val SCRIPT = """5 signs your headache is a migraine
+
+1. Light hurts
+Bright rooms and screens make it worse, so you look for somewhere dark.
+
+2. One side throbs
+The pain often sits on one side and beats with your pulse.
+
+3. Your stomach turns
+Nausea is part of the attack. It isn't something you ate, and it can start before the pain does. Eating a little and lying down often helps while you wait for the medicine to work.
+
+Save this post for the next bad day
+
+Caption: Which of these do you get?
+#migraine #headache"""
+
 /** Tours of the whole app on a phone, with a picture of each screen (see [Phone]). */
 @RunWith(AndroidJUnit4::class)
 @FixMethodOrder(MethodSorters.NAME_ASCENDING)
@@ -56,6 +72,21 @@ class ToursTest {
         picture("designs")
         scrollDown()
         picture("designs-scrolled")
+        step("search") {
+            open()
+            scrollDown()
+            tap("Search designs")
+            device.findObject(androidx.test.uiautomator.By.clazz("android.widget.EditText"))?.let { it.text = "reel" } ?: note("No search field")
+            Thread.sleep(700)
+            picture("search")
+            if (findStarting("Holiday", 300L) != null) note("Search for reel still shows Holiday")
+            tap("Close search")
+            tap("Sort designs")
+            picture("sort")
+            tap("Name, A to Z")
+            picture("sorted")
+        }
+        open()
         step("menu") {
             findStarting("Holiday")?.let { longPress(it) } ?: note("Holiday isn't on Home")
             picture("design-menu")
@@ -162,6 +193,27 @@ class ToursTest {
                 open()
             }
         }
+        step("from text") {
+            tap("Carousel from text")
+            picture("text-empty")
+            val field = device.findObject(androidx.test.uiautomator.By.clazz("android.widget.EditText"))
+            if (field == null) note("No script field") else {
+                field.text = SCRIPT
+                Thread.sleep(2_500)
+                device.pressBack() // the keyboard
+                Thread.sleep(600)
+                picture("text-script")
+                scrollDown()
+                picture("text-slides")
+                tap("Bold")
+                Thread.sleep(1_200)
+                picture("text-bold")
+                tap("Create")
+                Thread.sleep(3_500)
+                picture("text-made")
+            }
+            open()
+        }
         step("shared") {
             val uris = listOf("photo_3.jpg" to "image/jpeg", "photo_4.jpg" to "image/jpeg", "clip_b.mp4" to "video/mp4").map { (n, mime) -> inGallery(n, mime) }
             context.startActivity(
@@ -206,6 +258,22 @@ class ToursTest {
             picture("sheet")
             scrollDown()
             picture("sheet-scrolled")
+        }
+        finish()
+    }
+
+    /** The carousels Carousel from text makes, in each style, as files. */
+    @Test
+    fun f_textStyles() = Phone("styles").run {
+        val measurer = com.insula.gramtools.core.render.TextMeasurer(container.typefaces)
+        com.insula.gramtools.core.editing.TextCarouselStyle.entries.forEach { style ->
+            step(style.name) {
+                val made = com.insula.gramtools.core.editing.CarouselText.make(
+                    com.insula.gramtools.core.editing.CarouselText.read(SCRIPT), style, CarouselAspect.PORTRAIT, now,
+                ) { measurer.height(it) }.project.copy(name = style.label)
+                container.storage.save(made)
+                made(style.name.lowercase(), made) { container.exporter.exportPhotos(made, PhotoRequest(made.slides.indices.toList(), PhotoFormat.JPEG, 0L), Destination.SHARE) }
+            }
         }
         finish()
     }

@@ -90,6 +90,8 @@ class ProjectMigrator(
                 20 to Migration { pinsFromConstraints(it) as JsonObject },
                 // v22: clip sound can fade in and out, music can be muted, a repeating motion can start part way, designs keep a caption. Existing designs have none.
                 21 to Migration { it },
+                // v23: photos and clips can have a transition from the one before, or their background removed; designs can have voice recordings. Existing designs have none.
+                22 to Migration { it },
             ),
         )
     }
