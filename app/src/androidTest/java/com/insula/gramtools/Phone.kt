@@ -200,6 +200,12 @@ class Phone(private val tour: String) {
         android.util.Log.w(TAG, "$tour: $problem")
         // What was on screen then, for the log.
         val words = runCatching { device.findObjects(By.pkg(PACKAGE).text(Pattern.compile(".+", Pattern.DOTALL))).map { it.text.replace('\n', ' ').take(30) } }
+        // Nothing answers: what the app's main thread is busy with, three times, to tell a wait from a loop.
+        if (words.getOrDefault(emptyList()).isEmpty()) repeat(3) {
+            val at = android.os.Looper.getMainLooper().thread.stackTrace.take(45).joinToString("\n") { "    $it" }
+            android.util.Log.w(TAG, "  main thread:\n$at")
+            Thread.sleep(400)
+        }
         android.util.Log.w(TAG, "  on screen: ${words.getOrDefault(emptyList()).distinct().take(40).joinToString(" | ")}")
         runCatching { device.takeScreenshot(File(pictures, "%s-%02d-problem-%d.png".format(tour, shots, problems.size)), 0.5f, 80) }
     }

@@ -62,6 +62,8 @@ jobs:
           adb shell wm size
 
       - name: Tour the app
+        env:
+          COMMIT_MESSAGE: ${{ github.event.head_commit.message }}
         run: timeout 1500 tools/phone-tests.sh
 
       - uses: actions/upload-artifact@v5

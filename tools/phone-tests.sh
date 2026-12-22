@@ -12,6 +12,13 @@ adb logcat -c
 # What the tours write down, as they go (so it's here even if the phone stops).
 adb logcat -v time -s PhoneTest GramTools AndroidRuntime:E &
 live=$!
+# A commit that says "[only c_editor h_voice]" runs just those tours.
+only=$(printf '%s' "${COMMIT_MESSAGE:-}" | sed -n 's/.*\[only \([A-Za-z_ ]*\)\].*/\1/p' | head -1)
+if [ -n "$only" ]; then
+  list=""
+  for t in $only; do list="$list,$app.ToursTest#$t"; done
+  set -- -e class "${list#,}"
+fi
 adb shell am instrument -w -r "$@" "$app.test/androidx.test.runner.AndroidJUnitRunner" | tee "$out/instrument.txt"
 kill "$live"
 adb logcat -d -v time > "$out/log.txt"

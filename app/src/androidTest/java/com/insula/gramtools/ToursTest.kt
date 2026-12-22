@@ -247,6 +247,13 @@ class ToursTest {
                 r.release()
             }
         }
+        step("cover") {
+            // With its cover as a picture beside it.
+            val files = made("cover", reel) { container.exporter.exportVideo(reel, VideoRequest(listOf(0), coverMs = 1_000L), Destination.SHARE) }
+            val covers = files.mapNotNull { android.graphics.BitmapFactory.decodeFile(it.path) }
+            if (covers.size != 1) note("${covers.size} covers were made with the video")
+            covers.firstOrNull()?.let { if (it.width != 1080 || it.height != 1920) note("The cover is ${it.width} by ${it.height}") }
+        }
         step("sheet") {
             open()
             home("Holiday", hold = true)
