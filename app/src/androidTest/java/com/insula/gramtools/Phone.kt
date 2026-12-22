@@ -56,7 +56,24 @@ class Phone(private val tour: String) {
 
     /** The test's own copy of what's on screen can go stale after a design has played: it's asked for afresh. */
     private fun refresh() {
-        if (android.os.Build.VERSION.SDK_INT >= 34 && device.findObjects(By.pkg(PACKAGE)).isEmpty()) instrumentation.uiAutomation.clearCache()
+        if (android.os.Build.VERSION.SDK_INT >= 34) instrumentation.uiAutomation.clearCache()
+    }
+
+    /** Everything the app reports in the bottom of the screen, seen or not, with where it is: for the log. */
+    private fun bottom(): String {
+        val from = device.displayHeight * 65 / 100
+        val lines = mutableListOf<String>()
+        fun walk(n: android.view.accessibility.AccessibilityNodeInfo?, deep: Int) {
+            if (n == null || lines.size > 80) return
+            val r = Rect().also { n.getBoundsInScreen(it) }
+            if (r.bottom > from) {
+                val said = (n.text ?: n.contentDescription ?: n.className)?.toString()?.replace('\n', ' ')?.takeLast(24)
+                lines += "    " + ".".repeat(deep) + "$said ${r.toShortString()}" + (if (n.isVisibleToUser) "" else " unseen") + (if (n.isScrollable) " scrolls" else "") + " ${n.childCount}"
+            }
+            for (i in 0 until n.childCount) walk(n.getChild(i), deep + 1)
+        }
+        walk(instrumentation.uiAutomation.rootInActiveWindow, 0)
+        return lines.joinToString("\n")
     }
 
     fun find(words: String, waitMs: Long = 6_000L): UiObject2? {
@@ -116,8 +133,10 @@ class Phone(private val tour: String) {
             // From wherever it is back to the start first, then along.
             if (i < 4) along(2, 9) else along(8, 3)
         }
+        android.util.Log.w(TAG, "  at the bottom, ${device.displayWidth} by ${device.displayHeight}:")
+        bottom().lines().forEach { android.util.Log.w(TAG, it) }
         note("couldn't find the tool \"$words\"")
-        return false
+        error("The toolbar can't be used")
     }
 
     /** Taps what [found] finds once it has stopped moving. */
