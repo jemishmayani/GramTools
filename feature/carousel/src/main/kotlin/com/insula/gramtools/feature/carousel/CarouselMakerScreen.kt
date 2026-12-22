@@ -38,6 +38,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import com.insula.gramtools.core.editing.AnimationEdits
 import com.insula.gramtools.core.editing.Brand
 import com.insula.gramtools.core.editing.CarouselMaker
 import com.insula.gramtools.core.model.Asset
@@ -62,8 +63,10 @@ import com.insula.gramtools.core.ui.R as UiR
 enum class CarouselMakerMode(val title: String) { PHOTO_DUMP("Photo dump"), PANORAMA("Panorama"), REEL("Photos to Reel") }
 
 /**
- * Photo dump: pick up to 20 photos, then one per slide or a collage per slide. Panorama: pick one
- * wide photo and spread it across slides. Creates a new project in the active brand and opens it.
+ * Photo dump: pick up to 20 photos and videos, then one per slide or a collage per slide. Panorama:
+ * pick one wide photo and spread it across slides. Reel: photos and videos one after another. Creates
+ * a new project in the active brand and opens it. [shared] are used instead of picking, when another
+ * app sent them.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -72,6 +75,7 @@ fun CarouselMakerScreen(
     storage: ProjectStorage,
     brand: Brand?,
     typefaces: TypefaceSource?,
+    shared: List<Uri> = emptyList(),
     onCreated: (String) -> Unit,
     onBack: () -> Unit,
 ) {
@@ -107,11 +111,11 @@ fun CarouselMakerScreen(
         working = true
         scope.launch {
             val dir = storage.assetsDir(projectId).apply { mkdirs() }
-            val imported = tracker.run(if (uris.size == 1) "Adding the photo" else "Adding photos", if (uris.size > 1) uris.size else 0) {
-                withContext(Dispatchers.IO) { uris.mapNotNull { importPhoto(context, it, dir).also { step() } } }
+            val imported = tracker.run(if (mode != CarouselMakerMode.PANORAMA) "Adding photos and videos" else "Adding the photo", if (uris.size > 1) uris.size else 0) {
+                withContext(Dispatchers.IO) { uris.mapNotNull { (if (isVideo(context, it)) importVideo(context, it, dir) else importPhoto(context, it, dir)).also { step() } } }
             }
             assets = imported
-            if (imported.size < uris.size) problem = "${uris.size - imported.size} photo(s) couldn't be added"
+            if (imported.size < uris.size) problem = (uris.size - imported.size).let { n -> if (n == 1) "1 file couldn't be added." else "$n files couldn't be added." }
             if (mode == CarouselMakerMode.PANORAMA) imported.firstOrNull()?.let { slides = CarouselMaker.suggestedPanoramaSlides(it, aspect) }
             working = false
         }
@@ -144,8 +148,8 @@ fun CarouselMakerScreen(
         }
     }
     fun pick() {
-        val request = PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
-        if (mode == CarouselMakerMode.PANORAMA) pickOne.launch(request) else pickMany.launch(request)
+        if (mode == CarouselMakerMode.PANORAMA) pickOne.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+        else pickMany.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo))
     }
     // The chosen part of the song, or the first part offered (as long as the photos would take at most).
     fun chosenPart(s: Asset): com.insula.gramtools.core.model.SongPart =
@@ -166,13 +170,13 @@ fun CarouselMakerScreen(
             onUse = { part -> songFrom = part.fromMs; songTo = part.toMs; choosingPart = false },
             onCancel = { choosingPart = false },
             fitLabel = "Fit the photos",
-            note = { ms -> reelNote(ms, assets.size) },
+            note = { ms -> reelNote(ms, assets) },
         )
     }
     // Open the picker right away the first time. After the phone is turned (or GramTools was
     // closed in the background), the photos and song already picked are read in again.
     LaunchedEffect(Unit) {
-        if (picked.isEmpty()) pick() else if (assets.isEmpty()) importPicked(picked.map(Uri::parse))
+        if (picked.isEmpty()) { if (shared.isNotEmpty()) importPicked(shared) else pick() } else if (assets.isEmpty()) importPicked(picked.map(Uri::parse))
         if (song == null) songUri?.let(Uri::parse)?.let { importSongFrom(it, choose = false) }
     }
 
@@ -187,16 +191,16 @@ fun CarouselMakerScreen(
         Column(Modifier.fillMaxSize().padding(padding).padding(horizontal = 20.dp).verticalScroll(rememberScrollState())) {
             Text(
                 when {
-                    working && assets.isEmpty() -> "Adding photos…"
-                    assets.isEmpty() -> if (mode == CarouselMakerMode.PANORAMA) "Pick one wide photo to spread across slides." else "Pick up to 20 photos."
+                    working && assets.isEmpty() -> "Adding…"
+                    assets.isEmpty() -> if (mode == CarouselMakerMode.PANORAMA) "Pick one wide photo to spread across slides." else "Pick up to 20 photos and videos."
                     mode == CarouselMakerMode.PANORAMA -> "1 photo"
-                    else -> "${assets.size} photo${if (assets.size == 1) "" else "s"}"
+                    else -> countWords(assets)
                 },
                 style = MaterialTheme.typography.titleMedium,
                 modifier = Modifier.padding(vertical = 12.dp),
             )
             problem?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
-            OutlinedButton(onClick = { pick() }, enabled = !working) { Text(if (assets.isEmpty()) "Pick photos" else "Pick again") }
+            OutlinedButton(onClick = { pick() }, enabled = !working) { Text(if (assets.isEmpty()) "Pick" else "Pick again") }
             Spacer(Modifier.height(16.dp))
             if (mode != CarouselMakerMode.REEL) Text("Slide shape", style = MaterialTheme.typography.labelLarge)
             if (mode != CarouselMakerMode.REEL) Row(Modifier.horizontalScroll(rememberScrollState()).padding(vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -218,14 +222,21 @@ fun CarouselMakerScreen(
                     }
                 }
                 if (assets.isNotEmpty()) {
-                    val each = song?.let { CarouselMaker.reelPhotoMs(chosenPart(it).lengthMs, assets.size) } ?: CarouselMaker.REEL_PHOTO_MS
+                    val times = CarouselMaker.reelTimes(assets, song?.let { chosenPart(it).lengthMs })
+                    val each = assets.indices.firstOrNull { assets[it].type == AssetType.IMAGE }?.let { times[it] }
+                    val total = times.sum()
+                    val videos = assets.any { it.type == AssetType.VIDEO }
                     Text(
-                        "Each photo shows for %.1f s, with a slow zoom; %.0f s in all.".format(each / 1000f, each * assets.size / 1000f),
+                        listOfNotNull(
+                            each?.let { "Each photo shows for %.1f s, with a slow zoom.".format(it / 1000f) },
+                            if (!videos) null else if (song == null) "Videos play with their sound, up to 10 s each." else "Videos play without their own sound, under the song.",
+                            if (total > AnimationEdits.MAX_LENGTH_MS) "That's longer than 3 minutes, so the last ones are left out." else "%.0f s in all.".format(total / 1000f),
+                        ).joinToString(" "),
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
             } else if (mode == CarouselMakerMode.PHOTO_DUMP) {
-                Text("Photos per slide", style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(top = 8.dp))
+                Text("On each slide", style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(top = 8.dp))
                 Row(Modifier.horizontalScroll(rememberScrollState()).padding(vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     listOf(1, 2, 3, 4, 6, 9).forEach { n ->
                         FilterChip(selected = perSlide == n, onClick = { perSlide = n }, label = { Text(if (n == 1) "1 (full slide)" else "$n (collage)") })
@@ -233,7 +244,9 @@ fun CarouselMakerScreen(
                 }
                 if (assets.isNotEmpty()) {
                     val count = ((assets.size + perSlide - 1) / perSlide).coerceIn(2, 20)
-                    Text("Makes $count slides.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    val videos = assets.any { it.type == AssetType.VIDEO }
+                    Text(
+                        "Makes $count slides." + if (videos) " Export saves the slides with videos as videos and the others as photos, for one post." else "", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             } else {
                 Text("Slides", style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(top = 8.dp))
@@ -268,7 +281,10 @@ fun CarouselMakerScreen(
                         withContext(Dispatchers.IO) {
                             val saved = storage.save(made)
                             runCatching {
-                                val renderer = DocumentRenderer().apply { fonts = typefaces }
+                                val renderer = DocumentRenderer().apply {
+                                    fonts = typefaces
+                                    videos = com.insula.gramtools.core.media.SyncClipFrames(storage.assetsDir(projectId))
+                                }
                                 Thumbnails.write(Thumbnails.render(saved, renderer = renderer, images = SyncImageSource(storage.assetsDir(projectId))), storage.thumbnailFile(projectId))
                             }
                         }
@@ -304,6 +320,30 @@ private fun importPhoto(context: android.content.Context, uri: Uri, dir: File): 
     Asset(id = stored.sha256, type = AssetType.IMAGE, fileName = stored.fileName, sha256 = stored.sha256, width = info.width, height = info.height)
 }.getOrNull()
 
+private fun isVideo(context: android.content.Context, uri: Uri): Boolean =
+    runCatching { context.contentResolver.getType(uri)?.startsWith("video/") == true }.getOrDefault(false)
+
+/** Copies one picked video into [dir] (named by its content), or null if this phone can't play it. */
+private fun importVideo(context: android.content.Context, uri: Uri, dir: File): Asset? = runCatching {
+    val ext = android.webkit.MimeTypeMap.getSingleton().getExtensionFromMimeType(context.contentResolver.getType(uri)) ?: "mp4"
+    val file = context.contentResolver.openInputStream(uri)?.use { AssetStore.importMedia(it, dir, ext) } ?: return null
+    val info = com.insula.gramtools.core.media.ClipProbe.probe(file)?.takeIf { it.hasVideo } ?: return null
+    Asset(
+        id = file.nameWithoutExtension, type = AssetType.VIDEO, fileName = file.name, sha256 = file.nameWithoutExtension,
+        width = info.width, height = info.height, durationMs = info.durationMs, hasAudio = info.hasAudio,
+    )
+}.getOrNull()
+
+/** "3 photos and 1 video". */
+private fun countWords(items: List<Asset>): String {
+    val videos = items.count { it.type == AssetType.VIDEO }
+    val photos = items.size - videos
+    return listOfNotNull(
+        if (photos == 1) "1 photo" else if (photos > 1) "$photos photos" else null,
+        if (videos == 1) "1 video" else if (videos > 1) "$videos videos" else null,
+    ).joinToString(" and ")
+}
+
 private tailrec fun android.content.Context.findActivity(): android.app.Activity? = when (this) {
     is android.app.Activity -> this
     is android.content.ContextWrapper -> baseContext.findActivity()
@@ -316,13 +356,14 @@ private fun discardDraft(storage: ProjectStorage, projectId: String) {
     Thread({ runCatching { dir.deleteRecursively() } }, "discard-draft").start()
 }
 
-/** What a [partMs]-long part of the song makes of a Reel of [photos] photos. */
-private fun reelNote(partMs: Long, photos: Int): String? {
-    if (photos <= 0) return null
-    val each = CarouselMaker.reelPhotoMs(partMs, photos)
-    val reel = each * photos
+/** What a [partMs]-long part of the song makes of a Reel of [items]. */
+private fun reelNote(partMs: Long, items: List<Asset>): String? {
+    if (items.isEmpty()) return null
+    val times = CarouselMaker.reelTimes(items, partMs)
+    val reel = times.sum()
     fun s(ms: Long) = if (ms % 1000L == 0L) "${ms / 1000L} s" else "%.1f s".format(ms / 1000f)
-    val base = "$photos photos \u00d7 ${s(each)} each: a ${s(reel)} Reel."
+    val each = items.indices.firstOrNull { items[it].type == AssetType.IMAGE }?.let { times[it] }
+    val base = countWords(items) + (each?.let { ", ${s(it)} a photo" } ?: "") + ": a ${s(reel)} Reel."
     return when {
         reel < partMs - 50L -> "$base The song stops there (8 s a photo at most). Add photos or pick a shorter part."
         reel > partMs + 50L -> "$base The music ends ${s(reel - partMs)} before the photos (1.5 s a photo at least)."

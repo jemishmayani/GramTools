@@ -36,6 +36,12 @@ object CarouselMaker {
         crop = CropMath.cover(asset.width, asset.height, w, h),
     )
 
+    /** [design] with [photo] filling its first slide, on top. */
+    fun onePhoto(design: Project, photo: Asset): Project {
+        val r = design.slideRect(0)
+        return design.copy(layers = design.layers + fullPhoto(photo, r.left, r.top, r.width, r.height), assets = design.assets + (photo.id to photo))
+    }
+
     /**
      * A photo dump: [photos] in order, [perSlide] to a slide. One per slide fills each slide;
      * more makes a collage per slide (the last slide's layout fits however many are left). At least

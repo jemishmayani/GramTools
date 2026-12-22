@@ -3,6 +3,7 @@ package com.insula.gramtools.core.export
 import android.content.Context
 import android.graphics.Bitmap
 import android.net.Uri
+import com.insula.gramtools.core.editing.SlideMotion
 import com.insula.gramtools.core.editing.geometry.artboardBounds
 import com.insula.gramtools.core.media.SyncClipFrames
 import com.insula.gramtools.core.model.Project
@@ -38,6 +39,12 @@ data class PhotoRequest(val slides: List<Int>, val format: PhotoFormat, val time
 
 /** Videos to make: one for each of [slides], the design's whole length, with [sound] when it has any. */
 data class VideoRequest(val slides: List<Int>, val sound: Boolean = true, val options: VideoOptions = VideoOptions())
+
+/**
+ * A carousel's slides as Instagram takes them in one post: a video for each of [slides] that moves,
+ * as long as that slide needs, and a photo (as [format]) for each that doesn't.
+ */
+data class MixedRequest(val slides: List<Int>, val format: PhotoFormat, val sound: Boolean = true, val options: VideoOptions = VideoOptions())
 
 /** What the exporter is doing, for one design at a time. */
 sealed interface ExportState {
@@ -219,7 +226,7 @@ class Exporter(
     private fun handOver(project: Project, files: List<java.io.File>, mime: String, what: String, destination: Destination, folder: Uri?): ExportState.Finished =
         when {
             destination == Destination.FOLDER && folder != null ->
-                ExportState.Finished(project.id, "Saved $what to the folder you picked", toFolder(files, folder, mime), mime)
+                ExportState.Finished(project.id, "Saved $what to the folder you picked", toFolder(files, folder), ExportNames.mimeOf(files.first().name))
             destination == Destination.ZIP -> {
                 val zip = java.io.File(files.first().parentFile, "${ExportNames.safe(project.name)}.zip")
                 ExportZip.write(files, zip)
@@ -293,7 +300,7 @@ class Exporter(
                 val warning = listOfNotNull(MissingSound.words(missing), smallerWords(asked.options, request.options)).joinToString(" ").ifEmpty { null }
                 val what = if (files.size == 1) "1 video" else "${files.size} videos"
                 report(gen, if (destination == Destination.GALLERY) {
-                    val uris = withContext(Dispatchers.IO) { saveVideos(files) }
+                    val uris = withContext(Dispatchers.IO) { saveFiles(files, GalleryFolder.MOVIES) }
                     ExportState.Finished(project.id, "Saved $what to ${GalleryFolder.MOVIES.label}", uris, VIDEO_MIME, warning = warning)
                 } else {
                     withContext(Dispatchers.IO) { handOver(project, files, VIDEO_MIME, what, destination, folder) }.copy(warning = warning)
@@ -305,6 +312,83 @@ class Exporter(
                 report(gen, ExportState.Failed(project.id, failureMessage(e)))
             } catch (_: OutOfMemoryError) {
                 report(gen, ExportState.Failed(project.id, "The phone ran out of memory making the video."))
+            }
+        }
+    }
+
+    /**
+     * [project]'s slides as photos and videos together ([MixedRequest]), in order, saved side by side
+     * in the Gallery or made ready to hand to another app.
+     */
+    fun exportMixed(project: Project, asked: MixedRequest, destination: Destination = Destination.GALLERY, folder: Uri? = null) {
+        if (asked.slides.isEmpty()) return
+        val moving = asked.slides.filter { SlideMotion.moves(project, it) }.toSet()
+        // Each moving slide as a design as long as that slide needs.
+        val own = moving.associateWith { project.copy(timeline = project.timeline.copy(durationMs = SlideMotion.lengthOf(project, it))) }
+        fun framesOf(slide: Int, fps: Int) = own[slide]?.let { VideoSettings.frameCount(it.timeline.durationMs, fps) } ?: 1
+        val gen = begin(ExportState.Working(project.id, 0, asked.slides.sumOf { framesOf(it, asked.options.fps) }, video = true)) ?: return
+        val before = job
+        job = scope.launch {
+            try {
+                before?.join()
+                withContext(Dispatchers.IO) { checkFiles(project, asked.slides, music = asked.sound && moving.isNotEmpty()) }
+                val options = if (moving.isEmpty()) asked.options else withContext(Dispatchers.IO) { usable(project, asked.options) }
+                val total = asked.slides.sumOf { framesOf(it, options.fps) }
+                val missing = LinkedHashSet<MissingSound>()
+                val files = withContext(Dispatchers.IO) {
+                    val dir = freshShareFolder()
+                    val names = ExportNames.mixed(project.name, asked.slides, moving, project.slides.size, asked.format)
+                    val renderer = rendererFor(project)
+                    val started = android.os.SystemClock.elapsedRealtime()
+                    var finished = 0
+                    try {
+                        asked.slides.mapIndexed { i, slide ->
+                            currentCoroutineContext().ensureActive()
+                            val file = java.io.File(dir, names[i])
+                            val video = own[slide]
+                            if (video != null) {
+                                renderVideo(video, slide, file, VideoRequest(listOf(slide), asked.sound, options), missing::add) { n ->
+                                    val done = finished + n
+                                    val eta = if (done >= MIN_FRAMES_FOR_ETA) (android.os.SystemClock.elapsedRealtime() - started) * (total - done) / done else null
+                                    report(gen, ExportState.Working(project.id, done, total, video = true, etaMs = eta))
+                                }
+                            } else {
+                                val bmp = PhotoExport.render(project, slide, renderer, project.coverMs, asked.format)
+                                try {
+                                    file.outputStream().use { PhotoExport.write(bmp, asked.format, it) }
+                                } finally {
+                                    bmp.recycle()
+                                }
+                            }
+                            finished += framesOf(slide, options.fps)
+                            report(gen, ExportState.Working(project.id, finished, total, video = true))
+                            file
+                        }
+                    } catch (e: Throwable) {
+                        dir.deleteRecursively()
+                        throw e
+                    }
+                }
+                val warning = listOfNotNull(MissingSound.words(missing), smallerWords(asked.options, options)).joinToString(" ").ifEmpty { null }
+                val photos = files.size - moving.size
+                val what = listOfNotNull(
+                    if (photos == 1) "1 photo" else if (photos > 1) "$photos photos" else null,
+                    if (moving.size == 1) "1 video" else if (moving.size > 1) "${moving.size} videos" else null,
+                ).joinToString(" and ")
+                val mime = if (moving.isEmpty()) asked.format.mime else if (photos == 0) VIDEO_MIME else ANY_MIME
+                report(gen, if (destination == Destination.GALLERY) {
+                    val uris = withContext(Dispatchers.IO) { saveFiles(files, GalleryFolder.PICTURES) }
+                    ExportState.Finished(project.id, "Saved $what to ${GalleryFolder.PICTURES.label}", uris, ExportNames.mimeOf(files.first().name), warning = warning)
+                } else {
+                    withContext(Dispatchers.IO) { handOver(project, files, mime, what, destination, folder) }.copy(warning = warning)
+                })
+            } catch (e: CancellationException) {
+                report(gen, ExportState.Idle)
+                throw e
+            } catch (e: Exception) {
+                report(gen, ExportState.Failed(project.id, failureMessage(e)))
+            } catch (_: OutOfMemoryError) {
+                report(gen, ExportState.Failed(project.id, "The phone ran out of memory. Try fewer slides at a time."))
             }
         }
     }
@@ -455,12 +539,12 @@ class Exporter(
         return project.layers.any(::any)
     }
 
-    /** Copies finished videos into the Gallery, all or nothing; the private copies are removed. */
-    private fun saveVideos(files: List<java.io.File>): List<Uri> {
+    /** Copies finished files into the Gallery's [folder], all or nothing; the private copies are removed. */
+    private fun saveFiles(files: List<java.io.File>, folder: GalleryFolder): List<Uri> {
         val saved = mutableListOf<Uri>()
         try {
             files.forEach { f ->
-                saved += gallery.save(GalleryFolder.MOVIES, f.name, VIDEO_MIME) { out -> f.inputStream().use { it.copyTo(out) } }
+                saved += gallery.save(folder, f.name, ExportNames.mimeOf(f.name)) { out -> f.inputStream().use { it.copyTo(out) } }
             }
             return saved
         } catch (e: Throwable) {
@@ -518,13 +602,13 @@ class Exporter(
      * Copies finished files into the folder [tree] the user picked (Android's own folder picker),
      * all or nothing; the private copies are removed.
      */
-    private fun toFolder(files: List<java.io.File>, tree: Uri, mime: String): List<Uri> {
+    private fun toFolder(files: List<java.io.File>, tree: Uri): List<Uri> {
         val resolver = context.contentResolver
         val parent = android.provider.DocumentsContract.buildDocumentUriUsingTree(tree, android.provider.DocumentsContract.getTreeDocumentId(tree))
         val made = mutableListOf<Uri>()
         try {
             files.forEach { f ->
-                val doc = android.provider.DocumentsContract.createDocument(resolver, parent, mime, f.name)
+                val doc = android.provider.DocumentsContract.createDocument(resolver, parent, ExportNames.mimeOf(f.name), f.name)
                     ?: throw java.io.IOException("The folder didn't take the file")
                 made += doc
                 val out = resolver.openOutputStream(doc) ?: throw java.io.IOException("Couldn't open the new file")
@@ -558,6 +642,8 @@ class Exporter(
         const val SHARE_FOLDER = "exports"
         const val VIDEO_MIME = "video/mp4"
         const val ZIP_MIME = "application/zip"
+        /** Photos and videos together. */
+        const val ANY_MIME = "*/*"
         /** Full-size photos compress about this much better than their small previews. */
         private const val LARGER_COMPRESSES_BETTER = 0.75
         private const val MIN_FRAMES_FOR_ETA = 15

@@ -1,8 +1,9 @@
 package com.insula.gramtools.feature.editor
 
 /**
- * The part of the design the Timeline's lanes show: from [startMs], [spanMs] long, out of a
- * [lengthMs]-long design. Not zoomed, it's the whole design. Pure math, so it's tested on its own.
+ * The part of the design the Timeline's lanes show: from [startMs], [spanMs] long, out of
+ * [lengthMs]: the design's length and a little room after its end ([withRoom]). Not zoomed, it's
+ * all of it. Pure math, so it's tested on its own.
  */
 data class TimelineWindow(val lengthMs: Long, val startMs: Long = 0L, val spanMs: Long = lengthMs) {
     val endMs: Long get() = startMs + spanMs
@@ -50,6 +51,9 @@ data class TimelineWindow(val lengthMs: Long, val startMs: Long = 0L, val spanMs
     companion object {
         /** The closest view: half a second across the lane. */
         const val MIN_SPAN_MS = 500L
+        /** What the lanes show of a design [designMs] long: all of it, and room after its end to drag the end marker into. */
+        fun withRoom(designMs: Long): Long = designMs + (designMs / 12).coerceAtLeast(500L)
+
         private val STEPS = longArrayOf(100, 250, 500, 1000, 2000, 5000, 10_000, 30_000, 60_000)
 
         /** A tick step (ms) that keeps ticks at least [minGap] pixels apart when [spanMs] fills [width]. */

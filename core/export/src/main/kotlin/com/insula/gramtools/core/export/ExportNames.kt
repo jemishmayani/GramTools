@@ -29,6 +29,18 @@ object ExportNames {
         return slides.map { "$base ${(it + 1).toString().padStart(width, '0')}.${format.extension}" }
     }
 
+    /** Names for a carousel's slides as photos and videos together: numbered like [photos], a video for each of [moving]. */
+    fun mixed(name: String, slides: List<Int>, moving: Set<Int>, slideCount: Int, format: PhotoFormat): List<String> =
+        photos(name, slides, slideCount, format).zip(videos(name, slides, slideCount)).mapIndexed { i, (photo, video) -> if (slides[i] in moving) video else photo }
+
+    /** The type of a finished file, by its name. */
+    fun mimeOf(fileName: String): String = when (fileName.substringAfterLast('.').lowercase()) {
+        "mp4" -> "video/mp4"
+        "png" -> "image/png"
+        "zip" -> "application/zip"
+        else -> "image/jpeg"
+    }
+
     /** [bytes] in words: "850 MB", "1.2 GB". */
     fun size(bytes: Long): String =
         if (bytes < 1_000_000_000L) "${(bytes / 1_000_000L).coerceAtLeast(1L)} MB"

@@ -34,6 +34,7 @@ fun AppNavigation(container: AppContainer) {
     val typefaces = container.typefaces
     // A note from the last crash, if there was one: offered once on Home. Kept until answered, so
     // turning the phone doesn't lose it and coming back to Home doesn't offer it again.
+    val shared by container.shared.waiting.collectAsState()
     var crashNote by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(container.crashNotes.take()) }
     // Quick, gentle screen changes: the new screen slides in a little while fading in (the default
     // was a slow 0.7 s fade that felt laggy).
@@ -70,12 +71,23 @@ fun AppNavigation(container: AppContainer) {
                 restores = container.backups.restores,
                 onOpenSettings = { nav.navigate(SettingsRoute) { launchSingleTop = true } },
                 onOpenBrandKits = { nav.navigate(BrandKitsRoute) { launchSingleTop = true } },
-                onMakeCarousel = { mode -> nav.navigate(CarouselMakerRoute(mode)) { launchSingleTop = true } },
+                shared = shared,
+                onSharedDone = container.shared::dismiss,
+                onAddSharedTo = { id ->
+                    container.shared.choose()
+                    nav.navigate(EditorRoute(id)) { launchSingleTop = true }
+                },
+                onMakeCarousel = { mode ->
+                    // Photos shared from another app go along (from Home's own buttons there are none).
+                    container.shared.choose()
+                    nav.navigate(CarouselMakerRoute(mode)) { launchSingleTop = true }
+                },
             )
             }
         }
         composable<EditorRoute> { entry ->
             OnlyWhenActive(entry) {
+            var incoming by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(container.shared.take()) }
             EditorScreen(
                 projectId = entry.toRoute<EditorRoute>().projectId,
                 storage = container.storage,
@@ -90,6 +102,8 @@ fun AppNavigation(container: AppContainer) {
                 onPreview = { nav.navigate(CarouselPreviewRoute(entry.toRoute<EditorRoute>().projectId)) { launchSingleTop = true } },
                 exporter = container.exporter,
                 openResize = entry.toRoute<EditorRoute>().resize,
+                shared = incoming,
+                onSharedTaken = { incoming = emptyList() },
                 onBack = { nav.popBackStack() },
             )
             }
@@ -122,6 +136,7 @@ fun AppNavigation(container: AppContainer) {
                     storage = container.storage,
                     brand = brand,
                     typefaces = typefaces,
+                    shared = androidx.compose.runtime.remember { container.shared.take() },
                     // The new carousel opens in the editor; Back from there goes Home, not to the maker.
                     onCreated = { id -> nav.navigate(EditorRoute(id)) { popUpTo<CarouselMakerRoute> { inclusive = true } } },
                     onBack = { nav.popBackStack() },
@@ -137,6 +152,7 @@ fun AppNavigation(container: AppContainer) {
                 isDebugBuild = container.isDebugBuild,
                 importedFonts = container.importedFonts,
                 backups = container.backups,
+                storage = container.storage,
                 onCreateTestProject = { texts ->
                     container.appScope.launch {
                         val project = (if (texts) PerfTestProject.createText(System.currentTimeMillis()) else PerfTestProject.create(System.currentTimeMillis()))
@@ -158,6 +174,10 @@ fun AppNavigation(container: AppContainer) {
         composable<LicensesRoute> { entry ->
             OnlyWhenActive(entry) { LicensesScreen(fonts = container.fonts, onBack = { nav.popBackStack() }) }
         }
+    }
+    // Shared while another screen was open: Home asks where it should go (a design that was open is saved as it closes).
+    androidx.compose.runtime.LaunchedEffect(shared) {
+        if (shared.isNotEmpty()) nav.popBackStack<HomeRoute>(inclusive = false)
     }
 }
 

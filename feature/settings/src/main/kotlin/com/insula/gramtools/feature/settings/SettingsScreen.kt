@@ -65,6 +65,8 @@ fun SettingsScreen(
     onCreateTestProject: ((texts: Boolean) -> Unit)? = null,
     importedFonts: com.insula.gramtools.core.fonts.ImportedFonts? = null,
     backups: com.insula.gramtools.core.storage.Backups? = null,
+    /** For how much space the designs take. */
+    storage: com.insula.gramtools.core.storage.ProjectStorage? = null,
     onOpenLicenses: () -> Unit,
     onOpenBrandKits: () -> Unit = {},
     onBack: () -> Unit,
@@ -113,6 +115,22 @@ fun SettingsScreen(
                         GroupLabel("Your designs")
                         PopCard(Modifier.fillMaxWidth()) {
                             SettingsRow("Back up and restore", lastBackupText(last), onClick = { page = SettingsPage.BACKUP })
+                            if (storage != null) {
+                                val context = androidx.compose.ui.platform.LocalContext.current
+                                val space by androidx.compose.runtime.produceState<com.insula.gramtools.core.storage.ProjectStorage.Space?>(null) {
+                                    value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { storage.space() }
+                                }
+                                fun size(bytes: Long) = android.text.format.Formatter.formatShortFileSize(context, bytes)
+                                RowDivider()
+                                SettingsRow(
+                                    "Space used",
+                                    space?.let { s ->
+                                        "Your designs take ${size(s.designs)}." +
+                                            if (s.deleted > 0L) " Recently deleted ones take ${size(s.deleted)}; clear them at the end of Home." else ""
+                                    } ?: "Working it out\u2026",
+                                    onClick = null, chevron = false,
+                                )
+                            }
                         }
                     }
 

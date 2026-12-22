@@ -104,6 +104,8 @@ class EditorViewModel(
     }
 
     private suspend fun open() {
+        // Closed a moment ago: its last save finishes first, so nothing edited then is missing now.
+        storage.awaitSaved(projectId)
         val (result, crashedHere) = withContext(Dispatchers.IO) {
             val crashed = sessionLock.previousSessionProjectId() == projectId
             storage.load(projectId) to crashed
@@ -838,6 +840,7 @@ class EditorViewModel(
                     if (ownClip) com.insula.gramtools.core.editing.ClipRuns.replace(spot.id, assets.first())
                     else com.insula.gramtools.core.editing.VideoEdits.fill(spot.id, assets.first()),
                 )
+                if (ownClip) tellIfCutByLimit(st.project.value, listOf(spot.id))
                 return@launch
             }
             val ids = assets.map { com.insula.gramtools.core.model.newId() }
@@ -853,9 +856,39 @@ class EditorViewModel(
                 st.dispatch(label, com.insula.gramtools.core.editing.ClipRuns.add(assets, p.slideRect(slide), ids, slide))
             }
             st.setSelection(setOf(ids.first()))
+            tellIfCutByLimit(st.project.value, ids)
             // Show where the first new clip starts.
             (st.project.value.findNode(ids.first())?.animation?.startMs)?.let { seek(it) }
         }
+    }
+
+    /** Says so when the design's longest length cut off clips [ids], which were just added. */
+    private fun tellIfCutByLimit(p: Project, ids: List<String>) {
+        val cut = com.insula.gramtools.core.editing.ClipRuns.cutByLimit(p, ids)
+        if (cut == 0) return
+        _notice.value = "A design can be up to 3 minutes long, so " +
+            (if (cut == 1 && ids.size == 1) "the end of the video doesn't fit." else if (cut == 1) "the end of 1 video doesn't fit." else "$cut videos don't fit whole.") +
+            " Trim or speed up a clip to make room."
+    }
+
+    /**
+     * Photos and videos sent here from another app (Share), added to this design like picked ones:
+     * the photos as layers, the videos as clips.
+     */
+    fun importShared(uris: List<android.net.Uri>, resolver: android.content.ContentResolver) {
+        viewModelScope.launch {
+            // Another app's files have no type until asked, which can be slow.
+            val (videos, photos) = withContext(Dispatchers.IO) { uris.partition { resolver.getType(it)?.startsWith("video/") == true } }
+            store?.setSelection(emptySet())
+            importImages(photos, resolver)
+            if (videos.isNotEmpty()) importVideos(videos, resolver)
+        }
+    }
+
+    /** The words to post with the design (caption and hashtags). */
+    fun setCaption(text: String) {
+        val st = store ?: return
+        st.dispatch("Caption", com.insula.gramtools.core.editing.Command { p -> if (p.caption == text) p else p.copy(caption = text) })
     }
 
     /** Copies a song picked from Files into the project and puts it under the design. */
@@ -1048,10 +1081,27 @@ class EditorViewModel(
         st.dispatch("Arrange", com.insula.gramtools.core.editing.Edits.arrange(ids, action))
     }
 
-    /** Saves pending changes now (app going to background). */
-    fun flush() {
+    /** True while GramTools is on screen with this design open. */
+    private var onScreen = true
+
+    /**
+     * The app is going out of sight: pending changes are saved now. Once they are, nothing can be
+     * lost, so closing the app from there isn't taken for a crash the next time the design opens.
+     */
+    fun leaveScreen() {
+        onScreen = false
         val saver = autosaver ?: return
-        appScope.launch { saver.flush() }
+        appScope.launch {
+            saver.flush()
+            withContext(Dispatchers.IO) { if (!onScreen && !saver.isDirty) sessionLock.markClosed() }
+        }
+    }
+
+    /** The app is back in sight with this design open. */
+    fun returnToScreen() {
+        if (onScreen) return
+        onScreen = true
+        if (autosaver != null) appScope.launch(Dispatchers.IO) { sessionLock.markOpen(projectId) }
     }
 
     /** Saves now, then runs [then] on the main thread (e.g. opening a screen that reads the saved file). */
@@ -1069,7 +1119,7 @@ class EditorViewModel(
         clipFrames.release()
         val saver = autosaver ?: return
         val closing = store
-        appScope.launch {
+        val lastSave = appScope.launch {
             saver.flush()
             // Drop photos the design no longer uses, from the project file and from disk.
             closing?.project?.value?.let { last ->
@@ -1083,6 +1133,7 @@ class EditorViewModel(
             }
             withContext(Dispatchers.IO) { sessionLock.markClosed() }
         }
+        storage.finishing(projectId, lastSave)
     }
 
     // --- Selection and gesture visuals (editor-only) ---

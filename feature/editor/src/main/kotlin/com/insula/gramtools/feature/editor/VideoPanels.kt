@@ -24,6 +24,7 @@ import com.insula.gramtools.core.editing.VideoEdits
 import com.insula.gramtools.core.editing.geometry.findNode
 import com.insula.gramtools.core.model.ImageNode
 import com.insula.gramtools.core.model.Project
+import com.insula.gramtools.core.model.VideoClip
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.unit.IntOffset
@@ -33,6 +34,7 @@ import com.insula.gramtools.core.ui.RangeGrip
 import com.insula.gramtools.core.ui.RangeStrip
 import com.insula.gramtools.core.ui.SliderRow
 import com.insula.gramtools.core.ui.clockTime
+import kotlin.math.roundToInt
 
 /**
  * Trim: the clip as a strip of its frames, with an in handle and an out handle. The canvas shows
@@ -106,6 +108,16 @@ fun ClipPanel(project: Project, ids: List<String>, store: EditorStore, vm: Edito
             )
         }
     }
+    // Any speed in between; the clips after it move up or along, as with the chips.
+    val pace = LiveEdit(store, "Speed")
+    SliderRow(
+        "Any speed", clip.speed, VideoClip.MIN_SPEED..VideoClip.MAX_SPEED, { "%.2f×".format(it) },
+        { v ->
+            val s = ((v * 20f).roundToInt() / 20f).coerceIn(VideoClip.MIN_SPEED, VideoClip.MAX_SPEED)
+            if (s != clip.speed) pace.update(com.insula.gramtools.core.editing.ClipRuns.retime(node.id) { it.copy(speed = s) })
+        },
+        pace::finish, default = 1f,
+    )
     if (asset.hasAudio) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("Sound", style = MaterialTheme.typography.labelLarge, modifier = Modifier.weight(1f))
@@ -165,6 +177,10 @@ fun MusicPanel(project: Project, store: EditorStore, vm: EditorViewModel, onPick
     val len = project.timeline.durationMs.coerceAtLeast(1000L)
     val live = LiveEdit(store, "Music")
     SliderRow("Starts at", track.startMs / 1000f, 0f..(len / 1000f), { "%.1f s".format(it) }, { v -> live.update(com.insula.gramtools.core.editing.MusicEdits.change { it.copy(startMs = (v * 1000).toLong()) }) }, live::finish)
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text("Music on", style = MaterialTheme.typography.labelLarge, modifier = Modifier.weight(1f))
+        Switch(checked = !track.silent, onCheckedChange = { on -> store.dispatch(if (on) "Unmute music" else "Mute music", com.insula.gramtools.core.editing.MusicEdits.setMuted(!on)) })
+    }
     SliderRow("Volume", track.volume, 0f..1f, { "${(it * 100).toInt()}%" }, { v -> live.update(com.insula.gramtools.core.editing.MusicEdits.change { it.copy(volume = v) }) }, live::finish, default = 1f)
     SliderRow("Fade in", track.fadeInMs / 1000f, 0f..5f, { "%.1f s".format(it) }, { v -> live.update(com.insula.gramtools.core.editing.MusicEdits.change { it.copy(fadeInMs = (v * 1000).toLong()) }) }, live::finish)
     SliderRow("Fade out", track.fadeOutMs / 1000f, 0f..5f, { "%.1f s".format(it) }, { v -> live.update(com.insula.gramtools.core.editing.MusicEdits.change { it.copy(fadeOutMs = (v * 1000).toLong()) }) }, live::finish)

@@ -1,5 +1,6 @@
 package com.insula.gramtools
 
+import android.content.Intent
 import android.graphics.Color
 import android.os.Bundle
 import android.os.Process
@@ -33,6 +34,8 @@ class MainActivity : ComponentActivity() {
             container.performance?.let { measureColdStart(it::recordColdStart) }
         }
         container.isColdStart = false
+        // Not again when the phone is only turned: what was shared then has been dealt with.
+        if (savedInstanceState == null) container.shared.receive(intent)
 
         setContent {
             val mode by container.settings.themeMode.collectAsStateWithLifecycle(initialValue = ThemeMode.LIGHT)
@@ -60,6 +63,13 @@ class MainActivity : ComponentActivity() {
                 AppNavigation(container)
             }
         }
+    }
+
+    /** Something shared while GramTools was already open. */
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        (application as GramToolsApp).container.shared.receive(intent)
     }
 
     /** Process start to first drawn frame, the same span adb's "TotalTime" reports. */

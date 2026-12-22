@@ -20,6 +20,14 @@ class ExportNamesTest {
     }
 
     @Test
+    fun photosAndVideosOfACarouselKeepTheirOrder() {
+        val names = ExportNames.mixed("Trip", listOf(0, 1, 3), setOf(1, 3), 4, PhotoFormat.JPEG)
+        assertEquals(listOf("Trip 01.jpg", "Trip 02.mp4", "Trip 04.mp4"), names)
+        assertEquals(names, names.sorted())
+        assertEquals(listOf("image/jpeg", "video/mp4", "image/png", "application/zip"), listOf("a.jpg", "b.MP4", "c.png", "d.zip").map(ExportNames::mimeOf))
+    }
+
+    @Test
     fun oneSlideIsJustTheName() {
         assertEquals(listOf("Launch.jpg"), ExportNames.photos("Launch", listOf(0), 1, PhotoFormat.JPEG))
         assertEquals(listOf("Launch.png"), ExportNames.photos("Launch", listOf(0), 1, PhotoFormat.PNG))

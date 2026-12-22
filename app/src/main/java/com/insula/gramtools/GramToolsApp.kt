@@ -61,6 +61,9 @@ class AppContainer(app: Application) {
     /** Saved templates: app-wide, offered in New project. */
     val templates = com.insula.gramtools.core.storage.Templates(app.filesDir)
 
+    /** Photos and videos shared from another app, until they've found a design. */
+    val shared = SharedMedia(app.packageName)
+
     /** Outlives screens, so final saves always complete. Runs on the main thread. */
     val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 

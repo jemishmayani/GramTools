@@ -16,14 +16,17 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
@@ -60,10 +63,12 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.insula.gramtools.core.export.Destination
 import com.insula.gramtools.core.export.ExportState
 import com.insula.gramtools.core.export.Exporter
+import com.insula.gramtools.core.export.MixedRequest
 import com.insula.gramtools.core.export.PhotoExport
 import com.insula.gramtools.core.export.PhotoFormat
 import com.insula.gramtools.core.export.PhotoRequest
 import com.insula.gramtools.core.editing.Resize
+import com.insula.gramtools.core.editing.SlideMotion
 import com.insula.gramtools.core.export.VideoOptions
 import com.insula.gramtools.core.export.VideoQuality
 import com.insula.gramtools.core.export.VideoRequest
@@ -71,8 +76,12 @@ import com.insula.gramtools.core.export.VideoResolution
 import com.insula.gramtools.core.export.VideoSettings
 import com.insula.gramtools.core.model.CanvasFormat
 import com.insula.gramtools.core.model.Project
+import com.insula.gramtools.core.ui.Pop
 import com.insula.gramtools.core.ui.SegmentedToggle
 import com.insula.gramtools.core.ui.R as UiR
+
+/** What Export makes: photos, videos, or (a carousel where only some slides move) each slide as what it is. */
+private enum class Kind { PHOTO, VIDEO, MIXED }
 
 /** Width of the slide pictures at the top of the sheet. */
 private const val PREVIEW_PX = 360
@@ -80,11 +89,13 @@ private const val PREVIEW_PX = 360
 /**
  * Export: the design as finished files. The pictures at the top are drawn by the export renderer
  * itself; a carousel's slides each have a tick (all ticked to start). JPEG or PNG, then Save to
- * Gallery. An animated design is exported as a photo of [momentMs] (the playhead).
+ * Gallery. An animated design is exported as a video, or a photo of [momentMs] (the playhead). A
+ * carousel where only some slides move can be photos and videos together, as Instagram takes them.
+ * The caption is kept with the design ([onCaption]).
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ExportSheet(design: Project, exporter: Exporter, momentMs: Long, onDismiss: () -> Unit) {
+fun ExportSheet(design: Project, exporter: Exporter, momentMs: Long, onCaption: ((String) -> Unit)? = null, onDismiss: () -> Unit) {
     val state by exporter.state.collectAsStateWithLifecycle()
     // Export as: the design as it is, or made in another format by Resize (no copy is saved).
     var preset by rememberSaveable { mutableStateOf<String?>(null) }
@@ -95,9 +106,14 @@ fun ExportSheet(design: Project, exporter: Exporter, momentMs: Long, onDismiss: 
     val timeMs = if (animated) momentMs else project.coverMs
     var picked by remember(project.id) { mutableStateOf(project.slides.indices.toSet()) }
     var format by rememberSaveable { mutableIntStateOf(0) }
-    // Animated designs: a video (default) or a photo of the moment Export was opened at.
-    var asVideo by rememberSaveable { mutableStateOf(project.timeline.durationMs > 0L) }
-    val hasSound = project.audio.isNotEmpty() || project.assets.values.any { it.hasAudio }
+    // Which slides move: a carousel with both kinds is best as photos and videos together.
+    val moving = remember(project) { project.slides.indices.filter { SlideMotion.moves(project, it) }.toSet() }
+    val canMix = project.slides.size > 1 && moving.isNotEmpty() && moving.size < project.slides.size
+    // Animated designs: a video (default), a photo of the moment Export was opened at, or a mix.
+    var chosen by rememberSaveable { mutableStateOf<Kind?>(null) }
+    val kind = chosen?.takeIf { it != Kind.MIXED || canMix } ?: if (!animated) Kind.PHOTO else if (canMix) Kind.MIXED else Kind.VIDEO
+    val asVideo = kind != Kind.PHOTO
+    val hasSound = project.audio.any { !it.muted } || project.assets.values.any { it.hasAudio }
     var sound by rememberSaveable { mutableStateOf(true) }
     var resolution by rememberSaveable { mutableIntStateOf(0) }
     var fps by rememberSaveable { mutableIntStateOf(0) }
@@ -106,6 +122,9 @@ fun ExportSheet(design: Project, exporter: Exporter, momentMs: Long, onDismiss: 
     val previews by produceState<List<Bitmap?>?>(null, project, timeMs) { value = exporter.previews(project, timeMs, PREVIEW_PX) }
     val photoBytes by produceState<Long?>(null, previews, picked, format) {
         value = previews?.let { exporter.estimatedPhotoBytes(project, it, picked.sorted(), PhotoFormat.entries[format]) }
+    }
+    val mixedPhotoBytes by produceState<Long?>(null, previews, picked, format, kind) {
+        value = if (kind != Kind.MIXED) null else previews?.let { exporter.estimatedPhotoBytes(project, it, picked.filter { i -> i !in moving }.sorted(), PhotoFormat.entries[format]) }
     }
     val mine = when (val s = state) {
         is ExportState.Working -> s.projectId == project.id
@@ -138,13 +157,20 @@ fun ExportSheet(design: Project, exporter: Exporter, momentMs: Long, onDismiss: 
         },
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
     ) {
-        Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 16.dp).padding(bottom = 16.dp)) {
+        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).imePadding().navigationBarsPadding().padding(horizontal = 16.dp).padding(bottom = 16.dp)) {
             Text("Export", style = MaterialTheme.typography.titleLarge)
             val (pw, ph) = PhotoExport.pixelSize(project)
             val slides = project.slides.size
             Text(
                 buildString {
-                    if (asVideo) {
+                    if (kind == Kind.MIXED) {
+                        val videos = picked.count { it in moving }
+                        val photos = picked.size - videos
+                        append(listOfNotNull(
+                            if (photos > 0) "$photos photo${if (photos == 1) "" else "s"}" else null,
+                            if (videos > 0) "$videos video${if (videos == 1) "" else "s"}" else null,
+                        ).joinToString(" and ").ifEmpty { "Nothing picked" })
+                    } else if (asVideo) {
                         val (vw, vh) = VideoSettings.size(project.slideSize.width, project.slideSize.height, options.resolution)
                         append(if (slides > 1) "$slides videos" else "Video")
                         append(" · ${seconds(project.timeline.durationMs)} · $vw × $vh")
@@ -175,23 +201,40 @@ fun ExportSheet(design: Project, exporter: Exporter, momentMs: Long, onDismiss: 
                         aspect = project.slideSize.width.toFloat() / project.slideSize.height,
                         tickable = slides > 1,
                         ticked = i in picked,
+                        video = kind == Kind.VIDEO || (kind == Kind.MIXED && i in moving),
                         onToggle = { picked = if (i in picked) picked - i else picked + i },
                     )
                 }
             }
             Spacer(Modifier.height(12.dp))
             if (animated) {
-                SegmentedToggle(listOf("Video", "Photo of this moment"), selected = if (asVideo) 0 else 1, onSelect = { asVideo = it == 0 })
+                val kinds = listOfNotNull(Kind.MIXED.takeIf { canMix }, Kind.VIDEO, Kind.PHOTO)
+                SegmentedToggle(
+                    kinds.map {
+                        when (it) {
+                            Kind.MIXED -> "Photos and videos"
+                            Kind.VIDEO -> if (canMix) "All videos" else "Video"
+                            Kind.PHOTO -> if (canMix) "All photos" else "Photo of this moment"
+                        }
+                    },
+                    selected = kinds.indexOf(kind), onSelect = { chosen = kinds[it] },
+                )
+                if (kind == Kind.MIXED) Text(
+                    "Slides that move are saved as videos, each as long as it needs. The others are saved as photos.",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 4.dp),
+                )
                 Spacer(Modifier.height(8.dp))
             }
-            if (!asVideo) {
+            if (kind != Kind.VIDEO) {
                 SegmentedToggle(listOf("JPEG", "PNG"), selected = format, onSelect = { format = it })
                 Text(
                     if (format == 0) "JPEG: small files, what Instagram uses." else "PNG: every pixel kept, larger files.",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(top = 4.dp, bottom = 12.dp),
                 )
-            } else {
+            }
+            if (asVideo) {
                 VideoChoice("Resolution", VideoResolution.entries.map { it.label }, resolution) { resolution = it }
                 VideoChoice("Frame rate", VideoSettings.FRAME_RATES.map { "$it fps" }, fps) { fps = it }
                 VideoChoice("Quality", VideoQuality.entries.map { it.label }, quality) { quality = it }
@@ -209,7 +252,9 @@ fun ExportSheet(design: Project, exporter: Exporter, momentMs: Long, onDismiss: 
             }
             val estimate = if (asVideo) {
                 val (vw, vh) = VideoSettings.size(project.slideSize.width, project.slideSize.height, options.resolution)
-                VideoSettings.estimatedBytes(project.timeline.durationMs, vw, vh, options, sound && hasSound) * picked.size
+                val clips = if (kind == Kind.MIXED) picked.filter { it in moving }.map { SlideMotion.lengthOf(project, it) } else picked.map { project.timeline.durationMs }
+                clips.sumOf { VideoSettings.estimatedBytes(it, vw, vh, options, sound && hasSound) } +
+                    if (kind == Kind.MIXED) mixedPhotoBytes ?: 0L else 0L
             } else {
                 photoBytes
             }
@@ -220,8 +265,11 @@ fun ExportSheet(design: Project, exporter: Exporter, momentMs: Long, onDismiss: 
                     modifier = Modifier.padding(bottom = 8.dp),
                 )
             }
+            if (onCaption != null) CaptionBox(design.caption, onCaption)
             if (mine) ExportProgress(state, exporter, ::handOver)
-            fun export(to: Destination, folder: android.net.Uri? = null) = if (asVideo) {
+            fun export(to: Destination, folder: android.net.Uri? = null) = if (kind == Kind.MIXED) {
+                exporter.exportMixed(project, MixedRequest(picked.sorted(), PhotoFormat.entries[format], sound = sound && hasSound, options = options), to, folder)
+            } else if (asVideo) {
                 exporter.exportVideo(project, VideoRequest(picked.sorted(), sound = sound && hasSound, options = options), to, folder)
             } else {
                 exporter.exportPhotos(project, PhotoRequest(picked.sorted(), PhotoFormat.entries[format], timeMs), to, folder)
@@ -235,7 +283,11 @@ fun ExportSheet(design: Project, exporter: Exporter, momentMs: Long, onDismiss: 
                 enabled = picked.isNotEmpty() && !working,
                 modifier = Modifier.fillMaxWidth(),
             ) {
-                val what = if (asVideo) "videos" else "photos"
+                val what = when (kind) {
+                    Kind.MIXED -> "files"
+                    Kind.VIDEO -> "videos"
+                    Kind.PHOTO -> "photos"
+                }
                 Text(
                     when {
                         !exporter.canSaveToGallery -> "Save to a folder\u2026"
@@ -321,7 +373,7 @@ private fun ExportProgress(current: ExportState, exporter: Exporter, onShare: (E
 }
 
 @Composable
-private fun SlidePicture(image: Bitmap?, number: Int, aspect: Float, tickable: Boolean, ticked: Boolean, onToggle: () -> Unit) {
+private fun SlidePicture(image: Bitmap?, number: Int, aspect: Float, tickable: Boolean, ticked: Boolean, video: Boolean, onToggle: () -> Unit) {
     val colors = MaterialTheme.colorScheme
     val shape = RoundedCornerShape(8.dp)
     val width = (150 * aspect).coerceIn(60f, 260f).dp
@@ -332,7 +384,7 @@ private fun SlidePicture(image: Bitmap?, number: Int, aspect: Float, tickable: B
             .then(
                 if (tickable) Modifier.clickable(role = Role.Checkbox, onClick = onToggle).semantics {
                     selected = ticked
-                    contentDescription = "Slide $number"
+                    contentDescription = "Slide $number" + if (video) ", video" else ", photo"
                 } else Modifier,
             ),
     ) {
@@ -340,6 +392,12 @@ private fun SlidePicture(image: Bitmap?, number: Int, aspect: Float, tickable: B
             Image(
                 image.asImageBitmap(), contentDescription = null, contentScale = ContentScale.Fit,
                 modifier = Modifier.fillMaxWidth().height(150.dp).padding(2.dp),
+            )
+        }
+        if (tickable && video) {
+            Icon(
+                painterResource(UiR.drawable.gt_movie), contentDescription = null, tint = Pop.Ink,
+                modifier = Modifier.align(Alignment.BottomEnd).padding(6.dp).size(24.dp).clip(RoundedCornerShape(6.dp)).background(Pop.Butter).padding(4.dp),
             )
         }
         if (tickable) {

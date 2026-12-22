@@ -34,10 +34,9 @@ class Gallery(private val resolver: ContentResolver) {
 
     @RequiresApi(Build.VERSION_CODES.Q)
     private fun saveQ(folder: GalleryFolder, displayName: String, mime: String, write: (OutputStream) -> Unit): Uri {
-        val collection = when (folder) {
-            GalleryFolder.PICTURES -> MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
-            GalleryFolder.MOVIES -> MediaStore.Video.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
-        }
+        // By what the file is: a carousel's videos can sit in Pictures, beside its photos.
+        val collection = if (mime.startsWith("video/")) MediaStore.Video.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
+        else MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
         val values = ContentValues().apply {
             put(MediaStore.MediaColumns.DISPLAY_NAME, displayName)
             put(MediaStore.MediaColumns.MIME_TYPE, mime)

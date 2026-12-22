@@ -141,6 +141,10 @@ fun EditorScreen(
     exporter: com.insula.gramtools.core.export.Exporter? = null,
     /** Opens the Resize sheet as soon as the design is ready (Resize… on Home). */
     openResize: Boolean = false,
+    /** Photos and videos shared from another app, to add to this design once it's open. */
+    shared: List<android.net.Uri> = emptyList(),
+    /** [shared] has been taken in. */
+    onSharedTaken: () -> Unit = {},
     onBack: () -> Unit,
 ) {
     val vm: EditorViewModel = viewModel(key = projectId) {
@@ -158,7 +162,15 @@ fun EditorScreen(
     val notice by vm.notice.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
 
-    LifecycleEventEffect(Lifecycle.Event.ON_STOP) { vm.flush() }
+    LifecycleEventEffect(Lifecycle.Event.ON_START) { vm.returnToScreen() }
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP) { vm.leaveScreen() }
+    val resolver = androidx.compose.ui.platform.LocalContext.current.contentResolver
+    LaunchedEffect(shared, state is EditorState.Ready) {
+        if (shared.isNotEmpty() && state is EditorState.Ready) {
+            onSharedTaken()
+            vm.importShared(shared, resolver)
+        }
+    }
     LaunchedEffect(notice) {
         notice?.let {
             snackbar.showSnackbar(it)
@@ -1033,7 +1045,7 @@ private fun ReadyContent(
                     }
                     if (showLayers) LayersSheet(projectState.value, selection, store, vm) { showLayers = false }
                     if (exporting && exporter != null) {
-                        com.insula.gramtools.feature.export.ExportSheet(projectState.value, exporter, exportMoment) { exporting = false }
+                        com.insula.gramtools.feature.export.ExportSheet(projectState.value, exporter, exportMoment, onCaption = vm::setCaption) { exporting = false }
                     }
                     // A picked song: choose the part that plays before it goes under the design.
                     val songPick by vm.songPick.collectAsStateWithLifecycle()
@@ -1562,7 +1574,7 @@ private fun TotalLengthDialog(project: com.insula.gramtools.core.model.Project, 
     val t = com.insula.gramtools.core.editing.TimelineEdits
     val now = project.timeline.durationMs
     var ms by remember { mutableStateOf(if (now > 0L) now else 10_000L) }
-    val clipped = project.layers.count { n -> (n.animation?.startMs ?: 0L) >= ms - 100L }
+    val effect = t.effectOf(project, ms)
     fun set(v: Long) {
         ms = v.coerceIn(com.insula.gramtools.core.editing.AnimationEdits.MIN_LENGTH_MS, com.insula.gramtools.core.editing.AnimationEdits.MAX_LENGTH_MS)
     }
@@ -1587,9 +1599,10 @@ private fun TotalLengthDialog(project: com.insula.gramtools.core.model.Project, 
                         androidx.compose.material3.OutlinedButton(onClick = { set(t.musicEnd(project, project.audio.first())) }) { Text("Fit to music") }
                     }
                 }
-                if (clipped > 0) {
+                val effects = lengthEffectWords(effect)
+                if (effects != null) {
                     Text(
-                        "$clipped layer${if (clipped == 1) "" else "s"} start${if (clipped == 1) "s" else ""} after this end and will be moved in.",
+                        effects,
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
@@ -1603,6 +1616,15 @@ private fun TotalLengthDialog(project: com.insula.gramtools.core.model.Project, 
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
     )
+}
+
+/** What a shorter design does to its layers, in words (null when nothing). */
+internal fun lengthEffectWords(e: com.insula.gramtools.core.editing.TimelineEdits.LengthEffect): String? {
+    fun layers(n: Int) = if (n == 1) "1 layer" else "$n layers"
+    return listOfNotNull(
+        if (e.cut > 0) "${layers(e.cut)} will be cut short." else null,
+        if (e.moved > 0) "${layers(e.moved)} start${if (e.moved == 1) "s" else ""} after this end and will be moved in." else null,
+    ).joinToString(" ").ifEmpty { null }
 }
 
 /** True for the Lightroom-style editor: at least 840 dp wide, or 600 dp and wider than tall. */

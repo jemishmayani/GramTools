@@ -92,6 +92,12 @@ fun HomeScreen(
     restores: kotlinx.coroutines.flow.StateFlow<Int>? = null,
     onOpenSettings: () -> Unit,
     onOpenBrandKits: () -> Unit = {},
+    /** Photos and videos shared from another app, waiting for a place to go. */
+    shared: List<android.net.Uri> = emptyList(),
+    /** [shared] was used here, or put off. */
+    onSharedDone: () -> Unit = {},
+    /** Opens design [id] and adds [shared] to it. */
+    onAddSharedTo: (String) -> Unit = {},
     /** Opens Photo dump ("photo_dump"), Panorama ("panorama") or Photos to Reel ("reel"). */
     onMakeCarousel: (String) -> Unit = {},
 ) {
@@ -112,6 +118,7 @@ fun HomeScreen(
     var showNewProject by rememberSaveable { mutableStateOf(false) }
     var renaming by remember { mutableStateOf<ProjectItem?>(null) }
     var deleting by remember { mutableStateOf<ProjectItem?>(null) }
+    var showDeleted by rememberSaveable { mutableStateOf(false) }
     // Join into a carousel: the posts picked so far, in order (null when not joining).
     var joining by remember { mutableStateOf<List<String>?>(null) }
     // Export… on a design: its contents, loaded from storage, while the Export sheet is open.
@@ -235,8 +242,11 @@ fun HomeScreen(
                     val picked = joining
                     val firstSize = picked?.firstOrNull()?.let { id -> state.projects.firstOrNull { it.meta.id == id }?.meta?.slideSize }
                     val single = item.meta.kind == ProjectKind.POST && item.meta.slideCount == 1
+                    // Read as the card comes on screen, and again when the design has changed.
+                    val thumbnail by androidx.compose.runtime.produceState(vm.thumbnailNow(item), item.thumbKey) { vm.thumbnail(item)?.let { value = it } }
                     ProjectCard(
                         item = item,
+                        thumbnail = thumbnail,
                         tint = Pop.pastel(index),
                         joinOrder = picked?.indexOf(item.meta.id)?.takeIf { it >= 0 }?.plus(1),
                         joinable = picked?.let { single && (firstSize == null || item.meta.slideSize == firstSize) },
@@ -265,6 +275,11 @@ fun HomeScreen(
                     )
                   }
                 }
+                if (joining == null && state.deleted.isNotEmpty()) {
+                    item(key = "deleted", span = full) {
+                        TextButton(onClick = { showDeleted = true }) { Text("Recently deleted (${state.deleted.size})") }
+                    }
+                }
             }
         }
     }
@@ -290,6 +305,19 @@ fun HomeScreen(
         )
     }
 
+    if (showDeleted) RecentlyDeletedSheet(vm, state.deleted) { showDeleted = false }
+
+    if (shared.isNotEmpty()) {
+        val resolver = androidx.compose.ui.platform.LocalContext.current.contentResolver
+        SharedSheet(
+            shared = shared, designs = state.projects, vm = vm,
+            onNewPost = { uri -> onSharedDone(); vm.createFromPhoto(uri, resolver, onOpenProject) },
+            onMake = onMakeCarousel,
+            onAddTo = onAddSharedTo,
+            onDismiss = onSharedDone,
+        )
+    }
+
     renaming?.let { item ->
         RenameDialog(
             initial = item.meta.name,
@@ -305,7 +333,7 @@ fun HomeScreen(
             title = { Text("GramTools closed unexpectedly") },
             text = {
                 Text(
-                    "Sorry about that. Your designs were saved. You can send the technical details to the developer " +
+                    "Sorry about that. Designs are saved as you work, so at most the last few seconds of a change can be missing. You can send the technical details to the developer " +
                         "to help fix it. They don't include your designs or photos.",
                 )
             },
@@ -323,15 +351,24 @@ fun HomeScreen(
         )
     }
     exportingProject?.let { p ->
-        if (exporter != null) com.insula.gramtools.feature.export.ExportSheet(p, exporter, momentMs = p.coverMs) { exportingProject = null }
+        if (exporter != null) com.insula.gramtools.feature.export.ExportSheet(p, exporter, momentMs = p.coverMs, onCaption = { vm.setCaption(p.id, it) }) { exportingProject = null }
     }
     deleting?.let { item ->
         AlertDialog(
             onDismissRequest = { deleting = null },
-            title = { Text("Delete project?") },
-            text = { Text("\"${item.meta.name}\" will be permanently deleted.") },
+            title = { Text("Delete design?") },
+            text = { Text("You can put \"${item.meta.name}\" back for ${ProjectStorage.KEEP_DELETED_DAYS} days, from Recently deleted at the end of Home.") },
             confirmButton = {
-                TextButton(onClick = { vm.delete(item.meta.id); deleting = null }) { Text("Delete") }
+                TextButton(onClick = {
+                    deleting = null
+                    vm.delete(item.meta.id) { ok ->
+                        if (!ok) tell("Couldn't delete \"${item.meta.name}\". Try again.")
+                        else scope.launch {
+                            val r = snackbar.showSnackbar("Deleted \"${item.meta.name}\"", actionLabel = "Undo", duration = androidx.compose.material3.SnackbarDuration.Short)
+                            if (r == androidx.compose.material3.SnackbarResult.ActionPerformed) vm.restore(item.meta.id)
+                        }
+                    }
+                }) { Text("Delete") }
             },
             dismissButton = { TextButton(onClick = { deleting = null }) { Text("Cancel") } },
         )
@@ -373,14 +410,14 @@ private fun HomeHero(onNew: () -> Unit, onFormat: (com.insula.gramtools.core.mod
 private fun MakeForMe(onMake: (String) -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text("Make it for me", style = MaterialTheme.typography.titleMedium)
-        MakerRow("Photo dump", "A carousel from your photos", Pop.Pink, UiR.drawable.gt_add_photo_alternate) { onMake("photo_dump") }
+        MakerRow("Photo dump", "A carousel from your photos and videos", Pop.Pink, UiR.drawable.gt_add_photo_alternate) { onMake("photo_dump") }
         MakerRow("Panorama", "One wide photo across slides", Pop.Sky, UiR.drawable.gt_view_carousel) { onMake("panorama") }
-        MakerRow("Reel from photos", "Photos to music, ready to post", Pop.Mint, UiR.drawable.gt_movie) { onMake("reel") }
+        MakerRow("Reel from photos", "Photos and videos to music, ready to post", Pop.Mint, UiR.drawable.gt_movie) { onMake("reel") }
     }
 }
 
 @Composable
-private fun MakerRow(title: String, line: String, tint: androidx.compose.ui.graphics.Color, icon: Int, onClick: () -> Unit) {
+internal fun MakerRow(title: String, line: String, tint: androidx.compose.ui.graphics.Color, icon: Int, onClick: () -> Unit) {
     PopCard(Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.medium, onClick = onClick) {
         Row(Modifier.padding(horizontal = 10.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(
@@ -400,6 +437,7 @@ private fun MakerRow(title: String, line: String, tint: androidx.compose.ui.grap
 @Composable
 private fun ProjectCard(
     item: ProjectItem,
+    thumbnail: androidx.compose.ui.graphics.ImageBitmap?,
     /** The pastel behind a design without a thumbnail yet. */
     tint: androidx.compose.ui.graphics.Color,
     /** Joining: its place in the new carousel (1 = first), null when not picked. */
@@ -432,14 +470,14 @@ private fun ProjectCard(
                     .aspectRatio(aspect)
                     .alpha(if (joinable == false) 0.35f else 1f)
                     .clip(shape)
-                    .background(if (carousel && item.thumbnail != null) androidx.compose.ui.graphics.Color.Transparent else tint)
-                    .then(if (carousel && item.thumbnail != null) Modifier else Modifier.popBorder(shape))
+                    .background(if (carousel && thumbnail != null) androidx.compose.ui.graphics.Color.Transparent else tint)
+                    .then(if (carousel && thumbnail != null) Modifier else Modifier.popBorder(shape))
                     .then(
                         if (joinable != null) Modifier.combinedClickable(enabled = joinable, onClick = onToggleJoin)
                         else Modifier.combinedClickable(onClick = onOpen, onLongClick = { menu = true }),
                     ),
             ) {
-                item.thumbnail?.let {
+                thumbnail?.let {
                     // Older carousel thumbnails (wider, from before the stack) fit inside instead of being cut.
                     Image(it, contentDescription = null, Modifier.fillMaxSize(), contentScale = if (carousel) ContentScale.Fit else ContentScale.Crop)
                 }

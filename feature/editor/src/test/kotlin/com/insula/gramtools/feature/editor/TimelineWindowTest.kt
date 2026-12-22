@@ -6,6 +6,16 @@ import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 class TimelineWindowTest {
+    @Test
+    fun thereIsRoomAfterTheEndToDragItInto() {
+        for (len in listOf(1_000L, 15_000L, 180_000L)) {
+            val v = TimelineWindow(TimelineWindow.withRoom(len))
+            val end = v.x(len, 1000f)
+            assertTrue(end in 600f..960f, "the end of $len ms is at $end")
+            assertEquals(len.toFloat(), v.ms(end, 1000f).toFloat(), 2f)
+        }
+    }
+
     private val whole = TimelineWindow(10_000)
 
     @Test
