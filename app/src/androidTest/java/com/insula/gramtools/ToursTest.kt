@@ -388,11 +388,44 @@ class ToursTest {
         finish()
     }
 
+    /** Why the editor sometimes can't be read: each step of picking something in a design that moves. */
+    @Test
+    fun k_probe() = Phone("probe").run {
+        clear()
+        dump()
+        transitions()
+        step("carousel") {
+            open()
+            home("Holiday")
+            Thread.sleep(2_500)
+            probe("carousel open")
+            device.click(device.displayWidth / 2, device.displayHeight * 4 / 10)
+            Thread.sleep(1_500)
+            probe("photo tapped")
+            Thread.sleep(8_000)
+            probe("a while later")
+        }
+        step("reel") {
+            open()
+            home("Transitions")
+            Thread.sleep(2_500)
+            probe("reel open")
+            tap("Timeline")
+            probe("timeline")
+            find("Part 7")?.click()
+            Thread.sleep(1_500)
+            probe("part picked")
+            Thread.sleep(8_000)
+            probe("a while later")
+        }
+        finish()
+    }
+
     @Test
     fun i_background() = Phone("background").run {
         clear()
         step("background") {
-            val dump = design("person.jpg", "photo_1.jpg") { CarouselMaker.photoDump(it, CarouselAspect.SQUARE, 1, now + 9, name = "Cut out") }
+            val dump = design("photo_1.jpg", "person.jpg") { CarouselMaker.photoDump(it, CarouselAspect.SQUARE, 1, now + 9, name = "Cut out") }
             open()
             home("Cut out")
             Thread.sleep(2_500)
@@ -418,7 +451,7 @@ class ToursTest {
                         background = com.insula.gramtools.core.model.Fill.Solid(com.insula.gramtools.core.model.Color(0xFFFFE58F.toInt())),
                         layers = without.layers.map { (it as? com.insula.gramtools.core.model.ImageNode)?.copy(shadow = com.insula.gramtools.core.model.Shadow(com.insula.gramtools.core.model.Color.Black)) ?: it },
                     )
-                    val file = made("cut", shaded) { container.exporter.exportPhotos(shaded, PhotoRequest(listOf(0), PhotoFormat.JPEG, 0L), Destination.SHARE) }.firstOrNull()
+                    val file = made("cut", shaded) { container.exporter.exportPhotos(shaded, PhotoRequest(listOf(1), PhotoFormat.JPEG, 0L), Destination.SHARE) }.firstOrNull()
                     file?.let { f ->
                         val b = requireNotNull(android.graphics.BitmapFactory.decodeFile(f.path))
                         fun butter(x: Float, y: Float): Boolean = b.getPixel((x * (b.width - 1)).toInt(), (y * (b.height - 1)).toInt()).let { p ->
