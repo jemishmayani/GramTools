@@ -26,7 +26,7 @@ class SharedMedia(private val ownPackage: String) {
             else -> return
         }
         // Only what the other app hands over itself: never a path into GramTools' own files.
-        val usable = uris.filter { it.scheme == ContentResolver.SCHEME_CONTENT && it.authority?.startsWith(ownPackage) != true }.distinct().take(MOST)
+        val usable = uris.filter { it.scheme == ContentResolver.SCHEME_CONTENT && it.authority?.substringAfterLast('@')?.startsWith(ownPackage) != true }.distinct().take(MOST)
         if (usable.isNotEmpty()) _waiting.value = usable
     }
 

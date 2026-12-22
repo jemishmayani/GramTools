@@ -159,6 +159,7 @@ object Resize {
             timeline = first.timeline.copy(durationMs = posts.maxOf { it.timeline.durationMs }),
             palette = posts.fold(emptyMap()) { acc, post -> post.palette + acc },
             coverMs = 0L, resizedFrom = null,
+            caption = posts.map { it.caption.trim() }.filter { it.isNotEmpty() }.distinct().joinToString("\n\n"),
         )
     }
 
