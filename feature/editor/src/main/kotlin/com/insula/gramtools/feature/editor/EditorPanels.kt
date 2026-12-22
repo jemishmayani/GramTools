@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -578,6 +579,11 @@ fun CropPanel(
     onCancel: () -> Unit,
     onDone: () -> Unit,
 ) = PanelSurface {
+    // First, so they're always in sight however short the panel is.
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(bottom = 8.dp)) {
+        androidx.compose.material3.OutlinedButton(onClick = onCancel, modifier = Modifier.weight(1f)) { Text("Cancel") }
+        androidx.compose.material3.Button(onClick = onDone, modifier = Modifier.weight(1f)) { Text("Done") }
+    }
     Text(
         "Drag the corners or edges to crop · drag inside to move the photo · pinch to zoom",
         style = MaterialTheme.typography.labelMedium,
@@ -603,10 +609,8 @@ fun CropPanel(
             com.insula.gramtools.core.ui.NumberField("Bottom", b, { onTrim(l, t, r, it) }, Modifier.weight(1f), decimals = 1)
         }
     }
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        androidx.compose.material3.OutlinedButton(onClick = onCancel, modifier = Modifier.weight(1f)) { Text("Cancel") }
-        androidx.compose.material3.Button(onClick = onDone, modifier = Modifier.weight(1f)) { Text("Done") }
-    }
+    // There's no toolbar below it while cropping, so it keeps itself clear of the phone's own buttons.
+    if (!LocalWideEditor.current) Spacer(Modifier.navigationBarsPadding())
 }
 
 /** Blur as its own tool: soft, motion (with direction), zoom (from a point) or tilt-shift (sharp band). */

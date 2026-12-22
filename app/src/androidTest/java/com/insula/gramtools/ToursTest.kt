@@ -365,11 +365,12 @@ class ToursTest {
             if (tool("Transition")) {
                 Thread.sleep(600)
                 picture("transition")
-                tap("Push")
-                Thread.sleep(700)
-                picture("transition-push")
+                tap("Slide over")
+                saved(run.id) { p -> p.layers.any { it.id == "part-6" && it.transition?.kind == com.insula.gramtools.core.model.TransitionKind.SLIDE } }
+                picture("transition-slide")
                 Thread.sleep(2_500)
                 tap("None")
+                saved(run.id) { p -> p.layers.any { it.id == "part-6" && it.transition == null } }
                 picture("transition-none")
             }
             find("Transition", 500L)?.click()
