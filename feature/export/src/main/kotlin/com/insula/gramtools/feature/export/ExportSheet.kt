@@ -198,7 +198,7 @@ fun ExportSheet(design: Project, exporter: Exporter, momentMs: Long, onDismiss: 
                     }
                 }
                 Text(
-                    "1080p, 30 fps and High are Instagram's Reel settings. Keep GramTools open while it's made.",
+                    "1080p, 30 fps and High are Instagram's Reel settings. The screen stays on while it's made. Keep GramTools open until it's done.",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(bottom = 12.dp),
                 )
