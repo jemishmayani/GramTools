@@ -35,6 +35,31 @@ class ProjectStorageTest {
     }
 
     @Test
+    fun aDesignThatCouldntBeMadeLeavesNothingBehind() {
+        val s = storage()
+        s.save(testProject())
+        assertFailsWith<java.io.IOException> {
+            s.making("copy") {
+                File(s.assetsDir("copy").apply { mkdirs() }, "photo.jpg").writeText("half")
+                throw java.io.IOException("No space left on device")
+            }
+        }
+        assertFalse(s.projectDir("copy").exists())
+        assertEquals(listOf("p1"), s.list().map { it.id }, "the other designs are untouched")
+    }
+
+    @Test
+    fun aSaveThatFailsKeepsTheDesignAndNoHalfFile() {
+        val s = storage()
+        s.save(testProject(color = 1))
+        // Something in the temp file's place makes the write fail, as a full phone would.
+        assertTrue(file("p1", "project.json.tmp").mkdirs())
+        assertFailsWith<java.io.IOException> { s.save(testProject(color = 2)) }
+        assertFalse(file("p1", "project.json.tmp").exists())
+        assertTrue(file("p1", "project.json").readText().contains("#00000001"))
+    }
+
+    @Test
     fun secondSaveKeepsPreviousCopy() {
         val s = storage()
         s.save(testProject(color = 1))

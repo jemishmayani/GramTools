@@ -92,10 +92,18 @@ fun BrandKitsScreen(kits: BrandKits, fonts: FontLibrary, onBack: () -> Unit) {
     val active by kits.active.collectAsStateWithLifecycle()
     var editingId by rememberSaveable { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
-    fun io(block: () -> Unit) = scope.launch { withContext(Dispatchers.IO) { block() } }
+    val snackbar = remember { androidx.compose.material3.SnackbarHostState() }
+    fun io(block: () -> Unit) = scope.launch {
+        try {
+            withContext(Dispatchers.IO) { block() }
+        } catch (e: java.io.IOException) {
+            snackbar.showSnackbar("Couldn't save the Brand Kit. Check the phone has free space and try again.")
+        }
+    }
     val editing = all.firstOrNull { it.id == editingId }
 
     Scaffold(
+        snackbarHost = { androidx.compose.material3.SnackbarHost(snackbar) },
         topBar = {
             TopAppBar(
                 title = { Text(if (editing != null) "Edit Brand Kit" else "Brand Kits") },

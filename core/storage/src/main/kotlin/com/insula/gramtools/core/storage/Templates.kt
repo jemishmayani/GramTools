@@ -74,8 +74,10 @@ class Templates(root: File) {
     fun instantiate(id: String, storage: ProjectStorage, now: Long): Project? {
         val design = load(id) ?: return null
         val project = design.copy(id = newId(), createdAt = now, updatedAt = now)
-        File(File(dir, id), ASSETS).takeIf { it.isDirectory }?.copyRecursively(storage.assetsDir(project.id), overwrite = true)
-        return storage.save(project)
+        return storage.making(project.id) {
+            File(File(dir, id), ASSETS).takeIf { it.isDirectory }?.copyRecursively(storage.assetsDir(project.id), overwrite = true)
+            storage.save(project)
+        }
     }
 
     private fun writeAtomically(target: File, text: String) {

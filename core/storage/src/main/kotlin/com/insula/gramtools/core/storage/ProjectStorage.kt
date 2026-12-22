@@ -103,6 +103,18 @@ class ProjectStorage(
         return files.count { f -> f.isFile && f.name !in keep && f.delete() }
     }
 
+    /**
+     * Makes a new design's files with [block]. When that fails (a full phone, most likely), whatever
+     * was written for [id] is removed, so a half-made design never takes up space unseen, and the
+     * failure is thrown on. Only for a design that didn't exist before.
+     */
+    fun <T> making(id: String, block: () -> T): T = try {
+        block()
+    } catch (e: Throwable) {
+        runCatching { delete(id) }
+        throw e
+    }
+
     /** Copies a project's assets folder (used when duplicating a project). */
     fun copyAssets(fromId: String, toId: String) {
         val from = assetsDir(fromId)
@@ -113,7 +125,8 @@ class ProjectStorage(
         val migratedFrom = loaded.fileVersion.takeIf { loaded.wasMigrated }
         if (migratedFrom != null) {
             val backup = File(dir, "project.v$migratedFrom.bak.json")
-            if (!backup.exists()) source.copyTo(backup)
+            // No room for the backup copy: the design still opens (a half copy would pass for a whole one).
+            if (!backup.exists()) runCatching { source.copyTo(backup) }.onFailure { backup.delete() }
         }
         return LoadResult.Loaded(loaded.project, recovered, migratedFrom)
     }

@@ -16,6 +16,7 @@ import com.insula.gramtools.core.render.Thumbnails
 import com.insula.gramtools.core.storage.LoadResult
 import com.insula.gramtools.core.storage.ProjectMeta
 import com.insula.gramtools.core.storage.ProjectStorage
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -50,6 +51,24 @@ class HomeViewModel(
     /** What Home is busy with (copying, splitting, joining…), for the progress banner. */
     private val tracker = com.insula.gramtools.core.ui.WorkTracker()
     val work: StateFlow<com.insula.gramtools.core.ui.Work?> = tracker.current
+
+    /** Something that didn't work, to tell the user once ([noticeShown]). */
+    private val _notice = MutableStateFlow<String?>(null)
+    val notice: StateFlow<String?> = _notice.asStateFlow()
+
+    fun noticeShown() {
+        _notice.value = null
+    }
+
+    /** [block], or null with [problem] shown when it fails (a full phone must never close the app). */
+    private suspend fun <T> orTell(problem: String, block: suspend () -> T): T? = try {
+        block()
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        _notice.value = "$problem. Check the phone has free space and try again."
+        null
+    }
 
     /**
      * Thumbnails decoded so far, keyed by project id and updatedAt. Only touched under its own
@@ -175,25 +194,25 @@ class HomeViewModel(
     fun createFromTemplate(id: String, onCreated: (String) -> Unit) {
         BuiltInTemplates.byId(id)?.let { builtIn ->
             viewModelScope.launch {
-                val project = tracker.run("Starting your design") { withContext(Dispatchers.IO) {
+                val project = orTell("Couldn't start the design") { tracker.run("Starting your design") { withContext(Dispatchers.IO) {
                     val now = System.currentTimeMillis()
-                    prepared(builtIn, activeBrand()).copy(id = newId(), createdAt = now, updatedAt = now).also { saveWithThumbnail(it) }
-                } }
-                onCreated(project.id)
+                    prepared(builtIn, activeBrand()).copy(id = newId(), createdAt = now, updatedAt = now).also { p -> storage.making(p.id) { saveWithThumbnail(p) } }
+                } } }
+                project?.let { onCreated(it.id) }
             }
             return
         }
         val t = templates ?: return
         viewModelScope.launch {
-            val project = tracker.run("Starting your design") { withContext(Dispatchers.IO) {
-                t.instantiate(id, storage, System.currentTimeMillis())?.also { saveWithThumbnail(it) }
-            } } ?: return@launch
+            val project = orTell("Couldn't start the design") { tracker.run("Starting your design") { withContext(Dispatchers.IO) {
+                t.instantiate(id, storage, System.currentTimeMillis())?.also { p -> storage.making(p.id) { saveWithThumbnail(p) } }
+            } } } ?: return@launch
             onCreated(project.id)
         }
     }
 
     fun renameTemplate(id: String, name: String) {
-        viewModelScope.launch { withContext(Dispatchers.IO) { templates?.rename(id, name) }; refresh() }
+        viewModelScope.launch { orTell("Couldn't rename the template") { withContext(Dispatchers.IO) { templates?.rename(id, name) } }; refresh() }
     }
 
     fun deleteTemplate(id: String) {
@@ -203,7 +222,9 @@ class HomeViewModel(
     /** Saves a new project with its thumbnail, then reports its id. */
     fun create(project: Project, onCreated: (String) -> Unit) {
         viewModelScope.launch {
-            tracker.run("Starting your design") { withContext(Dispatchers.IO) { saveWithThumbnail(project) } }
+            orTell("Couldn't start the design") {
+                tracker.run("Starting your design") { withContext(Dispatchers.IO) { storage.making(project.id) { saveWithThumbnail(project) } } }
+            } ?: return@launch
             onCreated(project.id)
         }
     }
@@ -212,13 +233,15 @@ class HomeViewModel(
 
     fun duplicate(id: String) {
         viewModelScope.launch {
-            tracker.run("Duplicating") { withContext(Dispatchers.IO) {
+            orTell("Couldn't duplicate the design") { tracker.run("Duplicating") { withContext(Dispatchers.IO) {
                 val source = (storage.load(id) as? LoadResult.Loaded)?.project ?: return@withContext
                 val now = System.currentTimeMillis()
                 val copy = source.copy(id = newId(), name = "${source.name} copy", createdAt = now)
-                storage.copyAssets(source.id, copy.id)
-                saveWithThumbnail(copy)
-            } }
+                storage.making(copy.id) {
+                    storage.copyAssets(source.id, copy.id)
+                    saveWithThumbnail(copy)
+                }
+            } } }
             refresh()
         }
     }
@@ -241,7 +264,7 @@ class HomeViewModel(
                 progress(0, posts.size)
                 posts.mapIndexed { i, post ->
                     val copy = post.copy(id = newId(), name = "${source.name} \u00b7 ${i + 1}", createdAt = now + i, updatedAt = now + i)
-                    runCatching { storage.copyAssets(source.id, copy.id); saveWithThumbnail(copy) }.isSuccess.also { step() }
+                    runCatching { storage.making(copy.id) { storage.copyAssets(source.id, copy.id); saveWithThumbnail(copy) } }.isSuccess.also { step() }
                 }.count { it }
             } }
             refresh()
@@ -259,8 +282,10 @@ class HomeViewModel(
                 val name = "${posts.first().name} + ${posts.size - 1} more"
                 val joined = com.insula.gramtools.core.editing.Resize.joined(posts, newId(), name, now) ?: return@withContext false
                 runCatching {
-                    posts.forEach { storage.copyAssets(it.id, joined.id) }
-                    saveWithThumbnail(joined)
+                    storage.making(joined.id) {
+                        posts.forEach { storage.copyAssets(it.id, joined.id) }
+                        saveWithThumbnail(joined)
+                    }
                 }.isSuccess
             } }
             refresh()
@@ -277,10 +302,10 @@ class HomeViewModel(
 
     private fun editProject(id: String, change: (Project) -> Project) {
         viewModelScope.launch {
-            withContext(Dispatchers.IO) {
+            orTell("Couldn't save the change") { withContext(Dispatchers.IO) {
                 val project = (storage.load(id) as? LoadResult.Loaded)?.project ?: return@withContext
                 storage.save(change(project))
-            }
+            } }
             refresh()
         }
     }

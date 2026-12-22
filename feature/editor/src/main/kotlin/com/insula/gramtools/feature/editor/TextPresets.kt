@@ -324,8 +324,8 @@ fun TextStylesPanel(
                 TextButton(enabled = name.isNotBlank(), onClick = {
                     val newName = name.trim().take(40)
                     scope.launch {
-                        settings.deleteTextStyle(s.name)
-                        settings.saveTextStyle(s.copy(name = newName))
+                        // The old name goes only once the new one is saved.
+                        if (settings.saveTextStyle(s.copy(name = newName)) && !newName.equals(s.name, ignoreCase = true)) settings.deleteTextStyle(s.name)
                     }
                     renaming = null
                 }) { Text("Save") }

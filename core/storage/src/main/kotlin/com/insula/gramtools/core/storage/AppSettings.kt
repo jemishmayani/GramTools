@@ -2,6 +2,7 @@ package com.insula.gramtools.core.storage
 
 import android.content.Context
 import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.MutablePreferences
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
@@ -31,6 +32,17 @@ data class FontCollection(val name: String, val members: List<String>)
 /** Small app-wide settings. Create exactly one instance per process. */
 class AppSettings(private val dataStore: DataStore<Preferences>) {
 
+    /**
+     * Makes [change] to the stored settings. False when it couldn't be written (a full phone): the
+     * settings stay as they were, and the app carries on.
+     */
+    private suspend fun keep(change: (MutablePreferences) -> Unit): Boolean = try {
+        dataStore.edit { change(it) }
+        true
+    } catch (e: IOException) {
+        false
+    }
+
     val themeMode: Flow<ThemeMode> = dataStore.data
         .catch { e -> if (e is IOException) emit(emptyPreferences()) else throw e }
         .map { prefs ->
@@ -43,7 +55,7 @@ class AppSettings(private val dataStore: DataStore<Preferences>) {
         .map { it[EDITOR_HINT] ?: false }
 
     suspend fun markEditorHintSeen() {
-        dataStore.edit { it[EDITOR_HINT] = true }
+        keep { it[EDITOR_HINT] = true }
     }
 
     /** One-time tips already dismissed, by id. */
@@ -53,12 +65,12 @@ class AppSettings(private val dataStore: DataStore<Preferences>) {
 
     /** Tip [id] is never shown again. */
     suspend fun markTipSeen(id: String) {
-        dataStore.edit { it[TIPS_SEEN] = it[TIPS_SEEN].orEmpty() + id }
+        keep { it[TIPS_SEEN] = it[TIPS_SEEN].orEmpty() + id }
     }
 
     /** Every one-time tip shows again (Settings › Show tips again). */
     suspend fun resetTips() {
-        dataStore.edit { it.remove(TIPS_SEEN) }
+        keep { it.remove(TIPS_SEEN) }
     }
 
     /** Favorite font family ids, in the order they were starred. */
@@ -68,14 +80,14 @@ class AppSettings(private val dataStore: DataStore<Preferences>) {
     val recentFonts: Flow<List<String>> = listFlow(RECENT_FONTS)
 
     suspend fun toggleFavoriteFont(familyId: String) {
-        dataStore.edit { prefs ->
+        keep { prefs ->
             val list = decode(prefs[FAVORITE_FONTS])
             prefs[FAVORITE_FONTS] = encode(if (familyId in list) list - familyId else list + familyId)
         }
     }
 
     suspend fun markFontUsed(familyId: String) {
-        dataStore.edit { prefs ->
+        keep { prefs ->
             prefs[RECENT_FONTS] = encode((listOf(familyId) + decode(prefs[RECENT_FONTS]).filter { it != familyId }).take(RECENT_LIMIT))
         }
     }
@@ -105,7 +117,7 @@ class AppSettings(private val dataStore: DataStore<Preferences>) {
 
     /** Drops a deleted font from favorites, recent and every collection. */
     suspend fun forgetFont(fontKey: String) {
-        dataStore.edit { prefs ->
+        keep { prefs ->
             prefs[FAVORITE_FONTS] = encode(decode(prefs[FAVORITE_FONTS]) - fontKey)
             prefs[RECENT_FONTS] = encode(decode(prefs[RECENT_FONTS]) - fontKey)
             prefs[FONT_COLLECTIONS] = encodeCollections(decodeCollections(prefs[FONT_COLLECTIONS]).map { it.copy(members = it.members - fontKey) })
@@ -117,15 +129,16 @@ class AppSettings(private val dataStore: DataStore<Preferences>) {
         .catch { e -> if (e is IOException) emit(emptyPreferences()) else throw e }
         .map { decodeStyles(it[SAVED_STYLES]) }
 
-    suspend fun saveTextStyle(style: SavedTextStyle) {
-        dataStore.edit { prefs ->
+    /** False when it couldn't be saved (a full phone). */
+    suspend fun saveTextStyle(style: SavedTextStyle): Boolean {
+        return keep { prefs ->
             val list = decodeStyles(prefs[SAVED_STYLES]).filter { !it.name.equals(style.name, ignoreCase = true) }
             prefs[SAVED_STYLES] = encodeStyles((listOf(style) + list).take(50))
         }
     }
 
     suspend fun deleteTextStyle(name: String) {
-        dataStore.edit { prefs -> prefs[SAVED_STYLES] = encodeStyles(decodeStyles(prefs[SAVED_STYLES]).filter { it.name != name }) }
+        keep { prefs -> prefs[SAVED_STYLES] = encodeStyles(decodeStyles(prefs[SAVED_STYLES]).filter { it.name != name }) }
     }
 
     private val stylesSerializer = kotlinx.serialization.builtins.ListSerializer(SavedTextStyle.serializer())
@@ -141,11 +154,11 @@ class AppSettings(private val dataStore: DataStore<Preferences>) {
         .map { it[FONT_IMPORT_NOTICE] ?: false }
 
     suspend fun markFontImportNoticeSeen() {
-        dataStore.edit { it[FONT_IMPORT_NOTICE] = true }
+        keep { it[FONT_IMPORT_NOTICE] = true }
     }
 
     private suspend fun editCollections(change: (List<FontCollection>) -> List<FontCollection>) {
-        dataStore.edit { prefs -> prefs[FONT_COLLECTIONS] = encodeCollections(change(decodeCollections(prefs[FONT_COLLECTIONS]))) }
+        keep { prefs -> prefs[FONT_COLLECTIONS] = encodeCollections(change(decodeCollections(prefs[FONT_COLLECTIONS]))) }
     }
 
     private val collectionsJson = kotlinx.serialization.json.Json { ignoreUnknownKeys = true }
@@ -168,15 +181,16 @@ class AppSettings(private val dataStore: DataStore<Preferences>) {
         .catch { e -> if (e is IOException) emit(emptyPreferences()) else throw e }
         .map { decodeLooks(it[SAVED_LOOKS]) }
 
-    suspend fun saveLook(look: com.insula.gramtools.core.model.Look) {
-        dataStore.edit { prefs ->
+    /** False when it couldn't be saved (a full phone). */
+    suspend fun saveLook(look: com.insula.gramtools.core.model.Look): Boolean {
+        return keep { prefs ->
             val list = decodeLooks(prefs[SAVED_LOOKS]).filter { it.id != look.id && !it.name.equals(look.name, ignoreCase = true) }
             prefs[SAVED_LOOKS] = encodeLooks((listOf(look) + list).take(LOOK_LIMIT))
         }
     }
 
     suspend fun deleteLook(id: String) {
-        dataStore.edit { prefs -> prefs[SAVED_LOOKS] = encodeLooks(decodeLooks(prefs[SAVED_LOOKS]).filter { it.id != id }) }
+        keep { prefs -> prefs[SAVED_LOOKS] = encodeLooks(decodeLooks(prefs[SAVED_LOOKS]).filter { it.id != id }) }
     }
 
     private val looksSerializer = kotlinx.serialization.builtins.ListSerializer(com.insula.gramtools.core.model.Look.serializer())
@@ -193,7 +207,7 @@ class AppSettings(private val dataStore: DataStore<Preferences>) {
         .map { it[FINGER_TAPS] ?: false }
 
     suspend fun setFingerTaps(on: Boolean) {
-        dataStore.edit { it[FINGER_TAPS] = on }
+        keep { it[FINGER_TAPS] = on }
     }
 
     val toolOrder: Flow<ToolOrder> = dataStore.data
@@ -201,11 +215,11 @@ class AppSettings(private val dataStore: DataStore<Preferences>) {
         .map { prefs -> prefs[TOOL_ORDER]?.let { runCatching { collectionsJson.decodeFromString(ToolOrder.serializer(), it) }.getOrNull() } ?: ToolOrder() }
 
     suspend fun setToolOrder(order: ToolOrder) {
-        dataStore.edit { it[TOOL_ORDER] = collectionsJson.encodeToString(ToolOrder.serializer(), order) }
+        keep { it[TOOL_ORDER] = collectionsJson.encodeToString(ToolOrder.serializer(), order) }
     }
 
     suspend fun setThemeMode(mode: ThemeMode) {
-        dataStore.edit { it[THEME] = mode.name }
+        keep { it[THEME] = mode.name }
     }
 
     companion object {

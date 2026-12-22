@@ -257,7 +257,8 @@ fun CarouselMakerScreen(
                     // Two quick taps make one carousel.
                     if (working || created) return@Button
                     working = true
-                    scope.launch { tracker.run(if (mode == CarouselMakerMode.REEL) "Making your Reel" else "Making your carousel") {
+                    problem = null
+                    scope.launch { try { tracker.run(if (mode == CarouselMakerMode.REEL) "Making your Reel" else "Making your carousel") {
                         val now = System.currentTimeMillis()
                         val made = when (mode) {
                             CarouselMakerMode.PHOTO_DUMP -> CarouselMaker.photoDump(assets, aspect, perSlide, now, brand.takeIf { useBrand })
@@ -273,6 +274,12 @@ fun CarouselMakerScreen(
                         }
                         created = true
                         onCreated(projectId)
+                    } } catch (e: kotlinx.coroutines.CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        // A full phone, most likely. The picked photos stay, so Create can be tapped again.
+                        problem = "Couldn't make it. Check the phone has free space and try again."
+                        working = false
                     } }
                 },
                 enabled = !working && assets.isNotEmpty(),

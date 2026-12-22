@@ -1697,8 +1697,10 @@ class EditorViewModel(
                         val label = com.insula.gramtools.core.editing.Resize.label(f)
                         val name = if (parts.size > 1) "${p.name} \u00b7 $label ${i + 1}" else "${p.name} \u00b7 $label"
                         val ok = runCatching {
-                            storage.copyAssets(projectId, id)
-                            saveWithThumbnail(com.insula.gramtools.core.editing.Resize.asCopy(p, part, id, name, now + count))
+                            storage.making(id) {
+                                storage.copyAssets(projectId, id)
+                                saveWithThumbnail(com.insula.gramtools.core.editing.Resize.asCopy(p, part, id, name, now + count))
+                            }
                         }.isSuccess
                         if (ok) count++
                     }

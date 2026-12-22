@@ -531,7 +531,7 @@ private fun ReadyContent(
                         Panel.LOOKS -> LooksPanel(
                             panelProject.value, ids, store, savedLooks,
                             theme = ids.firstOrNull()?.let { id -> remember(panelProject.value.layers, id) { vm.slideTheme(panelProject.value, com.insula.gramtools.core.editing.SlideEdits.slideOf(panelProject.value, id)) } }.orEmpty(),
-                            onSave = { look -> scope.launch { settings.saveLook(look); snackbar.showSnackbar("Saved \u201c${look.name}\u201d") } },
+                            onSave = { look -> scope.launch { val ok = settings.saveLook(look); snackbar.showSnackbar(if (ok) "Saved \u201c${look.name}\u201d" else "Couldn't save the look. Check the phone has free space and try again.") } },
                             onDelete = { id -> scope.launch { settings.deleteLook(id) } },
                         )
                         Panel.OPACITY -> OpacityPanel(panelProject.value, ids, store)
