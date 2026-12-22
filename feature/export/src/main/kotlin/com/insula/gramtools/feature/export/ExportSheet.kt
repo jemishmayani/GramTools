@@ -99,8 +99,10 @@ fun ExportSheet(design: Project, exporter: Exporter, momentMs: Long, onCaption: 
     val state by exporter.state.collectAsStateWithLifecycle()
     // Export as: the design as it is, or made in another format by Resize (no copy is saved).
     var preset by rememberSaveable { mutableStateOf<String?>(null) }
-    val project by produceState(design, design, preset) {
-        value = preset?.let { name -> runCatching { exporter.resized(design, CanvasFormat.valueOf(name)) }.getOrNull() } ?: design
+    // Without its caption, so typing one doesn't draw the pictures again.
+    val drawn = remember(design) { design.copy(caption = "") }
+    val project by produceState(drawn, drawn, preset) {
+        value = preset?.let { name -> runCatching { exporter.resized(drawn, CanvasFormat.valueOf(name)) }.getOrNull() } ?: drawn
     }
     val animated = project.timeline.durationMs > 0L
     val timeMs = if (animated) momentMs else project.coverMs
@@ -142,6 +144,8 @@ fun ExportSheet(design: Project, exporter: Exporter, momentMs: Long, onCaption: 
         handed = done.id
         val target = if (done.destination == Destination.INSTAGRAM) Sharing.INSTAGRAM else null
         runCatching { context.startActivity(Sharing.intent(context, done.files, done.mime, target)) }
+            // Instagram didn't take that kind of files straight away: the share sheet offers what does.
+            .recoverCatching { context.startActivity(Sharing.intent(context, done.files, done.mime, null)) }
             .onFailure { exporter.clear() }
     }
     LaunchedEffect(state) {
