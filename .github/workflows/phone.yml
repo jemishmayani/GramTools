@@ -9,15 +9,15 @@ on:
 permissions:
   contents: read
 
-concurrency:
-  group: phone-${{ github.ref }}
-  cancel-in-progress: true
-
 jobs:
   phone:
     if: "!contains(github.event.head_commit.message, '[no phone]')"
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    # Here and not for the whole workflow, so a commit that skips the phone doesn't stop a tour.
+    concurrency:
+      group: phone-${{ github.ref }}
+      cancel-in-progress: true
     env:
       ANDROID_AVD_HOME: /home/runner/avd
     steps:

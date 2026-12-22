@@ -369,6 +369,8 @@ private fun ReadyContent(
         view.keepScreenOn = isRecording
         onDispose { view.keepScreenOn = false }
     }
+    // Back ends a recording (and keeps it) instead of leaving the design.
+    androidx.activity.compose.BackHandler(enabled = isRecording) { vm.stopRecording() }
     val pickCollagePhotos = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(MAX_PICK)) { uris ->
         vm.fillCollage(uris, context.contentResolver)
     }

@@ -33,6 +33,9 @@ android {
         release {
             isMinifyEnabled = false // R8 is configured in Phase 11
             signingConfig = signingConfigs.getByName("debug") // test key until Phase 11
+            // Phones only: the library that removes backgrounds has a large part for each kind of
+            // processor, and the ones for computers would only make the download bigger.
+            ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
         }
         all {
             // Phase 0 acceptance: on-device performance readout. Turned off in Phase 11.
