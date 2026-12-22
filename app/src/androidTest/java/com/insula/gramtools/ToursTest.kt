@@ -244,7 +244,22 @@ class ToursTest {
                 val ms = r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLong() ?: 0L
                 if (kotlin.math.abs(ms - reel.timeline.durationMs) > 200L) note("The Reel is $ms ms long, not ${reel.timeline.durationMs}")
                 if (r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_HAS_AUDIO) != "yes") note("The Reel has no sound")
+                else loudness(f).let { loud ->
+                    log("Loudness of the Reel: $loud")
+                    if (loud < 200) note("The Reel is silent")
+                }
                 r.release()
+            }
+        }
+        // A song at another rate than the video's, and clips faster than they were filmed: both go through the resampler.
+        step("other sounds") {
+            val other = reel("clip_a.mp4", "clip_b.mp4", "song48.m4a").let { r ->
+                r.copy(layers = r.layers.map { n -> (n as? com.insula.gramtools.core.model.ImageNode)?.video?.let { v -> n.copy(video = v.copy(speed = 1.5f)) } ?: n })
+            }
+            made("other-sounds", other) { container.exporter.exportVideo(other, VideoRequest(listOf(0), options = quick), Destination.SHARE) }.forEach { f ->
+                val loud = loudness(f)
+                log("Loudness with a 48 kHz song and faster clips: $loud")
+                if (loud < 200) note("That video is silent")
             }
         }
         step("cover") {
@@ -444,6 +459,46 @@ class ToursTest {
             Thread.sleep(300)
         }
         error("The change wasn't saved")
+    }
+
+    /** How loud [file]'s sound is on average, 0 to 32767. */
+    private fun loudness(file: File): Int {
+        val from = android.media.MediaExtractor()
+        from.setDataSource(file.path)
+        val track = (0 until from.trackCount).firstOrNull { from.getTrackFormat(it).getString(android.media.MediaFormat.KEY_MIME)?.startsWith("audio/") == true } ?: return 0
+        from.selectTrack(track)
+        val format = from.getTrackFormat(track)
+        val codec = android.media.MediaCodec.createDecoderByType(requireNotNull(format.getString(android.media.MediaFormat.KEY_MIME)))
+        codec.configure(format, null, null, 0)
+        codec.start()
+        val info = android.media.MediaCodec.BufferInfo()
+        var sum = 0L
+        var count = 0L
+        var fed = false
+        var idle = 0
+        while (idle < 300) {
+            if (!fed) codec.dequeueInputBuffer(10_000L).takeIf { it >= 0 }?.let { i ->
+                val n = from.readSampleData(requireNotNull(codec.getInputBuffer(i)), 0)
+                fed = n < 0
+                codec.queueInputBuffer(i, 0, n.coerceAtLeast(0), from.sampleTime.coerceAtLeast(0L), if (fed) android.media.MediaCodec.BUFFER_FLAG_END_OF_STREAM else 0)
+                if (!fed) from.advance()
+            }
+            val o = codec.dequeueOutputBuffer(info, 10_000L)
+            if (o < 0) {
+                idle++
+                continue
+            }
+            idle = 0
+            val heard = requireNotNull(codec.getOutputBuffer(o)).order(java.nio.ByteOrder.nativeOrder()).asShortBuffer()
+            repeat(info.size / 2) { sum += kotlin.math.abs(heard.get(it).toInt()) }
+            count += info.size / 2
+            codec.releaseOutputBuffer(o, false)
+            if (info.flags and android.media.MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0) break
+        }
+        codec.stop()
+        codec.release()
+        from.release()
+        return if (count == 0L) 0 else (sum / count).toInt()
     }
 
     private fun Phone.made(name: String, project: Project, start: () -> Unit): List<File> {

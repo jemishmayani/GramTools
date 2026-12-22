@@ -206,7 +206,12 @@ class Phone(private val tour: String) {
         problems += problem
         android.util.Log.w(TAG, "$tour: $problem")
         // What was on screen then, for the log.
-        val words = runCatching { device.findObjects(By.pkg(PACKAGE).text(Pattern.compile(".+", Pattern.DOTALL))).map { it.text.replace('\n', ' ').take(30) } + device.findObjects(By.pkg(PACKAGE).desc(Pattern.compile(".+", Pattern.DOTALL))).map { "[" + it.contentDescription.take(24) + "]" } }
+        // One by one: a word that has gone by the time it's read says nothing about the others.
+        val words = runCatching {
+            device.findObjects(By.pkg(PACKAGE).text(Pattern.compile(".+", Pattern.DOTALL))).mapNotNull { o -> runCatching { o.text.replace('\n', ' ').take(30) }.getOrNull() } +
+                device.findObjects(By.pkg(PACKAGE).desc(Pattern.compile(".+", Pattern.DOTALL))).mapNotNull { o -> runCatching { "[" + o.contentDescription.take(24) + "]" }.getOrNull() }
+        }
+        words.exceptionOrNull()?.let { android.util.Log.w(TAG, "  the screen couldn't be read: $it") }
         val front = runCatching { device.currentPackageName }.getOrNull()
         if (front != PACKAGE) {
             val there = runCatching { device.findObjects(By.text(Pattern.compile(".+", Pattern.DOTALL))).map { it.text.take(30) }.take(20) }.getOrDefault(emptyList())

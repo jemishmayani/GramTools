@@ -209,14 +209,14 @@ internal object ExportSound {
     private fun skipFrames(ptsUs: Long, fromMs: Long, rate: Int): Int =
         if (ptsUs >= fromMs * 1000) 0 else ((fromMs * 1000 - ptsUs) * rate / 1_000_000).toInt()
 
-    // flush() starts the processor; newer Media3 versions prefer a variant taking stream details.
-    @Suppress("DEPRECATION")
+    // Flushing starts the processor. It has to be the flush that takes stream details: the plain one
+    // only throws for this processor in the Media3 used now, which left every such sound out of the video.
     private fun makeSonic(rate: Int, speed: Float): SonicAudioProcessor = SonicAudioProcessor().apply {
         setSpeed(speed)
         setPitch(1f)
         setOutputSampleRateHz(SoundMix.RATE)
         configure(AudioProcessor.AudioFormat(rate, 2, C.ENCODING_PCM_16BIT))
-        flush()
+        flush(AudioProcessor.StreamMetadata.DEFAULT)
     }
 
     private fun drain(p: SonicAudioProcessor, out: PcmFile) = out.add(p.output)
