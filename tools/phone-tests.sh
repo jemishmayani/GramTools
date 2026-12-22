@@ -15,4 +15,6 @@ adb root > /dev/null 2>&1 && sleep 3 && adb wait-for-device
 adb pull "/sdcard/Android/data/$app/files/phone-test/." "$out/" || true
 grep -E "^(OK|FAILURES|Tests run)|crashed|INSTRUMENTATION_FAILED" "$out/instrument.txt"
 cat "$out"/*-problems.txt 2>/dev/null
+echo "--- what the tours wrote down ---"
+grep -E "PhoneTest|W/GramTools|AndroidRuntime" -A3 "$out/log.txt" | cut -c1-600 | head -400
 grep -q "^OK (" "$out/instrument.txt"

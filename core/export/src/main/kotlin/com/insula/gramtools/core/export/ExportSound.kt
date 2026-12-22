@@ -89,6 +89,7 @@ internal object ExportSound {
             decode(file, fromMs, toMs, speed, workDir, keepGoing)
         } catch (e: Exception) {
             if (isNoSpace(e)) throw e
+            android.util.Log.w("GramTools", "Couldn't read the sound of ${file.name}", e)
             onMissing()
             return null
         }
@@ -163,9 +164,14 @@ internal object ExportSound {
                         buf.limit(info.offset + info.size)
                         // The decoder starts at the key frame before the trim: skip what's before it.
                         val stereo = stereo16(buf, channels, floatPcm, skipFrames(info.presentationTimeUs, fromMs, rate))
-                        val p = sonic ?: makeSonic(rate, speed).also { sonic = it }
-                        p.queueInput(stereo)
-                        drain(p, out)
+                        // Sound already at the video's rate and played at its own speed is used as it is:
+                        // the processor isn't running then, and refuses to be given any.
+                        if (rate == SoundMix.RATE && speed == 1f) out.add(stereo)
+                        else {
+                            val p = sonic ?: makeSonic(rate, speed).also { sonic = it }
+                            p.queueInput(stereo)
+                            drain(p, out)
+                        }
                     }
                     codec.releaseOutputBuffer(o, false)
                     if (end) {

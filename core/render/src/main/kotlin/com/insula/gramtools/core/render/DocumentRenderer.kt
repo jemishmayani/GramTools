@@ -780,7 +780,9 @@ class DocumentRenderer {
     private fun drawImage(canvas: Canvas, node: ImageNode, opacity: Float, scale: Float) {
         val w = node.size.width
         val h = node.size.height
-        node.shadow?.let { drawShadow(canvas, it, node.mask, w, h, node.cornerRadius, opacity, scale, node.maskSides, node.maskInner, node.maskSquare, slot = node.id, grow = node.border.reach()) }
+        // With its background removed, the shadow falls from what's left of the photo, not from its frame.
+        if (node.cutFrom != null) node.shadow?.let { drawCutShadow(canvas, node, it, w, h, opacity, scale) }
+        else node.shadow?.let { drawShadow(canvas, it, node.mask, w, h, node.cornerRadius, opacity, scale, node.maskSides, node.maskInner, node.maskSquare, slot = node.id, grow = node.border.reach()) }
         val count = canvas.save()
         // Rectangles (rounded or not) and ovals are painted as that shape filled with the photo, so
         // only a rectangle clip is needed (almost free on the GPU); other shapes need a shape clip.
@@ -976,6 +978,42 @@ class DocumentRenderer {
             Blur.blurred(silhouette, shadow.blur * px)
         }
             ?: return // not ready yet: appears as soon as it is computed
+        paint.reset()
+        paint.isFilterBitmap = true
+        paint.alpha = (opacity * 255).roundToInt()
+        bounds.set(-pad + shadow.offset.x, -pad + shadow.offset.y, w + pad + shadow.offset.x, h + pad + shadow.offset.y)
+        canvas.drawBitmap(blurred.bitmap, null, bounds, paint)
+    }
+
+    /** The shadow of a photo without its background: its silhouette in the shadow's color, blurred once and cached. */
+    private fun drawCutShadow(canvas: Canvas, node: ImageNode, shadow: Shadow, w: Float, h: Float, opacity: Float, scale: Float) {
+        if (w <= 0f || h <= 0f) return
+        val asset = project?.assets?.get(node.assetId) ?: return
+        val px = quantize((pixelScale * scale).coerceIn(0.05f, 1f).let { k -> minOf(k, MAX_SHADOW_PX / maxOf(w, h)) })
+        val picture = images?.bitmap(asset, (w * px / node.crop.width).toInt(), (h * px / node.crop.height).toInt()) ?: return
+        val pad = shadow.blur * 2f
+        val base = "csh:${node.assetId}:${node.crop}:${node.flipX}:${node.flipY}:${node.mask}:${node.maskSides}:${node.maskInner}:${node.maskSquare}:" +
+            "${w.roundToInt()}:${h.roundToInt()}:${node.cornerRadius.roundToInt()}:${shadow.blur.roundToInt()}:${shadow.paint.hashCode()}"
+        val blurred = effect("sh:${node.id}", "$base:$px") {
+            val silhouette = android.graphics.Bitmap.createBitmap(
+                maxOf(1, ((w + 2 * pad) * px).roundToInt()), maxOf(1, ((h + 2 * pad) * px).roundToInt()), android.graphics.Bitmap.Config.ARGB_8888,
+            )
+            val c = Canvas(silhouette)
+            c.scale(px, px)
+            c.translate(pad, pad)
+            val p = Paint(Paint.ANTI_ALIAS_FLAG)
+            configurePaint(shadow.paint, RectF(0f, 0f, w, h), 1f, p)
+            c.drawPath(maskPath(node.mask, w, h, node.cornerRadius, Path(), node.maskSides, node.maskInner, node.maskSquare), p)
+            // Only where the photo has something.
+            if (node.flipX || node.flipY) c.scale(if (node.flipX) -1f else 1f, if (node.flipY) -1f else 1f, w / 2f, h / 2f)
+            val keep = Paint(Paint.FILTER_BITMAP_FLAG).apply { xfermode = android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.DST_IN) }
+            val part = Rect(
+                (node.crop.left * picture.width).roundToInt(), (node.crop.top * picture.height).roundToInt(),
+                (node.crop.right * picture.width).roundToInt(), (node.crop.bottom * picture.height).roundToInt(),
+            )
+            c.drawBitmap(picture, part, RectF(0f, 0f, w, h), keep)
+            Blur.blurred(silhouette, shadow.blur * px)
+        } ?: return
         paint.reset()
         paint.isFilterBitmap = true
         paint.alpha = (opacity * 255).roundToInt()

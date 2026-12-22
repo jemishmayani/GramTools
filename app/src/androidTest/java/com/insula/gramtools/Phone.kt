@@ -113,6 +113,21 @@ class Phone(private val tour: String) {
         return false
     }
 
+    /** The design called [name] on Home, scrolling down to it. */
+    fun home(name: String): UiObject2? {
+        repeat(6) {
+            findStarting(name, 700L)?.let { return it }
+            scrollDown()
+        }
+        note("$name isn't on Home")
+        return null
+    }
+
+    /** For the log: something measured, not a problem. */
+    fun log(words: String) {
+        android.util.Log.i(TAG, "$tour: $words")
+    }
+
     fun longPress(o: UiObject2) {
         val c = o.visibleCenter
         device.swipe(c.x, c.y, c.x, c.y, 160)
@@ -160,14 +175,17 @@ class Phone(private val tour: String) {
 
     fun note(problem: String) {
         problems += problem
-        android.util.Log.w("PhoneTest", "$tour: $problem")
+        android.util.Log.w(TAG, "$tour: $problem")
+        // What was on screen then, for the log.
+        val words = runCatching { device.findObjects(By.pkg(PACKAGE).text(Pattern.compile(".+", Pattern.DOTALL))).map { it.text.replace('\n', ' ').take(30) } }
+        android.util.Log.w(TAG, "  on screen: ${words.getOrDefault(emptyList()).distinct().take(40).joinToString(" | ")}")
         runCatching { device.takeScreenshot(File(pictures, "%s-%02d-problem-%d.png".format(tour, shots, problems.size)), 0.5f, 80) }
     }
 
     /** Runs [step], noting what it throws instead of stopping. */
     fun step(name: String, step: () -> Unit) {
         runCatching(step).onFailure {
-            android.util.Log.e("PhoneTest", "$tour: $name", it)
+            android.util.Log.e(TAG, "$tour: $name", it)
             note("$name: ${it.javaClass.simpleName} ${it.message}")
         }
     }
@@ -221,6 +239,7 @@ class Phone(private val tour: String) {
     fun ownFile(name: String): ByteArray = ownAssets.open(name).use { it.readBytes() }
 
     companion object {
+        private const val TAG = "PhoneTest"
         const val PACKAGE = "com.insula.gramtools"
     }
 }

@@ -214,7 +214,9 @@ fun HomeScreen(
                 val full: (androidx.compose.foundation.lazy.grid.LazyGridItemSpanScope.() -> androidx.compose.foundation.lazy.grid.GridItemSpan) =
                     { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }
                 if (joining == null) {
-                    item(key = "hero", span = full) {
+                    // While searching only the designs show, so the search box stays above the keyboard.
+                    val searching = query != null
+                    if (!searching) item(key = "hero", span = full) {
                         HomeHero(
                             onNew = { showNewProject = true },
                             onFormat = { f -> vm.create(com.insula.gramtools.core.model.NewProjects.format(f, System.currentTimeMillis()), onOpenProject) },
@@ -226,9 +228,9 @@ fun HomeScreen(
                             },
                         )
                     }
-                    item(key = "makers", span = full) { MakeForMe(onMakeCarousel) }
+                    if (!searching) item(key = "makers", span = full) { MakeForMe(onMakeCarousel) }
                     // Once there are designs: where the extra actions are (shown once).
-                    if (state.projects.isNotEmpty() && TIP_LONG_PRESS !in tipsSeen) {
+                    if (!searching && state.projects.isNotEmpty() && TIP_LONG_PRESS !in tipsSeen) {
                         item(key = "tip", span = full) {
                             com.insula.gramtools.core.ui.TipCard(
                                 "Long-press a design for Export, Resize, Duplicate and more",
@@ -237,7 +239,7 @@ fun HomeScreen(
                             )
                         }
                     }
-                    if (backupWords != null) {
+                    if (!searching && backupWords != null) {
                         item(key = "backup", span = full) {
                             BackupCard(
                                 backupWords, onBackUp = onOpenBackup,

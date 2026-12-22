@@ -53,7 +53,7 @@ class ToursTest {
 
     private fun Phone.reel(vararg names: String = arrayOf("photo_1.jpg", "clip_a.mp4", "clip_b.mp4", "photo_2.jpg", "song.m4a")) = design(*names) { a ->
         val song = a.lastOrNull { it.type == com.insula.gramtools.core.model.AssetType.AUDIO }
-        CarouselMaker.photosToReel(a - setOfNotNull(song), song, now + 1, name = "Reel")
+        CarouselMaker.photosToReel(a - setOfNotNull(song), song, now + 1, name = "Trip reel")
     }
 
     @Test
@@ -88,7 +88,7 @@ class ToursTest {
         }
         open()
         step("menu") {
-            findStarting("Holiday")?.let { longPress(it) } ?: note("Holiday isn't on Home")
+            home("Holiday")?.let { longPress(it) }
             picture("design-menu")
             tap("Delete")
             picture("delete")
@@ -152,7 +152,7 @@ class ToursTest {
         reel()
         open()
         step("carousel") {
-            findStarting("Holiday")?.click() ?: note("Holiday isn't on Home")
+            home("Holiday")?.click()
             Thread.sleep(2_500)
             picture("carousel")
             device.click(device.displayWidth / 2, device.displayHeight * 4 / 10)
@@ -171,7 +171,7 @@ class ToursTest {
         }
         step("reel") {
             open()
-            findStarting("Reel")?.let { f -> device.findObjects(androidx.test.uiautomator.By.textStartsWith("Reel")).lastOrNull()?.click() ?: f.click() }
+            home("Trip reel")?.click()
             Thread.sleep(2_500)
             picture("reel")
             tap("Timeline")
@@ -200,8 +200,7 @@ class ToursTest {
             if (field == null) note("No script field") else {
                 field.text = SCRIPT
                 Thread.sleep(2_500)
-                device.pressBack() // the keyboard
-                Thread.sleep(600)
+                if ("mInputShown=true" in device.executeShellCommand("dumpsys input_method")) back() // the keyboard
                 picture("text-script")
                 scrollDown()
                 picture("text-slides")
@@ -252,7 +251,7 @@ class ToursTest {
         }
         step("sheet") {
             open()
-            findStarting("Holiday")?.let { longPress(it) }
+            home("Holiday")?.let { longPress(it) }
             tap("Export")
             Thread.sleep(2_500)
             picture("sheet")
@@ -301,10 +300,36 @@ class ToursTest {
             }
             base.copy(layers = layers, timeline = base.timeline.copy(durationMs = each * names.size), assets = a.associateBy { it.id })
         }
-        step("transitions video") { made("transitions", run) { container.exporter.exportVideo(run, VideoRequest(listOf(0)), Destination.SHARE) } }
+        step("transitions video") {
+            made("transitions", run) { container.exporter.exportVideo(run, VideoRequest(listOf(0)), Destination.SHARE) }.firstOrNull()?.let { file ->
+                val r = MediaMetadataRetriever()
+                r.setDataSource(file.path)
+                // Each moment as a small picture: just before a transition, halfway through it, and after it.
+                fun at(ms: Long): IntArray {
+                    val b = requireNotNull(r.getFrameAtTime(ms * 1000L, MediaMetadataRetriever.OPTION_CLOSEST))
+                    val small = android.graphics.Bitmap.createScaledBitmap(b.copy(android.graphics.Bitmap.Config.ARGB_8888, false), 18, 32, true)
+                    return IntArray(18 * 32).also { small.getPixels(it, 0, 18, 0, 0, 18, 32) }
+                }
+                fun apart(a: IntArray, b: IntArray, c: IntArray = b): Int = a.indices.sumOf { i ->
+                    listOf(16, 8, 0).sumOf { s -> kotlin.math.abs((a[i] shr s and 0xFF) - ((b[i] shr s and 0xFF) + (c[i] shr s and 0xFF)) / 2) }
+                } / (a.size * 3)
+                kinds.forEachIndexed { i, kind ->
+                    val cut = (i + 1) * 1_500L
+                    val before = at(cut - 500L)
+                    val middle = at(if (kind == com.insula.gramtools.core.model.TransitionKind.DIP) cut else cut + 400L)
+                    val after = at(cut + 950L)
+                    val moving = i in 2..4 // to, between and from the videos, whose own pictures move
+                    log("$kind: ${apart(middle, before)} from the one before, ${apart(middle, after)} from the next, ${apart(middle, before, after)} from halfway")
+                    if (apart(before, after) < 12) note("$kind: the parts look the same")
+                    if (apart(middle, before) < 6 || apart(middle, after) < 6) note("$kind doesn't show in the video")
+                    if (kind == com.insula.gramtools.core.model.TransitionKind.FADE && !moving && apart(middle, before, after) > 6) note("$kind isn't halfway in its middle")
+                }
+                r.release()
+            }
+        }
         step("transition panel") {
             open()
-            findStarting("Transitions")?.click() ?: note("Transitions isn't on Home")
+            home("Transitions")?.click()
             Thread.sleep(2_500)
             tap("Timeline")
             picture("timeline")
@@ -324,7 +349,7 @@ class ToursTest {
         }
         step("voice") {
             open()
-            findStarting("Transitions")?.click()
+            home("Transitions")?.click()
             Thread.sleep(2_500)
             tap("Timeline")
             if (tool("Voice")) {
@@ -344,7 +369,7 @@ class ToursTest {
         step("background") {
             val dump = design("person.jpg", "photo_1.jpg") { CarouselMaker.photoDump(it, CarouselAspect.SQUARE, 1, now + 9, name = "Cut out") }
             open()
-            findStarting("Cut out")?.click() ?: note("Cut out isn't on Home")
+            home("Cut out")?.click()
             Thread.sleep(2_500)
             device.click(device.displayWidth / 2, device.displayHeight * 4 / 10)
             Thread.sleep(800)
@@ -357,13 +382,28 @@ class ToursTest {
                     val began = System.currentTimeMillis()
                     device.click(c.centerX() - c.width() / 20, c.centerY())
                     find("Tap anything else you want to keep too.", 20_000L) ?: note("Nothing was found")
-                    android.util.Log.i("PhoneTest", "Found in ${System.currentTimeMillis() - began} ms")
+                    log("Found in ${System.currentTimeMillis() - began} ms")
                     picture("background-found")
                     tap("Done")
                     Thread.sleep(3_000)
                     picture("background-removed")
                     val without = saved(dump.id) { p -> p.layers.any { (it as? com.insula.gramtools.core.model.ImageNode)?.cutFrom != null } }
-                    made("cut", without) { container.exporter.exportPhotos(without, PhotoRequest(listOf(0), PhotoFormat.JPEG, 0L), Destination.SHARE) }
+                    // With a shadow too: it should fall from the person, not from the photo's frame.
+                    val shaded = without.copy(
+                        background = com.insula.gramtools.core.model.Fill.Solid(com.insula.gramtools.core.model.Color(0xFFFFE58F.toInt())),
+                        layers = without.layers.map { (it as? com.insula.gramtools.core.model.ImageNode)?.copy(shadow = com.insula.gramtools.core.model.Shadow(com.insula.gramtools.core.model.Color.Black)) ?: it },
+                    )
+                    val file = made("cut", shaded) { container.exporter.exportPhotos(shaded, PhotoRequest(listOf(0), PhotoFormat.JPEG, 0L), Destination.SHARE) }.firstOrNull()
+                    file?.let { f ->
+                        val b = requireNotNull(android.graphics.BitmapFactory.decodeFile(f.path))
+                        fun butter(x: Float, y: Float): Boolean = b.getPixel((x * (b.width - 1)).toInt(), (y * (b.height - 1)).toInt()).let { p ->
+                            kotlin.math.abs((p shr 16 and 0xFF) - 0xFF) < 16 && kotlin.math.abs((p shr 8 and 0xFF) - 0xE5) < 16 && kotlin.math.abs((p and 0xFF) - 0x8F) < 16
+                        }
+                        val points = (0 until 40).flatMap { y -> (0 until 40).map { x -> butter(x / 39f, y / 39f) } }
+                        log("Without its background, ${points.count { it } * 100 / points.size}% of the picture shows what's behind")
+                        if (!butter(0.02f, 0.02f) || !butter(0.98f, 0.02f)) note("The background is still there in the corners")
+                        if (points.count { it } * 100 / points.size !in 25..80) note("Too much or too little of the photo was removed")
+                    }
                     tool("Put background back")
                     picture("background-back")
                 }
