@@ -71,15 +71,17 @@ object ClipRuns {
 
     /**
      * Where what follows layer [id] (on screen from [startMs] to [endMs]) begins. Normally that's its
-     * end; when the next layer already comes in over its last moments (photos fading into each
-     * other in a Reel), it's where that one starts, so the two stay together when time is added or
-     * taken away here.
+     * end; when the next layer of its kind already comes in over its last moments (photos fading
+     * into each other in a Reel), it's where that one starts, so the two stay together when time is
+     * added or taken away here. A title over a cut between two clips doesn't move the cut.
      */
     internal fun joinAfter(p: Project, id: String, startMs: Long, endMs: Long): Long {
+        val n = p.layers.firstOrNull { it.id == id } ?: return endMs
         val slide = slideOf(p, id)
+        val alike = p.layers.filter { it.id != id && it::class == n::class && it.animation != null && !SlideEdits.spans(p, it.id) && slideOf(p, it.id) == slide }
+        if (alike.any { start(it) in endMs..endMs + VideoEdits.MIN_PART_MS / 2 }) return endMs
         val earliest = endMs - minOf(MAX_OVERLAP_MS, (endMs - startMs) / 2)
-        return p.layers.filter { it.id != id && it.animation != null && !SlideEdits.spans(p, it.id) && slideOf(p, it.id) == slide }
-            .filter { start(it) in earliest until endMs && (it.animation?.endMs ?: Long.MAX_VALUE) > endMs }
+        return alike.filter { start(it) in earliest until endMs && (it.animation?.endMs ?: Long.MAX_VALUE) > endMs }
             .minOfOrNull { start(it) } ?: endMs
     }
 

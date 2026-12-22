@@ -99,6 +99,18 @@ class TimelineStaysWholeTest {
     }
 
     @Test
+    fun aTitleOverACutDoesntOpenAGap() {
+        val clips = ClipRuns.add(listOf(video("a", 5_000), video("b", 5_000)), area, listOf("a1", "b1"), 0).apply(NewProjects.format(CanvasFormat.REEL, 0L))
+        val title = rect("title", 0f, 0f, 10f, 10f).withAnimation(com.insula.gramtools.core.model.LayerAnimation(startMs = 4_600, endMs = 9_000))
+        val base = clips.copy(layers = clips.layers + title)
+        for (p in listOf(TimelineEdits.deleteRippled("a1").apply(base), ClipRuns.delete("a1").apply(base))) {
+            assertEquals(0L, p.findNode("b1")!!.animation?.startMs ?: 0L, "the next clip starts right away")
+            assertEquals(0L to 4_000L, p.findNode("title")!!.animation!!.let { it.startMs to it.endMs })
+            assertWhole(p, "first clip deleted")
+        }
+    }
+
+    @Test
     fun aLayerOnAnotherSlideKeepsItsTime() {
         val a = rect("a", 0f, 0f, 10f, 10f).withAnimation(com.insula.gramtools.core.model.LayerAnimation(startMs = 0, endMs = 5_000))
         val b = rect("b", 0f, 0f, 10f, 10f).withAnimation(com.insula.gramtools.core.model.LayerAnimation(startMs = 5_000))
