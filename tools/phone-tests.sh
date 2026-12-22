@@ -8,6 +8,7 @@ app=com.insula.gramtools
 adb install -r -g app/build/outputs/apk/debug/app-debug.apk || exit 1
 adb install -r -g app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk || exit 1
 for s in window_animation_scale transition_animation_scale; do adb shell settings put global "$s" 0; done
+adb shell svc power stayon true
 adb logcat -c
 # What the tours write down, as they go (so it's here even if the phone stops).
 adb logcat -v time -s PhoneTest GramTools AndroidRuntime:E &

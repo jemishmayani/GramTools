@@ -29,6 +29,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.Modifier
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
 
 /**
  * When true, icon buttons show their name in small text underneath. The editor's toolbar and
@@ -38,7 +39,7 @@ val LocalToolLabels = staticCompositionLocalOf { false }
 
 /** Puts [label] under [button] when tool labels are on. */
 @Composable
-private fun Labeled(label: String, enabled: Boolean, button: @Composable () -> Unit) {
+private fun Labeled(label: String, enabled: Boolean, onClick: () -> Unit, button: @Composable () -> Unit) {
     if (!LocalToolLabels.current) {
         button()
         return
@@ -56,7 +57,11 @@ private fun Labeled(label: String, enabled: Boolean, button: @Composable () -> U
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             textAlign = TextAlign.Center,
-            modifier = Modifier.padding(horizontal = 2.dp),
+            // Tapping the name works like tapping the tile above it. Screen readers have the tile.
+            modifier = Modifier
+                .clearAndSetSemantics {}
+                .clickable(interactionSource = null, indication = null, enabled = enabled, onClick = onClick)
+                .padding(horizontal = 2.dp),
         )
     }
 }
@@ -126,7 +131,7 @@ fun GtIconButton(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
 ) {
-    Labeled(label, enabled) {
+    Labeled(label, enabled, onClick) {
         TooltipBox(
             positionProvider = TooltipDefaults.rememberTooltipPositionProvider(TooltipAnchorPosition.Above),
             tooltip = { PlainTooltip { Text(label) } },
@@ -158,7 +163,7 @@ fun GtToggleButton(
     // A tool that turns on (also from elsewhere, like after "To text box") scrolls into view in its toolbar.
     val bring = androidx.compose.runtime.remember { androidx.compose.foundation.relocation.BringIntoViewRequester() }
     androidx.compose.runtime.LaunchedEffect(checked) { if (checked) bring.bringIntoView() }
-    Labeled(label, enabled) {
+    Labeled(label, enabled, { onCheckedChange(!checked) }) {
         TooltipBox(
             positionProvider = TooltipDefaults.rememberTooltipPositionProvider(TooltipAnchorPosition.Above),
             tooltip = { PlainTooltip { Text(label) } },

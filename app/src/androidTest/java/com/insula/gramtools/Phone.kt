@@ -201,6 +201,11 @@ class Phone(private val tour: String) {
         android.util.Log.w(TAG, "$tour: $problem")
         // What was on screen then, for the log.
         val words = runCatching { device.findObjects(By.pkg(PACKAGE).text(Pattern.compile(".+", Pattern.DOTALL))).map { it.text.replace('\n', ' ').take(30) } }
+        val front = runCatching { device.currentPackageName }.getOrNull()
+        if (front != PACKAGE) {
+            val there = runCatching { device.findObjects(By.text(Pattern.compile(".+", Pattern.DOTALL))).map { it.text.take(30) }.take(20) }.getOrDefault(emptyList())
+            android.util.Log.w(TAG, "  in front: $front: ${there.joinToString(" | ")}; windows: ${runCatching { instrumentation.uiAutomation.windows.joinToString { "${it.title}" } }.getOrNull()}")
+        }
         // Nothing answers: what the app's main thread is busy with, three times, to tell a wait from a loop.
         if (words.getOrDefault(emptyList()).isEmpty()) repeat(3) {
             val at = android.os.Looper.getMainLooper().thread.stackTrace.take(45).joinToString("\n") { "    $it" }
