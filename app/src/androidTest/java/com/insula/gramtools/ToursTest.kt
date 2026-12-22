@@ -1,0 +1,236 @@
+package com.insula.gramtools
+
+import android.content.ContentValues
+import android.content.Intent
+import android.media.MediaMetadataRetriever
+import android.net.Uri
+import android.provider.MediaStore
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.insula.gramtools.core.editing.BuiltInTemplates
+import com.insula.gramtools.core.editing.CarouselMaker
+import com.insula.gramtools.core.export.Destination
+import com.insula.gramtools.core.export.ExportState
+import com.insula.gramtools.core.export.MixedRequest
+import com.insula.gramtools.core.export.PhotoFormat
+import com.insula.gramtools.core.export.PhotoRequest
+import com.insula.gramtools.core.export.VideoRequest
+import com.insula.gramtools.core.model.CarouselAspect
+import com.insula.gramtools.core.model.Project
+import java.io.File
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
+import org.junit.FixMethodOrder
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.junit.runners.MethodSorters
+
+/** Tours of the whole app on a phone, with a picture of each screen (see [Phone]). */
+@RunWith(AndroidJUnit4::class)
+@FixMethodOrder(MethodSorters.NAME_ASCENDING)
+class ToursTest {
+    private val now = System.currentTimeMillis()
+
+    private fun Phone.dump() = design("photo_1.jpg", "photo_2.jpg", "clip_a.mp4", "photo_3.jpg") {
+        CarouselMaker.photoDump(it, CarouselAspect.PORTRAIT, 1, now, name = "Holiday")
+    }
+
+    private fun Phone.reel(vararg names: String = arrayOf("photo_1.jpg", "clip_a.mp4", "clip_b.mp4", "photo_2.jpg", "song.m4a")) = design(*names) { a ->
+        val song = a.lastOrNull { it.type == com.insula.gramtools.core.model.AssetType.AUDIO }
+        CarouselMaker.photosToReel(a - setOfNotNull(song), song, now + 1, name = "Reel")
+    }
+
+    @Test
+    fun a_home() = Phone("home").run {
+        clear()
+        open()
+        picture("empty")
+        scrollDown()
+        picture("empty-scrolled")
+        step("designs") {
+            dump()
+            reel()
+            design { BuiltInTemplates.all.first { it.id.contains("carousel") || it.build().slides.size > 1 }.build().copy(id = com.insula.gramtools.core.model.newId(), name = "From a template") }
+        }
+        open()
+        picture("designs")
+        scrollDown()
+        picture("designs-scrolled")
+        step("menu") {
+            findStarting("Holiday")?.let { longPress(it) } ?: note("Holiday isn't on Home")
+            picture("design-menu")
+            tap("Delete")
+            picture("delete")
+            tap("Delete")
+            picture("deleted")
+            scrollDown()
+            scrollDown()
+            findStarting("Recently deleted")?.click() ?: note("No Recently deleted")
+            Thread.sleep(900)
+            picture("recently-deleted")
+            tap("Put back")
+            Thread.sleep(900)
+            picture("put-back")
+            back()
+        }
+        step("new") {
+            open()
+            tap("New design")
+            picture("new-design")
+            scrollDown()
+            picture("new-design-scrolled")
+            back()
+        }
+        finish()
+    }
+
+    @Test
+    fun b_settings() = Phone("settings").run {
+        open()
+        tap("Settings")
+        picture("top")
+        repeat(3) {
+            scrollDown()
+            picture("scrolled")
+        }
+        listOf("Back up and restore", "Fonts", "Toolbar order", "Performance").forEach { page ->
+            step(page) {
+                repeat(4) { device.swipe(device.displayWidth / 2, device.displayHeight * 3 / 10, device.displayWidth / 2, device.displayHeight * 8 / 10, 15) }
+                val row = findStarting(page, 1_500L) ?: run { scrollDown(); findStarting(page, 1_500L) } ?: run { scrollDown(); findStarting(page, 1_500L) }
+                if (row == null) note("No $page in Settings") else {
+                    row.click()
+                    Thread.sleep(900)
+                    picture(page.lowercase().replace(' ', '-'))
+                    back()
+                }
+            }
+        }
+        step("brand kits") {
+            open()
+            tap("Brand Kits")
+            picture("brand-kits")
+            back()
+        }
+        finish()
+    }
+
+    @Test
+    fun c_editor() = Phone("editor").run {
+        clear()
+        dump()
+        reel()
+        open()
+        step("carousel") {
+            findStarting("Holiday")?.click() ?: note("Holiday isn't on Home")
+            Thread.sleep(2_500)
+            picture("carousel")
+            device.click(device.displayWidth / 2, device.displayHeight * 4 / 10)
+            Thread.sleep(800)
+            picture("photo-picked")
+            listOf("Looks", "Adjust", "Mask", "Crop", "Animate", "Border", "Shadow", "Position").forEach { tool ->
+                find(tool, 800L)?.let {
+                    it.click()
+                    Thread.sleep(900)
+                    picture("photo-" + tool.lowercase())
+                }
+            }
+            back()
+            back()
+            back()
+        }
+        step("reel") {
+            open()
+            findStarting("Reel")?.let { f -> device.findObjects(androidx.test.uiautomator.By.textStartsWith("Reel")).lastOrNull()?.click() ?: f.click() }
+            Thread.sleep(2_500)
+            picture("reel")
+            tap("Timeline")
+            picture("timeline")
+        }
+        finish()
+    }
+
+    @Test
+    fun d_makers() = Phone("makers").run {
+        open()
+        listOf("Photo dump", "Panorama", "Reel from photos").forEach { m ->
+            step(m) {
+                find(m)?.click() ?: note("No $m on Home")
+                Thread.sleep(2_000)
+                picture(m.lowercase().replace(' ', '-'))
+                back()
+                back()
+                open()
+            }
+        }
+        step("shared") {
+            val uris = listOf("photo_3.jpg" to "image/jpeg", "photo_4.jpg" to "image/jpeg", "clip_b.mp4" to "video/mp4").map { (n, mime) -> inGallery(n, mime) }
+            context.startActivity(
+                Intent(Intent.ACTION_SEND_MULTIPLE).setPackage(Phone.PACKAGE).setType("*/*")
+                    .putParcelableArrayListExtra(Intent.EXTRA_STREAM, ArrayList(uris))
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION),
+            )
+            Thread.sleep(2_500)
+            picture("shared")
+            tap("Carousel")
+            Thread.sleep(3_000)
+            picture("shared-carousel")
+            scrollDown()
+            picture("shared-carousel-scrolled")
+        }
+        finish()
+    }
+
+    /** What the exporter really makes on this phone: kept beside the pictures, to look at and listen to. */
+    @Test
+    fun e_exports() = Phone("export").run {
+        clear()
+        val dump = dump()
+        val reel = reel()
+        step("photos") { made("photos", dump) { container.exporter.exportPhotos(dump, PhotoRequest(listOf(0, 1), PhotoFormat.entries.first(), 0L), Destination.SHARE) } }
+        step("mixed") { made("mixed", dump) { container.exporter.exportMixed(dump, MixedRequest(dump.slides.indices.toList(), PhotoFormat.entries.first()), Destination.SHARE) } }
+        step("reel") {
+            made("reel", reel) { container.exporter.exportVideo(reel, VideoRequest(listOf(0)), Destination.SHARE) }.forEach { f ->
+                val r = MediaMetadataRetriever()
+                r.setDataSource(f.path)
+                val ms = r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLong() ?: 0L
+                if (kotlin.math.abs(ms - reel.timeline.durationMs) > 200L) note("The Reel is $ms ms long, not ${reel.timeline.durationMs}")
+                if (r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_HAS_AUDIO) != "yes") note("The Reel has no sound")
+                r.release()
+            }
+        }
+        step("sheet") {
+            open()
+            findStarting("Holiday")?.let { longPress(it) }
+            tap("Export")
+            Thread.sleep(2_500)
+            picture("sheet")
+            scrollDown()
+            picture("sheet-scrolled")
+        }
+        finish()
+    }
+
+    private fun Phone.made(name: String, project: Project, start: () -> Unit): List<File> {
+        val before = container.exporter.state.value
+        start()
+        val end = runBlocking { withTimeout(300_000L) { container.exporter.state.first { it !== before && (it is ExportState.Finished || it is ExportState.Failed) } } }
+        if (end is ExportState.Failed) {
+            note("$name failed: ${end.message}")
+            return emptyList()
+        }
+        end as ExportState.Finished
+        end.warning?.let { note("$name: $it") }
+        return end.files.map { f -> f.copyTo(File(pictures, "export-$name-${f.name.replace(' ', '_')}"), overwrite = true) }
+    }
+
+    private fun Phone.inGallery(name: String, mime: String): Uri {
+        val video = mime.startsWith("video")
+        val to = if (video) MediaStore.Video.Media.EXTERNAL_CONTENT_URI else MediaStore.Images.Media.EXTERNAL_CONTENT_URI
+        val uri = requireNotNull(context.contentResolver.insert(to, ContentValues().apply {
+            put(MediaStore.MediaColumns.DISPLAY_NAME, "phone-test-$now-$name")
+            put(MediaStore.MediaColumns.MIME_TYPE, mime)
+        }))
+        requireNotNull(context.contentResolver.openOutputStream(uri)).use { it.write(ownFile(name)) }
+        return uri
+    }
+}

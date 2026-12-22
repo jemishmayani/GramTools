@@ -1,0 +1,206 @@
+package com.insula.gramtools
+
+import android.content.Context
+import android.content.Intent
+import android.graphics.Rect
+import androidx.test.platform.app.InstrumentationRegistry
+import androidx.test.uiautomator.By
+import androidx.test.uiautomator.Configurator
+import androidx.test.uiautomator.UiDevice
+import androidx.test.uiautomator.UiObject2
+import androidx.test.uiautomator.Until
+import com.insula.gramtools.core.media.ClipProbe
+import com.insula.gramtools.core.model.Asset
+import com.insula.gramtools.core.model.AssetType
+import com.insula.gramtools.core.model.Project
+import com.insula.gramtools.core.render.ImageDecoding
+import com.insula.gramtools.core.storage.AssetStore
+import com.insula.gramtools.core.render.Thumbnails
+import java.io.File
+import java.util.regex.Pattern
+
+/**
+ * GramTools driven from outside, as a person would, on a real or virtual phone: taps by the words on
+ * screen, pictures of every screen kept in [pictures], and a check that no words are drawn on top of
+ * each other. A step that fails is noted and the tour goes on; [finish] fails the test with all of them.
+ */
+class Phone(private val tour: String) {
+    private val instrumentation = InstrumentationRegistry.getInstrumentation()
+    val context: Context = instrumentation.targetContext
+    private val ownAssets = instrumentation.context.assets
+    val device: UiDevice = UiDevice.getInstance(instrumentation)
+    val container: AppContainer get() = (context.applicationContext as GramToolsApp).container
+    val pictures = File(context.getExternalFilesDir(null), "phone-test").apply { mkdirs() }
+    private val problems = mutableListOf<String>()
+    private var shots = 0
+
+    init {
+        // A playing design never goes idle, so steps wait for what they need instead.
+        Configurator.getInstance().waitForIdleTimeout = 300L
+    }
+
+    fun open() {
+        val intent = requireNotNull(context.packageManager.getLaunchIntentForPackage(PACKAGE))
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
+        context.startActivity(intent)
+        check(device.wait(Until.hasObject(By.text("GramTools")), 30_000L)) { "GramTools didn't open" }
+    }
+
+    /** Everything the app has kept is removed, so each tour starts as on a new phone. */
+    fun clear() {
+        container.storage.list().forEach { container.storage.delete(it.id) }
+        container.storage.emptyTrash()
+    }
+
+    // --- Finding and tapping ---
+
+    fun find(words: String, waitMs: Long = 6_000L): UiObject2? {
+        val end = System.currentTimeMillis() + waitMs
+        while (true) {
+            (device.findObject(By.text(words)) ?: device.findObject(By.desc(words)))?.let { return it }
+            if (System.currentTimeMillis() > end) return null
+            Thread.sleep(100)
+        }
+    }
+
+    fun findStarting(words: String, waitMs: Long = 6_000L): UiObject2? {
+        val p = Pattern.compile(Pattern.quote(words) + ".*", Pattern.DOTALL)
+        val end = System.currentTimeMillis() + waitMs
+        while (true) {
+            (device.findObject(By.text(p)) ?: device.findObject(By.desc(p)))?.let { return it }
+            if (System.currentTimeMillis() > end) return null
+            Thread.sleep(100)
+        }
+    }
+
+    /** Taps what says [words], scrolling down to it when it's further on. */
+    fun tap(words: String, waitMs: Long = 4_000L): Boolean {
+        repeat(4) { i ->
+            val o = find(words, if (i == 0) waitMs else 700L)
+            if (o != null && !o.visibleBounds.isEmpty) {
+                val ok = runCatching { o.click() }.isSuccess
+                Thread.sleep(700)
+                if (ok) return true
+            }
+            scrollDown()
+        }
+        note("couldn't find \"$words\" to tap")
+        return false
+    }
+
+    fun scrollDown() {
+        device.swipe(device.displayWidth / 2, device.displayHeight * 7 / 10, device.displayWidth / 2, device.displayHeight * 3 / 10, 20)
+        Thread.sleep(500)
+    }
+
+    fun longPress(o: UiObject2) {
+        val c = o.visibleCenter
+        device.swipe(c.x, c.y, c.x, c.y, 160)
+        Thread.sleep(700)
+    }
+
+    fun back() {
+        device.pressBack()
+        Thread.sleep(800)
+    }
+
+    fun expect(words: String, waitMs: Long = 6_000L): Boolean = (find(words, waitMs) != null).also { if (!it) note("\"$words\" isn't on screen") }
+
+    // --- Pictures and checks ---
+
+    /** A picture of the screen, with a check that it's still GramTools and nothing overlaps. */
+    fun picture(name: String, overlaps: Boolean = true) {
+        Thread.sleep(500)
+        val file = "%s-%02d-%s".format(tour, ++shots, name)
+        device.takeScreenshot(File(pictures, "$file.png"), 0.5f, 80)
+        runCatching { device.dumpWindowHierarchy(File(pictures, "$file.xml")) }
+        if (device.findObject(By.res("android", "aerr_close")) != null) note("GramTools stopped at $name")
+        if (overlaps) overlapping().forEach { note("$name: $it") }
+    }
+
+    /** Words drawn over other words, as "A over B". */
+    private fun overlapping(): List<String> {
+        val words = device.findObjects(By.pkg(PACKAGE).text(Pattern.compile(".+", Pattern.DOTALL))).mapNotNull { o ->
+            runCatching { Triple(o.text.replace('\n', ' '), o.visibleBounds, o.className) }.getOrNull()
+        }.filter { it.second.width() > 4 && it.second.height() > 4 }
+        val found = mutableListOf<String>()
+        for (i in words.indices) for (j in i + 1 until words.size) {
+            val (a, ra) = words[i]
+            val (b, rb) = words[j]
+            val both = Rect()
+            if (!both.setIntersect(ra, rb)) continue
+            // A row's own words lie inside it: only ones that cross each other's edges, or cover the same place.
+            val small = minOf(ra.width() * ra.height(), rb.width() * rb.height())
+            val share = both.width() * both.height() / small.toFloat()
+            val nested = (ra.contains(rb) || rb.contains(ra)) && small * 1.6f < maxOf(ra.width() * ra.height(), rb.width() * rb.height())
+            if (share > 0.3f && !nested) found += "\"${a.take(40)}\" is drawn over \"${b.take(40)}\""
+        }
+        return found
+    }
+
+    fun note(problem: String) {
+        problems += problem
+        android.util.Log.w("PhoneTest", "$tour: $problem")
+        runCatching { device.takeScreenshot(File(pictures, "%s-%02d-problem-%d.png".format(tour, shots, problems.size)), 0.5f, 80) }
+    }
+
+    /** Runs [step], noting what it throws instead of stopping. */
+    fun step(name: String, step: () -> Unit) {
+        runCatching(step).onFailure {
+            android.util.Log.e("PhoneTest", "$tour: $name", it)
+            note("$name: ${it.javaClass.simpleName} ${it.message}")
+        }
+    }
+
+    fun finish() {
+        File(pictures, "$tour-problems.txt").writeText(problems.joinToString("\n"))
+        if (problems.isNotEmpty()) throw AssertionError("$tour:\n" + problems.joinToString("\n"))
+    }
+
+    // --- Designs to look at ---
+
+    /** One of the test's own photos, clips or its song, brought into [dir] as the app does. */
+    fun asset(name: String, dir: File): Asset = ownAssets.open(name).use { input ->
+        if (name.endsWith(".jpg")) {
+            val s = AssetStore.import(input, dir)
+            val i = requireNotNull(ImageDecoding.probe(File(dir, s.fileName)))
+            Asset(id = s.sha256, type = AssetType.IMAGE, fileName = s.fileName, sha256 = s.sha256, width = i.width, height = i.height)
+        } else {
+            val f = AssetStore.importMedia(input, dir, name.substringAfterLast('.'))
+            val i = requireNotNull(ClipProbe.probe(f)) { "This phone can't read $name" }
+            Asset(
+                id = f.nameWithoutExtension, type = if (i.hasVideo) AssetType.VIDEO else AssetType.AUDIO, fileName = f.name, sha256 = f.nameWithoutExtension,
+                width = i.width, height = i.height, durationMs = i.durationMs, hasAudio = i.hasAudio,
+            )
+        }
+    }
+
+    /** Saves the design [make] makes from [names], with its files and picture. */
+    fun design(vararg names: String, make: (List<Asset>) -> Project): Project {
+        val dir = File(context.cacheDir, "phone-test-assets").apply { deleteRecursively(); mkdirs() }
+        val project = make(names.map { asset(it, dir) })
+        val to = container.storage.assetsDir(project.id).apply { mkdirs() }
+        dir.listFiles().orEmpty().forEach { it.copyTo(File(to, it.name), overwrite = true) }
+        val saved = container.storage.save(project)
+        runCatching {
+            Thumbnails.write(
+                Thumbnails.render(
+                    saved,
+                    renderer = com.insula.gramtools.core.render.DocumentRenderer().apply {
+                        fonts = container.typefaces
+                        videos = com.insula.gramtools.core.media.SyncClipFrames(to)
+                    },
+                    images = com.insula.gramtools.core.render.SyncImageSource(to),
+                ),
+                container.storage.thumbnailFile(saved.id),
+            )
+        }.onFailure { note("No thumbnail for ${project.name}: $it") }
+        return saved
+    }
+
+    fun ownFile(name: String): ByteArray = ownAssets.open(name).use { it.readBytes() }
+
+    companion object {
+        const val PACKAGE = "com.insula.gramtools"
+    }
+}

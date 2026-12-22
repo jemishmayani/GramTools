@@ -11,6 +11,8 @@ permissions:
 
 jobs:
   check:
+    # A commit that only changes the phone tests, or tries something on the virtual phone, says so.
+    if: "!contains(github.event.head_commit.message, '[phone only]')"
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
