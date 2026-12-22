@@ -7,6 +7,8 @@ import com.insula.gramtools.core.editing.geometry.updateNode
 import com.insula.gramtools.core.editing.geometry.updateSiblingsOf
 import com.insula.gramtools.core.model.Animatable
 import com.insula.gramtools.core.model.Asset
+import com.insula.gramtools.core.model.CollageNode
+import com.insula.gramtools.core.model.GroupNode
 import com.insula.gramtools.core.model.ImageNode
 import com.insula.gramtools.core.model.LayerAnimation
 import com.insula.gramtools.core.model.Node
@@ -64,9 +66,33 @@ object ClipRuns {
         return withAnimation(a.copy(startMs = startMs, endMs = endMs).takeUnless { it.isEmpty })
     }
 
+    /** Layers that come in over the end of the one before them (a crossfade) overlap it by up to this. */
+    private const val MAX_OVERLAP_MS = 1_000L
+
+    /**
+     * Where what follows layer [id] (on screen from [startMs] to [endMs]) begins. Normally that's its
+     * end; when the next layer already comes in over its last moments (photos fading into each
+     * other in a Reel), it's where that one starts, so the two stay together when time is added or
+     * taken away here.
+     */
+    internal fun joinAfter(p: Project, id: String, startMs: Long, endMs: Long): Long {
+        val slide = slideOf(p, id)
+        val earliest = endMs - minOf(MAX_OVERLAP_MS, (endMs - startMs) / 2)
+        return p.layers.filter { it.id != id && it.animation != null && !SlideEdits.spans(p, it.id) && slideOf(p, it.id) == slide }
+            .filter { start(it) in earliest until endMs && (it.animation?.endMs ?: Long.MAX_VALUE) > endMs }
+            .minOfOrNull { start(it) } ?: endMs
+    }
+
+    /** True when something on [id]'s slide starts at or after [fromMs]. */
+    internal fun followedAt(p: Project, id: String, fromMs: Long): Boolean {
+        val slide = slideOf(p, id)
+        return p.layers.any { it.id != id && it.animation != null && start(it) >= fromMs && !SlideEdits.spans(p, it.id) && slideOf(p, it.id) == slide }
+    }
+
     /**
      * Moves every top-level layer on [slide] (but [except]) that starts at or after [fromMs] by
-     * [byMs]; one that is on screen across [fromMs] gets longer or shorter by the same.
+     * [byMs]; one that is on screen across [fromMs] gets longer or shorter by the same. When time is
+     * taken away, a layer that started inside the part removed starts where that part was.
      */
     internal fun shift(p: Project, slide: Int, fromMs: Long, byMs: Long, except: Set<String>): Project {
         if (byMs == 0L) return p
@@ -80,7 +106,10 @@ object ClipRuns {
                         val s = (a.startMs + byMs).coerceAtLeast(0L)
                         n.timed(s, e?.let { (it + byMs).coerceAtLeast(s + VideoEdits.MIN_PART_MS) })
                     }
-                    e != null && e > fromMs -> n.timed(a.startMs, (e + byMs).coerceAtLeast(a.startMs + VideoEdits.MIN_PART_MS))
+                    e == null || e > fromMs -> {
+                        val s = if (byMs < 0L) a.startMs.coerceAtMost((fromMs + byMs).coerceAtLeast(0L)) else a.startMs
+                        n.timed(s, e?.let { (it + byMs).coerceAtLeast(s + VideoEdits.MIN_PART_MS) })
+                    }
                     else -> n
                 }
             }
@@ -89,6 +118,37 @@ object ClipRuns {
 
     internal fun Project.withLength(ms: Long): Project =
         copy(timeline = timeline.copy(durationMs = ms.coerceIn(AnimationEdits.MIN_LENGTH_MS, AnimationEdits.MAX_LENGTH_MS)))
+
+    /**
+     * The end of every edit that moves layers in time: the design is long enough for all of them to
+     * show, whichever slide they're on (a layer that holds to the design's end gets at least
+     * [TimelineEdits.HOLD_MS], unless it's in [asShortAsAsked]), and at the longest a design can be,
+     * layers past the end are kept inside it. So no layer is ever left where it can't be seen.
+     */
+    internal fun Project.settled(asShortAsAsked: Set<String> = emptySet()): Project {
+        if (timeline.durationMs <= 0L) return this
+        val needed = layers.maxOfOrNull { n ->
+            val a = n.animation
+            when {
+                a == null -> 0L
+                a.endMs != null -> a.endMs!!
+                n is ImageNode && n.video?.loop == false -> a.startMs + VideoEdits.MIN_PART_MS
+                n.id in asShortAsAsked -> a.startMs + VideoEdits.MIN_PART_MS
+                else -> a.startMs + TimelineEdits.HOLD_MS
+            }
+        } ?: 0L
+        val len = maxOf(timeline.durationMs, needed).coerceAtMost(AnimationEdits.MAX_LENGTH_MS)
+        fun pastEnd(n: Node): Boolean = n.animation?.let { it.startMs > len - VideoEdits.MIN_PART_MS || (it.endMs ?: 0L) > len } == true || when (n) {
+            is GroupNode -> n.children.any(::pastEnd)
+            is CollageNode -> n.cells.any(::pastEnd)
+            else -> false
+        }
+        return when {
+            layers.any(::pastEnd) -> with(AnimationEdits) { keptWithin(len) }
+            len != timeline.durationMs -> copy(timeline = timeline.copy(durationMs = len))
+            else -> this
+        }
+    }
 
     /** The run's last clip, when it reaches the design's end, holds its last frame to the end (no window end). */
     private fun Project.lastHolds(slide: Int): Project {
@@ -128,7 +188,7 @@ object ClipRuns {
         }
         val q = p.copy(assets = p.assets + assets.associateBy { it.id }).endsMadeExplicit(existing)
         val longer = if (t > q.timeline.durationMs) q.withLength(t) else q
-        longer.copy(layers = longer.layers + nodes).longEnoughForClips().lastHolds(slide)
+        longer.copy(layers = longer.layers + nodes).longEnoughForClips().lastHolds(slide).settled()
     }
 
     /**
@@ -162,7 +222,7 @@ object ClipRuns {
             val at = siblings.indexOfFirst { it.id == afterId }
             siblings.toMutableList().also { it.addAll(at + 1, nodes) }
         }
-        q.withLength(p.timeline.durationMs + total).longEnoughForClips().lastHolds(slide)
+        q.withLength(p.timeline.durationMs + total).longEnoughForClips().lastHolds(slide).settled()
     }
 
     /**
@@ -175,11 +235,10 @@ object ClipRuns {
         val slide = slideOf(p, id)
         val s = start(n)
         val e = end(p, n).coerceAtMost(p.timeline.durationMs)
-        val gap = (e - s).coerceAtLeast(0L)
-        val q = shift(p.removeNodes(setOf(id)), slide, e, -gap, emptySet())
-        // Never shorter than what's still timed to appear.
-        val floor = q.layers.maxOfOrNull { l -> l.animation?.let { it.endMs ?: (it.startMs + 1L) } ?: 0L } ?: 0L
-        q.withLength(maxOf(p.timeline.durationMs - gap, floor)).longEnoughForClips().lastHolds(slide)
+        val next = joinAfter(p, id, s, e)
+        val gap = (next - s).coerceAtLeast(0L)
+        val q = shift(p.removeNodes(setOf(id)), slide, next, -gap, emptySet())
+        q.withLength(p.timeline.durationMs - gap).longEnoughForClips().settled().lastHolds(slide)
     }
 
     /** Swaps video layer [id] with the clip before it ([by] = -1) or after it (+1) in its run. */
@@ -200,7 +259,7 @@ object ClipRuns {
         val newAS = bS + bLen + gap
         p.updateNode(b.id) { it.timed(bS, bS + bLen) }
             .updateNode(a.id) { it.timed(newAS, newAS + aLen) }
-            .lastHolds(slide)
+            .lastHolds(slide).settled()
     }
 
     /**
@@ -261,11 +320,11 @@ object ClipRuns {
             if (oldEnd < len) return@Command changed.longEnoughForClips()
             val others = changed.layers.filter { it.id != id }
                 .maxOfOrNull { l -> l.animation?.let { it.endMs ?: (it.startMs + 1L) } ?: 0L } ?: 0L
-            return@Command changed.withLength(maxOf(newEnd, others)).longEnoughForClips()
+            return@Command changed.withLength(maxOf(newEnd, others)).longEnoughForClips().settled(setOf(id))
         }
         val delta = newEnd - windowEnd
-        val q = shift(changed, slide, windowEnd, delta, setOf(id)).updateNode(id) { it.timed(start, newEnd) }
-        q.withLength(p.timeline.durationMs + delta).longEnoughForClips().lastHolds(slide)
+        val q = shift(changed, slide, joinAfter(p, id, start, windowEnd), delta, setOf(id)).updateNode(id) { it.timed(start, newEnd) }
+        q.withLength(p.timeline.durationMs + delta).longEnoughForClips().settled().lastHolds(slide)
     }
 
     /**
@@ -315,20 +374,19 @@ object ClipRuns {
         if (newEnd == oldEnd) return@Command p
         if (p.layers.none { it.id == id }) {
             // Inside a group or collage: just its own time; the design gets long enough for it.
-            return@Command p.updateNode(id) { it.timed(s, newEnd) }.withLength(maxOf(len, newEnd)).longEnoughForClips()
+            return@Command p.updateNode(id) { it.timed(s, newEnd) }.withLength(maxOf(len, newEnd)).longEnoughForClips().settled()
         }
         val slide = slideOf(p, id)
-        val followers = p.layers.any {
-            it.id != id && it.animation != null && start(it) >= oldEnd && !SlideEdits.spans(p, it.id) && slideOf(p, it.id) == slide
-        }
+        val next = joinAfter(p, id, s, oldEnd)
+        val followers = followedAt(p, id, next)
         val delta = newEnd - oldEnd
-        val moved = if (followers && !holds) shift(p, slide, oldEnd, delta, setOf(id)) else p
+        val moved = if (followers && !holds) shift(p, slide, next, delta, setOf(id)) else p
         val newLen = when {
             holds -> maxOf(newEnd, p.layers.filter { it.id != id }.maxOfOrNull { l -> l.animation?.let { it.endMs ?: (it.startMs + 1L) } ?: 0L } ?: 0L)
             followers -> len + delta
             else -> maxOf(len, newEnd)
         }
-        moved.updateNode(id) { it.timed(s, if (holds && newEnd >= newLen) null else newEnd) }.withLength(newLen).longEnoughForClips()
+        moved.updateNode(id) { it.timed(s, if (holds && newEnd >= newLen) null else newEnd) }.withLength(newLen).longEnoughForClips().settled(setOf(id))
     }
 
     /** Layer [id] appearing at [ms] instead, for the same length; the design gets long enough for it. */
@@ -339,6 +397,6 @@ object ClipRuns {
         if (s == old) return@Command p
         val e = n.animation?.endMs?.let { s + (it - old) }
         val q = p.updateNode(id) { it.timed(s, e) }
-        (if (e != null && e > q.timeline.durationMs) q.withLength(e) else q).longEnoughForClips()
+        (if (e != null && e > q.timeline.durationMs) q.withLength(e) else q).longEnoughForClips().settled()
     }
 }

@@ -57,6 +57,7 @@ import com.insula.gramtools.core.editing.AnimationEdits
 import android.graphics.Bitmap
 import com.insula.gramtools.core.editing.EditorStore
 import com.insula.gramtools.core.editing.KeyedProperty
+import com.insula.gramtools.core.editing.TimelineEdits
 import com.insula.gramtools.core.editing.VideoEdits
 import com.insula.gramtools.core.model.Easing
 import com.insula.gramtools.core.model.ImageNode
@@ -492,7 +493,7 @@ private fun EaseCurve(e: Easing) {
     }
 }
 
-private enum class Grip { START, END, MOVE }
+private typealias Grip = TimelineEdits.Grip
 
 @Composable
 private fun LayerBar(project: Project, n: Node, selected: Boolean, store: EditorStore, vm: EditorViewModel, playhead: State<Long>, mediaVersion: Int, view: State<TimelineWindow>, snapOn: Boolean) {
@@ -589,15 +590,7 @@ private fun LayerBar(project: Project, n: Node, selected: Boolean, store: Editor
                             )
                             return@detectHorizontalDragGestures
                         }
-                        val (s, e) = when (grip) {
-                            Grip.START -> snap(s0 + dms).coerceIn(0L, e0 - 100L) to e0
-                            Grip.END -> s0 to snap(e0 + dms).coerceIn(s0 + 100L, l)
-                            Grip.MOVE -> {
-                                val span = e0 - s0
-                                val ns = snap(s0 + dms).coerceIn(0L, l - span)
-                                ns to ns + span
-                            }
-                        }
+                        val (s, e) = TimelineEdits.dragged(grip, s0, e0, dms, l, ::snap)
                         live.update(AnimationEdits.setWindow(n.id, s, if (e >= l) null else e))
                     }
                 },

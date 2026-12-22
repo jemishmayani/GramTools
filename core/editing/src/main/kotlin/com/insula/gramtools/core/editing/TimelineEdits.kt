@@ -1,5 +1,6 @@
 package com.insula.gramtools.core.editing
 
+import com.insula.gramtools.core.editing.ClipRuns.settled
 import com.insula.gramtools.core.editing.ClipRuns.timed
 import com.insula.gramtools.core.editing.ClipRuns.withLength
 import com.insula.gramtools.core.editing.Edits.deepCopy
@@ -128,15 +129,12 @@ object TimelineEdits {
         val n = p.findNode(id) ?: return@Command p
         if (p.layers.none { it.id == id }) return@Command Edits.delete(listOf(id)).apply(p)
         val s = start(n)
-        val e = endOf(p, n)
-        val gap = e - s
-        val slide = ClipRuns.slideOf(p, id)
-        val followers = p.layers.any {
-            it.id != id && it.animation != null && start(it) >= e && !SlideEdits.spans(p, it.id) && ClipRuns.slideOf(p, it.id) == slide
-        }
+        val next = ClipRuns.joinAfter(p, id, s, endOf(p, n))
+        val gap = next - s
         val removed = p.removeNodes(setOf(id))
-        if (!followers || gap <= 0L) return@Command removed
-        ClipRuns.shift(removed, slide, e, -gap, emptySet()).withLength(p.timeline.durationMs - gap).longEnoughForClips()
+        if (gap <= 0L || !ClipRuns.followedAt(p, id, next)) return@Command removed
+        ClipRuns.shift(removed, ClipRuns.slideOf(p, id), next, -gap, emptySet())
+            .withLength(p.timeline.durationMs - gap).longEnoughForClips().settled()
     }
 
     /**
@@ -148,21 +146,43 @@ object TimelineEdits {
         if (p.layers.none { it.id == id }) return@Command p
         val s = start(n)
         val e = endOf(p, n)
-        val gap = (e - s).coerceAtLeast(MIN)
+        // The copy comes in where the next layer did, so photos that fade into each other still do.
+        val next = ClipRuns.joinAfter(p, id, s, e)
+        val gap = (next - s).coerceAtLeast(MIN)
+        val copyEnd = next + (e - s).coerceAtLeast(MIN)
         val len = p.timeline.durationMs
-        val slide = ClipRuns.slideOf(p, id)
-        val followers = p.layers.any {
-            it.id != id && it.animation != null && start(it) >= e && !SlideEdits.spans(p, it.id) && ClipRuns.slideOf(p, it.id) == slide
-        }
-        val moved = if (followers) ClipRuns.shift(p, slide, e, gap, setOf(id)) else p
-        val newLen = if (followers || e >= len) len + gap else maxOf(len, e + gap)
-        // The original now ends where the copy starts.
+        val followers = ClipRuns.followedAt(p, id, next)
+        val moved = if (followers) ClipRuns.shift(p, ClipRuns.slideOf(p, id), next, gap, setOf(id)) else p
+        val newLen = if (followers || e >= len) len + gap else maxOf(len, copyEnd)
         val original = n.timed(s, e)
-        val copy = n.deepCopy(newId).timed(e, (e + gap).takeIf { it < newLen })
+        val copy = n.deepCopy(newId).timed(next, copyEnd.takeIf { it < newLen })
         moved.withLength(newLen).updateSiblingsOf(id) { siblings ->
             val i = siblings.indexOfFirst { it.id == id }
             siblings.toMutableList().also { it[i] = original; it.add(i + 1, copy) }
-        }.longEnoughForClips()
+        }.longEnoughForClips().settled()
+    }
+
+    /** What a drag on a layer's bar holds: its start, its end, or all of it. */
+    enum class Grip { START, END, MOVE }
+
+    /**
+     * When a layer on screen from [startMs] to [endMs] is dragged by [byMs] in a design [lenMs] long:
+     * its new start and end, always inside the design and at least [MIN] apart, wherever it was
+     * before (older designs can hold layers that run past the end). [snap] pulls a moment to one near it.
+     */
+    fun dragged(grip: Grip, startMs: Long, endMs: Long, byMs: Long, lenMs: Long, snap: (Long) -> Long = { it }): Pair<Long, Long> {
+        val len = lenMs.coerceAtLeast(MIN)
+        val s0 = startMs.coerceIn(0L, len - MIN)
+        val e0 = endMs.coerceIn(s0 + MIN, len)
+        return when (grip) {
+            Grip.START -> snap(startMs + byMs).coerceIn(0L, e0 - MIN) to e0
+            Grip.END -> s0 to snap(endMs + byMs).coerceIn(s0 + MIN, len)
+            Grip.MOVE -> {
+                val span = (endMs - startMs).coerceIn(MIN, len)
+                val s = snap(startMs + byMs).coerceIn(0L, len - span)
+                s to s + span
+            }
+        }
     }
 
     private fun Project.music(change: (AudioTrack) -> AudioTrack): Project {

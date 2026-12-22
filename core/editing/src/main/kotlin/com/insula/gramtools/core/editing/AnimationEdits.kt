@@ -130,7 +130,7 @@ object AnimationEdits {
     /** When layer [id] is on screen: from [startMs] to [endMs] (null = the design's end). */
     fun setWindow(id: String, startMs: Long, endMs: Long?) = Command { p ->
         val len = p.timeline.durationMs
-        if (len <= 0L) return@Command p
+        if (len <= 100L) return@Command p
         val start = startMs.coerceIn(0L, len - 100L)
         val end = endMs?.coerceIn(start + 100L, len)?.takeIf { it < len }
         p.updateNode(id) { n -> n.withAnimation((n.animation ?: LayerAnimation()).copy(startMs = start, endMs = end)) }
@@ -139,7 +139,12 @@ object AnimationEdits {
     /** The design's length; layers' times on screen are kept inside it. */
     fun setLength(ms: Long) = Command { p ->
         val len = ms.coerceIn(MIN_LENGTH_MS, MAX_LENGTH_MS)
-        if (len == p.timeline.durationMs) return@Command p
+        if (len == p.timeline.durationMs) p else p.keptWithin(len)
+    }
+
+    /** The design [len] long, with every layer's time on screen inside it (a layer past the end is kept at the end). */
+    internal fun Project.keptWithin(len: Long): Project {
+        if (len <= 100L) return copy(timeline = timeline.copy(durationMs = len))
         fun fit(n: Node): Node {
             val inner = when (n) {
                 is GroupNode -> n.copy(children = n.children.map(::fit))
@@ -151,7 +156,7 @@ object AnimationEdits {
             val end = a.endMs?.coerceIn(start + 100L, len)?.takeIf { it < len }
             return inner.withAnimation(a.copy(startMs = start, endMs = end))
         }
-        p.copy(timeline = p.timeline.copy(durationMs = len), layers = p.layers.map(::fit))
+        return copy(timeline = timeline.copy(durationMs = len), layers = layers.map(::fit))
     }
 
     /** Removes all animation from layers [ids]. */
