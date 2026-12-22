@@ -114,22 +114,24 @@ fun SettingsScreen(
                         val last by settings.lastBackup.collectAsStateWithLifecycle(initialValue = null)
                         GroupLabel("Your designs")
                         PopCard(Modifier.fillMaxWidth()) {
-                            SettingsRow("Back up and restore", lastBackupText(last), onClick = { page = SettingsPage.BACKUP })
-                            if (storage != null) {
-                                val context = androidx.compose.ui.platform.LocalContext.current
-                                val space by androidx.compose.runtime.produceState<com.insula.gramtools.core.storage.ProjectStorage.Space?>(null) {
-                                    value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { storage.space() }
+                            Column {
+                                SettingsRow("Back up and restore", lastBackupText(last), onClick = { page = SettingsPage.BACKUP })
+                                if (storage != null) {
+                                    val context = androidx.compose.ui.platform.LocalContext.current
+                                    val space by androidx.compose.runtime.produceState<com.insula.gramtools.core.storage.ProjectStorage.Space?>(null) {
+                                        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { storage.space() }
+                                    }
+                                    fun size(bytes: Long) = android.text.format.Formatter.formatShortFileSize(context, bytes)
+                                    RowDivider()
+                                    SettingsRow(
+                                        "Space used",
+                                        space?.let { s ->
+                                            (if (s.designs > 0L) "Your designs take ${size(s.designs)}." else "No designs yet.") +
+                                                if (s.deleted > 0L) " Recently deleted ones take ${size(s.deleted)}; clear them at the end of Home." else ""
+                                        } ?: "Working it out\u2026",
+                                        onClick = null, chevron = false,
+                                    )
                                 }
-                                fun size(bytes: Long) = android.text.format.Formatter.formatShortFileSize(context, bytes)
-                                RowDivider()
-                                SettingsRow(
-                                    "Space used",
-                                    space?.let { s ->
-                                        "Your designs take ${size(s.designs)}." +
-                                            if (s.deleted > 0L) " Recently deleted ones take ${size(s.deleted)}; clear them at the end of Home." else ""
-                                    } ?: "Working it out\u2026",
-                                    onClick = null, chevron = false,
-                                )
                             }
                         }
                     }
