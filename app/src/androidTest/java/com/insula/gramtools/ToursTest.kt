@@ -277,13 +277,13 @@ class ToursTest {
         finish()
     }
 
-    /** Transitions, removing a background and voice recordings: in the editor, and in the video they make. */
-    @Test
-    fun g_newTools() = Phone("new").run {
-        clear()
+    private val quick = com.insula.gramtools.core.export.VideoOptions(com.insula.gramtools.core.export.VideoResolution.HD)
+
+    /** A video with each kind of transition in it, one after another. */
+    private fun Phone.transitions(): Project {
         val kinds = com.insula.gramtools.core.model.TransitionKind.entries
         val names = (0..kinds.size).map { i -> if (i == 3) "clip_a.mp4" else if (i == 4) "clip_b.mp4" else "photo_${i % 4 + 1}.jpg" }
-        val run = design(*names.distinct().toTypedArray()) { a ->
+        return design(*names.distinct().toTypedArray()) { a ->
             val each = 1_500L
             val byName = names.distinct().zip(a).toMap()
             val base = CarouselMaker.photosToReel(listOf(a.first()), null, now + 5, name = "Transitions")
@@ -300,8 +300,15 @@ class ToursTest {
             }
             base.copy(layers = layers, timeline = base.timeline.copy(durationMs = each * names.size), assets = a.associateBy { it.id })
         }
+    }
+
+    @Test
+    fun g_transitions() = Phone("transitions").run {
+        clear()
+        val kinds = com.insula.gramtools.core.model.TransitionKind.entries
+        val run = transitions()
         step("transitions video") {
-            made("transitions", run) { container.exporter.exportVideo(run, VideoRequest(listOf(0)), Destination.SHARE) }.firstOrNull()?.let { file ->
+            made("transitions", run) { container.exporter.exportVideo(run, VideoRequest(listOf(0), options = quick), Destination.SHARE) }.firstOrNull()?.let { file ->
                 val r = MediaMetadataRetriever()
                 r.setDataSource(file.path)
                 // Each moment as a small picture: just before a transition, halfway through it, and after it.
@@ -347,6 +354,13 @@ class ToursTest {
             }
             find("Transition", 500L)?.click()
         }
+        finish()
+    }
+
+    @Test
+    fun h_voice() = Phone("voice").run {
+        clear()
+        val run = transitions()
         step("voice") {
             open()
             home("Transitions")?.click()
@@ -363,9 +377,15 @@ class ToursTest {
                 val spoken = saved(run.id) { it.voice.isNotEmpty() }
                 val ms = spoken.assets[spoken.voice.first().assetId]?.durationMs ?: 0L
                 if (ms !in 2_000L..8_000L) note("The recording is $ms ms long")
-                made("voice", spoken) { container.exporter.exportVideo(spoken, VideoRequest(listOf(0)), Destination.SHARE) }
+                made("voice", spoken) { container.exporter.exportVideo(spoken, VideoRequest(listOf(0), options = quick), Destination.SHARE) }
             }
         }
+        finish()
+    }
+
+    @Test
+    fun i_background() = Phone("background").run {
+        clear()
         step("background") {
             val dump = design("person.jpg", "photo_1.jpg") { CarouselMaker.photoDump(it, CarouselAspect.SQUARE, 1, now + 9, name = "Cut out") }
             open()

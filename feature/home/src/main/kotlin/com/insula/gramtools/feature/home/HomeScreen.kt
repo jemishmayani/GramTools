@@ -496,9 +496,16 @@ private fun ProjectCard(
 ) {
     var menu by remember { mutableStateOf(false) }
     val meta = item.meta
-    Column {
+    val shape = RoundedCornerShape(16.dp)
+    // The whole card opens the design, its name included.
+    Column(
+        // Barely rounded at the bottom, so the words there keep their corners.
+        Modifier.clip(RoundedCornerShape(16.dp, 16.dp, 4.dp, 4.dp)).then(
+            if (joinable != null) Modifier.combinedClickable(enabled = joinable, onClick = onToggleJoin)
+            else Modifier.combinedClickable(onClickLabel = "Open", onLongClickLabel = "More", onClick = onOpen, onLongClick = { menu = true }),
+        ),
+    ) {
         Box {
-            val shape = RoundedCornerShape(16.dp)
             val carousel = meta.kind == ProjectKind.CAROUSEL
             // Carousels: a small stack of cards (the cover in front, the next slides behind it,
             // drawn into the thumbnail), Instagram-style page dots on the cover and a slide count.
@@ -511,11 +518,7 @@ private fun ProjectCard(
                     .alpha(if (joinable == false) 0.35f else 1f)
                     .clip(shape)
                     .background(if (carousel && thumbnail != null) androidx.compose.ui.graphics.Color.Transparent else tint)
-                    .then(if (carousel && thumbnail != null) Modifier else Modifier.popBorder(shape))
-                    .then(
-                        if (joinable != null) Modifier.combinedClickable(enabled = joinable, onClick = onToggleJoin)
-                        else Modifier.combinedClickable(onClick = onOpen, onLongClick = { menu = true }),
-                    ),
+                    .then(if (carousel && thumbnail != null) Modifier else Modifier.popBorder(shape)),
             ) {
                 thumbnail?.let {
                     // Older carousel thumbnails (wider, from before the stack) fit inside instead of being cut.
