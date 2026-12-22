@@ -101,6 +101,7 @@ class Phone(private val tour: String) {
             device.swipe(device.displayWidth * from / 10, y, device.displayWidth * to / 10, y, 50)
             Thread.sleep(700)
         }
+        if (find(words, 400L) == null && device.findObjects(By.pkg(PACKAGE).clazz(Pattern.compile(".*"))).isEmpty()) note("no answer looking for \"$words\"")
         repeat(14) { i ->
             if (find(words, 400L) != null && press { find(words, 1_000L) }) {
                 Thread.sleep(900)
@@ -206,6 +207,8 @@ class Phone(private val tour: String) {
             android.util.Log.w(TAG, "  main thread:\n$at")
             Thread.sleep(400)
         }
+        // The rest of this step would only wait for an answer that doesn't come.
+        if (words.getOrDefault(emptyList()).isEmpty()) error("GramTools stopped answering")
         android.util.Log.w(TAG, "  on screen: ${words.getOrDefault(emptyList()).distinct().take(40).joinToString(" | ")}")
         runCatching { device.takeScreenshot(File(pictures, "%s-%02d-problem-%d.png".format(tour, shots, problems.size)), 0.5f, 80) }
     }
@@ -214,7 +217,8 @@ class Phone(private val tour: String) {
     fun step(name: String, step: () -> Unit) {
         runCatching(step).onFailure {
             android.util.Log.e(TAG, "$tour: $name", it)
-            note("$name: ${it.javaClass.simpleName} ${it.message}")
+            problems += "$name: ${it.message}"
+            if (it.message != "GramTools stopped answering") note("$name: ${it.javaClass.simpleName} ${it.message}")
         }
     }
 
