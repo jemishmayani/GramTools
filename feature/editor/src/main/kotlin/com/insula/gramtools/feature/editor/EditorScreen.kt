@@ -1878,12 +1878,16 @@ private fun EditorCanvas(
     // is dragged or restyled, so the graphics chip keeps each as one picture and redraws only the
     // selection. The split is ready before a drag starts, so the first frame of a drag doesn't
     // redraw the whole design two more times (that frame used to be slow).
-    val split by remember(selection) {
-        derivedStateOf { if (selection.isNotEmpty()) LayerSplit.of(projectState.value, selection) else null }
+    // Transitions are worked out before it's split: a layer apart from the one it follows has none.
+    val drawnState = remember {
+        derivedStateOf { if (playingState.value || momentState.value) com.insula.gramtools.core.model.Transitions.shown(projectState.value) else projectState.value }
     }
-    val belowState = remember(selection) { derivedStateOf { split?.below(projectState.value) ?: projectState.value } }
-    val movingState = remember(selection) { derivedStateOf { split?.moving(projectState.value) } }
-    val aboveState = remember(selection) { derivedStateOf { split?.above(projectState.value) } }
+    val split by remember(selection) {
+        derivedStateOf { if (selection.isNotEmpty()) LayerSplit.of(drawnState.value, selection) else null }
+    }
+    val belowState = remember(selection) { derivedStateOf { split?.below(drawnState.value) ?: drawnState.value } }
+    val movingState = remember(selection) { derivedStateOf { split?.moving(drawnState.value) } }
+    val aboveState = remember(selection) { derivedStateOf { split?.above(drawnState.value) } }
 
     // Panning and zooming: the whole design is drawn once into a snapshot when the view starts to
     // move, then only the snapshot is slid and scaled each frame (big gradients and blurred photos

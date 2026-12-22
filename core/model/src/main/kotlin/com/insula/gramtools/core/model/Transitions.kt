@@ -85,7 +85,10 @@ object Transitions {
             changed[a.id] = first
             changed[n.id] = second
         }
-        return if (changed.isEmpty()) p else p.copy(layers = p.layers.map { changed[it.id] ?: it })
+        return if (changed.isEmpty()) p else p.copy(
+            // Worked out now: the notes go, so doing this again changes nothing.
+            layers = p.layers.map { n -> (changed[n.id] ?: n).let { if (it is ImageNode && it.transition != null) it.copy(transition = null) else it } },
+        )
     }
 
     private fun joined(p: Project, a: ImageNode, b: ImageNode, t: Transition, onTop: Boolean): Pair<ImageNode, ImageNode> {

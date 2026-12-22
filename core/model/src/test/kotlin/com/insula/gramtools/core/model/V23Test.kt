@@ -56,6 +56,14 @@ class V23Test {
     }
 
     @Test
+    fun workedOutOnlyOnce() {
+        val s = Transitions.shown(design(photo("a", 0, 3000), photo("b", 3000, null, t = Transition(TransitionKind.FADE, 600))))
+        assertSame(s, Transitions.shown(s))
+        // The one coming in still fades when it's drawn apart from the one before it, as it is while it's selected.
+        assertEquals(0.5f, s.copy(layers = s.layers.filter { it.id == "b" }).at("b", 3300)!!.opacity, 0.01f)
+    }
+
+    @Test
     fun aPushMovesBothTogether() {
         for (d in MotionDirection.entries) {
             val s = Transitions.shown(design(photo("a", 0, 3000), photo("b", 3000, null, t = Transition(TransitionKind.PUSH, 600, d))))
