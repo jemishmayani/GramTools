@@ -97,12 +97,12 @@ class Phone(private val tour: String) {
     fun tool(words: String): Boolean {
         fun along(from: Int, to: Int) {
             val y = device.displayHeight * 93 / 100
-            device.swipe(device.displayWidth * from / 10, y, device.displayWidth * to / 10, y, 18)
-            Thread.sleep(400)
+            // Slowly, so it doesn't keep rolling: a tap on a rolling toolbar only stops it.
+            device.swipe(device.displayWidth * from / 10, y, device.displayWidth * to / 10, y, 50)
+            Thread.sleep(700)
         }
         repeat(14) { i ->
-            val o = find(words, 400L)
-            if (o != null && !o.visibleBounds.isEmpty && runCatching { o.click() }.isSuccess) {
+            if (find(words, 400L) != null && press { find(words, 1_000L) }) {
                 Thread.sleep(900)
                 return true
             }
@@ -113,14 +113,36 @@ class Phone(private val tour: String) {
         return false
     }
 
-    /** The design called [name] on Home, scrolling down to it. */
-    fun home(name: String): UiObject2? {
+    /** Taps what [found] finds once it has stopped moving. */
+    private fun press(found: () -> UiObject2?): Boolean {
+        var last: Rect? = null
+        repeat(10) {
+            val at = runCatching { found()?.visibleBounds }.getOrNull()
+            if (at != null && !at.isEmpty && at == last) {
+                device.click(at.centerX(), at.centerY())
+                return true
+            }
+            last = at
+            Thread.sleep(250)
+        }
+        return false
+    }
+
+    /** Opens the design called [name] from Home, or holds it for its menu ([hold]), scrolling down to it. */
+    fun home(name: String, hold: Boolean = false) {
         repeat(6) {
-            findStarting(name, 700L)?.let { return it }
+            if (findStarting(name, 700L) != null) {
+                Thread.sleep(700)
+                val at = runCatching { findStarting(name)?.visibleBounds }.getOrNull()
+                if (at != null && !at.isEmpty) {
+                    if (hold) device.swipe(at.centerX(), at.centerY(), at.centerX(), at.centerY(), 160) else device.click(at.centerX(), at.centerY())
+                    Thread.sleep(700)
+                    return
+                }
+            }
             scrollDown()
         }
         note("$name isn't on Home")
-        return null
     }
 
     /** For the log: something measured, not a problem. */

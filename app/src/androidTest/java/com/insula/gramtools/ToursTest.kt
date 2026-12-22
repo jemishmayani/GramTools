@@ -88,7 +88,7 @@ class ToursTest {
         }
         open()
         step("menu") {
-            home("Holiday")?.let { longPress(it) }
+            home("Holiday", hold = true)
             picture("design-menu")
             tap("Delete")
             picture("delete")
@@ -152,18 +152,16 @@ class ToursTest {
         reel()
         open()
         step("carousel") {
-            home("Holiday")?.click()
+            home("Holiday")
             Thread.sleep(2_500)
             picture("carousel")
             device.click(device.displayWidth / 2, device.displayHeight * 4 / 10)
             Thread.sleep(800)
             picture("photo-picked")
-            listOf("Looks", "Adjust", "Mask", "Crop", "Animate", "Border", "Shadow", "Position").forEach { tool ->
-                find(tool, 800L)?.let {
-                    it.click()
-                    Thread.sleep(900)
-                    picture("photo-" + tool.lowercase())
-                }
+            listOf("Looks", "Adjust", "Mask", "Animate", "Border", "Shadow", "Position").forEach { tool -> if (tool(tool)) picture("photo-" + tool.lowercase()) }
+            if (tool("Crop")) {
+                picture("photo-crop")
+                tap("Cancel")
             }
             back()
             back()
@@ -171,7 +169,7 @@ class ToursTest {
         }
         step("reel") {
             open()
-            home("Trip reel")?.click()
+            home("Trip reel")
             Thread.sleep(2_500)
             picture("reel")
             tap("Timeline")
@@ -251,8 +249,8 @@ class ToursTest {
         }
         step("sheet") {
             open()
-            home("Holiday")?.let { longPress(it) }
-            tap("Export")
+            home("Holiday", hold = true)
+            tap("Export\u2026")
             Thread.sleep(2_500)
             picture("sheet")
             scrollDown()
@@ -336,11 +334,11 @@ class ToursTest {
         }
         step("transition panel") {
             open()
-            home("Transitions")?.click()
+            home("Transitions")
             Thread.sleep(2_500)
             tap("Timeline")
             picture("timeline")
-            find("Part 2")?.click() ?: note("No Part 2 on the timeline")
+            find("Part 7")?.click() ?: note("No Part 7 on the timeline")
             Thread.sleep(600)
             if (tool("Transition")) {
                 Thread.sleep(600)
@@ -363,7 +361,7 @@ class ToursTest {
         val run = transitions()
         step("voice") {
             open()
-            home("Transitions")?.click()
+            home("Transitions")
             Thread.sleep(2_500)
             tap("Timeline")
             if (tool("Voice")) {
@@ -389,7 +387,7 @@ class ToursTest {
         step("background") {
             val dump = design("person.jpg", "photo_1.jpg") { CarouselMaker.photoDump(it, CarouselAspect.SQUARE, 1, now + 9, name = "Cut out") }
             open()
-            home("Cut out")?.click()
+            home("Cut out")
             Thread.sleep(2_500)
             device.click(device.displayWidth / 2, device.displayHeight * 4 / 10)
             Thread.sleep(800)
