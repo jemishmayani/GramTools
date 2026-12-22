@@ -31,6 +31,7 @@ fun fullFixtureProject(): Project {
                     loop = Motion("float", durationMs = 2000, easing = Easing.LINEAR, strength = 0.5f),
                     startMs = 200,
                     endMs = 900,
+                    loopOffsetMs = 350,
                 ),
             ),
             GroupNode(
@@ -119,7 +120,7 @@ fun fullFixtureProject(): Project {
                 transform = Transform(position = Animatable(Vec2(2700f, 675f))),
                 assetId = "v1",
                 crop = ImageCrop(0f, 0.1f, 1f, 0.9f),
-                video = VideoClip(trimStartMs = 1000, trimEndMs = 9000, speed = 1.5f, volume = 0.6f, loop = true),
+                video = VideoClip(trimStartMs = 1000, trimEndMs = 9000, speed = 1.5f, volume = 0.6f, loop = true, fadeInMs = 300, fadeOutMs = 700),
             ),
         ),
         assets = mapOf(
@@ -127,9 +128,10 @@ fun fullFixtureProject(): Project {
             "v1" to Asset("v1", AssetType.VIDEO, "clip.mp4", "def456", 1080, 1920, durationMs = 12_500, hasAudio = true),
             "m1" to Asset("m1", AssetType.AUDIO, "song.m4a", "aac789", durationMs = 180_000),
         ),
-        audio = listOf(AudioTrack("track-1", "m1", startMs = 0, trimStartMs = 30_000, trimEndMs = 60_000, volume = 0.8f, fadeInMs = 500, fadeOutMs = 1500)),
+        audio = listOf(AudioTrack("track-1", "m1", startMs = 0, trimStartMs = 30_000, trimEndMs = 60_000, volume = 0.8f, fadeInMs = 500, fadeOutMs = 1500, muted = true)),
         coverMs = 400,
         resizedFrom = "project-0",
+        caption = "Three ways to sleep better\n#sleep #health",
         timeline = Timeline(durationMs = 1000, fps = 30),
     )
 }

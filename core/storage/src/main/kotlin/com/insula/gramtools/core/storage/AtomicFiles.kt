@@ -35,4 +35,23 @@ internal object AtomicFiles {
         }
         Files.move(tmp.toPath(), target.toPath(), REPLACE_EXISTING, ATOMIC_MOVE)
     }
+
+    /**
+     * Reads [target], or the copy from the save before it when it's damaged or gone (null when
+     * neither can be read). A damaged file is set aside as "name.damaged", so the next save can't
+     * write over the good copy with it. Pair it with [writeKept].
+     */
+    fun <T> readKept(target: File, decode: (String) -> T): T? {
+        fun read(f: File): T? = if (f.isFile) runCatching { decode(f.readText()) }.getOrNull() else null
+        read(target)?.let { return it }
+        if (target.isFile) runCatching {
+            Files.move(target.toPath(), File(target.parentFile, target.name + ".damaged").toPath(), REPLACE_EXISTING)
+        }
+        return read(previousOf(target))
+    }
+
+    /** [write], keeping the file as it was before this save for [readKept]. */
+    fun writeKept(target: File, text: String) = write(target, text, previous = previousOf(target))
+
+    private fun previousOf(target: File) = File(target.parentFile, target.name + ".prev")
 }

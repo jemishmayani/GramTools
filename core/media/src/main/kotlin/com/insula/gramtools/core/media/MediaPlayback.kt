@@ -78,8 +78,9 @@ class MediaPlayback(private val context: Context, private val assetsDir: File) {
             val onScreen = timeMs >= s.startMs && timeMs < s.endMs
             val target = s.clip.sourceAt(timeMs - s.startMs, s.asset.durationMs.coerceAtLeast(1L))
             player.expectedMs = target
+            player.loudness = if (s.asset.hasAudio) s.clip.loudnessAt(timeMs - s.startMs, s.asset.durationMs.coerceAtLeast(1L), s.endMs - s.startMs) else 0f
             player.follow(onScreen && playing, target - s.clip.trimStartMs, s.clip, ended = !s.clip.loop && (timeMs - s.startMs) * s.clip.speed >= s.clip.usedMs(s.asset.durationMs))
-            if (onScreen && playing && s.asset.hasAudio && !s.clip.muted && s.clip.volume > 0f) clipSound = true
+            if (onScreen && playing && s.asset.hasAudio && !s.clip.silent) clipSound = true
         }
         syncMusic(p, p.audio.firstOrNull(), timeMs, playing, clipSound)
     }
@@ -143,6 +144,10 @@ class MediaPlayback(private val context: Context, private val assetsDir: File) {
         private val player: ExoPlayer = ExoPlayer.Builder(context).build()
         private var output: ClipOutput? = null
         @Volatile var expectedMs = 0L
+        /** How loud the clip is now: its volume and fades (only changes are sent, this is set every frame). */
+        var loudness: Float
+            get() = player.volume
+            set(value) { if (player.volume != value) player.volume = value }
         val asset: Asset get() = current.asset
         private var current = slot
 
@@ -172,8 +177,6 @@ class MediaPlayback(private val context: Context, private val assetsDir: File) {
             // Only changes are sent: this runs every frame.
             val repeat = if (c.loop) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
             if (player.repeatMode != repeat) player.repeatMode = repeat
-            val vol = if (c.muted || !current.asset.hasAudio) 0f else c.volume.coerceIn(0f, 1f)
-            if (player.volume != vol) player.volume = vol
             if (player.playbackParameters.speed != c.speed) player.playbackParameters = PlaybackParameters(c.speed)
         }
 

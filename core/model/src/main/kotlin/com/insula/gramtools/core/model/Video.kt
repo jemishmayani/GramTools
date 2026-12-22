@@ -17,12 +17,19 @@ data class VideoClip(
     val volume: Float = 1f,
     val muted: Boolean = false,
     val loop: Boolean = false,
+    /** v22: how long the clip's sound takes to come up when the layer appears, and to go down before it stops. */
+    val fadeInMs: Long = 0,
+    val fadeOutMs: Long = 0,
 ) {
     init {
+        require(fadeInMs >= 0 && fadeOutMs >= 0) { "Fades cannot be negative" }
         require(trimStartMs >= 0) { "Trim start cannot be negative" }
         require(trimEndMs == null || trimEndMs > trimStartMs) { "Trim end must come after its start" }
         require(speed in MIN_SPEED..MAX_SPEED) { "Speed must be between $MIN_SPEED and $MAX_SPEED" }
     }
+
+    /** No sound comes from it: muted, or its volume is all the way down. */
+    val silent: Boolean get() = muted || volume <= 0f
 
     /** The part of a [clipMs]-long clip that plays, in clip time. */
     fun usedMs(clipMs: Long): Long = ((trimEndMs ?: clipMs).coerceAtMost(clipMs) - trimStartMs).coerceAtLeast(1L)
@@ -36,6 +43,21 @@ data class VideoClip(
         val advanced = (localMs.coerceAtLeast(0L) * speed).toLong()
         val within = if (loop) advanced % used else advanced.coerceAtMost(used - 1L)
         return trimStartMs + within
+    }
+
+    /**
+     * The clip sound's loudness (0..1) [localMs] after its layer appears, for a [clipMs]-long clip on
+     * screen for [windowMs]: its volume shaped by the fades. The fade out ends where the sound does:
+     * at the clip's last moment, or when the layer leaves if that comes first (a looping clip plays on).
+     */
+    fun loudnessAt(localMs: Long, clipMs: Long, windowMs: Long): Float {
+        if (muted || localMs < 0L) return 0f
+        val length = if (loop) windowMs else minOf(windowMs, playMs(clipMs))
+        if (localMs >= length) return 0f
+        var k = volume.coerceIn(0f, 1f)
+        if (fadeInMs > 0L && localMs < fadeInMs) k *= localMs.toFloat() / fadeInMs
+        if (fadeOutMs > 0L && length - localMs < fadeOutMs) k *= (length - localMs).toFloat() / fadeOutMs
+        return k
     }
 
     companion object {
@@ -60,7 +82,12 @@ data class AudioTrack(
     val fadeOutMs: Long = 0,
     /** Lower the music while clips with sound play. */
     val duckUnderClips: Boolean = true,
+    /** v22: silent for now, its volume kept for when it's turned on again. */
+    val muted: Boolean = false,
 ) {
+    /** No sound comes from it: muted, or its volume is all the way down. */
+    val silent: Boolean get() = muted || volume <= 0f
+
     init {
         require(startMs >= 0 && trimStartMs >= 0 && fadeInMs >= 0 && fadeOutMs >= 0) { "Times cannot be negative" }
         require(trimEndMs == null || trimEndMs > trimStartMs) { "Trim end must come after its start" }
@@ -74,6 +101,7 @@ data class AudioTrack(
      * lowered to [DUCKED] of it while clip sound plays ([clipSound]); 0 outside its time.
      */
     fun loudnessAt(timeMs: Long, songMs: Long, clipSound: Boolean): Float {
+        if (muted) return 0f
         val local = timeMs - startMs
         val length = playMs(songMs)
         if (local < 0L || local >= length) return 0f

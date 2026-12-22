@@ -4,6 +4,7 @@ import com.insula.gramtools.core.editing.ClipRuns.settled
 import com.insula.gramtools.core.editing.ClipRuns.timed
 import com.insula.gramtools.core.editing.ClipRuns.withLength
 import com.insula.gramtools.core.editing.Edits.deepCopy
+import com.insula.gramtools.core.editing.VideoEdits.cutAt
 import com.insula.gramtools.core.editing.VideoEdits.longEnoughForClips
 import com.insula.gramtools.core.editing.geometry.findNode
 import com.insula.gramtools.core.editing.geometry.removeNodes
@@ -69,6 +70,19 @@ object TimelineEdits {
     /** The design's total length ([ms]); layers past it are cut there. */
     fun setTotal(ms: Long) = AnimationEdits.setLength(ms)
 
+    /** What a design [ms] long would do to its layers: how many are [cut] short, and how many start after it and are [moved] in. */
+    data class LengthEffect(val cut: Int, val moved: Int)
+
+    /** The effect on [p]'s layers of making it [ms] long ([setTotal]). Layers that hold to the design's end just hold less. */
+    fun effectOf(p: Project, ms: Long): LengthEffect {
+        val moved = p.layers.count { start(it) >= ms - MIN }
+        val cut = p.layers.count { n ->
+            val ends = n.animation?.endMs != null || (n is ImageNode && n.video?.loop == false)
+            start(n) < ms - MIN && ends && minOf(endOf(p, n), p.timeline.durationMs) > ms
+        }
+        return LengthEffect(cut, moved)
+    }
+
     /** Moments worth stepping to: the ends of the design, every layer's start and end, keyframes, the music's ends. */
     fun editPoints(p: Project): List<Long> {
         val len = p.timeline.durationMs
@@ -95,7 +109,7 @@ object TimelineEdits {
         val end = a.endMs ?: p.timeline.durationMs
         if (atMs <= a.startMs + MIN || atMs >= end - MIN) return@Command p
         val first = n.withAnimation(a.copy(endMs = atMs, exit = null))
-        val second = n.deepCopy(newId).withAnimation(a.copy(startMs = atMs, enter = null).takeUnless { it.isEmpty })
+        val second = n.deepCopy(newId).withAnimation(a.cutAt(atMs).takeUnless { it.isEmpty })
         p.updateSiblingsOf(id) { siblings ->
             val i = siblings.indexOfFirst { it.id == id }
             siblings.toMutableList().also { it[i] = first; it.add(i + 1, second) }

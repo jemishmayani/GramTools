@@ -143,10 +143,16 @@ class AppSettings(private val dataStore: DataStore<Preferences>) {
         keep { prefs -> prefs[SAVED_STYLES] = encodeStyles(decodeStyles(prefs[SAVED_STYLES]).filter { it.name != name }) }
     }
 
+    /** The entries of a saved list that can be read: one damaged entry never takes the others with it. */
+    private fun <T> decodeEach(raw: String?, json: kotlinx.serialization.json.Json, serializer: kotlinx.serialization.KSerializer<T>): List<T> {
+        val entries = raw?.let { runCatching { json.parseToJsonElement(it) as? kotlinx.serialization.json.JsonArray }.getOrNull() }.orEmpty()
+        return entries.mapNotNull { e -> runCatching { json.decodeFromJsonElement(serializer, e) }.getOrNull() }
+    }
+
     private val stylesSerializer = kotlinx.serialization.builtins.ListSerializer(SavedTextStyle.serializer())
 
     private fun decodeStyles(raw: String?): List<SavedTextStyle> =
-        raw?.let { runCatching { com.insula.gramtools.core.model.ProjectJson.json.decodeFromString(stylesSerializer, it) }.getOrNull() }.orEmpty()
+        decodeEach(raw, com.insula.gramtools.core.model.ProjectJson.json, SavedTextStyle.serializer())
 
     private fun encodeStyles(list: List<SavedTextStyle>): String = com.insula.gramtools.core.model.ProjectJson.json.encodeToString(stylesSerializer, list)
 
@@ -167,7 +173,7 @@ class AppSettings(private val dataStore: DataStore<Preferences>) {
     private val collectionsSerializer = kotlinx.serialization.builtins.ListSerializer(FontCollection.serializer())
 
     private fun decodeCollections(raw: String?): List<FontCollection> =
-        raw?.let { runCatching { collectionsJson.decodeFromString(collectionsSerializer, it) }.getOrNull() }.orEmpty()
+        decodeEach(raw, collectionsJson, FontCollection.serializer())
 
     private fun encodeCollections(list: List<FontCollection>): String = collectionsJson.encodeToString(collectionsSerializer, list)
 
@@ -198,7 +204,7 @@ class AppSettings(private val dataStore: DataStore<Preferences>) {
     private val looksSerializer = kotlinx.serialization.builtins.ListSerializer(com.insula.gramtools.core.model.Look.serializer())
 
     private fun decodeLooks(raw: String?): List<com.insula.gramtools.core.model.Look> =
-        raw?.let { runCatching { collectionsJson.decodeFromString(looksSerializer, it) }.getOrNull() }.orEmpty()
+        decodeEach(raw, collectionsJson, com.insula.gramtools.core.model.Look.serializer())
 
     private fun encodeLooks(list: List<com.insula.gramtools.core.model.Look>): String = collectionsJson.encodeToString(looksSerializer, list)
 
@@ -288,7 +294,14 @@ class AppSettings(private val dataStore: DataStore<Preferences>) {
         const val RECENT_LIMIT = 12
 
         fun create(context: Context) = AppSettings(
-            PreferenceDataStoreFactory.create { context.preferencesDataStoreFile("settings") },
+            PreferenceDataStoreFactory.create(
+                // A damaged settings file is set aside and started afresh; until then nothing could be saved again.
+                corruptionHandler = androidx.datastore.core.handlers.ReplaceFileCorruptionHandler {
+                    val file = context.preferencesDataStoreFile("settings")
+                    runCatching { file.copyTo(java.io.File(file.path + ".damaged"), overwrite = true) }
+                    emptyPreferences()
+                },
+            ) { context.preferencesDataStoreFile("settings") },
         )
     }
 }

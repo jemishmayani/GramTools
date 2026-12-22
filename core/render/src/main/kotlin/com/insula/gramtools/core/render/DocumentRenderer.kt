@@ -813,9 +813,10 @@ class DocumentRenderer {
             val effectBlur = node.blur?.takeIf { it.amount > 0.5f }
             val drawn = if (effectBlur == null) bitmap else {
                 // A video's frames change: its blur is worked out per frame.
-                val frameKey = if (clip != null) ":" + System.identityHashCode(bitmap) else ""
+                val frameKey = if (clip != null) ":" + bitmap.generationId else ""
                 effect("blur:${node.id}", "blur:${node.assetId}$frameKey:$effectBlur:${bitmap.width}x${bitmap.height}") {
-                    Blur.apply(bitmap, effectBlur, bitmapPerArtboard, node.crop)
+                    if (clip != null) Blur.apply(bitmap, effectBlur, bitmapPerArtboard, node.crop, Blur.VIDEO_WORK_RADIUS)
+                    else Blur.apply(bitmap, effectBlur, bitmapPerArtboard, node.crop)
                 }
                     ?.bitmap ?: bitmap // not ready yet: sharp for a moment
             }

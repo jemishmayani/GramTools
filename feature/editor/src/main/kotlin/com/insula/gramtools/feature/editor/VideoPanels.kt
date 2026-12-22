@@ -109,11 +109,15 @@ fun ClipPanel(project: Project, ids: List<String>, store: EditorStore, vm: Edito
     if (asset.hasAudio) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("Sound", style = MaterialTheme.typography.labelLarge, modifier = Modifier.weight(1f))
-            Switch(checked = !clip.muted, onCheckedChange = { on -> store.dispatch("Sound", VideoEdits.change(ids) { it.copy(muted = !on) }) })
+            Switch(checked = !clip.silent, onCheckedChange = { on -> store.dispatch("Sound", VideoEdits.setMuted(ids, !on)) })
         }
         if (!clip.muted) {
             val vol = LiveEdit(store, "Volume")
             SliderRow("Volume", clip.volume, 0f..1f, { "${(it * 100).toInt()}%" }, { v -> vol.update(VideoEdits.change(ids) { it.copy(volume = v) }) }, vol::finish, default = 1f)
+            val fade = LiveEdit(store, "Sound fade")
+            val longest = (clip.playMs(asset.durationMs.coerceAtLeast(1L)) / 1000f).coerceIn(0.5f, 5f)
+            SliderRow("Fade in", clip.fadeInMs / 1000f, 0f..longest, { "%.1f s".format(it) }, { v -> fade.update(VideoEdits.change(ids) { it.copy(fadeInMs = (v * 1000).toLong()) }) }, fade::finish, default = 0f)
+            SliderRow("Fade out", clip.fadeOutMs / 1000f, 0f..longest, { "%.1f s".format(it) }, { v -> fade.update(VideoEdits.change(ids) { it.copy(fadeOutMs = (v * 1000).toLong()) }) }, fade::finish, default = 0f)
         }
     }
     Row(verticalAlignment = Alignment.CenterVertically) {

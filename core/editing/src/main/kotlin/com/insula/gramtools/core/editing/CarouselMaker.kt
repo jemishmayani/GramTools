@@ -2,6 +2,7 @@ package com.insula.gramtools.core.editing
 
 import com.insula.gramtools.core.model.Animatable
 import com.insula.gramtools.core.model.Asset
+import com.insula.gramtools.core.model.AssetType
 import com.insula.gramtools.core.model.CarouselAspect
 import com.insula.gramtools.core.model.ColorRole
 import com.insula.gramtools.core.model.Fill
@@ -11,6 +12,7 @@ import com.insula.gramtools.core.model.Project
 import com.insula.gramtools.core.model.Size
 import com.insula.gramtools.core.model.Transform
 import com.insula.gramtools.core.model.Vec2
+import com.insula.gramtools.core.model.VideoClip
 import com.insula.gramtools.core.model.newId
 
 /** One-tap carousels made from photos: a photo dump and a seamless panorama. Both are ordinary, editable designs. */
@@ -25,9 +27,11 @@ object CarouselMaker {
         return p.copy(background = Fill.Solid(bg, role = ColorRole.BACKGROUND), palette = brand.colors)
     }
 
-    /** A photo filling [frame] (artboard rect left/top/width/height), cropped to cover it. */
+    private val Asset.isVideo: Boolean get() = type == AssetType.VIDEO
+
+    /** A photo, or a video playing once, filling the rectangle at [left], [top] (artboard pixels), cropped to cover it. */
     private fun fullPhoto(asset: Asset, left: Float, top: Float, w: Float, h: Float) = ImageNode(
-        id = newId(), name = "Photo", assetId = asset.id, size = Size(w, h),
+        id = newId(), name = if (asset.isVideo) "Video" else "Photo", assetId = asset.id, video = if (asset.isVideo) VideoClip() else null, size = Size(w, h),
         transform = Transform(position = Animatable(Vec2(left + w / 2f, top + h / 2f))),
         crop = CropMath.cover(asset.width, asset.height, w, h),
     )
@@ -35,7 +39,8 @@ object CarouselMaker {
     /**
      * A photo dump: [photos] in order, [perSlide] to a slide. One per slide fills each slide;
      * more makes a collage per slide (the last slide's layout fits however many are left). At least
-     * two slides; at most 20 (extra photos are left out).
+     * two slides; at most 20 (extra photos are left out). Videos among them play: a slide's own video
+     * once, ones in a collage over and over. The design is as long as its longest video.
      */
     fun photoDump(photos: List<Asset>, aspect: CarouselAspect, perSlide: Int, nowMs: Long, brand: Brand? = null, name: String = "Photo dump"): Project {
         val per = perSlide.coerceIn(1, 9)
@@ -51,10 +56,11 @@ object CarouselMaker {
             } else {
                 // The layout that suits these photos best, each photo in the cell that fits its shape.
                 SmartCollage.create(newId(), Vec2(left + w / 2f, h / 2f), Size(w - 2 * inset, h - 2 * inset), group, gap = w * 0.012f)
-                    .apply(p.copy(layers = emptyList())).layers.single()
+                    .apply(p.copy(layers = emptyList(), assets = group.associateBy { it.id })).layers.single()
             }
         }
-        return p.copy(layers = layers, assets = photos.take(per * NewProjects.MAX_SLIDES).associateBy { it.id })
+        val made = p.copy(layers = layers, assets = photos.take(per * NewProjects.MAX_SLIDES).associateBy { it.id })
+        return with(VideoEdits) { made.longEnoughForClips() }
     }
 
     /** Each photo shows for this long in a Reel made from photos (when the song is long enough). */
@@ -67,10 +73,37 @@ object CarouselMaker {
     /** How long each of [photos] photos shows so they fill a [partMs]-long part of a song. */
     fun reelPhotoMs(partMs: Long, photos: Int): Long = (partMs / photos.coerceAtLeast(1)).coerceIn(REEL_MIN_PHOTO_MS, REEL_MAX_PHOTO_MS)
 
+    /** A video in a Reel without a song plays this much of itself at most. */
+    const val REEL_VIDEO_MS = 10_000L
+
     /**
-     * A Reel from [photos] and an optional [song]: each photo fills the screen in turn with a slow
-     * zoom, fading in over the one before. With a song, the photos share the first part of it
-     * (each 1.5–4 s), and the music fades out at the end.
+     * How long each of [items] is on screen in a Reel. Without a song ([partMs] null) a photo gets
+     * [REEL_PHOTO_MS] and a video its own length, up to [REEL_VIDEO_MS]. With one, everything shares
+     * the part of it that plays, and a video shorter than its share gives what it doesn't need to the
+     * others.
+     */
+    fun reelTimes(items: List<Asset>, partMs: Long?): List<Long> {
+        fun own(a: Asset) = a.durationMs.coerceIn(REEL_MIN_VIDEO_MS, REEL_VIDEO_MS)
+        if (partMs == null) return items.map { if (it.isVideo) own(it) else REEL_PHOTO_MS }
+        val short = HashSet<Int>()
+        var each = reelPhotoMs(partMs, items.size)
+        while (true) {
+            val more = items.indices.filter { it !in short && items[it].isVideo && own(items[it]) < each }
+            if (more.isEmpty()) break
+            short += more
+            if (short.size == items.size) break
+            each = reelPhotoMs(partMs - short.sumOf { own(items[it]) }, items.size - short.size)
+        }
+        return items.indices.map { if (it in short) own(items[it]) else each }
+    }
+
+    private const val REEL_MIN_VIDEO_MS = 500L
+
+    /**
+     * A Reel from [photos] (videos too) and an optional [song]: each fills the screen in turn, a photo
+     * with a slow zoom, fading in over the one before ([reelTimes] says how long each shows). With a
+     * song, they share the part of it that plays, the videos' own sound is off, and the music fades
+     * out at the end; without one, the videos' sound fades from one to the next.
      */
     fun photosToReel(
         photos: List<Asset>,
@@ -83,18 +116,25 @@ object CarouselMaker {
         val base = com.insula.gramtools.core.model.NewProjects.format(com.insula.gramtools.core.model.CanvasFormat.REEL, nowMs).copy(name = name)
         val w = base.slideSize.width.toFloat()
         val h = base.slideSize.height.toFloat()
-        val n = photos.size.coerceAtLeast(1)
         val songPart = song?.takeIf { it.durationMs > 0L }?.let { s -> (part ?: com.insula.gramtools.core.model.SongPart(0L, s.durationMs)).within(s.durationMs) }
-        val each = if (songPart != null) reelPhotoMs(songPart.lengthMs, n) else REEL_PHOTO_MS
+        val times = reelTimes(photos, songPart?.lengthMs)
+        val starts = times.runningFold(0L) { at, ms -> at + ms }
         val fade = 400L
-        val length = (each * n).coerceAtMost(AnimationEdits.MAX_LENGTH_MS)
+        val length = starts.last().coerceIn(AnimationEdits.MIN_LENGTH_MS, AnimationEdits.MAX_LENGTH_MS)
         val layers = photos.mapIndexed { i, a ->
-            val start = i * each
+            val start = starts[i]
+            val each = times[i]
             val last = i == photos.lastIndex
-            fullPhoto(a, 0f, 0f, w, h).copy(
+            val node = fullPhoto(a, 0f, 0f, w, h)
+            node.copy(
+                // Only the part that shows, so its sound stops (and fades) with it.
+                video = node.video?.copy(
+                    trimEndMs = (each + if (last) 0L else fade).takeIf { it < a.durationMs },
+                    muted = song != null, fadeInMs = if (i == 0) 0L else fade, fadeOutMs = fade,
+                ),
                 animation = com.insula.gramtools.core.model.LayerAnimation(
                     enter = if (i == 0) null else com.insula.gramtools.core.model.Motion("fade", durationMs = fade),
-                    loop = com.insula.gramtools.core.model.Motion("ken-burns", durationMs = each * 2 + fade * 2, strength = 0.8f),
+                    loop = if (a.isVideo) null else com.insula.gramtools.core.model.Motion("ken-burns", durationMs = each * 2 + fade * 2, strength = 0.8f),
                     startMs = start,
                     // Each photo stays until the next has faded in over it.
                     endMs = if (last) null else (start + each + fade).coerceAtMost(length),

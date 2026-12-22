@@ -119,13 +119,17 @@ fun ExportSheet(design: Project, exporter: Exporter, momentMs: Long, onDismiss: 
     // Files made for Instagram or the share sheet are handed over once, as soon as they're ready
     // (kept across turning the phone, so the share sheet doesn't open a second time).
     var handed by rememberSaveable { mutableLongStateOf(-1L) }
-    LaunchedEffect(state) {
-        val done = state as? ExportState.Finished ?: return@LaunchedEffect
-        if (done.projectId != project.id || done.destination == Destination.GALLERY || done.id == handed || done.files.isEmpty()) return@LaunchedEffect
+    fun handOver(done: ExportState.Finished) {
         handed = done.id
         val target = if (done.destination == Destination.INSTAGRAM) Sharing.INSTAGRAM else null
         runCatching { context.startActivity(Sharing.intent(context, done.files, done.mime, target)) }
             .onFailure { exporter.clear() }
+    }
+    LaunchedEffect(state) {
+        val done = state as? ExportState.Finished ?: return@LaunchedEffect
+        if (done.projectId != project.id || done.destination == Destination.GALLERY || done.id == handed || done.files.isEmpty()) return@LaunchedEffect
+        // Something's missing from it: they read that first, then share it anyway or not.
+        if (done.warning == null) handOver(done)
     }
     ModalBottomSheet(
         onDismissRequest = {
@@ -216,7 +220,7 @@ fun ExportSheet(design: Project, exporter: Exporter, momentMs: Long, onDismiss: 
                     modifier = Modifier.padding(bottom = 8.dp),
                 )
             }
-            if (mine) ExportProgress(state, exporter)
+            if (mine) ExportProgress(state, exporter, ::handOver)
             fun export(to: Destination, folder: android.net.Uri? = null) = if (asVideo) {
                 exporter.exportVideo(project, VideoRequest(picked.sorted(), sound = sound && hasSound, options = options), to, folder)
             } else {
@@ -263,7 +267,7 @@ fun ExportSheet(design: Project, exporter: Exporter, momentMs: Long, onDismiss: 
 
 /** Progress, or the result, of this design's export. */
 @Composable
-private fun ExportProgress(current: ExportState, exporter: Exporter) {
+private fun ExportProgress(current: ExportState, exporter: Exporter, onShare: (ExportState.Finished) -> Unit) {
     val context = LocalContext.current
     // Progress and the result swap with a soft fade; the sheet's height glides to fit.
     androidx.compose.animation.AnimatedContent(
@@ -293,14 +297,20 @@ private fun ExportProgress(current: ExportState, exporter: Exporter) {
             )
             TextButton(onClick = exporter::cancel) { Text("Cancel") }
         }
-        is ExportState.Finished -> Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(bottom = 8.dp)) {
-            Text(state.message, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
-            if (state.uris.isNotEmpty()) TextButton(onClick = {
-                val first = state.uris.firstOrNull() ?: return@TextButton
-                val view = Intent(Intent.ACTION_VIEW).setDataAndType(first, state.mime)
-                    .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
-                runCatching { context.startActivity(view) }
-            }) { Text("Open") }
+        is ExportState.Finished -> Column(Modifier.fillMaxWidth().padding(bottom = 8.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(state.message, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+                if (state.uris.isNotEmpty()) TextButton(onClick = {
+                    val first = state.uris.firstOrNull() ?: return@TextButton
+                    val view = Intent(Intent.ACTION_VIEW).setDataAndType(first, state.mime)
+                        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+                    runCatching { context.startActivity(view) }
+                }) { Text("Open") }
+                if (state.warning != null && state.files.isNotEmpty()) TextButton(onClick = { onShare(state) }) { Text("Share anyway") }
+            }
+            state.warning?.let {
+                Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(top = 4.dp))
+            }
         }
         is ExportState.Failed -> Text(
             state.message, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error,

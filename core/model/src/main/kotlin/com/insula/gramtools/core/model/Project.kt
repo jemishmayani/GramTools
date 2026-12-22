@@ -31,6 +31,8 @@ data class Project(
     val coverMs: Long = 0,
     /** v21: the design this one was resized from, when it was. */
     val resizedFrom: String? = null,
+    /** v22: the words to post with it: caption and hashtags. */
+    val caption: String = "",
 ) {
     init {
         require(slides.isNotEmpty()) { "A project needs at least one slide" }

@@ -15,6 +15,12 @@ object Blur {
     /** Largest radius actually blurred; bigger blurs work on a downscaled copy. */
     private const val MAX_WORK_RADIUS = 8f
 
+    /** The same for a video's frames, which are blurred one after another: smaller copies, four times as quick. */
+    const val VIDEO_WORK_RADIUS = 4f
+
+    /** Pictures with more pixels than this are blurred on all the phone's cores. */
+    private const val SHARE_WORK_ABOVE = 128 * 128
+
     /** Blurs ARGB [pixels] in place, [radius] in pixels. */
     fun boxBlur(pixels: IntArray, width: Int, height: Int, radius: Int) {
         if (radius <= 0 || width <= 0 || height <= 0) return
@@ -29,7 +35,9 @@ object Blur {
         val lines = if (horizontal) h else w
         val len = if (horizontal) w else h
         val window = 2 * r + 1
-        for (line in 0 until lines) {
+        // Lines don't depend on each other.
+        val all = java.util.stream.IntStream.range(0, lines).let { if (w * h > SHARE_WORK_ABOVE) it.parallel() else it }
+        all.forEach { line ->
             fun idx(i: Int): Int {
                 val c = i.coerceIn(0, len - 1)
                 return if (horizontal) line * w + c else c * w + line
@@ -55,8 +63,8 @@ object Blur {
      * A blurred copy of [source], [radius] in [source] pixels. The copy may be smaller than the
      * source (by [Blurred.scale]); draw it stretched back to the original size.
      */
-    fun blurred(source: Bitmap, radius: Float): Blurred {
-        val scale = if (radius > MAX_WORK_RADIUS) MAX_WORK_RADIUS / radius else 1f
+    fun blurred(source: Bitmap, radius: Float, workRadius: Float = MAX_WORK_RADIUS): Blurred {
+        val scale = if (radius > workRadius) workRadius / radius else 1f
         val w = max(1, (source.width * scale).roundToInt())
         val h = max(1, (source.height * scale).roundToInt())
         val small = if (scale < 1f) Bitmap.createScaledBitmap(source, w, h, true) else source.copy(Bitmap.Config.ARGB_8888, true)
@@ -76,19 +84,21 @@ object Blur {
     /**
      * A [BlurEffect] applied to a whole photo. [pxPerArtboard] converts the effect's artboard
      * pixels into [source] pixels; [crop] says which part is visible, so centers and the
-     * tilt-shift band follow the layer, not the full photo.
+     * tilt-shift band follow the layer, not the full photo. A soft blur wider than [workRadius] works
+     * on a smaller copy.
      */
     fun apply(
         frame: Bitmap,
         e: com.insula.gramtools.core.model.BlurEffect,
         pxPerArtboard: Float,
         crop: com.insula.gramtools.core.model.ImageCrop,
+        workRadius: Float = MAX_WORK_RADIUS,
     ): Blurred {
         // Video frames during playback live on the graphics chip; blurring needs their pixels here.
         val source = if (frame.config == Bitmap.Config.HARDWARE) frame.copy(Bitmap.Config.ARGB_8888, false) else frame
         val amount = e.amount * pxPerArtboard
         return when (e.type) {
-            com.insula.gramtools.core.model.BlurType.SOFT -> blurred(source, amount)
+            com.insula.gramtools.core.model.BlurType.SOFT -> blurred(source, amount, workRadius)
             com.insula.gramtools.core.model.BlurType.MOTION -> streak(source, amount) { canvas, t, _, _ ->
                 val rad = Math.toRadians(e.angle.toDouble())
                 canvas.translate((kotlin.math.cos(rad) * t).toFloat(), (kotlin.math.sin(rad) * t).toFloat())

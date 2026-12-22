@@ -120,7 +120,7 @@ object Motions {
             else if (q > 0f) state += move(m, q, entering = false, unit)
         }
         a.loop?.let { m ->
-            val phase = ((timeMs - start).toFloat() / m.durationMs).let { it - floor(it) }
+            val phase = ((timeMs - start + a.loopOffsetMs).toFloat() / m.durationMs).let { it - floor(it) }
             state += loop(m, phase, unit)
         }
         return state

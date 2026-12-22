@@ -3,6 +3,8 @@ package com.insula.gramtools.core.storage
 import com.insula.gramtools.core.model.Migration
 import com.insula.gramtools.core.model.ProjectJson
 import com.insula.gramtools.core.model.ProjectMigrator
+import kotlinx.coroutines.async
+import kotlinx.coroutines.launch
 import org.junit.Rule
 import org.junit.rules.TemporaryFolder
 import java.io.File
@@ -46,6 +48,67 @@ class ProjectStorageTest {
         }
         assertFalse(s.projectDir("copy").exists())
         assertEquals(listOf("p1"), s.list().map { it.id }, "the other designs are untouched")
+    }
+
+    @Test
+    fun aDeletedDesignCanBePutBackAsItWas() {
+        val s = storage()
+        val saved = s.save(testProject())
+        File(s.assetsDir("p1").apply { mkdirs() }, "photo.jpg").writeText("photo")
+        now = 5_000L
+        assertTrue(s.trash("p1"))
+        assertEquals(emptyList(), s.list())
+        assertIs<LoadResult.NotFound>(s.load("p1"))
+        assertEquals(listOf("p1" to 5_000L), s.trashed().map { it.meta.id to it.deletedAt })
+        assertEquals(0L, s.space().designs)
+        assertTrue(s.space().deleted > 0L)
+
+        assertTrue(s.restore("p1"))
+        assertEquals(saved, assertIs<LoadResult.Loaded>(s.load("p1")).project)
+        assertEquals("photo", File(s.assetsDir("p1"), "photo.jpg").readText())
+        assertEquals(emptyList(), s.trashed())
+        assertEquals(0L, s.space().deleted)
+        assertFalse(s.restore("p1"), "there's nothing left to put back")
+        assertFalse(s.trash("never made"))
+    }
+
+    @Test
+    fun deletedDesignsGoForGoodAfterThirtyDays() {
+        val s = storage()
+        s.save(testProject("a"))
+        s.save(testProject("b"))
+        s.trash("a")
+        val day = 24L * 60 * 60 * 1000
+        now += 20 * day
+        s.trash("b")
+        now += 11 * day
+        assertEquals(listOf("b"), s.trashed().map { it.meta.id })
+        assertFalse(File(tmp.root, "deleted/a").exists())
+        // A design with the same id has come back from a backup: the one here isn't replaced.
+        s.save(testProject("b", name = "From backup"))
+        assertFalse(s.restore("b"))
+        assertEquals("From backup", s.list().single().name)
+        s.emptyTrash()
+        assertEquals(emptyList(), s.trashed())
+        assertEquals("From backup", s.list().single().name)
+    }
+
+    @Test
+    fun openingWaitsForTheLastSaveOfTheSameDesign() = kotlinx.coroutines.runBlocking {
+        val s = storage()
+        s.save(testProject(name = "Before"))
+        val saving = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val job = launch {
+            saving.await()
+            s.save(testProject(name = "After"))
+        }
+        s.finishing("p1", job)
+        val opened = async { s.awaitSaved("p1"); assertIs<LoadResult.Loaded>(s.load("p1")).project.name }
+        kotlinx.coroutines.yield()
+        saving.complete(Unit)
+        assertEquals("After", opened.await())
+        s.awaitSaved("p1")
+        assertFalse(s.awaitAllSaved(), "nothing is waited for once it's saved")
     }
 
     @Test

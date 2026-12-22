@@ -29,6 +29,22 @@ class BrandKitsTest {
     }
 
     @Test
+    fun aDamagedFileFallsBackToTheSaveBeforeAndIsNeverWrittenOver() {
+        val store = BrandKits(tmp.root)
+        store.save(BrandKit(name = "Clinic"))
+        store.save(BrandKit(name = "Personal"))
+        val file = java.io.File(tmp.root, "brand/kits.json")
+        file.writeText(file.readText().dropLast(40))
+        val reopened = BrandKits(tmp.root)
+        assertEquals(listOf("Clinic"), reopened.kits.value.map { it.name })
+        assertTrue(java.io.File(tmp.root, "brand/kits.json.damaged").isFile, "the damaged file is kept")
+        // The next save works, and the good copy is still the one behind it.
+        reopened.save(BrandKit(name = "New"))
+        file.writeText("not a file any more")
+        assertEquals(listOf("Clinic"), BrandKits(tmp.root).kits.value.map { it.name }.take(1))
+    }
+
+    @Test
     fun deletingTheActiveKitTurnsKitsOffAndRemovesItsLogos() {
         val store = BrandKits(tmp.root)
         val logo = store.addLogoFile(byteArrayOf(1, 2, 3), "png", 10, 10)

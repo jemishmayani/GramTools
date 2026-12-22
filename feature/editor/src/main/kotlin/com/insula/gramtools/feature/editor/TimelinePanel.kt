@@ -227,9 +227,9 @@ private fun TrackMenu(open: Boolean, n: Node, store: EditorStore, onDismiss: () 
         item(if (n.hidden) "Show" else "Hide") { store.dispatch(if (n.hidden) "Show" else "Hide", com.insula.gramtools.core.editing.Edits.setHidden(listOf(n.id), !n.hidden)) }
         item(if (n.locked) "Unlock" else "Lock") { store.dispatch(if (n.locked) "Unlock" else "Lock", com.insula.gramtools.core.editing.Edits.setLocked(listOf(n.id), !n.locked)) }
         (n as? ImageNode)?.video?.let { clip ->
-            val muted = clip.volume <= 0f
+            val muted = clip.silent
             item(if (muted) "Unmute" else "Mute") {
-                store.dispatch(if (muted) "Unmute" else "Mute", VideoEdits.change(listOf(n.id)) { it.copy(volume = if (muted) 1f else 0f) })
+                store.dispatch(if (muted) "Unmute" else "Mute", VideoEdits.setMuted(listOf(n.id), !muted))
             }
         }
         item("Move up (in front)") { store.dispatch("Bring forward", com.insula.gramtools.core.editing.Edits.arrange(listOf(n.id), com.insula.gramtools.core.editing.Arrange.FORWARD)) }

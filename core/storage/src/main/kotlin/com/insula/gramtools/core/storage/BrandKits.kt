@@ -84,7 +84,7 @@ private data class BrandKitFile(val kits: List<BrandKit> = emptyList(), val acti
 
 /**
  * The user's Brand Kits, app-wide (not inside projects): `brand/kits.json` plus a `logos` folder.
- * Writes are atomic (temp file + rename). Blocking: call off the main thread.
+ * Writes are atomic (temp file + rename) and the save before is kept, in case the file is damaged. Blocking: call off the main thread.
  */
 class BrandKits(root: File) {
     private val dir = File(root, "brand")
@@ -166,17 +166,10 @@ class BrandKits(root: File) {
         activeFlow.value = next.kits.firstOrNull { it.id == next.activeId }
     }
 
-    private fun read(): BrandKitFile = runCatching {
-        if (file.isFile) ProjectJson.json.decodeFromString(serializer, file.readText()) else BrandKitFile()
-    }.getOrDefault(BrandKitFile())
+    /** The kits as last saved; when that file is damaged, as they were one save earlier. */
+    private fun read(): BrandKitFile =
+        AtomicFiles.readKept(file) { ProjectJson.json.decodeFromString(serializer, it) } ?: BrandKitFile()
 
-    private fun write(content: BrandKitFile) {
-        dir.mkdirs()
-        val tmp = File(dir, "kits.json.tmp")
-        tmp.writeText(ProjectJson.json.encodeToString(serializer, content))
-        if (!tmp.renameTo(file)) {
-            file.delete()
-            tmp.renameTo(file)
-        }
-    }
+    private fun write(content: BrandKitFile) =
+        AtomicFiles.writeKept(file, ProjectJson.json.encodeToString(serializer, content))
 }

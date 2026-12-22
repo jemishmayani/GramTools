@@ -41,7 +41,7 @@ object AnimationEdits {
         return when (slot) {
             MotionSlot.IN -> a.copy(enter = m)
             MotionSlot.OUT -> a.copy(exit = m)
-            MotionSlot.LOOP -> a.copy(loop = m)
+            MotionSlot.LOOP -> a.copy(loop = m, loopOffsetMs = if (m?.preset == a.loop?.preset) a.loopOffsetMs else 0L)
         }
     }
 

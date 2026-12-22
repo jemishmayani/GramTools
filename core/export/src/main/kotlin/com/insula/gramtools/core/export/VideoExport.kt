@@ -103,23 +103,19 @@ internal class Mp4Writer(
     @Volatile private var started = false
 
     fun write(frameCount: Int, draw: (Canvas, Int) -> Unit, onFrame: (Int) -> Unit, keepGoing: () -> Boolean) {
-        val format = MediaFormat.createVideoFormat(MediaFormat.MIMETYPE_VIDEO_AVC, width, height).apply {
-            setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface)
-            setInteger(MediaFormat.KEY_BIT_RATE, VideoSettings.bitrate(width, height, options.fps, options.quality))
-            setInteger(MediaFormat.KEY_FRAME_RATE, options.fps)
-            setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, 1)
-            // Frames must come out in the order they go in (they're timed by their number).
-            setInteger("max-bframes", 0)
-        }
+        val format = format(width, height, options)
         val codec = runCatching { MediaCodec.createEncoderByType(MediaFormat.MIMETYPE_VIDEO_AVC) }
             .getOrElse { throw FriendlyException("This phone has no video encoder GramTools can use. Try exporting a photo instead.") }
         val muxer = MediaMuxer(file.path, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
         var drain: Thread? = null
         var finished = false
         try {
-            codec.configure(format, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
-            val surface = codec.createInputSurface()
-            codec.start()
+            val surface = try {
+                codec.configure(format, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
+                codec.createInputSurface().also { codec.start() }
+            } catch (_: RuntimeException) {
+                throw FriendlyException("This phone's video encoder can't make a $width × $height video. Close other apps that use video, or try 720p.")
+            }
             drain = Thread({ drainLoop(codec, muxer) }, "export-mux").apply { start() }
             try {
                 for (n in 0 until frameCount) {
@@ -204,6 +200,29 @@ internal class Mp4Writer(
     }
 
     companion object {
+        private fun format(width: Int, height: Int, options: VideoOptions) = MediaFormat.createVideoFormat(MediaFormat.MIMETYPE_VIDEO_AVC, width, height).apply {
+            setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface)
+            setInteger(MediaFormat.KEY_BIT_RATE, VideoSettings.bitrate(width, height, options.fps, options.quality))
+            setInteger(MediaFormat.KEY_FRAME_RATE, options.fps)
+            setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, 1)
+            // Frames must come out in the order they go in (they're timed by their number).
+            setInteger("max-bframes", 0)
+        }
+
+        /** Whether this phone's encoder starts at this size and frame rate (tried for real, then let go). */
+        fun takes(width: Int, height: Int, options: VideoOptions): Boolean {
+            val codec = runCatching { MediaCodec.createEncoderByType(MediaFormat.MIMETYPE_VIDEO_AVC) }.getOrNull() ?: return true
+            return try {
+                codec.configure(format(width, height, options), null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
+                codec.createInputSurface().release()
+                true
+            } catch (_: RuntimeException) {
+                false
+            } finally {
+                codec.release()
+            }
+        }
+
         private const val DRAIN_TIMEOUT_US = 10_000L
         private const val STOP_WAIT_MS = 3_000L
         /** How long the encoder may take to finish after the last frame. */

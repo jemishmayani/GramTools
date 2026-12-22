@@ -194,6 +194,19 @@ object ClipRuns {
     }
 
     /**
+     * How many of the clips just added as [ids] don't play to their end, because the design would
+     * be longer than [AnimationEdits.MAX_LENGTH_MS]: cut off at the design's end, or not in it at all.
+     */
+    fun cutByLimit(p: Project, ids: Collection<String>): Int = ids.count { id ->
+        val n = p.findNode(id) as? ImageNode ?: return@count false
+        val clip = n.video ?: return@count false
+        if (clip.loop) return@count false
+        val wants = clip.playMs(clipMs(p, n) ?: return@count false)
+        val gets = (n.animation?.endMs ?: p.timeline.durationMs).coerceAtMost(p.timeline.durationMs) - start(n)
+        p.timeline.durationMs >= AnimationEdits.MAX_LENGTH_MS && gets < wants - VideoEdits.MIN_PART_MS
+    }
+
+    /**
      * New clips [ids] of [assets] play right after video layer [afterId], in its frame (size, place
      * and look), each picture filling the frame. Everything after it moves later; the design gets longer.
      */

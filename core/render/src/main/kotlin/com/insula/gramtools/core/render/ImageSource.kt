@@ -38,14 +38,34 @@ private class BitmapLru(maxKb: Int) : LruCache<String, Bitmap>(maxKb), MemoryPre
 /** A share of the app's memory limit, in kilobytes. Bitmap pixels live outside the Java heap on Android 8+. */
 private fun memoryShareKb(divisor: Int) = (Runtime.getRuntime().maxMemory() / divisor / 1024).toInt()
 
+/** How much memory [asset] takes at [sample] reduction (KB). */
+private fun kbAt(asset: Asset, sample: Int): Long =
+    (asset.width / sample).toLong() * (asset.height / sample) * 4L / 1024L
+
 private fun key(fileName: String, sample: Int) = "$fileName@$sample"
 
-/** Decodes on the calling thread. For thumbnails and export, which run in the background. */
-class SyncImageSource(private val assetsDir: File) : ImageSource {
-    private val cache = BitmapLru(memoryShareKb(8))
+/**
+ * Decodes on the calling thread. For thumbnails and export, which run in the background.
+ *
+ * [forVideo]: the same photos are drawn frame after frame, so all of a frame's photos are kept
+ * together (a photo that didn't fit would be decoded again for every frame). When a frame has more
+ * large photos than the phone can hold, the last ones are made smaller until they fit.
+ */
+class SyncImageSource(private val assetsDir: File, private val forVideo: Boolean = false) : ImageSource {
+    private val cache = BitmapLru(memoryShareKb(if (forVideo) 2 else 8))
+    private var frameUsedKb = 0L
+
+    override fun beginFrame() {
+        frameUsedKb = 0L
+    }
 
     override fun bitmap(asset: Asset, minWidth: Int, minHeight: Int): Bitmap? {
-        val sample = ImageDecoding.sampleSize(asset.width, asset.height, minWidth, minHeight, ImageDecoding.FULL_MAX_PIXELS)
+        var sample = ImageDecoding.sampleSize(asset.width, asset.height, minWidth, minHeight, ImageDecoding.FULL_MAX_PIXELS)
+        if (forVideo) {
+            val budgetKb = cache.maxSize() * 8L / 10L
+            while (frameUsedKb + kbAt(asset, sample) > budgetKb && sample < 64) sample *= 2
+            frameUsedKb += kbAt(asset, sample)
+        }
         val k = key(asset.fileName, sample)
         return cache.get(k) ?: ImageDecoding.decode(File(assetsDir, asset.fileName), sample)?.also { cache.put(k, it) }
     }
@@ -94,9 +114,6 @@ class AsyncImageCache(private val assetsDir: File, private val scope: CoroutineS
         }
         return null
     }
-
-    private fun kbAt(asset: Asset, sample: Int): Long =
-        (asset.width / sample).toLong() * (asset.height / sample) * 4L / 1024L
 
     private fun request(fileName: String, sample: Int) {
         val k = key(fileName, sample)

@@ -48,5 +48,8 @@ object MusicEdits {
         if (next == t) p else p.copy(audio = listOf(next) + p.audio.drop(1))
     }
 
+    /** Turns the music off or on; its volume is kept (music turned all the way down comes back at full). */
+    fun setMuted(muted: Boolean) = change { it.copy(muted = muted, volume = if (!muted && it.volume <= 0f) 1f else it.volume) }
+
     val remove = Command { p -> if (p.audio.isEmpty()) p else p.copy(audio = emptyList()) }
 }

@@ -54,9 +54,19 @@ class ImportedFonts(root: File, private val clock: () -> Long = System::currentT
     private val typefaces = ConcurrentHashMap<String, Typeface>()
 
     @Synchronized
-    fun list(): List<ImportedFont> = runCatching {
-        if (!index.isFile) emptyList() else json.decodeFromString(ListSerializer(ImportedFont.serializer()), index.readText())
-    }.getOrDefault(emptyList()).sortedBy { it.displayName.lowercase() }
+    fun list(): List<ImportedFont> {
+        if (!index.isFile) return emptyList()
+        val fonts = runCatching { json.decodeFromString(ListSerializer(ImportedFont.serializer()), index.readText()) }
+            .getOrNull() ?: fromFiles().also { runCatching { writeIndex(it) } }
+        return fonts.sortedBy { it.displayName.lowercase() }
+    }
+
+    /** The list made again from the font files themselves, when the list's own file is damaged. */
+    private fun fromFiles(): List<ImportedFont> =
+        dir.listFiles().orEmpty().filter { it.extension == "ttf" || it.extension == "otf" }.mapNotNull { f ->
+            val names = runCatching { FontFiles.readNames(f.readBytes()) }.getOrNull() ?: return@mapNotNull null
+            ImportedFont(f.nameWithoutExtension, names.family, names.style, names.weight, names.italic, f.name, f.lastModified())
+        }
 
     /** The font files themselves, for a backup of everything. */
     fun files(): List<File> = list().map { File(dir, it.fileName) }

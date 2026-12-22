@@ -3,6 +3,7 @@ package com.insula.gramtools.core.export
 import android.content.Context
 import android.graphics.Bitmap
 import android.net.Uri
+import com.insula.gramtools.core.editing.geometry.artboardBounds
 import com.insula.gramtools.core.media.SyncClipFrames
 import com.insula.gramtools.core.model.Project
 import com.insula.gramtools.core.render.DocumentRenderer
@@ -60,6 +61,8 @@ sealed interface ExportState {
         val mime: String,
         val destination: Destination = Destination.GALLERY,
         val files: List<java.io.File> = emptyList(),
+        /** Something that isn't in the finished files but should be, for people. */
+        val warning: String? = null,
         val id: Long = System.nanoTime(),
     ) : ExportState
 
@@ -79,6 +82,7 @@ class Exporter(
     private val gallery = Gallery(context.applicationContext.contentResolver)
     private val _state = MutableStateFlow<ExportState>(ExportState.Idle)
     val state: StateFlow<ExportState> = _state.asStateFlow()
+    /** The newest export, running or not. The next one waits for it to let go of the phone's encoder. */
     private var job: Job? = null
     /**
      * Which export is current. A cancelled export can still be finishing its last frame on another
@@ -106,9 +110,9 @@ class Exporter(
     val canSaveToGallery: Boolean get() = gallery.canSave
 
     /** A renderer that draws exactly what's exported: real photos and clip frames, no editor marks. */
-    private fun rendererFor(project: Project) = DocumentRenderer().apply {
+    private fun rendererFor(project: Project, forVideo: Boolean = false) = DocumentRenderer().apply {
         fonts = typefaces
-        images = SyncImageSource(storage.assetsDir(project.id))
+        images = SyncImageSource(storage.assetsDir(project.id), forVideo)
         videos = SyncClipFrames(storage.assetsDir(project.id))
         showPlaceholders = false
     }
@@ -139,9 +143,11 @@ class Exporter(
         val total = request.slides.size
         // Claimed before starting, so a quick second tap can't start a second export.
         val gen = begin(ExportState.Working(project.id, 0, total)) ?: return
+        val before = job
         job = scope.launch {
             try {
-                withContext(Dispatchers.IO) { checkFiles(project) }
+                before?.join()
+                withContext(Dispatchers.IO) { checkFiles(project, request.slides, music = false) }
                 val what = if (total == 1) "1 photo" else "$total photos"
                 report(gen, if (destination == Destination.GALLERY) {
                     val uris = withContext(Dispatchers.IO) { savePhotos(gen, project, request) }
@@ -210,7 +216,7 @@ class Exporter(
     }
 
     /** Finished private files delivered anywhere but the Gallery: a picked folder, a ZIP, or as they are for sharing. */
-    private fun handOver(project: Project, files: List<java.io.File>, mime: String, what: String, destination: Destination, folder: Uri?): ExportState =
+    private fun handOver(project: Project, files: List<java.io.File>, mime: String, what: String, destination: Destination, folder: Uri?): ExportState.Finished =
         when {
             destination == Destination.FOLDER && folder != null ->
                 ExportState.Finished(project.id, "Saved $what to the folder you picked", toFolder(files, folder, mime), mime)
@@ -248,11 +254,21 @@ class Exporter(
         }
     }
 
-    /** An empty folder for the next share; the previous share's files are removed. */
+    /**
+     * An empty folder for the next share. The last share's files stay a while (up to [KEEP_SHARED_MS]),
+     * since the app they were handed to may still be reading them; older ones, and anything an
+     * export that was cut short left half-made, are removed.
+     */
     private fun freshShareFolder(): java.io.File {
         val root = java.io.File(context.cacheDir, SHARE_FOLDER)
-        root.deleteRecursively()
-        val dir = java.io.File(root, System.currentTimeMillis().toString())
+        val now = System.currentTimeMillis()
+        val shared = root.listFiles().orEmpty().sortedByDescending { it.name.toLongOrNull() ?: 0L }
+        shared.forEachIndexed { i, old ->
+            val made = old.name.toLongOrNull() ?: 0L
+            if (i > 0 || now - made !in 0L..KEEP_SHARED_MS) old.deleteRecursively()
+            else old.listFiles().orEmpty().filter { it.isDirectory || it.extension == "pcm" }.forEach { it.deleteRecursively() }
+        }
+        val dir = java.io.File(root, now.toString())
         if (!dir.mkdirs()) throw java.io.IOException("Couldn't make a folder for sharing")
         return dir
     }
@@ -261,21 +277,26 @@ class Exporter(
      * Videos of [project]: the design's whole length, one MP4 for each slide asked for, saved to
      * the Gallery or made ready to hand to another app.
      */
-    fun exportVideo(project: Project, request: VideoRequest, destination: Destination = Destination.GALLERY, folder: Uri? = null) {
-        if (request.slides.isEmpty()) return
-        val frames = VideoSettings.frameCount(project.timeline.durationMs, request.options.fps)
-        val total = frames * request.slides.size
-        val gen = begin(ExportState.Working(project.id, 0, total, video = true)) ?: return
+    fun exportVideo(project: Project, asked: VideoRequest, destination: Destination = Destination.GALLERY, folder: Uri? = null) {
+        if (asked.slides.isEmpty()) return
+        val gen = begin(ExportState.Working(project.id, 0, VideoSettings.frameCount(project.timeline.durationMs, asked.options.fps) * asked.slides.size, video = true)) ?: return
+        val before = job
         job = scope.launch {
             try {
-                withContext(Dispatchers.IO) { checkFiles(project) }
-                val files = withContext(Dispatchers.IO) { videoFiles(gen, project, request, frames, total) }
+                before?.join()
+                withContext(Dispatchers.IO) { checkFiles(project, asked.slides, music = asked.sound) }
+                val request = asked.copy(options = withContext(Dispatchers.IO) { usable(project, asked.options) })
+                val frames = VideoSettings.frameCount(project.timeline.durationMs, request.options.fps)
+                val total = frames * request.slides.size
+                val missing = LinkedHashSet<MissingSound>()
+                val files = withContext(Dispatchers.IO) { videoFiles(gen, project, request, frames, total, missing::add) }
+                val warning = listOfNotNull(MissingSound.words(missing), smallerWords(asked.options, request.options)).joinToString(" ").ifEmpty { null }
                 val what = if (files.size == 1) "1 video" else "${files.size} videos"
                 report(gen, if (destination == Destination.GALLERY) {
                     val uris = withContext(Dispatchers.IO) { saveVideos(files) }
-                    ExportState.Finished(project.id, "Saved $what to ${GalleryFolder.MOVIES.label}", uris, VIDEO_MIME)
+                    ExportState.Finished(project.id, "Saved $what to ${GalleryFolder.MOVIES.label}", uris, VIDEO_MIME, warning = warning)
                 } else {
-                    withContext(Dispatchers.IO) { handOver(project, files, VIDEO_MIME, what, destination, folder) }
+                    withContext(Dispatchers.IO) { handOver(project, files, VIDEO_MIME, what, destination, folder) }.copy(warning = warning)
                 })
             } catch (e: CancellationException) {
                 report(gen, ExportState.Idle)
@@ -288,14 +309,33 @@ class Exporter(
         }
     }
 
-    private suspend fun videoFiles(gen: Long, project: Project, request: VideoRequest, frames: Int, total: Int): List<java.io.File> {
+    /**
+     * [options] if this phone's encoder takes them, otherwise the nearest smaller choice it does
+     * take (720p, then 30 frames a second). Left as they are when nothing fits, so the writer's own
+     * message says why.
+     */
+    private fun usable(project: Project, options: VideoOptions): VideoOptions =
+        listOf(options, options.copy(resolution = VideoResolution.HD), options.copy(resolution = VideoResolution.HD, fps = VideoSettings.FPS))
+            .distinct()
+            .firstOrNull { o ->
+                val (w, h) = VideoSettings.size(project.slideSize.width, project.slideSize.height, o.resolution)
+                Mp4Writer.takes(w, h, o)
+            } ?: options
+
+    private fun smallerWords(asked: VideoOptions, used: VideoOptions): String? {
+        if (asked == used) return null
+        val made = listOfNotNull(used.resolution.label.takeIf { used.resolution != asked.resolution }, "${used.fps} fps".takeIf { used.fps != asked.fps })
+        return "This phone can't make a video at ${asked.resolution.label} and ${asked.fps} fps, so it was made at ${made.joinToString(" and ")}."
+    }
+
+    private suspend fun videoFiles(gen: Long, project: Project, request: VideoRequest, frames: Int, total: Int, onMissing: (MissingSound) -> Unit): List<java.io.File> {
         val dir = freshShareFolder()
         val names = ExportNames.videos(project.name, request.slides, project.slides.size)
         val started = android.os.SystemClock.elapsedRealtime()
         try {
             return request.slides.mapIndexed { i, slide ->
                 val file = java.io.File(dir, names[i])
-                renderVideo(project, slide, file, request) { n ->
+                renderVideo(project, slide, file, request, onMissing) { n ->
                     val done = i * frames + n
                     val elapsed = android.os.SystemClock.elapsedRealtime() - started
                     // Enough frames to judge the pace before promising a time.
@@ -311,9 +351,9 @@ class Exporter(
     }
 
     /** Draws every frame of [slide] onto the encoder: the same renderer as the editor, clips decoded in order. */
-    private suspend fun renderVideo(project: Project, slide: Int, file: java.io.File, request: VideoRequest, onFrame: (Int) -> Unit) {
+    private suspend fun renderVideo(project: Project, slide: Int, file: java.io.File, request: VideoRequest, onMissing: (MissingSound) -> Unit, onFrame: (Int) -> Unit) {
         val context = currentCoroutineContext()
-        val audio = if (request.sound) ExportSound.make(project, slide, storage.assetsDir(project.id)) { context.isActive } else null
+        val audio = if (request.sound) ExportSound.make(project, slide, storage.assetsDir(project.id), requireNotNull(file.parentFile), onMissing) { context.isActive } else null
         context.ensureActive()
         val options = request.options
         val (w, h) = VideoSettings.size(project.slideSize.width, project.slideSize.height, options.resolution)
@@ -369,7 +409,7 @@ class Exporter(
                 }
             }
         }
-        val renderer = rendererFor(project).apply { if (clips != null) videos = clips }
+        val renderer = rendererFor(project, forVideo = true).apply { if (clips != null) videos = clips }
         try {
             Mp4Writer(file, w, h, audio, options).write(
                 frameCount = frameCount,
@@ -432,13 +472,16 @@ class Exporter(
     }
 
     /**
-     * Every photo, clip and song the design uses is still on the phone. A missing one would
-     * export as an empty grey box or silence, so it's named instead.
+     * Every photo, clip and song that [slides] (and the [music]) use is still on the phone. A missing
+     * one would export as an empty grey box or silence, so the slide it's on is named instead. One
+     * that's only on other slides, or on a hidden layer, doesn't stop these from being made.
      */
-    private fun checkFiles(project: Project) {
+    private fun checkFiles(project: Project, slides: List<Int>, music: Boolean) {
         val dir = storage.assetsDir(project.id)
         val used = HashSet<String>()
+        fun gone(ids: Collection<String>) = ids.mapNotNull { project.assets[it] }.firstOrNull { !java.io.File(dir, it.fileName).exists() }
         fun walk(n: com.insula.gramtools.core.model.Node) {
+            if (n.hidden) return
             when (n) {
                 is com.insula.gramtools.core.model.ImageNode -> if (!n.placeholder || n.assetId.isNotEmpty()) used += n.assetId
                 is com.insula.gramtools.core.model.GroupNode -> n.children.forEach(::walk)
@@ -446,12 +489,28 @@ class Exporter(
                 else -> Unit
             }
         }
-        project.layers.forEach(::walk)
-        project.audio.forEach { used += it.assetId }
-        val missing = used.mapNotNull { project.assets[it] }.filterNot { java.io.File(dir, it.fileName).exists() }
-        if (missing.isNotEmpty()) {
-            val kind = if (missing.first().durationMs > 0L) "A clip or song" else "A photo"
-            throw MissingFileException("$kind in this design is no longer on the phone. Replace it and try again.")
+        for (layer in project.layers) {
+            used.clear()
+            walk(layer)
+            val asset = gone(used) ?: continue
+            val on = slides.firstOrNull { reaches(project, layer, it) } ?: continue
+            val kind = if (asset.durationMs > 0L) "A video" else "A photo"
+            val where = if (project.slides.size > 1) "on slide ${on + 1}" else "in this design"
+            throw MissingFileException("$kind $where is no longer on the phone. Replace it and try again.")
+        }
+        if (music && gone(project.audio.map { it.assetId }) != null) {
+            throw MissingFileException("This design's song is no longer on the phone. Replace it and try again.")
+        }
+    }
+
+    /** True when top-level [layer] is on slide [slide] at any of its keyframes, or at rest. */
+    private fun reaches(project: Project, layer: com.insula.gramtools.core.model.Node, slide: Int): Boolean {
+        if (project.slides.size == 1) return true
+        val r = project.slideRect(slide)
+        val moments = listOf(0L) + com.insula.gramtools.core.editing.KeyframeEdits.times(layer)
+        return moments.any { t ->
+            val b = project.artboardBounds(layer.id, t) ?: return@any true
+            b.right > r.left && b.left < r.right
         }
     }
 
@@ -483,7 +542,6 @@ class Exporter(
     /** Stops the export in progress; anything half-made is removed. */
     fun cancel() {
         job?.cancel()
-        job = null
         synchronized(this) {
             generation++
             _state.value = ExportState.Idle
@@ -503,19 +561,25 @@ class Exporter(
         /** Full-size photos compress about this much better than their small previews. */
         private const val LARGER_COMPRESSES_BETTER = 0.75
         private const val MIN_FRAMES_FOR_ETA = 15
+        /** How long the last share's files are kept for the app that got them. */
+        private const val KEEP_SHARED_MS = 24L * 60L * 60L * 1000L
         /** Frames after a clip's last one before its decoder is closed. */
         private const val RELEASE_AFTER = 12
     }
 
     private fun failureMessage(e: Exception): String = when {
         e is MissingFileException -> e.message.orEmpty()
-        e.message?.contains("ENOSPC") == true || e.message?.contains("No space", ignoreCase = true) == true ->
+        isNoSpace(e) ->
             "Not enough space on the phone. Free some up and try again."
         // Messages GramTools wrote itself say what to do; the phone's own are too technical to show.
         e is FriendlyException -> e.message.orEmpty()
         else -> "Couldn't export. Try again; if it keeps happening, restart GramTools."
     }
 }
+
+/** True when [e] says the phone is full. */
+internal fun isNoSpace(e: Throwable): Boolean =
+    e.message?.contains("ENOSPC") == true || e.message?.contains("No space", ignoreCase = true) == true
 
 /** A failure whose message is written for people and can be shown as it is. */
 open class FriendlyException(message: String) : java.io.IOException(message)

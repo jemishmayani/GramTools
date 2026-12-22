@@ -34,6 +34,7 @@ sealed interface LoadResult {
  *
  * ```
  * root/projects/{id}/project.json, project.prev.json, meta.json, thumb.webp, assets/
+ * root/deleted/{id}/ (the same, for designs deleted in the last 30 days)
  * ```
  */
 class ProjectStorage(
@@ -94,7 +95,95 @@ class ProjectStorage(
             .sortedByDescending { it.updatedAt }
     }
 
+    /** Removes design [id]'s files for good. */
     fun delete(id: String): Boolean = projectDir(id).deleteRecursively()
+
+    // --- Recently deleted ---
+
+    private val trashDir = File(root, "deleted")
+
+    /** A deleted design that can still be put back, and when it was deleted. */
+    data class Trashed(val meta: ProjectMeta, val deletedAt: Long)
+
+    /**
+     * Takes design [id] off the list but keeps its files for [KEEP_DELETED_MS], so it can be put
+     * back ([restore]). False when it couldn't be moved (nothing has changed then).
+     */
+    fun trash(id: String): Boolean {
+        val from = projectDir(id)
+        if (!from.isDirectory) return false
+        val to = File(trashDir, from.name)
+        to.deleteRecursively()
+        trashDir.mkdirs()
+        return runCatching {
+            File(from, DELETED_AT).writeText(clock().toString())
+            java.nio.file.Files.move(from.toPath(), to.toPath(), java.nio.file.StandardCopyOption.ATOMIC_MOVE)
+        }.onFailure { File(from, DELETED_AT).delete() }.isSuccess
+    }
+
+    /** Puts deleted design [id] back as it was. False when it's gone, or a design with its id is there again. */
+    fun restore(id: String): Boolean {
+        val to = projectDir(id)
+        val from = File(trashDir, to.name)
+        if (!from.isDirectory || to.exists()) return false
+        projectsDir.mkdirs()
+        return runCatching {
+            java.nio.file.Files.move(from.toPath(), to.toPath(), java.nio.file.StandardCopyOption.ATOMIC_MOVE)
+            File(to, DELETED_AT).delete()
+        }.isSuccess
+    }
+
+    /** Deleted designs that can be put back, the latest first. Ones kept for [KEEP_DELETED_MS] are removed for good. */
+    fun trashed(): List<Trashed> {
+        val now = clock()
+        return trashDir.listFiles { f -> f.isDirectory }.orEmpty().mapNotNull { dir ->
+            val at = runCatching { File(dir, DELETED_AT).readText().trim().toLong() }.getOrDefault(dir.lastModified())
+            if (now - at > KEEP_DELETED_MS) {
+                dir.deleteRecursively()
+                return@mapNotNull null
+            }
+            readMeta(dir)?.let { Trashed(it, at) }
+        }.sortedByDescending { it.deletedAt }
+    }
+
+    fun trashedThumbnail(id: String) = File(File(trashDir, projectDir(id).name), THUMB)
+
+    /** Removes every deleted design for good. */
+    fun emptyTrash() {
+        trashDir.deleteRecursively()
+    }
+
+    /** Space used on the phone, in bytes: by the designs, and by deleted ones not removed yet. */
+    data class Space(val designs: Long, val deleted: Long)
+
+    fun space() = Space(sizeOf(projectsDir), sizeOf(trashDir))
+
+    /** How much space design [id]'s files take. */
+    fun sizeOf(id: String): Long = sizeOf(projectDir(id))
+
+    private fun sizeOf(dir: File): Long = dir.walkTopDown().filter { it.isFile }.sumOf { it.length() }
+
+    // --- Saves still finishing after their editor has closed ---
+
+    private val closing = java.util.concurrent.ConcurrentHashMap<String, kotlinx.coroutines.Job>()
+
+    /** [save] is design [id]'s last save, running after its editor closed. */
+    fun finishing(id: String, save: kotlinx.coroutines.Job) {
+        closing[id] = save
+        save.invokeOnCompletion { closing.remove(id, save) }
+    }
+
+    /** Waits for design [id]'s last save, so opening it again right away never reads the one before. */
+    suspend fun awaitSaved(id: String) {
+        closing[id]?.join()
+    }
+
+    /** Waits for every last save. False when there was nothing to wait for. */
+    suspend fun awaitAllSaved(): Boolean {
+        val jobs = closing.values.toList()
+        jobs.forEach { it.join() }
+        return jobs.isNotEmpty()
+    }
 
     /** Deletes asset files that [project] no longer lists. Returns how many were removed. */
     fun cleanUnusedAssetFiles(project: Project): Int {
@@ -176,5 +265,9 @@ class ProjectStorage(
         const val PREVIOUS = "project.prev.json"
         const val META = "meta.json"
         const val THUMB = "thumb.webp"
+        private const val DELETED_AT = "deleted-at.txt"
+        /** How long a deleted design can be put back. */
+        const val KEEP_DELETED_DAYS = 30
+        private const val KEEP_DELETED_MS = KEEP_DELETED_DAYS * 24L * 60L * 60L * 1000L
     }
 }

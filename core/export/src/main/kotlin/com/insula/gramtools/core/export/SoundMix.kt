@@ -1,5 +1,6 @@
 package com.insula.gramtools.core.export
 
+import java.nio.ShortBuffer
 import kotlin.math.abs
 import kotlin.math.sign
 import kotlin.math.tanh
@@ -7,18 +8,24 @@ import kotlin.math.tanh
 /**
  * A clip's sound placed on the design: [pcm] (stereo, [SoundMix.RATE], already trimmed and at its
  * speed) playing from frame [startFrame] while the layer is on screen, until [endFrame]; looping
- * when [loop], silent after its end otherwise. [gain] is its volume.
+ * when [loop], silent after its end otherwise. [gainAt] is its loudness a number of ms after it starts.
  */
-class MixClip(val pcm: ShortArray, val startFrame: Long, val endFrame: Long, val loop: Boolean, val gain: Float) {
-    val frames: Long get() = pcm.size / 2L
+class MixClip(val pcm: ShortBuffer, val startFrame: Long, val endFrame: Long, val loop: Boolean, val gainAt: (localMs: Long) -> Float) {
+    /** A clip at one volume, [gain], throughout. */
+    constructor(pcm: ShortArray, startFrame: Long, endFrame: Long, loop: Boolean, gain: Float) :
+        this(ShortBuffer.wrap(pcm), startFrame, endFrame, loop, { gain })
+
+    val frames: Long = pcm.limit() / 2L
 }
 
 /**
  * The music: [pcm] (stereo, trimmed) playing from [startFrame], at loudness [gainAt] for a design
  * moment (ms) and whether a clip's sound is playing then (for ducking).
  */
-class MixMusic(val pcm: ShortArray, val startFrame: Long, val gainAt: (timeMs: Long, clipSound: Boolean) -> Float) {
-    val frames: Long get() = pcm.size / 2L
+class MixMusic(val pcm: ShortBuffer, val startFrame: Long, val gainAt: (timeMs: Long, clipSound: Boolean) -> Float) {
+    constructor(pcm: ShortArray, startFrame: Long, gainAt: (timeMs: Long, clipSound: Boolean) -> Float) : this(ShortBuffer.wrap(pcm), startFrame, gainAt)
+
+    val frames: Long = pcm.limit() / 2L
 }
 
 /** Adds clip sound and music together, the way the editor's preview plays them. Pure, so it's tested on its own. */
@@ -50,8 +57,9 @@ object SoundMix {
                 val local = f - c.startFrame
                 val at = if (c.loop) local % c.frames else local
                 if (at >= c.frames) continue
-                l += c.pcm[(at * 2).toInt()] / 32768f * c.gain
-                r += c.pcm[(at * 2 + 1).toInt()] / 32768f * c.gain
+                val g = c.gainAt(msAt(local))
+                l += c.pcm[(at * 2).toInt()] / 32768f * g
+                r += c.pcm[(at * 2 + 1).toInt()] / 32768f * g
             }
             if (music != null) {
                 val local = f - music.startFrame

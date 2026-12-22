@@ -20,9 +20,11 @@ data class LayerAnimation(
     val startMs: Long = 0,
     /** When it disappears; null = at the design's end. */
     val endMs: Long? = null,
+    /** v22: how far into its cycle [loop] is when the layer appears, so a layer cut in two carries on moving. */
+    val loopOffsetMs: Long = 0,
 ) {
     init {
-        require(startMs >= 0) { "Start cannot be negative" }
+        require(startMs >= 0 && loopOffsetMs >= 0) { "Start cannot be negative" }
         require(endMs == null || endMs > startMs) { "End must come after start" }
     }
 

@@ -14,6 +14,7 @@ import com.insula.gramtools.core.editing.geometry.artboardBounds
 import com.insula.gramtools.core.media.clipSlots
 import com.insula.gramtools.core.model.Project
 import java.io.File
+import java.io.RandomAccessFile
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.nio.ShortBuffer
@@ -29,31 +30,34 @@ internal object ExportSound {
     private const val TIMEOUT_US = 10_000L
 
     /**
-     * The sound for [slide] of [project] (null when nothing in it makes a sound). [keepGoing]
-     * false stops it early.
+     * The sound for [slide] of [project] (null when nothing in it makes a sound). Decoded sound
+     * waits in [workDir] rather than in memory, so long songs and clips don't fill the phone up.
+     * Sound this phone can't read is left out and told to [onMissing]. [keepGoing] false stops it early.
      */
-    fun make(project: Project, slide: Int, assetsDir: File, keepGoing: () -> Boolean): EncodedAudio? {
+    fun make(project: Project, slide: Int, assetsDir: File, workDir: File, onMissing: (MissingSound) -> Unit, keepGoing: () -> Boolean): EncodedAudio? {
         val total = SoundMix.frameAt(project.timeline.durationMs)
         if (total <= 0L) return null
         val slideRect = project.slideRect(slide)
         val clips = clipSlots(project)
-            .filter { it.asset.hasAudio && !it.clip.muted && it.clip.volume > 0f }
+            .filter { it.asset.hasAudio && !it.clip.silent }
             // Only clips on this slide (a carousel's other slides make their own videos).
             .filter { s -> project.slides.size == 1 || onSlide(project, s.layerId, slideRect) }
             .mapNotNull { s ->
                 val clipMs = s.asset.durationMs.coerceAtLeast(1L)
                 val window = (s.endMs - s.startMs).coerceAtLeast(0L)
-                // A clip that doesn't loop plays once; one that loops needs one pass of its used part.
-                val sourceMs = if (s.clip.loop) s.clip.usedMs(clipMs) else minOf(s.clip.usedMs(clipMs), (window * s.clip.speed).toLong())
-                val pcm = decode(File(assetsDir, s.asset.fileName), s.clip.trimStartMs, s.clip.trimStartMs + sourceMs, s.clip.speed, keepGoing) ?: return@mapNotNull null
-                MixClip(pcm, SoundMix.frameAt(s.startMs), SoundMix.frameAt(s.endMs), s.clip.loop, s.clip.volume.coerceIn(0f, 1f))
+                // No more of the clip than plays while it's on screen (a little over, so rounding never repeats its start).
+                val sourceMs = minOf(s.clip.usedMs(clipMs), (window * s.clip.speed).toLong() + SPARE_MS)
+                val pcm = read(File(assetsDir, s.asset.fileName), s.clip.trimStartMs, s.clip.trimStartMs + sourceMs, s.clip.speed, workDir, keepGoing) {
+                    onMissing(MissingSound.Clip(s.startMs))
+                } ?: return@mapNotNull null
+                MixClip(pcm, SoundMix.frameAt(s.startMs), SoundMix.frameAt(s.endMs), s.clip.loop) { local -> s.clip.loudnessAt(local, clipMs, window) }
             }
-        val track = project.audio.firstOrNull()
+        val track = project.audio.firstOrNull()?.takeIf { !it.silent }
         val song = track?.let { project.assets[it.assetId] }
         val music = if (track != null && song != null) {
             val songMs = song.durationMs.coerceAtLeast(1L)
             val length = minOf(track.playMs(songMs), (project.timeline.durationMs - track.startMs).coerceAtLeast(0L))
-            decode(File(assetsDir, song.fileName), track.trimStartMs, track.trimStartMs + length, 1f, keepGoing)?.let { pcm ->
+            read(File(assetsDir, song.fileName), track.trimStartMs, track.trimStartMs + length, 1f, workDir, keepGoing) { onMissing(MissingSound.Music) }?.let { pcm ->
                 MixMusic(pcm, SoundMix.frameAt(track.startMs)) { t, clipSound -> track.loudnessAt(t, songMs, clipSound) }
             }
         } else {
@@ -68,23 +72,42 @@ internal object ExportSound {
         return b.right > slide.left && b.left < slide.right
     }
 
+    /** [decode], with sound that can't be read (or stops before its end) told to [onMissing]. A full phone still stops the export. */
+    private fun read(file: File, fromMs: Long, toMs: Long, speed: Float, workDir: File, keepGoing: () -> Boolean, onMissing: () -> Unit): ShortBuffer? {
+        if (toMs <= fromMs) return null
+        val heard = try {
+            decode(file, fromMs, toMs, speed, workDir, keepGoing)
+        } catch (e: Exception) {
+            if (isNoSpace(e)) throw e
+            onMissing()
+            return null
+        }
+        if (heard != null && !heard.complete) onMissing()
+        return heard?.pcm
+    }
+
+    /** Decoded sound: [pcm] is stereo 16-bit at [SoundMix.RATE]; not [complete] when the decoder stopped before the end. */
+    class Heard(val pcm: ShortBuffer, val complete: Boolean)
+
     /**
      * The audio of [file] from [fromMs] to [toMs] (ms into the file) as stereo 16-bit frames at
-     * [SoundMix.RATE], played at [speed] with its pitch kept. Null when the file has no sound
-     * GramTools can read.
+     * [SoundMix.RATE], played at [speed] with its pitch kept. Null when stopped early.
+     *
+     * @throws Exception when the file has no sound GramTools can read.
      */
-    fun decode(file: File, fromMs: Long, toMs: Long, speed: Float, keepGoing: () -> Boolean): ShortArray? = runCatching {
+    fun decode(file: File, fromMs: Long, toMs: Long, speed: Float, workDir: File, keepGoing: () -> Boolean): Heard? {
         val extractor = MediaExtractor()
+        val out = PcmFile(File.createTempFile("sound", ".pcm", workDir))
         try {
             extractor.setDataSource(file.path)
             val track = (0 until extractor.trackCount).firstOrNull {
                 extractor.getTrackFormat(it).getString(MediaFormat.KEY_MIME)?.startsWith("audio/") == true
-            } ?: return null
+            } ?: throw java.io.IOException("No sound track")
             extractor.selectTrack(track)
             val format = extractor.getTrackFormat(track)
             extractor.seekTo(fromMs * 1000, MediaExtractor.SEEK_TO_PREVIOUS_SYNC)
             val codec = MediaCodec.createDecoderByType(requireNotNull(format.getString(MediaFormat.KEY_MIME)))
-            val out = ShortCollector()
+            var ended = false
             var sonic: SonicAudioProcessor? = null
             var channels = format.getInteger(MediaFormat.KEY_CHANNEL_COUNT)
             var rate = format.getInteger(MediaFormat.KEY_SAMPLE_RATE)
@@ -135,7 +158,10 @@ internal object ExportSound {
                         drain(p, out)
                     }
                     codec.releaseOutputBuffer(o, false)
-                    if (end) break
+                    if (end) {
+                        ended = true
+                        break
+                    }
                 }
             } finally {
                 runCatching { codec.stop() }
@@ -151,12 +177,16 @@ internal object ExportSound {
             }
             if (!keepGoing()) return null
             // Exactly the length asked for, at its speed.
-            val wanted = (SoundMix.frameAt(((toMs - fromMs) / speed).toLong()) * 2).toInt()
-            out.toArray(wanted)
+            val wanted = SoundMix.frameAt(((toMs - fromMs) / speed).toLong()).coerceAtLeast(1L) * 2
+            return Heard(out.finish(wanted), complete = ended || out.size >= wanted)
         } finally {
+            out.close()
             extractor.release()
         }
-    }.getOrNull()
+    }
+
+    /** A clip's sound is read this much past the time it's on screen (ms of clip). */
+    private const val SPARE_MS = 100L
 
     private const val MAX_IDLE = 300
 
@@ -173,10 +203,7 @@ internal object ExportSound {
         flush()
     }
 
-    private fun drain(p: SonicAudioProcessor, out: ShortCollector) {
-        val o = p.output.order(ByteOrder.nativeOrder())
-        out.add(o.asShortBuffer())
-    }
+    private fun drain(p: SonicAudioProcessor, out: PcmFile) = out.add(p.output)
 
     /** Decoded audio as 16-bit stereo (mono doubled, extra channels dropped), [skip] frames left out at the start. */
     private fun stereo16(buf: ByteBuffer, channels: Int, float: Boolean, skip: Int): ByteBuffer {
@@ -201,7 +228,7 @@ internal object ExportSound {
 
     /**
      * The mixed sound encoded as AAC (44.1 kHz stereo, 128 kbit/s): [mix] fills each chunk of
-     * [total] frames. The samples are kept in memory (about 1 MB a minute) to be woven into the file.
+     * [total] frames. The encoded samples are kept in memory (about 1 MB a minute) to be woven into the file.
      */
     private fun encode(total: Long, keepGoing: () -> Boolean, mix: (Long, Int, ShortArray) -> Unit): EncodedAudio? {
         val format = MediaFormat.createAudioFormat(MediaFormat.MIMETYPE_AUDIO_AAC, SoundMix.RATE, 2).apply {
@@ -210,12 +237,14 @@ internal object ExportSound {
             setInteger(MediaFormat.KEY_MAX_INPUT_SIZE, CHUNK * 4)
         }
         val codec = runCatching { MediaCodec.createEncoderByType(MediaFormat.MIMETYPE_AUDIO_AAC) }
-            .getOrElse { throw FriendlyException("This phone has no sound encoder GramTools can use. Turn Sound off and try again.") }
+            .getOrElse { throw FriendlyException(NO_ENCODER) }
         val samples = ArrayList<Pair<ByteBuffer, MediaCodec.BufferInfo>>()
         var outFormat: MediaFormat? = null
         try {
-            codec.configure(format, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
-            codec.start()
+            runCatching {
+                codec.configure(format, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
+                codec.start()
+            }.onFailure { throw FriendlyException(NO_ENCODER) }
             val chunk = ShortArray(CHUNK * 2)
             val info = MediaCodec.BufferInfo()
             var next = 0L
@@ -261,23 +290,56 @@ internal object ExportSound {
             codec.release()
         }
         if (!keepGoing()) return null
-        return EncodedAudio(outFormat ?: return null, samples)
+        return EncodedAudio(outFormat ?: throw FriendlyException(NO_ENCODER), samples)
     }
 
-    /** A growing list of 16-bit samples. */
-    private class ShortCollector {
-        private var data = ShortArray(1 shl 16)
-        var size = 0
-            private set
+    private const val NO_ENCODER = "This phone couldn't make the video's sound. Turn Sound off and try again."
 
-        fun add(src: ShortBuffer) {
-            val n = src.remaining()
-            if (size + n > data.size) data = data.copyOf(maxOf(data.size * 2, size + n))
-            src.get(data, size, n)
-            size += n
+    /** Decoded sound written to [file] as it comes, then read back from there. The file goes with [close]. */
+    private class PcmFile(private val file: File) : AutoCloseable {
+        private val io = RandomAccessFile(file, "rw")
+
+        /** 16-bit samples so far. */
+        val size: Long get() = io.length() / 2L
+
+        fun add(src: ByteBuffer) {
+            while (src.hasRemaining()) io.channel.write(src)
         }
 
-        /** Exactly [length] samples: cut off, or padded with silence. */
-        fun toArray(length: Int): ShortArray = data.copyOf(length.coerceAtLeast(0)).also { if (size < length) it.fill(0, size, length) }
+        /** Exactly [length] samples: cut off, or padded with silence. They stay readable after [close]. */
+        fun finish(length: Long): ShortBuffer {
+            io.setLength(length * 2L)
+            return io.channel.map(java.nio.channels.FileChannel.MapMode.READ_ONLY, 0L, length * 2L).order(ByteOrder.nativeOrder()).asShortBuffer()
+        }
+
+        override fun close() {
+            io.close()
+            file.delete()
+        }
+    }
+}
+
+/** Sound the export had to leave out, because this phone couldn't read it. */
+internal sealed interface MissingSound {
+    /** The clip that comes on screen at [atMs]. */
+    data class Clip(val atMs: Long) : MissingSound
+    data object Music : MissingSound
+
+    companion object {
+        /** What's [missing] from the finished video, for people (null when nothing is). */
+        fun words(missing: Collection<MissingSound>): String? {
+            val clips = missing.filterIsInstance<Clip>().map { it.atMs }.distinct().sorted()
+            val which = when (clips.size) {
+                0 -> null
+                1 -> "the clip that starts at ${clock(clips[0])}"
+                in 2..3 -> "the clips that start at " + clips.dropLast(1).joinToString { clock(it) } + " and " + clock(clips.last())
+                else -> "${clips.size} clips"
+            }
+            val parts = listOfNotNull(which, "the music".takeIf { Music in missing })
+            if (parts.isEmpty()) return null
+            return "This phone couldn't read all the sound of ${parts.joinToString(" and ")}, so some of it is missing from the video."
+        }
+
+        private fun clock(ms: Long) = "%d:%02d".format(java.util.Locale.ROOT, ms / 60_000, ms / 1000 % 60)
     }
 }

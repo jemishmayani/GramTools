@@ -41,6 +41,23 @@ class SoundMixTest {
     }
 
     @Test
+    fun aClipsVolumeCanChangeAsItPlays() {
+        val fadeIn = com.insula.gramtools.core.model.VideoClip(fadeInMs = 1000)
+        val clip = MixClip(java.nio.ShortBuffer.wrap(tone(88_200, 0.5f)), 44_100, 132_300, loop = false) { local -> fadeIn.loudnessAt(local, 2000, 2000) }
+        assertEquals(0, mixed(listOf(clip), null, 44_100, 1)[0].toInt(), "silent as it appears")
+        assertEquals(0.25f, mixed(listOf(clip), null, 66_150, 1)[0] / 32767f, 0.002f)
+        assertEquals(0.5f, mixed(listOf(clip), null, 100_000, 1)[0] / 32767f, 0.002f)
+    }
+
+    @Test
+    fun missingSoundIsNamed() {
+        assertEquals(null, MissingSound.words(emptyList()))
+        assertTrue("the clip that starts at 0:05" in MissingSound.words(listOf(MissingSound.Clip(5200)))!!)
+        assertTrue("the clips that start at 0:00 and 1:05 and the music" in MissingSound.words(listOf(MissingSound.Music, MissingSound.Clip(65_000), MissingSound.Clip(0)))!!)
+        assertTrue("4 clips" in MissingSound.words(List(4) { MissingSound.Clip(it * 1000L) })!!)
+    }
+
+    @Test
     fun loudSumsNeverClip() {
         val a = MixClip(tone(10, 0.9f), 0, 10, false, 1f)
         val b = MixClip(tone(10, 0.9f), 0, 10, false, 1f)

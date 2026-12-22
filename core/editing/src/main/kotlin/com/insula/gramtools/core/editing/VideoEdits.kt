@@ -75,6 +75,11 @@ object VideoEdits {
         }.longEnoughForClips()
     }
 
+    /** Turns the sound of video layers [ids] off or on; their volume is kept (one turned all the way down comes back at full). */
+    fun setMuted(ids: Collection<String>, muted: Boolean) = change(ids) {
+        it.copy(muted = muted, volume = if (!muted && it.volume <= 0f) 1f else it.volume)
+    }
+
     /**
      * Cuts video layer [id] at design moment [atMs] into two layers on the same clip: the first ends
      * there, the second ([newId], just above) starts there from the same clip moment. Looping clips
@@ -91,10 +96,11 @@ object VideoEdits {
         if (atMs <= start + MIN_PART_MS || atMs >= end - MIN_PART_MS) return@Command p
         val cut = clip.sourceAt(atMs - start, asset.durationMs.coerceAtLeast(1L))
         if (cut <= clip.trimStartMs || cut >= (clip.trimEndMs ?: asset.durationMs)) return@Command p
-        val first = n.copy(video = clip.copy(trimEndMs = cut), animation = a.copy(endMs = atMs, exit = null))
+        // The sound carries on across the cut: only the first part fades in, only the second fades out.
+        val first = n.copy(video = clip.copy(trimEndMs = cut, fadeOutMs = 0), animation = a.copy(endMs = atMs, exit = null))
         val second = n.copy(
-            id = newId, video = clip.copy(trimStartMs = cut),
-            animation = a.copy(startMs = atMs, enter = null).takeUnless { it.isEmpty },
+            id = newId, video = clip.copy(trimStartMs = cut, fadeInMs = 0),
+            animation = a.cutAt(atMs).takeUnless { it.isEmpty },
         )
         p.updateSiblingsOf(id) { siblings ->
             val i = siblings.indexOfFirst { it.id == id }
@@ -153,6 +159,15 @@ object VideoEdits {
             )
         }
     }
+
+    /**
+     * This animation from design moment [atMs] on, for the second part of a layer cut there: no
+     * entrance, and a repeating motion (a slow zoom) carries on from where the first part left it.
+     */
+    internal fun LayerAnimation.cutAt(atMs: Long): LayerAnimation = copy(
+        startMs = atMs, enter = null,
+        loopOffsetMs = loop?.let { (loopOffsetMs + atMs - startMs) % it.durationMs.coerceAtLeast(1L) } ?: 0L,
+    )
 
     /** Each part of a split is at least this long. */
     const val MIN_PART_MS = 100L
