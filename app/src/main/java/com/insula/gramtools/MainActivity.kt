@@ -18,10 +18,11 @@ import androidx.compose.runtime.getValue
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.insula.gramtools.core.export.ExportState
+import com.insula.gramtools.core.storage.BackupState
 import com.insula.gramtools.core.storage.ThemeMode
 import com.insula.gramtools.core.ui.GramToolsTheme
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.map
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -46,9 +47,11 @@ class MainActivity : ComponentActivity() {
                 enableEdgeToEdge(statusBarStyle = style, navigationBarStyle = style)
                 onDispose { }
             }
-            // The screen stays on while an export runs: a screen that turned off would stall it.
+            // The screen stays on while an export, backup or restore runs: a screen that turned off would stall it.
             LaunchedEffect(Unit) {
-                container.exporter.state.map { it is ExportState.Working }.distinctUntilChanged().collect { working ->
+                combine(container.exporter.state, container.backups.state) { export, backup ->
+                    export is ExportState.Working || backup is BackupState.Working
+                }.distinctUntilChanged().collect { working ->
                     if (working) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
                     else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
                 }

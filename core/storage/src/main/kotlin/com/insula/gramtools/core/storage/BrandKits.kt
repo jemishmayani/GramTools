@@ -135,6 +135,29 @@ class BrandKits(root: File) {
 
     fun logoFile(logo: BrandLogo) = File(logosDir, logo.fileName)
 
+    /** Every kit and which is on, for a backup. */
+    internal fun asText(): String = ProjectJson.json.encodeToString(serializer, state.value)
+
+    /**
+     * Adds the kits in [text] (from a backup, its logo pictures in [logosFrom]) that aren't here yet;
+     * the ones here stay as they are. The backup's active kit is turned on only when there were no
+     * kits here. Returns how many were added.
+     */
+    @Synchronized
+    internal fun addMissing(text: String, logosFrom: File): Int {
+        val backup = runCatching { ProjectJson.json.decodeFromString(serializer, text) }.getOrNull() ?: return 0
+        val here = state.value.kits.map { it.id }.toSet()
+        val new = backup.kits.filter { it.id !in here }.distinctBy { it.id }
+        if (new.isEmpty()) return 0
+        new.flatMap { it.logos }.filter { it.fileName.isSafeName() }.forEach { logo ->
+            val from = File(logosFrom, logo.fileName)
+            val to = logoFile(logo)
+            if (from.isFile && !to.exists()) from.copyTo(to)
+        }
+        update { s -> s.copy(kits = s.kits + new, activeId = if (here.isEmpty()) backup.activeId?.takeIf { id -> new.any { it.id == id } } else s.activeId) }
+        return new.size
+    }
+
     private fun update(change: (BrandKitFile) -> BrandKitFile) {
         val next = change(state.value)
         write(next)

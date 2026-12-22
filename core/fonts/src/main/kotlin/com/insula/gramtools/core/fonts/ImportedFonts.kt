@@ -58,6 +58,9 @@ class ImportedFonts(root: File, private val clock: () -> Long = System::currentT
         if (!index.isFile) emptyList() else json.decodeFromString(ListSerializer(ImportedFont.serializer()), index.readText())
     }.getOrDefault(emptyList()).sortedBy { it.displayName.lowercase() }
 
+    /** The font files themselves, for a backup of everything. */
+    fun files(): List<File> = list().map { File(dir, it.fileName) }
+
     fun font(id: String): ImportedFont? = list().firstOrNull { it.id == id }
 
     @Synchronized

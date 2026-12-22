@@ -60,6 +60,21 @@ class Templates(root: File) {
 
     fun load(id: String): Project? = runCatching { ProjectJson.decode(File(File(dir, id), DESIGN).readText()) }.getOrNull()
 
+    fun exists(id: String): Boolean = File(File(dir, id), INFO).isFile
+
+    /** Moves a whole template folder [from] (restored from a backup) in, under its own name. False when it can't be read. */
+    internal fun adopt(from: File): Boolean {
+        val ok = runCatching {
+            ProjectJson.json.decodeFromString(TemplateInfo.serializer(), File(from, INFO).readText()).id == from.name &&
+                ProjectJson.decode(File(from, DESIGN).readText()).id.isNotEmpty()
+        }.getOrDefault(false)
+        if (!ok) return false
+        val target = File(dir, from.name)
+        target.deleteRecursively() // only ever a leftover without its info: exists() is false for it
+        from.moveTo(target)
+        return true
+    }
+
     fun rename(id: String, name: String) {
         val f = File(File(dir, id), INFO)
         val info = runCatching { ProjectJson.json.decodeFromString(TemplateInfo.serializer(), f.readText()) }.getOrNull() ?: return

@@ -88,6 +88,8 @@ fun HomeScreen(
     onCrashNoteDone: () -> Unit = {},
     /** For one-time tips. */
     settings: com.insula.gramtools.core.storage.AppSettings? = null,
+    /** Goes up when a backup has been restored: the designs are read again. */
+    restores: kotlinx.coroutines.flow.StateFlow<Int>? = null,
     onOpenSettings: () -> Unit,
     onOpenBrandKits: () -> Unit = {},
     /** Opens Photo dump ("photo_dump"), Panorama ("panorama") or Photos to Reel ("reel"). */
@@ -128,6 +130,11 @@ fun HomeScreen(
     // Back while picking posts to join stops picking instead of leaving the app.
     androidx.activity.compose.BackHandler(enabled = joining != null) { joining = null }
 
+    androidx.compose.runtime.LaunchedEffect(restores) {
+        // The first value is how things are now; Home reads the designs as it opens anyway.
+        var seen = restores?.value
+        restores?.collect { if (it != seen) { seen = it; vm.refresh() } }
+    }
     LifecycleResumeEffect(Unit) {
         vm.refresh()
         onPauseOrDispose { }

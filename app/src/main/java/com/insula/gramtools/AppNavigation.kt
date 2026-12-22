@@ -67,6 +67,7 @@ fun AppNavigation(container: AppContainer) {
                 crashNote = crashNote,
                 onCrashNoteDone = { crashNote = null },
                 settings = container.settings,
+                restores = container.backups.restores,
                 onOpenSettings = { nav.navigate(SettingsRoute) { launchSingleTop = true } },
                 onOpenBrandKits = { nav.navigate(BrandKitsRoute) { launchSingleTop = true } },
                 onMakeCarousel = { mode -> nav.navigate(CarouselMakerRoute(mode)) { launchSingleTop = true } },
@@ -135,6 +136,7 @@ fun AppNavigation(container: AppContainer) {
                 performance = container.performance,
                 isDebugBuild = container.isDebugBuild,
                 importedFonts = container.importedFonts,
+                backups = container.backups,
                 onCreateTestProject = { texts ->
                     container.appScope.launch {
                         val project = (if (texts) PerfTestProject.createText(System.currentTimeMillis()) else PerfTestProject.create(System.currentTimeMillis()))

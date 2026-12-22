@@ -46,12 +46,13 @@ import com.insula.gramtools.core.ui.R as UiR
 
 /** The pages of Settings: the main page and the longer lists it opens. */
 private enum class SettingsPage(val title: String) {
-    MAIN("Settings"), FONTS("Your fonts"), TOOLBAR("Toolbar order"), PERFORMANCE("Performance")
+    MAIN("Settings"), FONTS("Your fonts"), TOOLBAR("Toolbar order"), PERFORMANCE("Performance"),
+    BACKUP("Back up and restore")
 }
 
 /**
- * Settings, in four groups: Look (theme), Your brand (Brand kits, fonts), Editor (finger taps,
- * toolbar order) and Help and about (tips, licenses, version, performance). Longer lists open a
+ * Settings, in five groups: Your designs (backup), Look (theme), Your brand (Brand kits, fonts),
+ * Editor (finger taps, toolbar order) and Help and about (tips, licenses, version, performance). Longer lists open a
  * page of their own; Back returns to the main page.
  */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -63,6 +64,7 @@ fun SettingsScreen(
     isDebugBuild: Boolean,
     onCreateTestProject: ((texts: Boolean) -> Unit)? = null,
     importedFonts: com.insula.gramtools.core.fonts.ImportedFonts? = null,
+    backups: com.insula.gramtools.core.storage.Backups? = null,
     onOpenLicenses: () -> Unit,
     onOpenBrandKits: () -> Unit = {},
     onBack: () -> Unit,
@@ -106,6 +108,14 @@ fun SettingsScreen(
         ) {
             when (shown) {
                 SettingsPage.MAIN -> {
+                    if (backups != null) {
+                        val last by settings.lastBackup.collectAsStateWithLifecycle(initialValue = null)
+                        GroupLabel("Your designs")
+                        PopCard(Modifier.fillMaxWidth()) {
+                            SettingsRow("Back up and restore", lastBackupText(last), onClick = { page = SettingsPage.BACKUP })
+                        }
+                    }
+
                     GroupLabel("Look")
                     PopCard(Modifier.fillMaxWidth()) {
                         Column(Modifier.padding(16.dp), verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(10.dp)) {
@@ -193,6 +203,7 @@ fun SettingsScreen(
                 SettingsPage.TOOLBAR -> PopCard(Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(vertical = 8.dp)) { ToolbarOrderSection(settings) }
                 }
+                SettingsPage.BACKUP -> if (backups != null) BackupSection(backups, settings)
                 SettingsPage.PERFORMANCE -> if (performance != null) PopCard(Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(bottom = 16.dp)) { PerformanceSection(performance, isDebugBuild, onCreateTestProject) }
                 }

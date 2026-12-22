@@ -8,11 +8,13 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
+import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStoreFile
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import java.io.IOException
 
@@ -133,7 +135,7 @@ class AppSettings(private val dataStore: DataStore<Preferences>) {
     suspend fun saveTextStyle(style: SavedTextStyle): Boolean {
         return keep { prefs ->
             val list = decodeStyles(prefs[SAVED_STYLES]).filter { !it.name.equals(style.name, ignoreCase = true) }
-            prefs[SAVED_STYLES] = encodeStyles((listOf(style) + list).take(50))
+            prefs[SAVED_STYLES] = encodeStyles((listOf(style) + list).take(STYLE_LIMIT))
         }
     }
 
@@ -218,6 +220,50 @@ class AppSettings(private val dataStore: DataStore<Preferences>) {
         keep { it[TOOL_ORDER] = collectionsJson.encodeToString(ToolOrder.serializer(), order) }
     }
 
+    /** When everything was last backed up, or null. */
+    val lastBackup: Flow<Long?> = dataStore.data
+        .catch { e -> if (e is IOException) emit(emptyPreferences()) else throw e }
+        .map { it[LAST_BACKUP] }
+
+    suspend fun markBackedUp(at: Long) {
+        keep { it[LAST_BACKUP] = at }
+    }
+
+    @kotlinx.serialization.Serializable
+    private data class Saved(
+        val looks: List<com.insula.gramtools.core.model.Look> = emptyList(),
+        val textStyles: List<SavedTextStyle> = emptyList(),
+        val fontCollections: List<FontCollection> = emptyList(),
+        val favoriteFonts: List<String> = emptyList(),
+    )
+
+    /** Saved looks and text styles, font collections and favorite fonts, for a backup. */
+    suspend fun forBackup(): String {
+        val saved = Saved(savedLooks.first(), savedTextStyles.first(), fontCollections.first(), favoriteFonts.first())
+        return com.insula.gramtools.core.model.ProjectJson.json.encodeToString(Saved.serializer(), saved)
+    }
+
+    /** Adds what [text] (from [forBackup]) holds and this phone doesn't; what's here stays as it is. */
+    suspend fun restore(text: String) {
+        val saved = runCatching { com.insula.gramtools.core.model.ProjectJson.json.decodeFromString(Saved.serializer(), text) }.getOrNull() ?: return
+        keep { prefs ->
+            val looks = decodeLooks(prefs[SAVED_LOOKS])
+            prefs[SAVED_LOOKS] = encodeLooks(
+                (looks + saved.looks.filter { l -> looks.none { it.id == l.id || it.name.equals(l.name, ignoreCase = true) } }).take(LOOK_LIMIT),
+            )
+            val styles = decodeStyles(prefs[SAVED_STYLES])
+            prefs[SAVED_STYLES] = encodeStyles(
+                (styles + saved.textStyles.filter { s -> styles.none { it.name.equals(s.name, ignoreCase = true) } }).take(STYLE_LIMIT),
+            )
+            val groups = decodeCollections(prefs[FONT_COLLECTIONS])
+            prefs[FONT_COLLECTIONS] = encodeCollections(
+                groups.map { g -> g.copy(members = (g.members + saved.fontCollections.filter { it.name.equals(g.name, ignoreCase = true) }.flatMap { it.members }).distinct()) } +
+                    saved.fontCollections.filter { c -> groups.none { it.name.equals(c.name, ignoreCase = true) } },
+            )
+            prefs[FAVORITE_FONTS] = encode((decode(prefs[FAVORITE_FONTS]) + saved.favoriteFonts).distinct())
+        }
+    }
+
     suspend fun setThemeMode(mode: ThemeMode) {
         keep { it[THEME] = mode.name }
     }
@@ -236,7 +282,9 @@ class AppSettings(private val dataStore: DataStore<Preferences>) {
         // aside once (under its old key) and the new arrangement starts fresh.
         private val TOOL_ORDER = stringPreferencesKey("tool_order_v2")
         private val SAVED_LOOKS = stringPreferencesKey("saved_looks")
+        private val LAST_BACKUP = longPreferencesKey("last_backup")
         const val LOOK_LIMIT = 30
+        const val STYLE_LIMIT = 50
         const val RECENT_LIMIT = 12
 
         fun create(context: Context) = AppSettings(

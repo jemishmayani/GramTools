@@ -73,6 +73,19 @@ class AppContainer(app: Application) {
     /** Makes photos and videos of designs; outlives screens, so leaving the editor doesn't stop it. */
     val exporter = com.insula.gramtools.core.export.Exporter(app, storage, typefaces, appScope)
 
+    /** Backs everything the user made up to one file, and restores from it; outlives screens too. */
+    val backups = com.insula.gramtools.core.storage.Backups(
+        app,
+        com.insula.gramtools.core.storage.BackupFile(
+            app.filesDir, storage, templates, brandKits,
+            object : com.insula.gramtools.core.storage.BackupFonts {
+                override fun files() = importedFonts.files()
+                override fun add(file: File) = importedFonts.import(file.readBytes(), file.name) is com.insula.gramtools.core.fonts.ImportResult.Added
+            },
+        ),
+        settings, appScope,
+    )
+
     val performance: PerformanceLog? =
         if (BuildConfig.SHOW_PERFORMANCE) PerformanceLog(File(app.filesDir, "performance.json"), appScope) else null
 
