@@ -49,6 +49,9 @@ object ExportNames {
     /** The name of a design's video. */
     fun video(name: String): String = "${safe(name)}.mp4"
 
+    /** Names for the cover pictures of [videos]: "Name cover.jpg". */
+    fun covers(videos: List<String>): List<String> = videos.map { "${it.substringBeforeLast('.')} cover.${PhotoFormat.JPEG.extension}" }
+
     /** Names for the videos of [slides]: numbered like [photos] when the design has several slides. */
     fun videos(name: String, slides: List<Int>, slideCount: Int): List<String> {
         if (slideCount <= 1) return slides.map { video(name) }

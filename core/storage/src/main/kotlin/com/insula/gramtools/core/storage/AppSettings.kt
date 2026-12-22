@@ -235,6 +235,24 @@ class AppSettings(private val dataStore: DataStore<Preferences>) {
         keep { it[LAST_BACKUP] = at }
     }
 
+    /** How Home's designs are ordered. */
+    val homeSort: Flow<HomeSort> = dataStore.data
+        .catch { e -> if (e is IOException) emit(emptyPreferences()) else throw e }
+        .map { p -> HomeSort.entries.firstOrNull { it.name == p[HOME_SORT] } ?: HomeSort.EDITED }
+
+    suspend fun setHomeSort(sort: HomeSort) {
+        keep { it[HOME_SORT] = sort.name }
+    }
+
+    /** Home doesn't offer to back up before this moment ("Later" was tapped), or null. */
+    val backupPutOff: Flow<Long?> = dataStore.data
+        .catch { e -> if (e is IOException) emit(emptyPreferences()) else throw e }
+        .map { it[BACKUP_PUT_OFF] }
+
+    suspend fun putOffBackup(until: Long) {
+        keep { it[BACKUP_PUT_OFF] = until }
+    }
+
     @kotlinx.serialization.Serializable
     private data class Saved(
         val looks: List<com.insula.gramtools.core.model.Look> = emptyList(),
@@ -289,6 +307,8 @@ class AppSettings(private val dataStore: DataStore<Preferences>) {
         private val TOOL_ORDER = stringPreferencesKey("tool_order_v2")
         private val SAVED_LOOKS = stringPreferencesKey("saved_looks")
         private val LAST_BACKUP = longPreferencesKey("last_backup")
+        private val HOME_SORT = stringPreferencesKey("home_sort")
+        private val BACKUP_PUT_OFF = longPreferencesKey("backup_put_off")
         const val LOOK_LIMIT = 30
         const val STYLE_LIMIT = 50
         const val RECENT_LIMIT = 12

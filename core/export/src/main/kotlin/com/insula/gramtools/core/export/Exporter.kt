@@ -37,8 +37,11 @@ enum class Destination {
 /** Photos to make: which [slides] (in this order), as [format], at moment [timeMs]. */
 data class PhotoRequest(val slides: List<Int>, val format: PhotoFormat, val timeMs: Long)
 
-/** Videos to make: one for each of [slides], the design's whole length, with [sound] when it has any. */
-data class VideoRequest(val slides: List<Int>, val sound: Boolean = true, val options: VideoOptions = VideoOptions())
+/**
+ * Videos to make: one for each of [slides], the design's whole length, with [sound] when it has any.
+ * With [coverMs], a picture of each at that moment too, to choose as its cover in Instagram.
+ */
+data class VideoRequest(val slides: List<Int>, val sound: Boolean = true, val options: VideoOptions = VideoOptions(), val coverMs: Long? = null)
 
 /**
  * A carousel's slides as Instagram takes them in one post: a video for each of [slides] that moves,
@@ -298,12 +301,18 @@ class Exporter(
                 val missing = LinkedHashSet<MissingSound>()
                 val files = withContext(Dispatchers.IO) { videoFiles(gen, project, request, frames, total, missing::add) }
                 val warning = listOfNotNull(MissingSound.words(missing), smallerWords(asked.options, request.options)).joinToString(" ").ifEmpty { null }
-                val what = if (files.size == 1) "1 video" else "${files.size} videos"
+                val covers = withContext(Dispatchers.IO) { coverFiles(project, request, files) }
+                val what = (if (files.size == 1) "1 video" else "${files.size} videos") + if (covers.isEmpty()) "" else if (covers.size == 1) " and its cover" else " and their covers"
                 report(gen, if (destination == Destination.GALLERY) {
-                    val uris = withContext(Dispatchers.IO) { saveFiles(files, GalleryFolder.MOVIES) }
-                    ExportState.Finished(project.id, "Saved $what to ${GalleryFolder.MOVIES.label}", uris, VIDEO_MIME, warning = warning)
-                } else {
+                    val uris = withContext(Dispatchers.IO) { saveFiles(files + covers) { if (it in covers) GalleryFolder.PICTURES else GalleryFolder.MOVIES } }
+                    val where = GalleryFolder.MOVIES.label + if (covers.isEmpty()) "" else " and ${GalleryFolder.PICTURES.label}"
+                    ExportState.Finished(project.id, "Saved $what to $where", uris, VIDEO_MIME, warning = warning)
+                } else if (destination == Destination.INSTAGRAM && covers.isNotEmpty() && canSaveToGallery) {
+                    // A cover is picked from the Gallery there, so only the video goes over.
+                    withContext(Dispatchers.IO) { covers.forEach { c -> gallery.save(GalleryFolder.PICTURES, c.name, PhotoFormat.JPEG.mime) { out -> c.inputStream().use { it.copyTo(out) } } } }
                     withContext(Dispatchers.IO) { handOver(project, files, VIDEO_MIME, what, destination, folder) }.copy(warning = warning)
+                } else {
+                    withContext(Dispatchers.IO) { handOver(project, files + covers, if (covers.isEmpty()) VIDEO_MIME else ANY_MIME, what, destination, folder) }.copy(warning = warning)
                 })
             } catch (e: CancellationException) {
                 report(gen, ExportState.Idle)
@@ -312,6 +321,21 @@ class Exporter(
                 report(gen, ExportState.Failed(project.id, failureMessage(e)))
             } catch (_: OutOfMemoryError) {
                 report(gen, ExportState.Failed(project.id, "The phone ran out of memory making the video."))
+            }
+        }
+    }
+
+    /** A picture of each of [videos] at the asked-for moment, beside it (none when no cover was asked for). */
+    private suspend fun coverFiles(project: Project, request: VideoRequest, videos: List<java.io.File>): List<java.io.File> {
+        val at = request.coverMs ?: return emptyList()
+        val renderer = rendererFor(project)
+        return request.slides.zip(ExportNames.covers(videos.map { it.name })).mapIndexed { i, (slide, name) ->
+            currentCoroutineContext().ensureActive()
+            val bmp = PhotoExport.render(project, slide, renderer, at, PhotoFormat.JPEG)
+            try {
+                java.io.File(videos[i].parentFile, name).also { f -> f.outputStream().use { PhotoExport.write(bmp, PhotoFormat.JPEG, it) } }
+            } finally {
+                bmp.recycle()
             }
         }
     }
@@ -377,7 +401,7 @@ class Exporter(
                 ).joinToString(" and ")
                 val mime = if (moving.isEmpty()) asked.format.mime else if (photos == 0) VIDEO_MIME else ANY_MIME
                 report(gen, if (destination == Destination.GALLERY) {
-                    val uris = withContext(Dispatchers.IO) { saveFiles(files, GalleryFolder.PICTURES) }
+                    val uris = withContext(Dispatchers.IO) { saveFiles(files) { GalleryFolder.PICTURES } }
                     ExportState.Finished(project.id, "Saved $what to ${GalleryFolder.PICTURES.label}", uris, ExportNames.mimeOf(files.first().name), warning = warning)
                 } else {
                     withContext(Dispatchers.IO) { handOver(project, files, mime, what, destination, folder) }.copy(warning = warning)
@@ -539,12 +563,12 @@ class Exporter(
         return project.layers.any(::any)
     }
 
-    /** Copies finished files into the Gallery's [folder], all or nothing; the private copies are removed. */
-    private fun saveFiles(files: List<java.io.File>, folder: GalleryFolder): List<Uri> {
+    /** Copies finished files into the Gallery, each to its [folder], all or nothing; the private copies are removed. */
+    private fun saveFiles(files: List<java.io.File>, folder: (java.io.File) -> GalleryFolder): List<Uri> {
         val saved = mutableListOf<Uri>()
         try {
             files.forEach { f ->
-                saved += gallery.save(folder, f.name, ExportNames.mimeOf(f.name)) { out -> f.inputStream().use { it.copyTo(out) } }
+                saved += gallery.save(folder(f), f.name, ExportNames.mimeOf(f.name)) { out -> f.inputStream().use { it.copyTo(out) } }
             }
             return saved
         } catch (e: Throwable) {

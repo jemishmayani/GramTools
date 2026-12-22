@@ -22,7 +22,7 @@ import kotlinx.serialization.Serializable
 
 @Serializable object HomeRoute
 @Serializable data class EditorRoute(val projectId: String, val resize: Boolean = false)
-@Serializable object SettingsRoute
+@Serializable data class SettingsRoute(val backup: Boolean = false)
 @Serializable object LicensesRoute
 @Serializable object BrandKitsRoute
 @Serializable data class CarouselPreviewRoute(val projectId: String)
@@ -69,7 +69,8 @@ fun AppNavigation(container: AppContainer) {
                 onCrashNoteDone = { crashNote = null },
                 settings = container.settings,
                 restores = container.backups.restores,
-                onOpenSettings = { nav.navigate(SettingsRoute) { launchSingleTop = true } },
+                onOpenSettings = { nav.navigate(SettingsRoute()) { launchSingleTop = true } },
+                onOpenBackup = { nav.navigate(SettingsRoute(backup = true)) { launchSingleTop = true } },
                 onOpenBrandKits = { nav.navigate(BrandKitsRoute) { launchSingleTop = true } },
                 shared = shared,
                 onSharedDone = container.shared::dismiss,
@@ -153,6 +154,7 @@ fun AppNavigation(container: AppContainer) {
                 importedFonts = container.importedFonts,
                 backups = container.backups,
                 storage = container.storage,
+                openBackup = entry.toRoute<SettingsRoute>().backup,
                 onCreateTestProject = { texts ->
                     container.appScope.launch {
                         val project = (if (texts) PerfTestProject.createText(System.currentTimeMillis()) else PerfTestProject.create(System.currentTimeMillis()))

@@ -67,6 +67,8 @@ fun SettingsScreen(
     backups: com.insula.gramtools.core.storage.Backups? = null,
     /** For how much space the designs take. */
     storage: com.insula.gramtools.core.storage.ProjectStorage? = null,
+    /** Opens at Back up and restore (from Home's reminder); Back then leaves Settings. */
+    openBackup: Boolean = false,
     onOpenLicenses: () -> Unit,
     onOpenBrandKits: () -> Unit = {},
     onBack: () -> Unit,
@@ -74,8 +76,9 @@ fun SettingsScreen(
     val theme by settings.themeMode.collectAsStateWithLifecycle(initialValue = ThemeMode.LIGHT)
     val scope = rememberCoroutineScope()
     val snackbar = androidx.compose.runtime.remember { androidx.compose.material3.SnackbarHostState() }
-    var page by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(SettingsPage.MAIN) }
-    androidx.activity.compose.BackHandler(enabled = page != SettingsPage.MAIN) { page = SettingsPage.MAIN }
+    var page by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(if (openBackup) SettingsPage.BACKUP else SettingsPage.MAIN) }
+    fun leavePage() { if (page == SettingsPage.MAIN || openBackup) onBack() else page = SettingsPage.MAIN }
+    androidx.activity.compose.BackHandler(enabled = page != SettingsPage.MAIN) { leavePage() }
     Scaffold(
         snackbarHost = { androidx.compose.material3.SnackbarHost(snackbar) },
         topBar = {
@@ -83,7 +86,7 @@ fun SettingsScreen(
                 navigationIcon = {
                     com.insula.gramtools.core.ui.PopIconButton(
                         UiR.drawable.gt_arrow_back, "Back",
-                        { if (page == SettingsPage.MAIN) onBack() else page = SettingsPage.MAIN },
+                        ::leavePage,
                         modifier = Modifier.padding(start = 8.dp, end = 4.dp),
                     )
                 },

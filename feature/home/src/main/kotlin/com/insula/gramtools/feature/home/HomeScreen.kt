@@ -57,6 +57,9 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.insula.gramtools.core.model.ProjectKind
+import com.insula.gramtools.core.storage.BackupReminder
+import com.insula.gramtools.core.storage.HomeOrder
+import com.insula.gramtools.core.storage.HomeSort
 import com.insula.gramtools.core.storage.ProjectStorage
 import com.insula.gramtools.core.ui.GtIconButton
 import com.insula.gramtools.core.ui.Motion
@@ -91,6 +94,8 @@ fun HomeScreen(
     /** Goes up when a backup has been restored: the designs are read again. */
     restores: kotlinx.coroutines.flow.StateFlow<Int>? = null,
     onOpenSettings: () -> Unit,
+    /** Opens Settings at Back up and restore. */
+    onOpenBackup: () -> Unit = onOpenSettings,
     onOpenBrandKits: () -> Unit = {},
     /** Photos and videos shared from another app, waiting for a place to go. */
     shared: List<android.net.Uri> = emptyList(),
@@ -134,6 +139,17 @@ fun HomeScreen(
         }
     }
     val tipsSeen by (settings?.tipsSeen ?: kotlinx.coroutines.flow.flowOf(setOf(TIP_LONG_PRESS))).collectAsStateWithLifecycle(initialValue = setOf(TIP_LONG_PRESS))
+    // Looking for a design: what's typed (null when the search field is closed), and the order they're in.
+    var query by rememberSaveable { mutableStateOf<String?>(null) }
+    val sort by (settings?.homeSort ?: kotlinx.coroutines.flow.flowOf(HomeSort.EDITED)).collectAsStateWithLifecycle(initialValue = HomeSort.EDITED)
+    val designs = remember(state.projects, query, sort) { HomeOrder.shown(state.projects, query.orEmpty(), sort) { it.meta } }
+    // Until the settings are read there's nothing to go by, so no reminder flashes up.
+    val lastBackup by (settings?.lastBackup ?: kotlinx.coroutines.flow.flowOf(null)).collectAsStateWithLifecycle(initialValue = Long.MAX_VALUE)
+    val putOff by (settings?.backupPutOff ?: kotlinx.coroutines.flow.flowOf(null)).collectAsStateWithLifecycle(initialValue = Long.MAX_VALUE)
+    val backupWords = remember(state.projects, lastBackup, putOff) {
+        if (settings == null) null else BackupReminder.words(state.projects.map { it.meta.updatedAt }, lastBackup, putOff, System.currentTimeMillis())
+    }
+    androidx.activity.compose.BackHandler(enabled = query != null && joining == null) { query = null }
     // Back while picking posts to join stops picking instead of leaving the app.
     androidx.activity.compose.BackHandler(enabled = joining != null) { joining = null }
 
@@ -221,8 +237,29 @@ fun HomeScreen(
                             )
                         }
                     }
+                    if (backupWords != null) {
+                        item(key = "backup", span = full) {
+                            BackupCard(
+                                backupWords, onBackUp = onOpenBackup,
+                                onLater = { scope.launch { settings?.putOffBackup(System.currentTimeMillis() + BackupReminder.LATER_MS) } },
+                                modifier = Modifier.fillMaxWidth().animateItem(fadeInSpec = Motion.medium(), placementSpec = Motion.long(), fadeOutSpec = Motion.quick()),
+                            )
+                        }
+                    }
                     item(key = "designs", span = full) {
-                        Text("Your designs", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 4.dp).animateItem(placementSpec = Motion.long()))
+                        DesignsHeader(
+                            query, sort, several = state.projects.size > 1,
+                            onQuery = { query = it }, onSort = { s -> scope.launch { settings?.setHomeSort(s) } },
+                            modifier = Modifier.padding(top = 4.dp).animateItem(placementSpec = Motion.long()),
+                        )
+                    }
+                    if (designs.isEmpty() && state.projects.isNotEmpty()) {
+                        item(key = "nothing-found", span = full) {
+                            Text(
+                                "No design has \u201c${query.orEmpty().trim()}\u201d in its name or format.",
+                                style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(vertical = 8.dp),
+                            )
+                        }
                     }
                     if (state.projects.isEmpty()) {
                         item(key = "none", span = full) {
@@ -236,7 +273,7 @@ fun HomeScreen(
                         }
                     }
                 }
-                itemsIndexed(state.projects, key = { _, it -> it.meta.id }) { index, item ->
+                itemsIndexed(designs, key = { _, it -> it.meta.id }) { index, item ->
                   // A design added, deleted, split or joined fades in or out and the rest glide into place.
                   Box(Modifier.animateItem(fadeInSpec = Motion.medium(), placementSpec = Motion.long(), fadeOutSpec = Motion.quick())) {
                     val picked = joining

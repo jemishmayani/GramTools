@@ -117,6 +117,9 @@ fun ExportSheet(design: Project, exporter: Exporter, momentMs: Long, onCaption: 
     val asVideo = kind != Kind.PHOTO
     val hasSound = project.audio.any { !it.muted } || project.assets.values.any { it.hasAudio }
     var sound by rememberSaveable { mutableStateOf(true) }
+    var cover by rememberSaveable { mutableStateOf(false) }
+    // The moment picked with Use as cover, or where the playhead is.
+    val coverMs = if (project.coverMs > 0L) project.coverMs else momentMs
     var resolution by rememberSaveable { mutableIntStateOf(0) }
     var fps by rememberSaveable { mutableIntStateOf(0) }
     var quality by rememberSaveable { mutableIntStateOf(0) }
@@ -248,6 +251,18 @@ fun ExportSheet(design: Project, exporter: Exporter, momentMs: Long, onCaption: 
                         androidx.compose.material3.Switch(checked = sound, onCheckedChange = { sound = it })
                     }
                 }
+                if (kind == Kind.VIDEO && slides == 1) {
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+                        Column(Modifier.weight(1f).padding(end = 12.dp)) {
+                            Text("Save the cover too", style = MaterialTheme.typography.bodyLarge)
+                            Text(
+                                "A picture of the moment at ${seconds(coverMs)}, to choose as the cover in Instagram.",
+                                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        androidx.compose.material3.Switch(checked = cover, onCheckedChange = { cover = it })
+                    }
+                }
                 Text(
                     "1080p, 30 fps and High are Instagram's Reel settings. The screen stays on while it's made. Keep GramTools open until it's done.",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -274,7 +289,7 @@ fun ExportSheet(design: Project, exporter: Exporter, momentMs: Long, onCaption: 
             fun export(to: Destination, folder: android.net.Uri? = null) = if (kind == Kind.MIXED) {
                 exporter.exportMixed(project, MixedRequest(picked.sorted(), PhotoFormat.entries[format], sound = sound && hasSound, options = options), to, folder)
             } else if (asVideo) {
-                exporter.exportVideo(project, VideoRequest(picked.sorted(), sound = sound && hasSound, options = options), to, folder)
+                exporter.exportVideo(project, VideoRequest(picked.sorted(), sound = sound && hasSound, options = options, coverMs = coverMs.takeIf { cover && slides == 1 }), to, folder)
             } else {
                 exporter.exportPhotos(project, PhotoRequest(picked.sorted(), PhotoFormat.entries[format], timeMs), to, folder)
             }
