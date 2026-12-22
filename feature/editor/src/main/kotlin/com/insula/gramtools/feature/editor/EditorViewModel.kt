@@ -22,6 +22,7 @@ import com.insula.gramtools.core.storage.ProjectStorage
 import com.insula.gramtools.core.storage.SessionLock
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -1115,6 +1116,9 @@ class EditorViewModel(
 
     override fun onCleared() {
         stopViewAnimation()
+        recorder?.let { it.stop(); it.file.delete() }
+        recorder = null
+        closeCutter()
         media?.release()
         clipFrames.release()
         val saver = autosaver ?: return
@@ -1226,7 +1230,256 @@ class EditorViewModel(
         syncMedia(true)
     }
 
+    // --- Removing a photo's background ---
+
+    /**
+     * A photo whose background is being removed: how it looks now ([cut], once something was
+     * tapped) beside the photo itself, both small enough for the screen.
+     */
+    data class Cutting(
+        val nodeId: String,
+        val photo: android.graphics.Bitmap? = null,
+        val cut: android.graphics.Bitmap? = null,
+        val taps: Int = 0,
+        val lastTap: Pair<Float, Float>? = null,
+        val nothingLeft: Boolean = false,
+        val working: Boolean = true,
+    )
+
+    private val _cutting = MutableStateFlow<Cutting?>(null)
+    val cutting: StateFlow<Cutting?> = _cutting.asStateFlow()
+    private var cutter: com.insula.gramtools.core.media.PhotoCutter? = null
+
+    /** The mask after each tap, so the last one can be taken back; with where the tap was. */
+    private val cutSteps = ArrayList<Pair<com.insula.gramtools.core.model.CutMask, Pair<Float, Float>>>()
+
+    /** The model runs one tap at a time. */
+    private val cutThread = Dispatchers.Default.limitedParallelism(1)
+
+    /** Opens the selected photo to have its background removed (from the whole photo, also when some was removed before). */
+    fun beginCutout(context: android.content.Context) {
+        val p = store?.project?.value ?: return
+        val node = selected().singleOrNull()?.let { p.findNode(it) } as? com.insula.gramtools.core.model.ImageNode ?: return
+        val asset = p.assets[node.cutFrom ?: node.assetId] ?: p.assets[node.assetId] ?: return
+        if (node.isVideo || _cutting.value != null) return
+        pause()
+        endModes()
+        cutSteps.clear()
+        _cutting.value = Cutting(node.id)
+        val file = assetFile(asset)
+        val app = context.applicationContext
+        viewModelScope.launch {
+            val opened = withContext(cutThread) {
+                runCatching {
+                    val decoding = com.insula.gramtools.core.render.ImageDecoding
+                    val info = decoding.probe(file) ?: return@runCatching null
+                    val photo = decoding.decode(file, decoding.sampleSize(info.width, info.height, CUT_PREVIEW, CUT_PREVIEW, CUT_PREVIEW_PIXELS)) ?: return@runCatching null
+                    com.insula.gramtools.core.media.PhotoCutter.open(app, file)?.let { it to photo }
+                }.getOrNull()
+            }
+            val now = _cutting.value
+            if (opened == null) {
+                if (now != null) {
+                    _cutting.value = null
+                    _notice.value = "This photo couldn't be opened to remove its background. Try replacing it."
+                }
+                return@launch
+            }
+            if (now?.nodeId != node.id) {
+                // Closed while it was opening.
+                withContext(cutThread) { opened.first.close() }
+                return@launch
+            }
+            cutter = opened.first
+            _cutting.value = now.copy(photo = opened.second, working = false)
+        }
+    }
+
+    /** Keeps (or takes away) the whole of what's at ([x], [y]), as fractions of the photo. */
+    fun tapCutout(x: Float, y: Float, keep: Boolean) {
+        val now = _cutting.value ?: return
+        val c = cutter ?: return
+        if (now.working || (!keep && cutSteps.isEmpty())) return
+        _cutting.value = now.copy(working = true, lastTap = x to y)
+        viewModelScope.launch {
+            val step = withContext(cutThread) {
+                runCatching {
+                    val found = c.find(x, y)
+                    val before = cutSteps.lastOrNull()?.first
+                    if (before == null) found else if (keep) before.with(found) else before.without(found)
+                }.getOrNull()
+            }
+            if (_cutting.value?.nodeId != now.nodeId) return@launch
+            if (step == null) {
+                _cutting.value = now
+                _notice.value = "That didn't work. Tap a little to the side and try again."
+                return@launch
+            }
+            cutSteps += step to (x to y)
+            showCut()
+        }
+    }
+
+    fun undoCutoutTap() {
+        if (_cutting.value?.working != false || cutSteps.isEmpty()) return
+        cutSteps.removeAt(cutSteps.lastIndex)
+        viewModelScope.launch { showCut() }
+    }
+
+    /** Draws the photo as the last tap left it. */
+    private suspend fun showCut() {
+        val now = _cutting.value ?: return
+        val photo = now.photo ?: return
+        val last = cutSteps.lastOrNull()
+        _cutting.value = now.copy(working = true)
+        val picture = last?.let { withContext(cutThread) { com.insula.gramtools.core.media.PhotoCutter.cut(photo, it.first) } }
+        if (_cutting.value?.nodeId != now.nodeId) return
+        _cutting.value = now.copy(cut = picture, taps = cutSteps.size, lastTap = last?.second, nothingLeft = last?.first?.isEmpty == true, working = false)
+    }
+
+    fun cancelCutout() {
+        _cutting.value = null
+        cutSteps.clear()
+        closeCutter()
+    }
+
+    private fun closeCutter() {
+        val c = cutter ?: return
+        cutter = null
+        // After whatever it's doing now, and also while the editor is closing.
+        appScope.launch(cutThread) { c.close() }
+    }
+
+    /** Puts the photo without its background on the design. The whole photo is kept, for Put background back. */
+    fun finishCutout() {
+        val st = store ?: return
+        val now = _cutting.value ?: return
+        val c = cutter ?: return
+        val mask = cutSteps.lastOrNull()?.first ?: return
+        if (now.working) return
+        _cutting.value = now.copy(working = true)
+        viewModelScope.launch {
+            val dir = storage.assetsDir(projectId)
+            val asset = withContext(cutThread) {
+                runCatching {
+                    val tmp = java.io.File.createTempFile("cut", ".tmp", dir)
+                    try {
+                        if (!c.save(mask, tmp)) return@runCatching null
+                        val stored = tmp.inputStream().use { com.insula.gramtools.core.storage.AssetStore.import(it, dir) }
+                        val info = com.insula.gramtools.core.render.ImageDecoding.probe(java.io.File(dir, stored.fileName)) ?: return@runCatching null
+                        com.insula.gramtools.core.model.Asset(
+                            id = stored.sha256, type = com.insula.gramtools.core.model.AssetType.IMAGE,
+                            fileName = stored.fileName, sha256 = stored.sha256, width = info.width, height = info.height,
+                        )
+                    } finally {
+                        tmp.delete()
+                    }
+                }.getOrNull()
+            }
+            if (_cutting.value == null) return@launch // cancelled while it was saving
+            cancelCutout()
+            if (asset == null) _notice.value = "The photo couldn't be saved without its background. Check the phone has free space and try again."
+            else st.dispatch("Remove background", com.insula.gramtools.core.editing.CutoutEdits.remove(now.nodeId, asset))
+        }
+    }
+
+    /** The selected photo with its background again. */
+    fun putBackgroundBack() {
+        val id = selected().singleOrNull() ?: return
+        store?.dispatch("Put background back", com.insula.gramtools.core.editing.CutoutEdits.putBack(id))
+    }
+
+    // --- Voice recording ---
+
+    /** A recording being made: where on the design it starts, how long it is so far, and how loud it is now (0..1). */
+    data class Recording(val fromMs: Long, val forMs: Long, val level: Float)
+
+    private val _recording = MutableStateFlow<Recording?>(null)
+    val recording: StateFlow<Recording?> = _recording.asStateFlow()
+    private var recorder: com.insula.gramtools.core.media.VoiceRecorder? = null
+
+    /** The voice recording picked on the timeline or in the Voice panel. */
+    private val _pickedVoice = MutableStateFlow<String?>(null)
+    val pickedVoice: StateFlow<String?> = _pickedVoice.asStateFlow()
+
+    fun pickVoice(id: String?) {
+        _pickedVoice.value = id
+    }
+
+    /**
+     * Records the microphone from the playhead on, with the design playing along without sound (the
+     * screen has the permission by now). Pausing in any way ends it and keeps the recording.
+     */
+    fun startRecording(context: android.content.Context) {
+        if (store == null || recorder != null) return
+        endModes()
+        pause()
+        val len = designLength()
+        val from = if (_playhead.value >= len) 0L else _playhead.value
+        val r = com.insula.gramtools.core.media.VoiceRecorder(context.applicationContext, java.io.File(context.cacheDir, "voice/recording-${System.currentTimeMillis()}.m4a"))
+        if (!r.start()) {
+            _notice.value = "The microphone can't be used right now. Close any app or call that's using it and try again."
+            return
+        }
+        recorder = r
+        _recording.value = Recording(from, 0L, 0f)
+        val startedAt = android.os.SystemClock.elapsedRealtime()
+        if (len > 0L) {
+            media?.muted = true
+            setPlayhead(from)
+            stopAt = null
+            _moment.value = true
+            _playing.value = true
+            syncMedia(true)
+        }
+        viewModelScope.launch {
+            while (recorder === r) {
+                val ms = android.os.SystemClock.elapsedRealtime() - startedAt
+                _recording.value = Recording(from, ms, r.level())
+                if (from + ms >= com.insula.gramtools.core.editing.AnimationEdits.MAX_LENGTH_MS) stopRecording()
+                delay(80)
+            }
+        }
+    }
+
+    /** Ends the recording and puts it on the design where it was started. */
+    fun stopRecording() {
+        if (recorder != null) pause()
+    }
+
+    private fun keepRecording() {
+        val r = recorder ?: return
+        val from = _recording.value?.fromMs ?: 0L
+        recorder = null
+        _recording.value = null
+        media?.muted = false
+        val ok = r.stop()
+        val st = store ?: return
+        viewModelScope.launch {
+            val asset = if (!ok) null else busy("Keeping the recording") { withContext(Dispatchers.IO) {
+                runCatching {
+                    val file = r.file.inputStream().use { com.insula.gramtools.core.storage.AssetStore.importMedia(it, storage.assetsDir(projectId), "m4a") }
+                    val info = com.insula.gramtools.core.media.ClipProbe.probe(file)?.takeIf { it.hasAudio && it.durationMs >= MIN_RECORDING_MS } ?: return@runCatching null
+                    com.insula.gramtools.core.model.Asset(
+                        id = file.nameWithoutExtension, type = com.insula.gramtools.core.model.AssetType.AUDIO, fileName = file.name,
+                        sha256 = file.nameWithoutExtension, durationMs = info.durationMs, hasAudio = true,
+                    )
+                }.getOrNull()
+            } }
+            r.file.delete()
+            if (asset == null) {
+                _notice.value = "Nothing was recorded. Tap Record, speak, then tap Stop."
+                return@launch
+            }
+            val id = com.insula.gramtools.core.model.newId()
+            st.dispatch("Voice recording", com.insula.gramtools.core.editing.VoiceEdits.add(id, asset, from))
+            _pickedVoice.value = id
+            seek(from)
+        }
+    }
+
     fun pause() {
+        keepRecording()
         _playing.value = false
         syncMedia(false)
         savedState[KEY_PLAYHEAD] = _playhead.value
@@ -1238,6 +1491,12 @@ class EditorViewModel(
     fun advance(ms: Long) {
         val len = designLength()
         if (!_playing.value || len <= 0L) return
+        if (recorder != null) {
+            // Recording runs on past the end: the design waits on its last moment instead of starting over.
+            setPlayhead((_playhead.value + ms).coerceAtMost(len))
+            syncMedia(true)
+            return
+        }
         val end = stopAt
         if (end != null && _playhead.value + ms >= end) {
             stopAt = null
@@ -1802,6 +2061,13 @@ class EditorViewModel(
     }
 
     private companion object {
+        /** A photo being cut out is shown at about this size, never over [CUT_PREVIEW_PIXELS]. */
+        const val CUT_PREVIEW = 900
+        const val CUT_PREVIEW_PIXELS = 3_000_000L
+
+        /** A recording shorter than this is a slip of the finger. */
+        const val MIN_RECORDING_MS = 300L
+
         /** Width of each format's preview in the Resize sheet. */
         const val RESIZE_PREVIEW_PX = 360
         /** Height of a slide strip thumbnail, in pixels. */

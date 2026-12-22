@@ -185,7 +185,7 @@ fun MusicPanel(project: Project, store: EditorStore, vm: EditorViewModel, onPick
     SliderRow("Fade in", track.fadeInMs / 1000f, 0f..5f, { "%.1f s".format(it) }, { v -> live.update(com.insula.gramtools.core.editing.MusicEdits.change { it.copy(fadeInMs = (v * 1000).toLong()) }) }, live::finish)
     SliderRow("Fade out", track.fadeOutMs / 1000f, 0f..5f, { "%.1f s".format(it) }, { v -> live.update(com.insula.gramtools.core.editing.MusicEdits.change { it.copy(fadeOutMs = (v * 1000).toLong()) }) }, live::finish)
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Text("Lower under clip sound", style = MaterialTheme.typography.labelLarge, modifier = Modifier.weight(1f))
+        Text("Lower under clip sound and voice", style = MaterialTheme.typography.labelLarge, modifier = Modifier.weight(1f))
         Switch(checked = track.duckUnderClips, onCheckedChange = { on -> store.dispatch("Music", com.insula.gramtools.core.editing.MusicEdits.change { it.copy(duckUnderClips = on) }) })
     }
     Row(Modifier.horizontalScroll(rememberScrollState()).padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {

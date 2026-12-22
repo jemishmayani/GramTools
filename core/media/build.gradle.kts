@@ -20,6 +20,7 @@ dependencies {
     api(project(":core:render"))
     implementation(libs.androidx.media3.exoplayer)
     implementation(libs.androidx.annotation)
+    implementation(libs.litert)
     api(libs.kotlinx.coroutines.core)
     testImplementation(libs.kotlin.test.junit)
     testImplementation(libs.robolectric)

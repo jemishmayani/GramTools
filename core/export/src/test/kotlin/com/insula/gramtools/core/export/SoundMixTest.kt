@@ -54,6 +54,7 @@ class SoundMixTest {
         assertEquals(null, MissingSound.words(emptyList()))
         assertTrue("the clip that starts at 0:05" in MissingSound.words(listOf(MissingSound.Clip(5200)))!!)
         assertTrue("the clips that start at 0:00 and 1:05 and the music" in MissingSound.words(listOf(MissingSound.Music, MissingSound.Clip(65_000), MissingSound.Clip(0)))!!)
+        assertTrue("0:05, the music and a voice recording, so" in MissingSound.words(listOf(MissingSound.Voice(1), MissingSound.Music, MissingSound.Clip(5000)))!!)
         assertTrue("4 clips" in MissingSound.words(List(4) { MissingSound.Clip(it * 1000L) })!!)
     }
 

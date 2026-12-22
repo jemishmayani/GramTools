@@ -292,6 +292,16 @@ private fun ReadyContent(
             ids.singleOrNull()?.let { id -> vm.clipRunPosition(projectState.value, id) }
         }
     }
+    // The selected photo had its background removed: it can be put back.
+    val selectedIsCut by remember(ids) {
+        androidx.compose.runtime.derivedStateOf { (ids.singleOrNull()?.let { projectState.value.findNode(it) } as? com.insula.gramtools.core.model.ImageNode)?.cutFrom != null }
+    }
+    // The selected photo or clip comes right after another one: a transition can go between them.
+    val follows by remember(ids) {
+        androidx.compose.runtime.derivedStateOf {
+            ids.singleOrNull()?.let { com.insula.gramtools.core.model.Transitions.before(projectState.value, it) } != null
+        }
+    }
     // A collage cell: photo tools only (its frame comes from the layout), plus collage tools.
     val inCell by remember(ids) {
         androidx.compose.runtime.derivedStateOf { ids.size == 1 && projectState.value.collageOf(ids[0]) != null }
@@ -345,6 +355,19 @@ private fun ReadyContent(
     // Music from Files (the system picker: no permission needed).
     val pickMusic = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (uri != null) vm.importMusic(uri, context.contentResolver)
+    }
+    // The microphone is asked for only here, the first time a voice is recorded.
+    val askMicrophone = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { allowed ->
+        if (allowed) vm.startRecording(context)
+        else scope.launch { snackbar.showSnackbar("Recording needs the microphone. You can allow it for GramTools in the phone's settings.") }
+    }
+    // The screen going off would end a recording.
+    val recording by vm.recording.collectAsStateWithLifecycle()
+    val isRecording = recording != null
+    val view = androidx.compose.ui.platform.LocalView.current
+    androidx.compose.runtime.DisposableEffect(isRecording) {
+        view.keepScreenOn = isRecording
+        onDispose { view.keepScreenOn = false }
     }
     val pickCollagePhotos = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(MAX_PICK)) { uris ->
         vm.fillCollage(uris, context.contentResolver)
@@ -549,6 +572,11 @@ private fun ReadyContent(
                         Panel.OPACITY -> OpacityPanel(panelProject.value, ids, store)
                         Panel.ANIMATE -> AnimatePanel(panelProject.value, ids, store, vm)
                         Panel.MUSIC -> MusicPanel(panelProject.value, store, vm, onPick = { pickMusic.launch("audio/*") })
+                        Panel.VOICE -> VoicePanel(panelProject.value, store, vm, onRecord = {
+                            if (context.checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED) vm.startRecording(context)
+                            else askMicrophone.launch(android.Manifest.permission.RECORD_AUDIO)
+                        })
+                        Panel.TRANSITION -> TransitionPanel(panelProject.value, ids, store, vm)
                         Panel.CLIP -> ClipPanel(panelProject.value, ids, store, vm, onReplace = {
                             pickVideos.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly))
                         })
@@ -608,6 +636,7 @@ private fun ReadyContent(
                             if (canPaste) GtIconButton(UiR.drawable.gt_content_paste, "Paste", vm::paste)
                             GtToggleButton(UiR.drawable.gt_animation, "Animate", panel == Panel.ANIMATE, onCheckedChange = toggle(Panel.ANIMATE))
                             GtToggleButton(UiR.drawable.gt_music_note, "Music", panel == Panel.MUSIC, onCheckedChange = toggle(Panel.MUSIC))
+                            GtToggleButton(UiR.drawable.gt_mic, "Voice", panel == Panel.VOICE, onCheckedChange = toggle(Panel.VOICE))
                             GtToggleButton(UiR.drawable.gt_grid_on, "Grid and guides", panel == Panel.GUIDES, onCheckedChange = toggle(Panel.GUIDES))
                             GtToggleButton(
                                 if (multiSelect) UiR.drawable.gt_check_box else UiR.drawable.gt_check_box_outline_blank,
@@ -662,13 +691,15 @@ private fun ReadyContent(
                                 }
                                 if (isImage) {
                                     // Edit: what the picture is and which part of it shows.
-                                    add(ToolGroupSpec("edit", "Edit", listOf(
+                                    add(ToolGroupSpec("edit", "Edit", listOfNotNull(
                                         ToolSpec("replace") {
                                             GtIconButton(UiR.drawable.gt_find_replace, if (selectedIsVideo) "Replace clip" else "Replace", {
                                                 if (selectedIsVideo) pickVideos.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly))
                                                 else replacePhoto.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
                                             })
                                         },
+                                        if (ids.size == 1 && !selectedIsVideo) ToolSpec("cutout") { GtIconButton(UiR.drawable.gt_cutout, "Remove background", { panel = Panel.NONE; vm.beginCutout(context) }) } else null,
+                                        if (selectedIsCut) ToolSpec("cutout_back") { GtIconButton(UiR.drawable.gt_undo, "Put background back", vm::putBackgroundBack) } else null,
                                         // In a collage the frame comes from the layout: the photo is moved, zoomed or reset in it.
                                         ToolSpec("crop") {
                                             if (inCell) GtToggleButton(UiR.drawable.gt_crop, "Photo in frame", panel == Panel.CELL_PHOTO, onCheckedChange = toggle(Panel.CELL_PHOTO))
@@ -731,6 +762,8 @@ private fun ReadyContent(
                                 )))
                                 add(ToolGroupSpec("motion", "Motion", listOfNotNull(
                                     ToolSpec("animate") { GtToggleButton(UiR.drawable.gt_animation, "Animate", panel == Panel.ANIMATE, onCheckedChange = toggle(Panel.ANIMATE)) },
+                                    // How it comes in over the photo or clip before it.
+                                    if (follows) ToolSpec("transition") { GtToggleButton(UiR.drawable.gt_transition, "Transition", panel == Panel.TRANSITION, onCheckedChange = toggle(Panel.TRANSITION)) } else null,
                                     // How long it's on screen (clips have their own, in Clip).
                                     if (animated && ids.size == 1 && !selectedIsVideo) ToolSpec("length") {
                                         GtToggleButton(UiR.drawable.gt_timer, "Length", panel == Panel.LENGTH, onCheckedChange = toggle(Panel.LENGTH))
@@ -1139,6 +1172,7 @@ private fun ReadyContent(
                     modifier = Modifier.weight(1.3f),
                 )
             }
+            vm.cutting.collectAsStateWithLifecycle().value?.let { CutoutScreen(it, vm) }
             if (totalOpen) TotalLengthDialog(projectState.value, store) { totalOpen = false }
         }
         if (wide) dock()
@@ -1167,11 +1201,11 @@ private fun hasRectangle(project: Project, selection: Set<String>) = selection.a
 }
 
 private fun panelsFor(kind: SelectionKind): Set<Panel> = when (kind) {
-    SelectionKind.NONE -> setOf(Panel.NONE, Panel.ANIMATE, Panel.TIMELINE, Panel.MUSIC, Panel.ADD, Panel.COLLAGE_ADD, Panel.BACKGROUND, Panel.GUIDES)
+    SelectionKind.NONE -> setOf(Panel.NONE, Panel.ANIMATE, Panel.TIMELINE, Panel.MUSIC, Panel.VOICE, Panel.ADD, Panel.COLLAGE_ADD, Panel.BACKGROUND, Panel.GUIDES)
     SelectionKind.COLLAGE -> setOf(Panel.NONE, Panel.ANIMATE, Panel.TIMELINE, Panel.LENGTH, Panel.COLLAGE_LAYOUT, Panel.COLLAGE_SPACING, Panel.OPACITY, Panel.ARRANGE, Panel.ALIGN, Panel.FRAME, Panel.SIZE, Panel.ROTATE)
     SelectionKind.SHAPE -> setOf(Panel.NONE, Panel.ANIMATE, Panel.TIMELINE, Panel.LENGTH, Panel.ARROW, Panel.LOOKS, Panel.FILL, Panel.CORNER, Panel.OPACITY, Panel.ARRANGE, Panel.ALIGN, Panel.FRAME, Panel.SIZE, Panel.ROTATE, Panel.BORDER, Panel.SHADOW)
     SelectionKind.SHAPES -> setOf(Panel.NONE, Panel.ANIMATE, Panel.TIMELINE, Panel.LOOKS, Panel.FILL, Panel.CORNER, Panel.OPACITY, Panel.ARRANGE, Panel.ALIGN, Panel.BORDER, Panel.SHADOW)
-    SelectionKind.IMAGE -> setOf(Panel.NONE, Panel.ANIMATE, Panel.TIMELINE, Panel.LENGTH, Panel.CELL_PHOTO, Panel.CLIP, Panel.TRIM, Panel.LOOKS, Panel.COLLAGE_LAYOUT, Panel.COLLAGE_SPACING, Panel.PHOTO_BACKGROUND, Panel.MASK, Panel.FLIP, Panel.ADJUST, Panel.BLUR, Panel.BORDER, Panel.SHADOW, Panel.OPACITY, Panel.ARRANGE, Panel.ALIGN, Panel.FRAME, Panel.SIZE, Panel.ROTATE)
+    SelectionKind.IMAGE -> setOf(Panel.NONE, Panel.ANIMATE, Panel.TRANSITION, Panel.TIMELINE, Panel.LENGTH, Panel.CELL_PHOTO, Panel.CLIP, Panel.TRIM, Panel.LOOKS, Panel.COLLAGE_LAYOUT, Panel.COLLAGE_SPACING, Panel.PHOTO_BACKGROUND, Panel.MASK, Panel.FLIP, Panel.ADJUST, Panel.BLUR, Panel.BORDER, Panel.SHADOW, Panel.OPACITY, Panel.ARRANGE, Panel.ALIGN, Panel.FRAME, Panel.SIZE, Panel.ROTATE)
     SelectionKind.TEXT -> setOf(
         Panel.NONE, Panel.ANIMATE, Panel.TIMELINE, Panel.LENGTH, Panel.TEXT_FONT, Panel.TEXT_FORMAT, Panel.TEXT_MARKER, Panel.TEXT_STYLES, Panel.TEXT_SIZE, Panel.TEXT_COLOR, Panel.TEXT_ALIGN, Panel.TEXT_SPACING, Panel.TEXT_OUTLINE,
         Panel.TEXT_SHADOW, Panel.TEXT_BACKGROUND, Panel.TEXT_BOX_BORDER, Panel.TEXT_BOX_SHADOW, Panel.TEXT_CURVE,
@@ -1228,7 +1262,7 @@ private val RulerSize = 20.dp
 private const val MAX_PICK = 20
 
 private enum class Panel {
-    NONE, ANIMATE, TIMELINE, CLIP, TRIM, LENGTH, CELL_PHOTO, MUSIC, ARROW, LOOKS, COLLAGE_ADD, COLLAGE_LAYOUT, COLLAGE_SPACING, SIZE, ROTATE, PHOTO_BACKGROUND, ADD, BACKGROUND, GUIDES, FILL, CORNER, OPACITY, ARRANGE, PIN, ALIGN, FRAME, MASK, FLIP, ADJUST, BLUR, BORDER, SHADOW,
+    NONE, ANIMATE, TRANSITION, VOICE, TIMELINE, CLIP, TRIM, LENGTH, CELL_PHOTO, MUSIC, ARROW, LOOKS, COLLAGE_ADD, COLLAGE_LAYOUT, COLLAGE_SPACING, SIZE, ROTATE, PHOTO_BACKGROUND, ADD, BACKGROUND, GUIDES, FILL, CORNER, OPACITY, ARRANGE, PIN, ALIGN, FRAME, MASK, FLIP, ADJUST, BLUR, BORDER, SHADOW,
     TEXT_BOX_BORDER, TEXT_BOX_SHADOW, TEXT_FONT, TEXT_FORMAT, TEXT_MARKER, TEXT_STYLES, TEXT_SIZE, TEXT_COLOR, TEXT_ALIGN, TEXT_SPACING, TEXT_OUTLINE, TEXT_SHADOW, TEXT_BACKGROUND, TEXT_CURVE,
 }
 
@@ -1496,8 +1530,21 @@ private fun TimelineActions(
     fun toggle(p: Panel): (Boolean) -> Unit = { on -> onPanel(if (on) p else Panel.NONE) }
     val id = ids.singleOrNull()?.takeIf { i -> project.layers.any { it.id == i } }
     val node = id?.let { i -> project.layers.first { it.id == i } }
+    val voicePicked by vm.pickedVoice.collectAsStateWithLifecycle()
+    val voice = project.voice.firstOrNull { it.id == voicePicked }
     ToolStrip {
         when {
+            voice != null -> {
+                ToolGroup("Voice", com.insula.gramtools.core.ui.Pop.pastel(1)) {
+                    GtIconButton(UiR.drawable.gt_move_here, "Move here", { store.dispatch("Move recording", com.insula.gramtools.core.editing.VoiceEdits.moveTo(voice.id, at())) })
+                    GtToggleButton(UiR.drawable.gt_tune, "Volume", panel == Panel.VOICE, onCheckedChange = toggle(Panel.VOICE))
+                    GtIconButton(UiR.drawable.gt_delete, "Delete", {
+                        vm.pause()
+                        store.dispatch("Delete recording", com.insula.gramtools.core.editing.VoiceEdits.remove(voice.id))
+                        vm.pickVoice(null)
+                    })
+                }
+            }
             musicPicked && project.audio.isNotEmpty() -> {
                 ToolGroup("Music", com.insula.gramtools.core.ui.Pop.pastel(1)) {
                     GtIconButton(UiR.drawable.gt_trim_start, "Cut before", { store.dispatch("Cut music", t.cutMusicBefore(at())) })
@@ -1536,6 +1583,9 @@ private fun TimelineActions(
                 ToolDivider()
                 ToolGroup("Motion", com.insula.gramtools.core.ui.Pop.pastel(3)) {
                     GtToggleButton(UiR.drawable.gt_animation, "Animate", panel == Panel.ANIMATE, onCheckedChange = toggle(Panel.ANIMATE))
+                    if (com.insula.gramtools.core.model.Transitions.before(project, id) != null) {
+                        GtToggleButton(UiR.drawable.gt_transition, "Transition", panel == Panel.TRANSITION, onCheckedChange = toggle(Panel.TRANSITION))
+                    }
                     GtIconButton(UiR.drawable.gt_keyframe, "Keyframe", { store.dispatch("Keyframe", com.insula.gramtools.core.editing.KeyframeEdits.add(id, at())) })
                 }
                 if ((node as? com.insula.gramtools.core.model.ImageNode)?.video != null) {
@@ -1557,6 +1607,7 @@ private fun TimelineActions(
                 ToolGroup("Add", com.insula.gramtools.core.ui.Pop.pastel(1)) {
                     GtToggleButton(UiR.drawable.gt_add, "Add", panel == Panel.ADD, onCheckedChange = toggle(Panel.ADD))
                     GtToggleButton(UiR.drawable.gt_music_note, "Music", panel == Panel.MUSIC, onCheckedChange = toggle(Panel.MUSIC))
+                    GtToggleButton(UiR.drawable.gt_mic, "Voice", panel == Panel.VOICE, onCheckedChange = toggle(Panel.VOICE))
                 }
                 ToolDivider()
                 GtIconButton(UiR.drawable.gt_edit, "Edit on canvas", onCanvas)

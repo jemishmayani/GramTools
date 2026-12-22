@@ -222,9 +222,11 @@ class DocumentRenderer {
          */
         animate: Boolean = false,
     ) {
-        this.project = project
-        this.frameTimeMs = timeMs
         this.animate = animate && project.timeline.durationMs > 0
+        // Playing: at a transition two photos or clips are on screen for a moment.
+        val shown = if (this.animate) withTransitions(project) else project
+        this.project = shown
+        this.frameTimeMs = timeMs
         this.motionUnit = project.slideSize.width / 1080f
         images?.beginFrame()
         this.pixelScale = if (quality == RenderQuality.EXPORT) maxOf(pixelScale, 1f) else pixelScale
@@ -247,8 +249,20 @@ class DocumentRenderer {
             else if (configurePaint(own, bounds, opacity = 1f)) canvas.drawRect(bounds, paint)
         }
 
-        for (node in project.layers) drawNode(canvas, node, timeMs, 1f)
+        for (node in shown.layers) drawNode(canvas, node, timeMs, 1f)
         canvas.restoreToCount(count)
+    }
+
+    /** The design whose transitions were worked out last, and what they made of it: the same for every frame until it's edited. */
+    private var plain: Project? = null
+    private var joined: Project? = null
+
+    private fun withTransitions(project: Project): Project {
+        joined?.let { if (plain === project) return it }
+        return com.insula.gramtools.core.model.Transitions.shown(project).also {
+            plain = project
+            joined = it
+        }
     }
 
     /** Draws a node in its parent's coordinate space. Group children are relative to the group's top-left. */

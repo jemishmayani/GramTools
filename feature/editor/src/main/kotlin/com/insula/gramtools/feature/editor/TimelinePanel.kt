@@ -119,7 +119,8 @@ fun TimelineEditor(
     LaunchedEffect(Unit) {
         snapshotFlow { playhead.value }.collect { t -> window = view.value.showing(t) }
     }
-    LaunchedEffect(ids) { if (ids.isNotEmpty()) onMusicPicked(false) }
+    val voicePicked by vm.pickedVoice.collectAsStateWithLifecycle()
+    LaunchedEffect(ids) { if (ids.isNotEmpty()) { onMusicPicked(false); vm.pickVoice(null) } }
     var snap by remember { mutableStateOf(true) }
     // The keyframe picked in a lane (its layer, moment and property; null property = all of them).
     var picked by remember { mutableStateOf<PickedKey?>(null) }
@@ -219,8 +220,14 @@ fun TimelineEditor(
                 }
             }
         }
+        VoiceLane(project, store, vm, playhead, mediaVersion, view, voicePicked, endDrag ?: len) {
+            store.setSelection(emptySet())
+            onMusicPicked(false)
+            vm.pickVoice(it)
+        }
         MusicLane(project, store, vm, playhead, mediaVersion, view, musicPicked, endDrag ?: len) {
             store.setSelection(emptySet())
+            vm.pickVoice(null)
             onMusicPicked(true)
         }
     }
@@ -233,10 +240,10 @@ fun TimelineEditor(
 } }
 
 /** Room for the layer names on the left of every lane. */
-private val NAME_WIDTH = 84.dp
+internal val NAME_WIDTH = 84.dp
 
 /** A track's height: room for a picture strip and words. */
-private val TRACK_HEIGHT = 40.dp
+internal val TRACK_HEIGHT = 40.dp
 
 /** What a layer's bar says inside it: a text's first words, otherwise its name. */
 private fun barWords(n: Node): String = when (n) {
@@ -283,7 +290,7 @@ private fun Modifier.pinchToZoom(view: State<TimelineWindow>, onChange: (Timelin
 }
 
 /** Greys the space after the design's end ([endMs]) in a lane. */
-private fun DrawScope.drawPastEnd(v: TimelineWindow, endMs: Long, tint: androidx.compose.ui.graphics.Color) {
+internal fun DrawScope.drawPastEnd(v: TimelineWindow, endMs: Long, tint: androidx.compose.ui.graphics.Color) {
     val x = v.x(endMs, size.width).coerceAtLeast(0f)
     if (x < size.width) drawRect(tint, Offset(x, 0f), Size(size.width - x, size.height))
 }
@@ -733,6 +740,16 @@ private fun LayerBar(project: Project, n: Node, selected: Boolean, store: Editor
                 val ox1 = v.x(end - m.delayMs, w)
                 val ox0 = v.x((end - m.delayMs - m.durationMs).coerceAtLeast(start), w)
                 drawRoundRect(barColor, Offset(ox0, 3.dp.toPx()), Size((ox1 - ox0).coerceAtLeast(2f), size.height - 6.dp.toPx()), CornerRadius(4.dp.toPx()))
+            }
+            // A transition: a bow tie over the time it takes to come in.
+            (n as? ImageNode)?.transition?.takeIf { com.insula.gramtools.core.model.Transitions.before(project, n.id) != null }?.let { t ->
+                val tx = maxOf(v.x((start + t.durationMs).coerceAtMost(end), w), x0 + 12.dp.toPx())
+                val top = 5.dp.toPx()
+                val bow = androidx.compose.ui.graphics.Path().apply {
+                    moveTo(x0, top); lineTo(tx, size.height - top); lineTo(tx, top); lineTo(x0, size.height - top); close()
+                }
+                drawPath(bow, com.insula.gramtools.core.ui.Pop.Butter)
+                drawPath(bow, line, style = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.dp.toPx()))
             }
             // Grips at both ends (a locked layer has none).
             if (!n.locked) {

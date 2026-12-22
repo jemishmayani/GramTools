@@ -26,12 +26,12 @@ import java.io.File
 import kotlin.math.abs
 import kotlin.math.max
 
-/** A video layer and when it's on screen, for playing it. */
 /** A video layer and its time on screen ([startMs] until [endMs] on the design). */
 data class ClipSlot(val layerId: String, val asset: Asset, val clip: VideoClip, val startMs: Long, val endMs: Long)
 
-/** Every video layer in [p] (in groups and collages too) with its time on screen. */
-fun clipSlots(p: Project): List<ClipSlot> {
+/** Every video layer in [design] (in groups and collages too) with its time on screen, transitions included. */
+fun clipSlots(design: Project): List<ClipSlot> {
+    val p = com.insula.gramtools.core.model.Transitions.shown(design)
     val len = p.timeline.durationMs
     val out = ArrayList<ClipSlot>()
     fun walk(n: Node) {
@@ -65,9 +65,12 @@ class MediaPlayback(private val context: Context, private val assetsDir: File) {
     /** Frames from the clip players (Android 10 and later); null on older phones, where exact frames are read instead. */
     val frames: VideoFrames? = if (android.os.Build.VERSION.SDK_INT >= 29) Frames() else null
 
+    /** Nothing is heard while this is on (recording a voice), so the phone's own sound isn't recorded too. */
+    var muted = false
+
     /** Brings every player in line with design moment [timeMs]; [playing] false pauses them all. */
     fun sync(p: Project, timeMs: Long, playing: Boolean) {
-        val slots = clipSlots(p)
+        val slots = slotsOf?.takeIf { it.first === p }?.second ?: clipSlots(p).also { slotsOf = p to it }
         val live = slots.map { it.layerId }.toSet()
         // Layers removed since: let their players go.
         clips.keys.filter { it !in live }.forEach { clips.remove(it)?.release() }
@@ -78,11 +81,44 @@ class MediaPlayback(private val context: Context, private val assetsDir: File) {
             val onScreen = timeMs >= s.startMs && timeMs < s.endMs
             val target = s.clip.sourceAt(timeMs - s.startMs, s.asset.durationMs.coerceAtLeast(1L))
             player.expectedMs = target
-            player.loudness = if (s.asset.hasAudio) s.clip.loudnessAt(timeMs - s.startMs, s.asset.durationMs.coerceAtLeast(1L), s.endMs - s.startMs) else 0f
+            player.loudness = if (s.asset.hasAudio && !muted) s.clip.loudnessAt(timeMs - s.startMs, s.asset.durationMs.coerceAtLeast(1L), s.endMs - s.startMs) else 0f
             player.follow(onScreen && playing, target - s.clip.trimStartMs, s.clip, ended = !s.clip.loop && (timeMs - s.startMs) * s.clip.speed >= s.clip.usedMs(s.asset.durationMs))
             if (onScreen && playing && s.asset.hasAudio && !s.clip.silent) clipSound = true
         }
+        if (syncVoice(p, timeMs, playing)) clipSound = true
         syncMusic(p, p.audio.firstOrNull(), timeMs, playing, clipSound)
+    }
+
+    /** The design's clips as they were worked out last (the same for every frame until it's edited). */
+    private var slotsOf: Pair<Project, List<ClipSlot>>? = null
+
+    /** Voice recordings' players, by recording. */
+    private val voices = HashMap<String, Pair<String, ExoPlayer>>()
+
+    /** Keeps the voice recordings in step; true while one is heard. */
+    private fun syncVoice(p: Project, timeMs: Long, playing: Boolean): Boolean {
+        voices.keys.filter { id -> p.voice.none { it.id == id } }.forEach { voices.remove(it)?.second?.release() }
+        var heard = false
+        for (v in p.voice) {
+            val asset = p.assets[v.assetId] ?: continue
+            val key = "${asset.fileName}:${v.trimStartMs}:${v.trimEndMs}"
+            voices[v.id]?.let { (k, old) -> if (k != key) { old.release(); voices.remove(v.id) } }
+            val (_, player) = voices.getOrPut(v.id) {
+                key to ExoPlayer.Builder(context).build().apply {
+                    setMediaItem(clipped(File(assetsDir, asset.fileName), v.trimStartMs, v.trimEndMs))
+                    prepare()
+                }
+            }
+            val loud = if (muted) 0f else v.loudnessAt(timeMs, asset.durationMs, clipSound = false)
+            if (player.volume != loud) player.volume = loud
+            val local = timeMs - v.startMs
+            val inside = local >= 0L && local < v.playMs(asset.durationMs)
+            if (playing && inside) {
+                player.keepUp(local)
+                if (!v.silent) heard = true
+            } else if (player.isPlaying) player.pause()
+        }
+        return heard
     }
 
     private fun syncMusic(p: Project, track: AudioTrack?, timeMs: Long, playing: Boolean, clipSound: Boolean) {
@@ -101,7 +137,7 @@ class MediaPlayback(private val context: Context, private val assetsDir: File) {
         }
         val m = music ?: return
         if (track == null || asset == null) return
-        val loud = track.loudnessAt(timeMs, asset.durationMs, clipSound)
+        val loud = if (muted) 0f else track.loudnessAt(timeMs, asset.durationMs, clipSound)
         if (m.volume != loud) m.volume = loud
         val local = timeMs - track.startMs
         val inside = local >= 0L && local < track.playMs(asset.durationMs)
@@ -115,6 +151,7 @@ class MediaPlayback(private val context: Context, private val assetsDir: File) {
     /** Pauses everything (editing again). Players stay ready for the next play. */
     fun pause() {
         clips.values.forEach { it.pause() }
+        voices.values.forEach { it.second.pause() }
         music?.pause()
     }
 
@@ -122,6 +159,9 @@ class MediaPlayback(private val context: Context, private val assetsDir: File) {
     fun release() {
         clips.values.forEach { it.release() }
         clips.clear()
+        voices.values.forEach { it.second.release() }
+        voices.clear()
+        slotsOf = null
         music?.release()
         music = null
         musicKey = null

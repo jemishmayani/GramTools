@@ -22,7 +22,7 @@ object ToolCatalog {
             Tool("collage_swap", "Swap"), Tool("collage_reset", "Reset"), Tool("collage_remove", "Remove"),
             Tool("collage_select", "Whole collage"), Tool("collage_ungroup", "Ungroup"),
         )),
-        Group("edit", "Edit", listOf(Tool("replace", "Replace"), Tool("crop", "Crop"), Tool("flip", "Flip"), Tool("mask", "Mask"))),
+        Group("edit", "Edit", listOf(Tool("replace", "Replace"), Tool("cutout", "Remove background"), Tool("cutout_back", "Put background back"), Tool("crop", "Crop"), Tool("flip", "Flip"), Tool("mask", "Mask"))),
         Group("text", "Text", listOf(
             Tool("edit", "Edit text"), Tool("styles", "Styles"), Tool("font", "Font"), Tool("size", "Size"), Tool("format", "Format"),
         )),
@@ -37,7 +37,7 @@ object ToolCatalog {
             Tool("fill", "Fill"), Tool("looks", "Looks"), Tool("border", "Border"), Tool("corners", "Corners"),
             Tool("shadow", "Shadow"), Tool("opacity", "Opacity"),
         )),
-        Group("motion", "Motion", listOf(Tool("animate", "Animate"), Tool("length", "Length"))),
+        Group("motion", "Motion", listOf(Tool("animate", "Animate"), Tool("transition", "Transition"), Tool("length", "Length"))),
         Group("arrange", "Arrange", listOf(
             Tool("position", "Position"), Tool("size", "Size"), Tool("rotate", "Rotate"), Tool("align", "Align"),
             Tool("arrange", "Layer order"), Tool("pin", "Pin"),

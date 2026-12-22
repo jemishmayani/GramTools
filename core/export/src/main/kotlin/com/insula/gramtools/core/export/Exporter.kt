@@ -479,13 +479,13 @@ class Exporter(
             )
         }
         var clips: ClipSource? = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) ExportClipFrames(storage.assetsDir(project.id)) else null
-        // Clips on screen together (a video collage), and clips this phone's fast decoder can't show:
-        // decoded first, one at a time, at the size they're drawn; then making the video only reads
+        // Clips on screen together (a video collage, or for a moment in a transition), and clips this
+        // phone's fast decoder can't show: decoded first, one at a time, at the size they're drawn; then making the video only reads
         // small pictures. Clips that play one after another are decoded as the video is made.
-        var needs: ClipNeeds? = null
+        var plan: ClipPlan? = null
         var ahead = 0
         if (clips != null && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q && hasVideo(project)) {
-            val found = ClipNeeds().also { needs = it }
+            val found = ClipNeeds()
             val probe = rendererFor(project).apply {
                 videos = found
                 images = NoImages
@@ -493,18 +493,23 @@ class Exporter(
             val picture = android.graphics.Picture()
             for (n in 0 until frameCount) {
                 context.ensureActive()
-                found.beginFrame(n)
+                found.beginFrame()
                 drawFrame(probe, picture.beginRecording(w, h), n)
                 picture.endRecording()
             }
             val assets = storage.assetsDir(project.id)
-            val first = found.assets.keys.filterTo(HashSet<String>()) { name ->
+            val side = ClipPlan(found.frames, options.fps)
+            val broken = found.assets.keys.filterTo(HashSet<String>()) { name ->
                 context.ensureActive()
-                name in found.together || !ClipDecoder.works(java.io.File(assets, name), found.moments.getValue(name).min())
+                val all = found.moments.getValue(name)
+                side.ahead[name]?.size != all.size && !ClipDecoder.works(java.io.File(assets, name), all.min())
             }
+            val chosen = if (broken.isEmpty()) side else ClipPlan(found.frames, options.fps, broken)
+            plan = chosen
+            val first = chosen.ahead
             if (first.isNotEmpty()) {
                 checkSpace(file, found.space(first, options.fps), VideoSettings.estimatedBytes(project.timeline.durationMs, w, h, options, audio != null))
-                ahead = found.count(first)
+                ahead = first.values.sumOf { it.size }
                 val ready = PreparedClipFrames(java.io.File(file.parentFile, "clips-${file.nameWithoutExtension}"), clips)
                 clips = ready
                 var done = 0
@@ -524,7 +529,7 @@ class Exporter(
                 draw = { canvas, n ->
                     drawFrame(renderer, canvas, n)
                     // A little later than its last frame, which the graphics chip may still be drawing.
-                    needs?.lastDrawnIn(n - RELEASE_AFTER)?.forEach { clips?.release(it) }
+                    plan?.doneIn(n - RELEASE_AFTER)?.forEach { clips?.release(it) }
                 },
                 onFrame = { n -> onFrame(progress(ahead + n, ahead, frameCount)) },
                 keepGoing = { context.isActive },
@@ -605,6 +610,9 @@ class Exporter(
             val kind = if (asset.durationMs > 0L) "A video" else "A photo"
             val where = if (project.slides.size > 1) "on slide ${on + 1}" else "in this design"
             throw MissingFileException("$kind $where is no longer on the phone. Replace it and try again.")
+        }
+        if (music && gone(project.voice.map { it.assetId }) != null) {
+            throw MissingFileException("One of this design's voice recordings is no longer on the phone. Remove it and try again.")
         }
         if (music && gone(project.audio.map { it.assetId }) != null) {
             throw MissingFileException("This design's song is no longer on the phone. Replace it and try again.")

@@ -278,6 +278,109 @@ class ToursTest {
         finish()
     }
 
+    /** Transitions, removing a background and voice recordings: in the editor, and in the video they make. */
+    @Test
+    fun g_newTools() = Phone("new").run {
+        clear()
+        val kinds = com.insula.gramtools.core.model.TransitionKind.entries
+        val names = (0..kinds.size).map { i -> if (i == 3) "clip_a.mp4" else if (i == 4) "clip_b.mp4" else "photo_${i % 4 + 1}.jpg" }
+        val run = design(*names.distinct().toTypedArray()) { a ->
+            val each = 1_500L
+            val byName = names.distinct().zip(a).toMap()
+            val base = CarouselMaker.photosToReel(listOf(a.first()), null, now + 5, name = "Transitions")
+            val layers = names.mapIndexed { i, n ->
+                val asset = byName.getValue(n)
+                (CarouselMaker.photosToReel(listOf(asset), null, now).layers.single() as com.insula.gramtools.core.model.ImageNode).let { node ->
+                    node.copy(
+                        id = "part-$i", name = "Part ${i + 1}",
+                        video = node.video?.copy(trimEndMs = each),
+                        animation = com.insula.gramtools.core.model.LayerAnimation(startMs = i * each, endMs = if (i == names.lastIndex) null else (i + 1) * each),
+                        transition = if (i == 0) null else com.insula.gramtools.core.model.Transition(kinds[i - 1], 800L),
+                    )
+                }
+            }
+            base.copy(layers = layers, timeline = base.timeline.copy(durationMs = each * names.size), assets = a.associateBy { it.id })
+        }
+        step("transitions video") { made("transitions", run) { container.exporter.exportVideo(run, VideoRequest(listOf(0)), Destination.SHARE) } }
+        step("transition panel") {
+            open()
+            findStarting("Transitions")?.click() ?: note("Transitions isn't on Home")
+            Thread.sleep(2_500)
+            tap("Timeline")
+            picture("timeline")
+            find("Part 2")?.click() ?: note("No Part 2 on the timeline")
+            Thread.sleep(600)
+            if (tool("Transition")) {
+                Thread.sleep(600)
+                picture("transition")
+                tap("Push")
+                Thread.sleep(700)
+                picture("transition-push")
+                Thread.sleep(2_500)
+                tap("None")
+                picture("transition-none")
+            }
+            find("Transition", 500L)?.click()
+        }
+        step("voice") {
+            open()
+            findStarting("Transitions")?.click()
+            Thread.sleep(2_500)
+            tap("Timeline")
+            if (tool("Voice")) {
+                picture("voice")
+                tap("Record")
+                Thread.sleep(3_000)
+                picture("voice-recording")
+                tap("Stop")
+                Thread.sleep(2_000)
+                picture("voice-made")
+                val spoken = saved(run.id) { it.voice.isNotEmpty() }
+                val ms = spoken.assets[spoken.voice.first().assetId]?.durationMs ?: 0L
+                if (ms !in 2_000L..8_000L) note("The recording is $ms ms long")
+                made("voice", spoken) { container.exporter.exportVideo(spoken, VideoRequest(listOf(0)), Destination.SHARE) }
+            }
+        }
+        step("background") {
+            val dump = design("person.jpg", "photo_1.jpg") { CarouselMaker.photoDump(it, CarouselAspect.SQUARE, 1, now + 9, name = "Cut out") }
+            open()
+            findStarting("Cut out")?.click() ?: note("Cut out isn't on Home")
+            Thread.sleep(2_500)
+            device.click(device.displayWidth / 2, device.displayHeight * 4 / 10)
+            Thread.sleep(800)
+            if (tool("Remove background")) {
+                Thread.sleep(2_500)
+                picture("background")
+                val photo = find("The photo. Tap what to keep.")
+                if (photo == null) note("No photo to tap") else {
+                    val c = photo.visibleBounds
+                    val began = System.currentTimeMillis()
+                    device.click(c.centerX() - c.width() / 20, c.centerY())
+                    find("Tap anything else you want to keep too.", 20_000L) ?: note("Nothing was found")
+                    android.util.Log.i("PhoneTest", "Found in ${System.currentTimeMillis() - began} ms")
+                    picture("background-found")
+                    tap("Done")
+                    Thread.sleep(3_000)
+                    picture("background-removed")
+                    val without = saved(dump.id) { p -> p.layers.any { (it as? com.insula.gramtools.core.model.ImageNode)?.cutFrom != null } }
+                    made("cut", without) { container.exporter.exportPhotos(without, PhotoRequest(listOf(0), PhotoFormat.JPEG, 0L), Destination.SHARE) }
+                    tool("Put background back")
+                    picture("background-back")
+                }
+            }
+        }
+        finish()
+    }
+
+    /** Design [id] as it's saved, once [ready] is true of it. */
+    private fun Phone.saved(id: String, ready: (Project) -> Boolean): Project {
+        repeat(50) {
+            (container.storage.load(id) as? com.insula.gramtools.core.storage.LoadResult.Loaded)?.project?.takeIf(ready)?.let { return it }
+            Thread.sleep(300)
+        }
+        error("The change wasn't saved")
+    }
+
     private fun Phone.made(name: String, project: Project, start: () -> Unit): List<File> {
         val before = container.exporter.state.value
         start()

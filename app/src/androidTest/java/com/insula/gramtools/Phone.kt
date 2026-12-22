@@ -93,6 +93,26 @@ class Phone(private val tour: String) {
         Thread.sleep(500)
     }
 
+    /** Taps a tool in the editor's bottom toolbar, moving along it to find it. */
+    fun tool(words: String): Boolean {
+        fun along(from: Int, to: Int) {
+            val y = device.displayHeight * 93 / 100
+            device.swipe(device.displayWidth * from / 10, y, device.displayWidth * to / 10, y, 18)
+            Thread.sleep(400)
+        }
+        repeat(14) { i ->
+            val o = find(words, 400L)
+            if (o != null && !o.visibleBounds.isEmpty && runCatching { o.click() }.isSuccess) {
+                Thread.sleep(900)
+                return true
+            }
+            // From wherever it is back to the start first, then along.
+            if (i < 4) along(2, 9) else along(8, 3)
+        }
+        note("couldn't find the tool \"$words\"")
+        return false
+    }
+
     fun longPress(o: UiObject2) {
         val c = o.visibleCenter
         device.swipe(c.x, c.y, c.x, c.y, 160)

@@ -33,9 +33,9 @@ jobs:
         run: |
           AAPT2="$ANDROID_HOME/build-tools/36.0.0/aapt2"
           "$AAPT2" dump permissions app/build/outputs/apk/release/app-release.apk | tee -a build.log
-          # The only allowed entry is AndroidX's app-private receiver permission.
+          # Allowed: AndroidX's app-private receiver permission, and the microphone (voice recordings).
           if "$AAPT2" dump permissions app/build/outputs/apk/release/app-release.apk \
-              | grep "uses-permission" | grep -v "DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION"; then
+              | grep "uses-permission" | grep -v -e "DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION" -e "android.permission.RECORD_AUDIO"; then
             echo "Unexpected permission found" | tee -a build.log; exit 1
           fi
           echo "Permission check passed" | tee -a build.log

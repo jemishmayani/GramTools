@@ -208,7 +208,7 @@ fun SettingsScreen(
                                 }
                             }, chevron = false)
                             RowDivider()
-                            SettingsRow("Licenses", "Fonts and icons used by GramTools", onClick = onOpenLicenses)
+                            SettingsRow("Licenses", "Fonts, icons and other parts used by GramTools", onClick = onOpenLicenses)
                             if (performance != null) {
                                 RowDivider()
                                 SettingsRow("Performance", "Speed measurements, for testing", onClick = { page = SettingsPage.PERFORMANCE })
@@ -371,6 +371,12 @@ fun LicensesScreen(fonts: FontLibrary, onBack: () -> Unit) {
             Text("Material Symbols", style = MaterialTheme.typography.titleMedium)
             Text(
                 "Icons by Google, licensed under the Apache License, Version 2.0. https://www.apache.org/licenses/LICENSE-2.0",
+                style = MaterialTheme.typography.bodySmall,
+                modifier = Modifier.padding(top = 8.dp, bottom = 24.dp),
+            )
+            Text("Removing backgrounds", style = MaterialTheme.typography.titleMedium)
+            Text(
+                "LiteRT and the MediaPipe interactive segmentation model by Google, licensed under the Apache License, Version 2.0. https://www.apache.org/licenses/LICENSE-2.0",
                 style = MaterialTheme.typography.bodySmall,
                 modifier = Modifier.padding(top = 8.dp, bottom = 24.dp),
             )

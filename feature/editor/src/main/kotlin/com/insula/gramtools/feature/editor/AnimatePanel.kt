@@ -396,14 +396,14 @@ private fun StylePreview(style: AnimationEdits.DesignStyle, clock: MutableLongSt
     }
 }
 
-private fun directionIcon(d: MotionDirection) = when (d) {
+internal fun directionIcon(d: MotionDirection) = when (d) {
     MotionDirection.UP -> UiR.drawable.gt_arrow_upward
     MotionDirection.DOWN -> UiR.drawable.gt_arrow_downward
     MotionDirection.LEFT -> UiR.drawable.gt_chevron_left
     MotionDirection.RIGHT -> UiR.drawable.gt_chevron_right
 }
 
-private fun directionName(d: MotionDirection) = when (d) {
+internal fun directionName(d: MotionDirection) = when (d) {
     MotionDirection.UP -> "Up"
     MotionDirection.DOWN -> "Down"
     MotionDirection.LEFT -> "Left"

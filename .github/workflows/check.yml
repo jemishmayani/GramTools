@@ -35,7 +35,7 @@ jobs:
         run: |
           AAPT2="$ANDROID_HOME/build-tools/36.0.0/aapt2"
           if "$AAPT2" dump permissions app/build/outputs/apk/release/app-release.apk \
-              | grep "uses-permission" | grep -v "DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION"; then
+              | grep "uses-permission" | grep -v -e "DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION" -e "android.permission.RECORD_AUDIO"; then
             echo "Unexpected permission found"; exit 1
           fi
           echo "APK size (release): $(stat -c %s app/build/outputs/apk/release/app-release.apk) bytes"

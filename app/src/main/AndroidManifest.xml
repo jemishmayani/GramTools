@@ -2,8 +2,13 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
 
+    <!-- The app's one permission: recording a voice over a design. Asked for the first time it's
+         used, and nothing else needs it. -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <uses-feature android:name="android.hardware.microphone" android:required="false" />
+
     <!-- Media3 asks for these (streaming, keeping the screen awake); GramTools plays only files on
-         the phone while it's open, so it still asks for no permissions. -->
+         the phone while it's open, so it does without them. -->
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" tools:node="remove" />
     <uses-permission android:name="android.permission.WAKE_LOCK" tools:node="remove" />
 

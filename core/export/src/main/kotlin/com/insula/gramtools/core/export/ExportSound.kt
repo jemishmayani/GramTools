@@ -52,6 +52,15 @@ internal object ExportSound {
                 } ?: return@mapNotNull null
                 MixClip(pcm, SoundMix.frameAt(s.startMs), SoundMix.frameAt(s.endMs), s.clip.loop) { local -> s.clip.loudnessAt(local, clipMs, window) }
             }
+        // Recordings are heard on every slide, like the music, and it goes quieter under them as under clips.
+        val voices = project.voice.filter { !it.silent && it.startMs < project.timeline.durationMs }.mapNotNull { v ->
+            val asset = project.assets[v.assetId] ?: return@mapNotNull null
+            val length = minOf(v.playMs(asset.durationMs), project.timeline.durationMs - v.startMs)
+            val pcm = read(File(assetsDir, asset.fileName), v.trimStartMs, v.trimStartMs + length, 1f, workDir, keepGoing) {
+                onMissing(MissingSound.Voice(v.startMs))
+            } ?: return@mapNotNull null
+            MixClip(pcm, SoundMix.frameAt(v.startMs), SoundMix.frameAt(v.startMs + length), loop = false) { local -> v.loudnessAt(v.startMs + local, asset.durationMs, clipSound = false) }
+        }
         val track = project.audio.firstOrNull()?.takeIf { !it.silent }
         val song = track?.let { project.assets[it.assetId] }
         val music = if (track != null && song != null) {
@@ -63,8 +72,9 @@ internal object ExportSound {
         } else {
             null
         }
-        if (clips.isEmpty() && music == null) return null
-        return encode(total, keepGoing) { from, count, out -> SoundMix.mix(clips, music, from, count, out) }
+        val heard = clips + voices
+        if (heard.isEmpty() && music == null) return null
+        return encode(total, keepGoing) { from, count, out -> SoundMix.mix(heard, music, from, count, out) }
     }
 
     private fun onSlide(project: Project, layerId: String, slide: com.insula.gramtools.core.model.Rect): Boolean {
@@ -325,6 +335,9 @@ internal sealed interface MissingSound {
     data class Clip(val atMs: Long) : MissingSound
     data object Music : MissingSound
 
+    /** The voice recording that starts at [atMs]. */
+    data class Voice(val atMs: Long) : MissingSound
+
     companion object {
         /** What's [missing] from the finished video, for people (null when nothing is). */
         fun words(missing: Collection<MissingSound>): String? {
@@ -335,9 +348,9 @@ internal sealed interface MissingSound {
                 in 2..3 -> "the clips that start at " + clips.dropLast(1).joinToString { clock(it) } + " and " + clock(clips.last())
                 else -> "${clips.size} clips"
             }
-            val parts = listOfNotNull(which, "the music".takeIf { Music in missing })
+            val parts = listOfNotNull(which, "the music".takeIf { Music in missing }, "a voice recording".takeIf { missing.any { it is Voice } })
             if (parts.isEmpty()) return null
-            return "This phone couldn't read all the sound of ${parts.joinToString(" and ")}, so some of it is missing from the video."
+            return "This phone couldn't read all the sound of ${if (parts.size > 2) parts.dropLast(1).joinToString() + " and " + parts.last() else parts.joinToString(" and ")}, so some of it is missing from the video."
         }
 
         private fun clock(ms: Long) = "%d:%02d".format(java.util.Locale.ROOT, ms / 60_000, ms / 1000 % 60)
