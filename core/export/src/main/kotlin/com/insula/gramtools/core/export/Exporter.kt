@@ -331,32 +331,54 @@ class Exporter(
             )
         }
         var clips: ClipSource? = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) ExportClipFrames(storage.assetsDir(project.id)) else null
-        // Several clips at once (a video collage): decode them first, one at a time, at the size
-        // they're drawn; then making the video only reads small pictures. Half the progress each.
-        var prepared = false
-        if (clips != null && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q && videoLayers(project) >= 2) {
-            val needs = ClipNeeds()
-            val probe = rendererFor(project).apply { videos = needs }
+        // Clips on screen together (a video collage), and clips this phone's fast decoder can't show:
+        // decoded first, one at a time, at the size they're drawn; then making the video only reads
+        // small pictures. Clips that play one after another are decoded as the video is made.
+        var needs: ClipNeeds? = null
+        var ahead = 0
+        if (clips != null && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q && hasVideo(project)) {
+            val found = ClipNeeds().also { needs = it }
+            val probe = rendererFor(project).apply {
+                videos = found
+                images = NoImages
+            }
             val picture = android.graphics.Picture()
             for (n in 0 until frameCount) {
                 context.ensureActive()
+                found.beginFrame(n)
                 drawFrame(probe, picture.beginRecording(w, h), n)
                 picture.endRecording()
             }
-            val ready = PreparedClipFrames(java.io.File(file.parentFile, "clips-${file.nameWithoutExtension}"), clips)
-            val total = needs.count.coerceAtLeast(1)
-            var done = 0
-            ready.prepare(storage.assetsDir(project.id), needs, onFrame = { onFrame(++done * frameCount / (2 * total)) }, keepGoing = { context.isActive })
-            context.ensureActive()
-            clips = ready
-            prepared = true
+            val assets = storage.assetsDir(project.id)
+            val first = found.assets.keys.filterTo(HashSet<String>()) { name ->
+                context.ensureActive()
+                name in found.together || !ClipDecoder.works(java.io.File(assets, name), found.moments.getValue(name).min())
+            }
+            if (first.isNotEmpty()) {
+                checkSpace(file, found.space(first, options.fps), VideoSettings.estimatedBytes(project.timeline.durationMs, w, h, options, audio != null))
+                ahead = found.count(first)
+                val ready = PreparedClipFrames(java.io.File(file.parentFile, "clips-${file.nameWithoutExtension}"), clips)
+                clips = ready
+                var done = 0
+                try {
+                    ready.prepare(assets, found, first, onFrame = { onFrame(progress(++done, ahead, frameCount)) }, keepGoing = { context.isActive })
+                    context.ensureActive()
+                } catch (e: Throwable) {
+                    ready.close()
+                    throw e
+                }
+            }
         }
         val renderer = rendererFor(project).apply { if (clips != null) videos = clips }
         try {
             Mp4Writer(file, w, h, audio, options).write(
                 frameCount = frameCount,
-                draw = { canvas, n -> drawFrame(renderer, canvas, n) },
-                onFrame = { n -> onFrame(if (prepared) frameCount / 2 + n / 2 else n) },
+                draw = { canvas, n ->
+                    drawFrame(renderer, canvas, n)
+                    // A little later than its last frame, which the graphics chip may still be drawing.
+                    needs?.lastDrawnIn(n - RELEASE_AFTER)?.forEach { clips?.release(it) }
+                },
+                onFrame = { n -> onFrame(progress(ahead + n, ahead, frameCount)) },
                 keepGoing = { context.isActive },
             )
         } finally {
@@ -365,15 +387,32 @@ class Exporter(
         context.ensureActive()
     }
 
-    /** How many video layers [project] has, in groups and collages too. */
-    private fun videoLayers(project: Project): Int {
-        fun count(n: com.insula.gramtools.core.model.Node): Int = when (n) {
-            is com.insula.gramtools.core.model.ImageNode -> if (n.video != null) 1 else 0
-            is com.insula.gramtools.core.model.GroupNode -> n.children.sumOf(::count)
-            is com.insula.gramtools.core.model.CollageNode -> n.cells.sumOf(::count)
-            else -> 0
+    /** Frames finished out of [frames], when [ahead] pictures are prepared first and count as work too. */
+    private fun progress(done: Int, ahead: Int, frames: Int): Int = (done.toLong() * frames / (ahead + frames)).toInt()
+
+    /** Stops before starting when the phone surely hasn't room for the clips' pictures ([least] to likely) and the video. */
+    private fun checkSpace(file: java.io.File, pictures: Pair<Long, Long>, video: Long) {
+        val (least, likely) = pictures
+        val free = file.parentFile?.usableSpace ?: return
+        if (free < least + video) {
+            throw FriendlyException("Not enough space on the phone: this video needs about ${ExportNames.size(likely + video)} free while it's made. Free some up and try again.")
         }
-        return project.layers.sumOf(::count)
+    }
+
+    /** Photos aren't needed to find out which clip moments are drawn. */
+    private object NoImages : com.insula.gramtools.core.render.ImageSource {
+        override fun bitmap(asset: com.insula.gramtools.core.model.Asset, minWidth: Int, minHeight: Int): Bitmap? = null
+    }
+
+    /** True when [project] has a video layer, in groups and collages too. */
+    private fun hasVideo(project: Project): Boolean {
+        fun any(n: com.insula.gramtools.core.model.Node): Boolean = when (n) {
+            is com.insula.gramtools.core.model.ImageNode -> n.video != null
+            is com.insula.gramtools.core.model.GroupNode -> n.children.any(::any)
+            is com.insula.gramtools.core.model.CollageNode -> n.cells.any(::any)
+            else -> false
+        }
+        return project.layers.any(::any)
     }
 
     /** Copies finished videos into the Gallery, all or nothing; the private copies are removed. */
@@ -464,6 +503,8 @@ class Exporter(
         /** Full-size photos compress about this much better than their small previews. */
         private const val LARGER_COMPRESSES_BETTER = 0.75
         private const val MIN_FRAMES_FOR_ETA = 15
+        /** Frames after a clip's last one before its decoder is closed. */
+        private const val RELEASE_AFTER = 12
     }
 
     private fun failureMessage(e: Exception): String = when {

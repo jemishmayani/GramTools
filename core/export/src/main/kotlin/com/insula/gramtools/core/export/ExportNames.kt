@@ -29,6 +29,11 @@ object ExportNames {
         return slides.map { "$base ${(it + 1).toString().padStart(width, '0')}.${format.extension}" }
     }
 
+    /** [bytes] in words: "850 MB", "1.2 GB". */
+    fun size(bytes: Long): String =
+        if (bytes < 1_000_000_000L) "${(bytes / 1_000_000L).coerceAtLeast(1L)} MB"
+        else String.format(java.util.Locale.ROOT, "%.1f GB", bytes / 1_000_000_000.0)
+
     /** The name of a design's video. */
     fun video(name: String): String = "${safe(name)}.mp4"
 

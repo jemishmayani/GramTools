@@ -31,7 +31,10 @@ import kotlin.math.roundToInt
  * read frame by frame instead ([HeldClipFrames]), so it's slower but never an empty grey box.
  */
 /** Clip frames that hold decoders open until closed. */
-internal interface ClipSource : VideoFrames, AutoCloseable
+internal interface ClipSource : VideoFrames, AutoCloseable {
+    /** The clip in file [name] isn't drawn any more: its decoder is let go, so clips one after another never pile up. */
+    fun release(name: String) {}
+}
 
 @RequiresApi(29)
 internal class ExportClipFrames(private val assetsDir: File) : ClipSource {
@@ -74,6 +77,10 @@ internal class ExportClipFrames(private val assetsDir: File) : ClipSource {
         }
     }
 
+    override fun release(name: String) {
+        decoders.remove(name)?.let { runCatching { it.close() } }
+    }
+
     override fun close() {
         decoders.values.forEach { runCatching { it.close() } }
         decoders.clear()
@@ -101,6 +108,7 @@ internal class ClipDecoder(file: File) : AutoCloseable {
     /** A decoded frame later than the last moment asked for, kept for the next one. */
     private var pending: Pair<Int, Long>? = null
     private var shownPtsUs = -1L
+    private var asked = false
     private var current: Bitmap? = null
 
     init {
@@ -139,7 +147,11 @@ internal class ClipDecoder(file: File) : AutoCloseable {
     /** The frame showing at [ms] into the file: the last one starting at or before it. */
     fun frameAt(ms: Long): Bitmap? {
         val target = ms * 1000
-        if (shownPtsUs >= 0 && target + BACK_US < shownPtsUs) seek(target)
+        if (!asked && target > 0) {
+            // A clip trimmed to start late: nothing has been read yet, so it can start near there.
+            extractor.seekTo(target, MediaExtractor.SEEK_TO_PREVIOUS_SYNC)
+        } else if (shownPtsUs >= 0 && target + BACK_US < shownPtsUs) seek(target)
+        asked = true
         var candidate: Pair<Int, Long>? = null
         while (true) {
             val next = pending ?: nextOutput() ?: break
@@ -225,6 +237,9 @@ internal class ClipDecoder(file: File) : AutoCloseable {
     }
 
     companion object {
+        /** True when this phone's graphics-chip decoder gives pictures for [file] (some can't for 10-bit or HDR clips). */
+        fun works(file: File, ms: Long): Boolean = runCatching { ClipDecoder(file).use { it.frameAt(ms) != null } }.getOrDefault(false)
+
         private const val MAX_SIDE = 1920
         private const val MAX_IMAGES = 5
         private const val TIMEOUT_US = 5_000L

@@ -15,6 +15,11 @@ class ExportNamesTest {
     }
 
     @Test
+    fun sizesReadNaturally() {
+        assertEquals(listOf("1 MB", "850 MB", "1.2 GB"), listOf(10L, 850_400_000L, 1_240_000_000L).map(ExportNames::size))
+    }
+
+    @Test
     fun oneSlideIsJustTheName() {
         assertEquals(listOf("Launch.jpg"), ExportNames.photos("Launch", listOf(0), 1, PhotoFormat.JPEG))
         assertEquals(listOf("Launch.png"), ExportNames.photos("Launch", listOf(0), 1, PhotoFormat.PNG))
