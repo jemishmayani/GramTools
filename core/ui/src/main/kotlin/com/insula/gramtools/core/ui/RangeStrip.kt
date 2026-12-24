@@ -26,13 +26,12 @@ import androidx.compose.ui.unit.dp
 import kotlin.math.abs
 
 /** Which part of a [RangeStrip] is being dragged. */
-enum class RangeGrip { START, END, MOVE }
+enum class RangeGrip { START, END }
 
 /**
- * A strip of [totalMs] (a clip's frames or a song's waveform, drawn by [background]) with the part
- * [fromMs]..[toMs] picked out between two handles. Drag a handle to move that edge, or (when
- * [movable]) drag inside the part to slide it, keeping its length. [onChange] gets each new part and
- * the grip that moved; [onDone] when the finger lifts. [markMs] draws a line (where playback is).
+ * A strip of [totalMs] (a clip's frames, drawn by [background]) with the part [fromMs]..[toMs]
+ * picked out between two handles. Drag a handle to move that edge. [onChange] gets each new part and
+ * the grip that moved; [onDone] when the finger lifts.
  */
 @Composable
 fun RangeStrip(
@@ -44,8 +43,6 @@ fun RangeStrip(
     label: String,
     modifier: Modifier = Modifier,
     minMs: Long = 100L,
-    movable: Boolean = false,
-    markMs: Long? = null,
     height: Dp = 56.dp,
     background: DrawScope.() -> Unit = {},
 ) {
@@ -66,8 +63,7 @@ fun RangeStrip(
                 contentDescription = label
                 stateDescription = "${clockTime(fromMs)} to ${clockTime(toMs)}"
             }
-            .pointerInput(total, movable, minMs) {
-                val reach = 28.dp.toPx()
+            .pointerInput(total, minMs) {
                 var startFrom = 0L
                 var startTo = 0L
                 var startX = 0f
@@ -76,11 +72,11 @@ fun RangeStrip(
                     onDragStart = { o ->
                         val xs = from.toFloat() / total * size.width
                         val xe = to.toFloat() / total * size.width
+                        // The nearer handle; on a part too short to tell, the one the finger is outside of.
                         grip = when {
-                            abs(o.x - xs) <= reach && abs(o.x - xs) <= abs(o.x - xe) -> RangeGrip.START
-                            abs(o.x - xe) <= reach -> RangeGrip.END
-                            movable && o.x in xs..xe -> RangeGrip.MOVE
                             abs(o.x - xs) < abs(o.x - xe) -> RangeGrip.START
+                            abs(o.x - xs) > abs(o.x - xe) -> RangeGrip.END
+                            o.x < xs -> RangeGrip.START
                             else -> RangeGrip.END
                         }
                         startFrom = from
@@ -94,11 +90,6 @@ fun RangeStrip(
                         when (grip) {
                             RangeGrip.START -> change((startFrom + d).coerceIn(0L, (startTo - min).coerceAtLeast(0L)), startTo, RangeGrip.START)
                             RangeGrip.END -> change(startFrom, (startTo + d).coerceIn((startFrom + min).coerceAtMost(total), total), RangeGrip.END)
-                            RangeGrip.MOVE -> {
-                                val len = (startTo - startFrom).coerceIn(0L, total)
-                                val s = (startFrom + d).coerceIn(0L, total - len)
-                                change(s, s + len, RangeGrip.MOVE)
-                            }
                             null -> Unit
                         }
                     },
@@ -120,27 +111,10 @@ fun RangeStrip(
         drawRect(accent, Offset(xs, size.height - line), Size(xe - xs, line))
         val hw = 12.dp.toPx()
         listOf(xs - hw, xe).forEachIndexed { i, x ->
-            val active = grip == (if (i == 0) RangeGrip.START else RangeGrip.END) || grip == RangeGrip.MOVE
+            val active = grip == (if (i == 0) RangeGrip.START else RangeGrip.END)
             drawRoundRect(accent, Offset(x, 0f), Size(hw, size.height), CornerRadius(r, r), alpha = if (active) 1f else 0.9f)
             drawRect(Color.White, Offset(x + hw / 2f - 1.dp.toPx(), size.height * 0.35f), Size(2.dp.toPx(), size.height * 0.3f))
         }
-        markMs?.let { m ->
-            val x = m.toFloat() / total * size.width
-            drawRect(Color.White, Offset(x - 1.dp.toPx(), 0f), Size(2.dp.toPx(), size.height))
-        }
-    }
-}
-
-/** A song's loudness as bars across the strip (for [RangeStrip]'s background). */
-fun DrawScope.drawWaveform(peaks: FloatArray?, color: Color) {
-    val p = peaks ?: return
-    if (p.isEmpty()) return
-    val bars = (size.width / 4.dp.toPx()).toInt().coerceAtLeast(10)
-    val bw = size.width / bars
-    for (i in 0 until bars) {
-        val v = (i * p.size / bars until ((i + 1) * p.size / bars).coerceAtLeast(i * p.size / bars + 1)).maxOfOrNull { p[it.coerceAtMost(p.size - 1)] } ?: 0f
-        val h = v.coerceIn(0.04f, 1f) * size.height * 0.9f
-        drawRect(color, Offset(i * bw + bw * 0.2f, (size.height - h) / 2f), Size(bw * 0.6f, h))
     }
 }
 

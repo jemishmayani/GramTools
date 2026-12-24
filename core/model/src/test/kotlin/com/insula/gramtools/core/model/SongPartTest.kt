@@ -19,4 +19,11 @@ class SongPartTest {
         assertEquals(1_000L, SongPart(50_000, 50_200).within(200_000).lengthMs, "never shorter than a second")
         assertEquals(SongPart(0, 500), SongPart(0, 100).within(500), "a very short song: all of it")
     }
+
+    @Test
+    fun aTouchedMomentLandsInTheMiddle() {
+        assertEquals(SongPart(80_000, 116_000), SongPart(0, 36_000).around(98_000, 261_000))
+        assertEquals(SongPart(0, 36_000), SongPart(50_000, 86_000).around(5_000, 261_000), "as far as the start allows")
+        assertEquals(SongPart(225_000, 261_000), SongPart(0, 36_000).around(260_000, 261_000), "as far as the end allows")
+    }
 }

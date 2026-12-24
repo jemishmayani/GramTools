@@ -57,4 +57,18 @@ class SongAnalysisTest {
         assertEquals(emptyList(), SongAnalysis.highlights(FloatArray(10) { 0.5f }, 10_000, 10_000))
         assertEquals(emptyList(), SongAnalysis.highlights(FloatArray(0), 10_000, 2_000))
     }
+
+    @Test
+    fun aSongLoudFromStartToEndIsStillDrawnWithAShape() {
+        // Nearly the same loudness all through: 0.90 to 0.99.
+        val loud = FloatArray(100) { 0.9f + (it % 10) * 0.01f }
+        val drawn = SongAnalysis.drawn(loud)
+        assertTrue(drawn.max() - drawn.min() > 0.5f, "from ${drawn.min()} to ${drawn.max()}")
+        // Louder is never drawn lower, the same is drawn the same, and nothing leaves the scale.
+        for (i in 1..9) assertTrue(drawn[i] > drawn[i - 1])
+        assertEquals(drawn[3], drawn[53])
+        assertTrue(drawn.all { it in 0f..1f })
+        assertEquals(3, SongAnalysis.drawn(floatArrayOf(0.5f, 0.5f, 0.5f)).size)
+        assertEquals(1, SongAnalysis.drawn(floatArrayOf(0.4f)).size)
+    }
 }

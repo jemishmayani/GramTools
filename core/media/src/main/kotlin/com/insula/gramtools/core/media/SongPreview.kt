@@ -1,7 +1,9 @@
 package com.insula.gramtools.core.media
 
 import android.content.Context
+import android.media.MediaMetadataRetriever
 import android.net.Uri
+import android.provider.OpenableColumns
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
@@ -40,4 +42,27 @@ class SongPreview(context: Context, private val file: File) {
     fun release() {
         player.release()
     }
+}
+
+/**
+ * What a song is called: the title in the [file] itself, else the name of what was picked ([picked])
+ * without its ending, else null. Reads the file, so call it in the background.
+ */
+fun songName(context: Context, file: File, picked: Uri? = null): String? {
+    val title = runCatching {
+        val r = MediaMetadataRetriever()
+        try {
+            r.setDataSource(file.path)
+            r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_TITLE)
+        } finally {
+            r.release()
+        }
+    }.getOrNull()
+    if (!title.isNullOrBlank()) return title.trim()
+    val name = picked?.let { uri ->
+        runCatching {
+            context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c -> if (c.moveToFirst()) c.getString(0) else null }
+        }.getOrNull()
+    }
+    return name?.substringBeforeLast('.')?.trim()?.takeIf { it.isNotEmpty() }
 }

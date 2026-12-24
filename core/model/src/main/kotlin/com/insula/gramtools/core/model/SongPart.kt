@@ -13,6 +13,9 @@ data class SongPart(val fromMs: Long, val toMs: Long) {
         return SongPart(s, s + len)
     }
 
+    /** This part moved so [momentMs] of the [songMs]-long song is in its middle, as near as the song's ends allow. */
+    fun around(momentMs: Long, songMs: Long): SongPart = (momentMs - lengthMs / 2).let { SongPart(it, it + lengthMs) }.within(songMs)
+
     companion object {
         /** The shortest part that can be picked. */
         const val MIN_MS = 1_000L

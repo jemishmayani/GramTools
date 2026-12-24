@@ -44,6 +44,39 @@ object SongAnalysis {
     private const val MIN_SHOWN = 0.03f
 
     /**
+     * [loudness] as it's drawn: each moment also by how it ranks among the song's others, so a song
+     * that's loud from start to end (where every bar would nearly touch the top) still shows its shape.
+     */
+    fun drawn(loudness: FloatArray): FloatArray {
+        val n = loudness.size
+        if (n < 2) return loudness.copyOf()
+        val sorted = loudness.sortedArray()
+        return FloatArray(n) { i ->
+            val v = loudness[i]
+            // The middle of the moments as loud as this one: equal ones are drawn the same.
+            val rank = (firstAtLeast(sorted, v) + firstOver(sorted, v)) / 2f / n
+            (v * (1f - RANK_SHARE + RANK_SHARE * rank)).coerceAtLeast(MIN_SHOWN)
+        }
+    }
+
+    private fun firstAtLeast(sorted: FloatArray, v: Float): Int = first(sorted) { it >= v }
+    private fun firstOver(sorted: FloatArray, v: Float): Int = first(sorted) { it > v }
+
+    /** The first place in [sorted] where [holds] is true (it stays true from there on), or its size. */
+    private inline fun first(sorted: FloatArray, holds: (Float) -> Boolean): Int {
+        var a = 0
+        var b = sorted.size
+        while (a < b) {
+            val m = (a + b) / 2
+            if (holds(sorted[m])) b = m else a = m + 1
+        }
+        return a
+    }
+
+    /** How much of a drawn bar's height goes by rank. */
+    private const val RANK_SHARE = 0.65f
+
+    /**
      * Up to [count] places a [partMs]-long part could start that are likely highlights, best first:
      * where the song is loudest for the whole part, preferring places where it gets louder just as
      * the part begins (a chorus or a drop coming in). They're at least three quarters of a part apart.

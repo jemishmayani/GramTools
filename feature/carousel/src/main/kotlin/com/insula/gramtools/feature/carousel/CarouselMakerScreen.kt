@@ -128,13 +128,18 @@ fun CarouselMakerScreen(
     // The part of the song that plays (from, to); chosen on the sheet right after picking.
     var songFrom by rememberSaveable { androidx.compose.runtime.mutableLongStateOf(-1L) }
     var songTo by rememberSaveable { androidx.compose.runtime.mutableLongStateOf(-1L) }
+    var songName by rememberSaveable { mutableStateOf<String?>(null) }
     var choosingPart by remember { mutableStateOf(false) }
     fun importSongFrom(uri: Uri, choose: Boolean = true) {
         songUri = uri.toString()
         working = true
         scope.launch {
             val dir = storage.assetsDir(projectId).apply { mkdirs() }
-            song = tracker.run("Reading the song") { withContext(Dispatchers.IO) { importSong(context, uri, dir) } }
+            song = tracker.run("Reading the song") {
+                withContext(Dispatchers.IO) {
+                    importSong(context, uri, dir)?.also { songName = com.insula.gramtools.core.media.songName(context, File(dir, it.fileName), uri) }
+                }
+            }
             if (song == null) problem = "That file couldn't be used as music"
             else if (choose) choosingPart = true
             working = false
@@ -169,6 +174,7 @@ fun CarouselMakerScreen(
             onPlay = preview::play, onStop = preview::stop, position = preview::positionMs,
             onUse = { part -> songFrom = part.fromMs; songTo = part.toMs; choosingPart = false },
             onCancel = { choosingPart = false },
+            songName = songName,
             fitLabel = "Fit the photos",
             note = { ms -> reelNote(ms, assets) },
         )
@@ -213,13 +219,19 @@ fun CarouselMakerScreen(
             }
             if (mode == CarouselMakerMode.REEL) {
                 Text("Music", style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(top = 8.dp))
-                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(vertical = 6.dp)) {
+                // The song and the part of it that plays, then what can be done with them.
+                song?.let { s ->
+                    val part = chosenPart(s)
+                    fun at(ms: Long) = com.insula.gramtools.core.ui.clockTime(ms).substringBefore('.')
+                    Text(
+                        songName ?: "Your song", style = MaterialTheme.typography.titleMedium, maxLines = 1,
+                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp),
+                    )
+                    Text("Plays ${at(part.fromMs)} to ${at(part.toMs)}", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                Row(Modifier.padding(vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (song != null) OutlinedButton(onClick = { choosingPart = true }, enabled = !working) { Text("Choose the part") }
                     OutlinedButton(onClick = { pickSong.launch("audio/*") }, enabled = !working) { Text(if (song == null) "Add a song" else "Change song") }
-                    song?.let { s ->
-                        androidx.compose.material3.TextButton(onClick = { choosingPart = true }, enabled = !working, modifier = Modifier.padding(start = 8.dp)) {
-                            Text("Part: ${com.insula.gramtools.core.ui.clockTime(chosenPart(s).fromMs)} to ${com.insula.gramtools.core.ui.clockTime(chosenPart(s).toMs)}")
-                        }
-                    }
                 }
                 if (assets.isNotEmpty()) {
                     val times = CarouselMaker.reelTimes(assets, song?.let { chosenPart(it).lengthMs })

@@ -1093,11 +1093,14 @@ private fun ReadyContent(
                         val peaks by androidx.compose.runtime.produceState<FloatArray?>(null, file) {
                             value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { com.insula.gramtools.core.media.Waveforms.read(file) }
                         }
+                        val songName by androidx.compose.runtime.produceState<String?>(null, file) {
+                            value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { com.insula.gramtools.core.media.songName(context, file, pick.picked) }
+                        }
                         com.insula.gramtools.core.ui.SongPartSheet(
                             songMs = pick.song.durationMs.coerceAtLeast(1L), peaks = peaks, initial = pick.part,
                             designMs = projectState.value.timeline.durationMs,
                             onPlay = preview::play, onStop = preview::stop, position = preview::positionMs,
-                            onUse = vm::useSongPart, onCancel = vm::cancelSongPart,
+                            onUse = vm::useSongPart, onCancel = vm::cancelSongPart, songName = songName,
                         )
                     }
                     if (resizing) {

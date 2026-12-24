@@ -917,12 +917,12 @@ class EditorViewModel(
             // Next: choose the part that plays (the sheet), before it goes under the design. The
             // design stops so the part can be heard on its own.
             pause()
-            _songPick.value = SongPick(asset, com.insula.gramtools.core.model.SongPart.initial(asset.durationMs, st.project.value.timeline.durationMs))
+            _songPick.value = SongPick(asset, com.insula.gramtools.core.model.SongPart.initial(asset.durationMs, st.project.value.timeline.durationMs), uri)
         }
     }
 
-    /** A song whose part is being chosen, and the part offered first. */
-    data class SongPick(val song: com.insula.gramtools.core.model.Asset, val part: com.insula.gramtools.core.model.SongPart)
+    /** A song whose part is being chosen, the part offered first, and what was [picked] when it's new. */
+    data class SongPick(val song: com.insula.gramtools.core.model.Asset, val part: com.insula.gramtools.core.model.SongPart, val picked: android.net.Uri? = null)
 
     private val _songPick = MutableStateFlow<SongPick?>(null)
     val songPick: StateFlow<SongPick?> = _songPick.asStateFlow()
