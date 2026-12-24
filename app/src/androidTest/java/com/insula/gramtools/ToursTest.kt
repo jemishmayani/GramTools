@@ -645,6 +645,86 @@ class ToursTest {
         finish()
     }
 
+    /** The colour charts: one scene as an ordinary video, and as phones film it in HDR (HLG and PQ, HEVC; HLG in VP9 too). */
+    private val charts = listOf("chart_sdr.mp4", "chart_hlg.mp4", "chart_pq.mp4", "chart_hlg_vp9.mp4")
+    private val patches = listOf(0x303030, 0x808080, 0xC0C0C0, 0xC89880, 0xC81E28, 0x3C8C32, 0x148C96, 0x2850B4)
+
+    /** The colour in the middle of each patch of the chart drawn at [box] (left, top, width, height as shares of [b]). */
+    private fun chartIn(b: android.graphics.Bitmap, box: List<Float>): List<Int> = patches.indices.map { i ->
+        val x = ((box[0] + box[2] * (0.25f + 0.5f * (i % 2))) * b.width).toInt()
+        val y = ((box[1] + box[3] * (0.125f + 0.25f * (i / 2))) * b.height).toInt()
+        val near = (-3..3).flatMap { dy -> (-3..3).map { dx -> b.getPixel(x + dx, y + dy) } }
+        listOf(16, 8, 0).fold(0) { c, s -> c shl 8 or near.sumOf { it shr s and 0xFF } / near.size }
+    }
+
+    private fun furthest(a: Int, b: Int) = listOf(16, 8, 0).maxOf { kotlin.math.abs((a shr it and 0xFF) - (b shr it and 0xFF)) }
+
+    private fun Phone.compare(what: String, got: List<Int>, by: Int = 12) {
+        val off = got.zip(patches) { g, p -> furthest(g, p) }
+        log("$what: ${got.joinToString(" ") { "%06x".format(it) }}, furthest off ${off.max()}")
+        if (off.max() > by) note("$what has the wrong colours: off by $off")
+    }
+
+    @Test
+    fun n_hdr() = Phone("hdr").run {
+        clear()
+        val list = android.media.MediaCodecList(android.media.MediaCodecList.REGULAR_CODECS)
+        val each = 1_000L
+        lateinit var clips: List<com.insula.gramtools.core.model.ImageNode>
+        val row = design(*charts.toTypedArray()) { a ->
+            val base = CarouselMaker.photosToReel(listOf(a.first()), null, now + 11, name = "HDR one by one")
+            clips = a.mapIndexed { i, asset ->
+                (CarouselMaker.photosToReel(listOf(asset), null, now).layers.single() as com.insula.gramtools.core.model.ImageNode).let { n ->
+                    n.copy(id = "part-$i", animation = com.insula.gramtools.core.model.LayerAnimation(startMs = i * each, endMs = if (i == a.lastIndex) null else (i + 1) * each))
+                }
+            }
+            base.copy(layers = clips, timeline = base.timeline.copy(durationMs = each * a.size), assets = a.associateBy { it.id })
+        }
+        row.assets.values.forEach { a ->
+            val x = android.media.MediaExtractor().apply { setDataSource(File(container.storage.assetsDir(row.id), a.fileName).path) }
+            val f = x.getTrackFormat(0)
+            log("${f.getString("mime")} transfer ${runCatching { f.getInteger("color-transfer") }.getOrNull()}: ${list.findDecoderForFormat(f)}")
+            x.release()
+        }
+        fun frame(file: File, ms: Long): android.graphics.Bitmap = MediaMetadataRetriever().run {
+            setDataSource(file.path)
+            requireNotNull(getFrameAtTime(ms * 1000L, MediaMetadataRetriever.OPTION_CLOSEST)).copy(android.graphics.Bitmap.Config.ARGB_8888, false).also { release() }
+        }
+        val full = listOf(0f, 0f, 1f, 1f)
+        step("one after another") {
+            made("hdr-row", row) { container.exporter.exportVideo(row, VideoRequest(listOf(0), options = quick), Destination.SHARE) }.firstOrNull()?.let { f ->
+                charts.forEachIndexed { i, n -> compare("$n on its own", chartIn(frame(f, i * each + each / 2), full)) }
+            }
+        }
+        step("together") {
+            // All four at once, one in each quarter.
+            val (w, h) = row.slideSize.width / 2f to row.slideSize.height / 2f
+            val grid = row.copy(
+                timeline = row.timeline.copy(durationMs = 1_500L),
+                layers = clips.mapIndexed { i, n ->
+                    n.copy(
+                        animation = null, size = com.insula.gramtools.core.model.Size(w, h),
+                        transform = com.insula.gramtools.core.model.Transform(position = com.insula.gramtools.core.model.Animatable(com.insula.gramtools.core.model.Vec2(w * (0.5f + i % 2), h * (0.5f + i / 2)))),
+                    )
+                },
+            )
+            val began = System.currentTimeMillis()
+            made("hdr-collage", grid) { container.exporter.exportVideo(grid, VideoRequest(listOf(0), options = quick), Destination.SHARE) }.firstOrNull()?.let { f ->
+                log("The collage took ${System.currentTimeMillis() - began} ms")
+                val b = frame(f, 700L)
+                charts.forEachIndexed { i, n -> compare("$n in a collage", chartIn(b, listOf(0.5f * (i % 2), 0.5f * (i / 2), 0.5f, 0.5f))) }
+            }
+        }
+        step("photo") {
+            // A still of each, which the phone's own frame reader makes: said here, not held to it.
+            charts.forEachIndexed { i, n ->
+                val b = requireNotNull(runBlocking { container.exporter.previews(row, i * each + each / 2, 540) }.first())
+                log("$n as a still: ${chartIn(b, full).joinToString(" ") { "%06x".format(it) }}")
+            }
+        }
+        finish()
+    }
+
     /** Design [id] as it's saved, once [ready] is true of it. */
     private fun Phone.saved(id: String, ready: (Project) -> Boolean): Project {
         repeat(50) {

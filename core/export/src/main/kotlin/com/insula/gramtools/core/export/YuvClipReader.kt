@@ -12,7 +12,8 @@ import java.io.File
  * Reads a clip's frames in one pass, in order, as plain pixels: the decoder writes ordinary YUV
  * pictures to memory (no graphics chip, no display surface), and only the pixels the export needs
  * are turned into colour ([YuvScale]), at the size the clip is drawn. This works for clips the graphics-chip
- * path can't show (10-bit and HDR phone videos, or when the chip's video memory is busy).
+ * path can't show (10-bit and HDR phone videos, or when the chip's video memory is busy). HDR the
+ * phone doesn't convert itself is turned into ordinary colours here ([HdrToSdr]).
  */
 internal class YuvClipReader(file: File) : AutoCloseable {
     private val extractor = MediaExtractor()
@@ -20,6 +21,9 @@ internal class YuvClipReader(file: File) : AutoCloseable {
     private val trackFormat: MediaFormat
     private val rotation: Int
     private val info = MediaCodec.BufferInfo()
+
+    /** The decoder said it gives ordinary colours. */
+    private val converts: Boolean
 
     /** The clip's upright size. */
     val width: Int
@@ -38,15 +42,7 @@ internal class YuvClipReader(file: File) : AutoCloseable {
         height = if (rotation % 180 != 0) w else h
         codec = MediaCodec.createDecoderByType(requireNotNull(format.getString(MediaFormat.KEY_MIME)))
         format.setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatYUV420Flexible)
-        // HDR clips in ordinary colours where the phone can (Android 13+); otherwise as they are.
-        val sdr = android.os.Build.VERSION.SDK_INT >= 33 && runCatching {
-            MediaFormat(format).apply { setInteger(MediaFormat.KEY_COLOR_TRANSFER_REQUEST, MediaFormat.COLOR_TRANSFER_SDR_VIDEO) }
-                .let { codec.configure(it, null, null, 0) }
-        }.isSuccess
-        if (!sdr) {
-            if (android.os.Build.VERSION.SDK_INT >= 33) codec.reset()
-            codec.configure(format, null, null, 0)
-        }
+        converts = codec.configureForSdr(format, null)
         codec.start()
     }
 
@@ -134,10 +130,9 @@ internal class YuvClipReader(file: File) : AutoCloseable {
 
     private fun colours(): YuvColours {
         val out = runCatching { codec.outputFormat }.getOrNull()
-        fun number(key: String) = listOfNotNull(out, trackFormat).firstNotNullOfOrNull { f ->
-            if (f.containsKey(key)) runCatching { f.getInteger(key) }.getOrNull()?.takeIf { it > 0 } else null
-        }
-        return YuvColours.of(number(MediaFormat.KEY_COLOR_STANDARD), number(MediaFormat.KEY_COLOR_RANGE), width, height)
+        fun number(key: String) = out?.number(key) ?: trackFormat.number(key)
+        val hdr = HdrCurve.left(trackFormat.number(MediaFormat.KEY_COLOR_TRANSFER), out?.number(MediaFormat.KEY_COLOR_TRANSFER), converts)
+        return YuvColours.of(number(MediaFormat.KEY_COLOR_STANDARD), number(MediaFormat.KEY_COLOR_RANGE), width, height, hdr)
     }
 
     override fun close() {

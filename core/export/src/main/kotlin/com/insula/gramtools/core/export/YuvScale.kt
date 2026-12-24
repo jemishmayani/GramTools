@@ -6,8 +6,11 @@ import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.min
 
-/** How a clip's YUV numbers become colours: which standard it was filmed in, and whether black is 16 or 0. */
-internal class YuvColours private constructor(kr: Float, kb: Float, full: Boolean) {
+/**
+ * How a clip's YUV numbers become colours: which standard it was filmed in, whether black is 16 or 0,
+ * and the [hdr] it still has, if any.
+ */
+internal class YuvColours private constructor(kr: Float, kb: Float, full: Boolean, val hdr: HdrCurve?) {
     val yOffset = if (full) 0f else 16f
     val y = if (full) 1f else 255f / 219f
     private val c = if (full) 1f else 255f / 224f
@@ -25,15 +28,15 @@ internal class YuvColours private constructor(kr: Float, kb: Float, full: Boolea
         private const val BT2020 = 6
         private const val RANGE_FULL = 1
 
-        /** From the decoder's own words; a clip that doesn't say is HD video's BT.709, or BT.601 when smaller, as players assume. */
-        fun of(standard: Int?, range: Int?, width: Int, height: Int): YuvColours {
+        /** From the decoder's own words; a clip that doesn't say is HD video's BT.709, or BT.601 when smaller, as players assume. HDR is BT.2020. */
+        fun of(standard: Int?, range: Int?, width: Int, height: Int, hdr: HdrCurve? = null): YuvColours {
             val full = range == RANGE_FULL
             val known = standard?.takeIf { it == BT709 || it == BT601_PAL || it == BT601_NTSC || it == BT2020 }
-                ?: if (min(width, height) >= 720) BT709 else BT601_NTSC
+                ?: if (hdr != null) BT2020 else if (min(width, height) >= 720) BT709 else BT601_NTSC
             return when (known) {
-                BT709 -> YuvColours(0.2126f, 0.0722f, full)
-                BT2020 -> YuvColours(0.2627f, 0.0593f, full)
-                else -> YuvColours(0.299f, 0.114f, full)
+                BT709 -> YuvColours(0.2126f, 0.0722f, full, hdr)
+                BT2020 -> YuvColours(0.2627f, 0.0593f, full, hdr)
+                else -> YuvColours(0.299f, 0.114f, full, hdr)
             }
         }
     }
@@ -61,6 +64,7 @@ internal class YuvScale(private val outW: Int, private val outH: Int, private va
     private val w = if (sideways) outH else outW
     private val h = if (sideways) outW else outH
     private var planes: List<Shrink>? = null
+    private val toSdr = colours.hdr?.let { HdrToSdr(it) }
 
     /** The picture's pixels (ARGB, row by row); the same array each time. */
     fun convert(y: YuvPlane, u: YuvPlane, v: YuvPlane): IntArray {
@@ -82,6 +86,16 @@ internal class YuvScale(private val outW: Int, private val outH: Int, private va
                 180 -> { at = (outH - 1 - row) * outW + outW - 1; step = -1 }
                 270 -> { at = (outH - 1) * outW + row; step = -outW }
                 else -> { at = row * outW; step = 1 }
+            }
+            if (toSdr != null) {
+                for (x in 0 until w) {
+                    val l = (ys[x] - k.yOffset) * k.y
+                    val cu = us[x] - 128f
+                    val cv = vs[x] - 128f
+                    pixels[at] = toSdr.argb((l + k.rv * cv) / 255f, (l - k.gu * cu - k.gv * cv) / 255f, (l + k.bu * cu) / 255f)
+                    at += step
+                }
+                continue
             }
             for (x in 0 until w) {
                 val l = (ys[x] - k.yOffset) * k.y + 0.5f
@@ -173,8 +187,22 @@ internal class YuvScale(private val outW: Int, private val outH: Int, private va
             val step = plane.pixelStride
             val size = across.size
             val weight = across.weight
+            if (plane.high == 1) {
+                // With the two bits below the top eight: dark HDR skies show bands without them.
+                for (o in 0 until outW) {
+                    var i = across.start[o] * step
+                    var w = o * size
+                    var sum = 0f
+                    repeat(across.count[o]) {
+                        sum += ((raw[i + 1].toInt() and 0xFF) + (raw[i].toInt() and 0xFF) / 256f) * weight[w++]
+                        i += step
+                    }
+                    to[o] = sum
+                }
+                return to
+            }
             for (o in 0 until outW) {
-                var i = across.start[o] * step + plane.high
+                var i = across.start[o] * step
                 var w = o * size
                 var sum = 0f
                 repeat(across.count[o]) {

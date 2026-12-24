@@ -113,7 +113,7 @@ internal class PreparedClipFrames(private val dir: File, private val backup: Cli
                         for (ms in rest) {
                             if (!keepGoing()) return
                             onFrame()
-                            val hw = decoder?.let { d -> runCatching { d.frameAt(ms) }.getOrNull() } ?: continue
+                            val hw = decoder?.let { d -> runCatching { d.frameAt(ms) }.getOrNull()?.takeIf { !d.pale } } ?: continue
                             val soft = hw.copy(Bitmap.Config.ARGB_8888, false) ?: continue
                             val (tw, th) = size(soft.width, soft.height)
                             val small = if (tw == soft.width && th == soft.height) soft else Bitmap.createScaledBitmap(soft, tw, th, true).also { soft.recycle() }

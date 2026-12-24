@@ -46,7 +46,13 @@ internal class ExportClipFrames(private val assetsDir: File) : ClipSource {
     override fun frame(asset: Asset, sourceMs: Long, minWidth: Int, minHeight: Int): Bitmap? {
         val name = asset.fileName
         if (name !in broken) {
-            val fast = fastFrame(asset, sourceMs)
+            var fast = fastFrame(asset, sourceMs)
+            if (fast != null && decoders[name]?.pale == true) {
+                // HDR this phone's decoder doesn't convert: the phone's own frame reader does.
+                broken += name
+                decoders.remove(name)?.let { runCatching { it.close() } }
+                fast = null
+            }
             if (fast != null) {
                 misses.remove(name)
                 return fast
@@ -110,6 +116,14 @@ internal class ClipDecoder(file: File) : AutoCloseable {
     private var shownPtsUs = -1L
     private var asked = false
     private var current: Bitmap? = null
+    private val filmed: Int?
+    /** The decoder said it gives ordinary colours. */
+    private val converts: Boolean
+
+    /** Its pictures are still HDR, which would look washed out drawn as they are. Known once there's been a picture. */
+    val pale: Boolean by lazy {
+        HdrCurve.left(filmed, runCatching { codec.outputFormat.number(MediaFormat.KEY_COLOR_TRANSFER) }.getOrNull(), converts) != null
+    }
 
     init {
         extractor.setDataSource(file.path)
@@ -128,17 +142,9 @@ internal class ClipDecoder(file: File) : AutoCloseable {
         )
         reader.setOnImageAvailableListener({ arrived.release() }, Handler(thread.looper))
         codec = MediaCodec.createDecoderByType(requireNotNull(format.getString(MediaFormat.KEY_MIME)))
-        // The decoder turns sideways phone videos upright as it draws them. An HDR clip (phones
-        // record night and 10-bit video this way) is asked for in ordinary colours, where the phone
-        // can do that; if it won't take the request, the clip is decoded as it is.
-        val sdr = android.os.Build.VERSION.SDK_INT >= 33 && runCatching {
-            MediaFormat(format).apply { setInteger(MediaFormat.KEY_COLOR_TRANSFER_REQUEST, MediaFormat.COLOR_TRANSFER_SDR_VIDEO) }
-                .let { codec.configure(it, reader.surface, null, 0) }
-        }.isSuccess
-        if (!sdr) {
-            if (android.os.Build.VERSION.SDK_INT >= 33) codec.reset()
-            codec.configure(format, reader.surface, null, 0)
-        }
+        // The decoder turns sideways phone videos upright as it draws them.
+        filmed = format.number(MediaFormat.KEY_COLOR_TRANSFER)
+        converts = codec.configureForSdr(format, reader.surface)
         codec.start()
     }
 
@@ -237,8 +243,11 @@ internal class ClipDecoder(file: File) : AutoCloseable {
     }
 
     companion object {
-        /** True when this phone's graphics-chip decoder gives pictures for [file] (some can't for 10-bit or HDR clips). */
-        fun works(file: File, ms: Long): Boolean = runCatching { ClipDecoder(file).use { it.frameAt(ms) != null } }.getOrDefault(false)
+        /**
+         * True when this phone's graphics-chip decoder gives pictures for [file] (some can't for 10-bit
+         * or HDR clips), in colours that can be drawn as they are (many leave HDR as it was filmed).
+         */
+        fun works(file: File, ms: Long): Boolean = runCatching { ClipDecoder(file).use { it.frameAt(ms) != null && !it.pale } }.getOrDefault(false)
 
         private const val MAX_SIDE = 1920
         private const val MAX_IMAGES = 5
