@@ -15,6 +15,8 @@ data class ProjectMeta(
     val slideSize: PixelSize,
     val slideCount: Int,
     val updatedAt: Long,
+    /** The folder Home shows it in; empty = none. */
+    val folder: String = "",
 ) {
     companion object {
         fun of(project: Project) = ProjectMeta(
@@ -24,6 +26,7 @@ data class ProjectMeta(
             slideSize = project.slideSize,
             slideCount = project.slides.size,
             updatedAt = project.updatedAt,
+            folder = project.folder,
         )
 
         /** meta.json is a rebuildable cache, so unknown keys are tolerated. */

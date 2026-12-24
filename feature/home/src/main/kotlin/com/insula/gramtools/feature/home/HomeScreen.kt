@@ -142,13 +142,22 @@ fun HomeScreen(
     // Looking for a design: what's typed (null when the search field is closed), and the order they're in.
     var query by rememberSaveable { mutableStateOf<String?>(null) }
     val sort by (settings?.homeSort ?: kotlinx.coroutines.flow.flowOf(HomeSort.EDITED)).collectAsStateWithLifecycle(initialValue = HomeSort.EDITED)
-    val designs = remember(state.projects, query, sort) { HomeOrder.shown(state.projects, query.orEmpty(), sort) { it.meta } }
+    // The folder shown; a search looks through all of them.
+    var folderShown by rememberSaveable { mutableStateOf("") }
+    val folders = remember(state.projects) { HomeOrder.folders(state.projects.map { it.meta }) }
+    val folder = folderShown.takeIf { f -> query.isNullOrBlank() && folders.any { it.first == f } }.orEmpty()
+    val designs = remember(state.projects, query, sort, folder) {
+        HomeOrder.shown(if (folder.isEmpty()) state.projects else state.projects.filter { it.meta.folder == folder }, query.orEmpty(), sort) { it.meta }
+    }
+    var moving by remember { mutableStateOf<ProjectItem?>(null) }
+    var renamingFolder by remember { mutableStateOf<String?>(null) }
     // Until the settings are read there's nothing to go by, so no reminder flashes up.
     val lastBackup by (settings?.lastBackup ?: kotlinx.coroutines.flow.flowOf(null)).collectAsStateWithLifecycle(initialValue = Long.MAX_VALUE)
     val putOff by (settings?.backupPutOff ?: kotlinx.coroutines.flow.flowOf(null)).collectAsStateWithLifecycle(initialValue = Long.MAX_VALUE)
     val backupWords = remember(state.projects, lastBackup, putOff) {
         if (settings == null) null else BackupReminder.words(state.projects.map { it.meta.updatedAt }, lastBackup, putOff, System.currentTimeMillis())
     }
+    androidx.activity.compose.BackHandler(enabled = folder.isNotEmpty() && query == null && joining == null) { folderShown = "" }
     androidx.activity.compose.BackHandler(enabled = query != null && joining == null) { query = null }
     // Back while picking posts to join stops picking instead of leaving the app.
     androidx.activity.compose.BackHandler(enabled = joining != null) { joining = null }
@@ -218,9 +227,10 @@ fun HomeScreen(
                     val searching = query != null
                     if (!searching) item(key = "hero", span = full) {
                         HomeHero(
-                            onNew = { showNewProject = true },
-                            onFormat = { f -> vm.create(com.insula.gramtools.core.model.NewProjects.format(f, System.currentTimeMillis()), onOpenProject) },
+                            onNew = { showNewProject = true; folderShown = "" },
+                            onFormat = { f -> folderShown = ""; vm.create(com.insula.gramtools.core.model.NewProjects.format(f, System.currentTimeMillis()), onOpenProject) },
                             onCarousel = {
+                                folderShown = ""
                                 vm.create(
                                     com.insula.gramtools.core.model.NewProjects.carousel(com.insula.gramtools.core.model.CarouselAspect.PORTRAIT, 3, System.currentTimeMillis()),
                                     onOpenProject,
@@ -228,7 +238,7 @@ fun HomeScreen(
                             },
                         )
                     }
-                    if (!searching) item(key = "makers", span = full) { MakeForMe(onMakeCarousel) }
+                    if (!searching) item(key = "makers", span = full) { MakeForMe { folderShown = ""; onMakeCarousel(it) } }
                     // Once there are designs: where the extra actions are (shown once).
                     if (!searching && state.projects.isNotEmpty() && TIP_LONG_PRESS !in tipsSeen) {
                         item(key = "tip", span = full) {
@@ -253,6 +263,17 @@ fun HomeScreen(
                             query, sort, several = state.projects.size > 1,
                             onQuery = { query = it }, onSort = { s -> scope.launch { settings?.setHomeSort(s) } },
                             modifier = Modifier.padding(top = 4.dp).animateItem(placementSpec = Motion.long()),
+                        )
+                    }
+                    if (folders.isNotEmpty() && query.isNullOrBlank()) item(key = "folders", span = full) {
+                        FolderRow(
+                            folders, state.projects.size, folder, onPick = { folderShown = it },
+                            onRename = { renamingFolder = folder },
+                            onRemove = {
+                                vm.renameFolder(folder, "")
+                                tell("Removed the folder. Its designs are still here.")
+                            },
+                            modifier = Modifier.animateItem(fadeInSpec = Motion.medium(), placementSpec = Motion.long(), fadeOutSpec = Motion.quick()),
                         )
                     }
                     if (designs.isEmpty() && state.projects.isNotEmpty()) {
@@ -305,6 +326,7 @@ fun HomeScreen(
                         } else null,
                         onOpen = { onOpenProject(item.meta.id) },
                         onRename = { renaming = item },
+                        onMove = { moving = item },
                         onDuplicate = { vm.duplicate(item.meta.id) },
                         onResize = { onResizeProject(item.meta.id) },
                         onExport = if (exporter != null) {
@@ -363,6 +385,28 @@ fun HomeScreen(
             onDismiss = { renaming = null },
             onConfirm = { name -> vm.rename(item.meta.id, name); renaming = null },
         )
+    }
+
+    moving?.let { item ->
+        FolderDialog(
+            item.meta.folder, folders.map { it.first }, onDismiss = { moving = null },
+            onPick = { name ->
+                moving = null
+                vm.setFolder(item.meta.id, name)
+                // It would go from under the finger that moved it.
+                if (folder.isNotEmpty() && name != folder) tell(if (name.isEmpty()) "Taken out of $folder" else "Moved to $name")
+            },
+        )
+    }
+    renamingFolder?.let { from ->
+        RenameDialog(from, onDismiss = { renamingFolder = null }, title = "Rename the folder") { typed ->
+            renamingFolder = null
+            val name = HomeOrder.folderName(typed, folders.map { it.first }.filter { it != from })
+            if (name.isNotEmpty() && name != from) {
+                vm.renameFolder(from, name)
+                folderShown = name
+            }
+        }
     }
 
     if (crashNote != null) {
@@ -489,6 +533,7 @@ private fun ProjectCard(
     onJoin: (() -> Unit)?,
     onOpen: () -> Unit,
     onRename: () -> Unit,
+    onMove: () -> Unit,
     onDuplicate: () -> Unit,
     onResize: () -> Unit,
     onExport: (() -> Unit)?,
@@ -577,6 +622,7 @@ private fun ProjectCard(
             }
             DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                 MenuItem("Rename", UiR.drawable.gt_edit) { menu = false; onRename() }
+                MenuItem("Move to folder\u2026", UiR.drawable.gt_folder) { menu = false; onMove() }
                 MenuItem("Duplicate", UiR.drawable.gt_content_copy) { menu = false; onDuplicate() }
                 onExport?.let { export -> MenuItem("Export\u2026", UiR.drawable.gt_ios_share) { menu = false; export() } }
                 MenuItem("Resize\u2026", UiR.drawable.gt_aspect_ratio) { menu = false; onResize() }
@@ -637,11 +683,11 @@ private fun com.insula.gramtools.core.storage.ProjectMeta.subtitle(): String {
 }
 
 @Composable
-private fun RenameDialog(initial: String, onDismiss: () -> Unit, onConfirm: (String) -> Unit) {
+private fun RenameDialog(initial: String, onDismiss: () -> Unit, title: String = "Rename", onConfirm: (String) -> Unit) {
     var name by rememberSaveable { mutableStateOf(initial) }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Rename") },
+        title = { Text(title) },
         text = { OutlinedTextField(name, { name = it }, singleLine = true) },
         confirmButton = {
             TextButton(onClick = { onConfirm(name) }, enabled = name.isNotBlank()) { Text("Save") }

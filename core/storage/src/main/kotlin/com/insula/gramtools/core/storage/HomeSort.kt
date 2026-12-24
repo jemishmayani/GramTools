@@ -18,6 +18,19 @@ object HomeOrder {
         com.insula.gramtools.core.model.ProjectKind.CAROUSEL -> "Carousel"
     }
 
+    /** The longest a folder's name can be. */
+    const val FOLDER_NAME = 30
+
+    /** The folders [designs] are in, by name, with how many are in each. */
+    fun folders(designs: List<ProjectMeta>): List<Pair<String, Int>> = designs.filter { it.folder.isNotEmpty() }
+        .groupingBy { it.folder }.eachCount().toList().sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.first })
+
+    /** [typed] as a folder's name: one of [folders] when it only differs in capitals. */
+    fun folderName(typed: String, folders: List<String>): String {
+        val name = typed.trim().replace(Regex("\\s+"), " ").take(FOLDER_NAME).trim()
+        return folders.firstOrNull { it.equals(name, ignoreCase = true) } ?: name
+    }
+
     /**
      * [designs] whose name or format has every word of [query], in the order of [sort]. Designs that
      * order the same (the same name, the same format) stay newest first.

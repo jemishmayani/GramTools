@@ -47,7 +47,7 @@ class Templates(root: File) {
         val id = newId()
         val target = File(dir, id).apply { mkdirs() }
         // The caption belongs to that one post, not to every design made from the template.
-        val design = project.withUsedAssetsOnly().copy(name = name, caption = "")
+        val design = project.withUsedAssetsOnly().copy(name = name, caption = "", folder = "")
         val assets = File(target, ASSETS).apply { mkdirs() }
         design.assets.values.forEach { a -> File(assetsFrom, a.fileName).takeIf { it.isFile }?.copyTo(File(assets, a.fileName), overwrite = true) }
         writeAtomically(File(target, DESIGN), ProjectJson.encode(design))

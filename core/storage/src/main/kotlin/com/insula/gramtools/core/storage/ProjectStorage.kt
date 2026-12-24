@@ -59,8 +59,15 @@ class ProjectStorage(
      * @return the project as saved.
      */
     @Throws(IOException::class)
-    fun save(project: Project): Project {
-        val saved = project.copy(updatedAt = clock())
+    fun save(project: Project): Project = write(project.copy(updatedAt = clock()))
+
+    /** Puts design [id] in [folder] (empty = in none). It counts as the same design: its last edit stays when it was. */
+    fun setFolder(id: String, folder: String) {
+        val project = (load(id) as? LoadResult.Loaded)?.project ?: throw java.io.IOException("Can't read the design")
+        if (project.folder != folder) write(project.copy(folder = folder))
+    }
+
+    private fun write(saved: Project): Project {
         val dir = projectDir(saved.id)
         AtomicFiles.write(File(dir, PROJECT), ProjectJson.encode(saved), previous = File(dir, PREVIOUS))
         writeMeta(dir, ProjectMeta.of(saved))

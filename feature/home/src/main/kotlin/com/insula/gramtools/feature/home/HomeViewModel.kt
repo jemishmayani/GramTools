@@ -375,6 +375,23 @@ class HomeViewModel(
         }
     }
 
+    /** Puts design [id] in [folder]; empty takes it out of its folder. */
+    fun setFolder(id: String, folder: String) = moveAll(listOf(id), folder)
+
+    /** Every design in [from] goes to [to]: another name for the folder, or empty to do away with it. */
+    fun renameFolder(from: String, to: String) = moveAll(_state.value.projects.map { it.meta }.filter { it.folder == from }.map { it.id }, to)
+
+    private fun moveAll(ids: List<String>, folder: String) {
+        viewModelScope.launch {
+            orTell("Couldn't change the folder") { withContext(Dispatchers.IO) {
+                // One just closed may still be saving.
+                storage.awaitAllSaved()
+                ids.forEach { storage.setFolder(it, folder) }
+            } }
+            refresh()
+        }
+    }
+
     private fun editProject(id: String, change: (Project) -> Project) {
         viewModelScope.launch {
             orTell("Couldn't save the change") { withContext(Dispatchers.IO) {

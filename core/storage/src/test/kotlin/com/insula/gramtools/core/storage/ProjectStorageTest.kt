@@ -37,6 +37,18 @@ class ProjectStorageTest {
     }
 
     @Test
+    fun movingADesignToAFolderDoesntCountAsAnEdit() {
+        val s = storage()
+        val saved = s.save(testProject())
+        now = 9_000L
+        s.setFolder("p1", "Reels")
+        assertEquals("Reels", s.list().single().folder)
+        assertEquals(saved.copy(folder = "Reels"), assertIs<LoadResult.Loaded>(s.load("p1")).project, "nothing else changes, the date included")
+        s.setFolder("p1", "")
+        assertEquals("", s.list().single().folder)
+    }
+
+    @Test
     fun aDesignThatCouldntBeMadeLeavesNothingBehind() {
         val s = storage()
         s.save(testProject())

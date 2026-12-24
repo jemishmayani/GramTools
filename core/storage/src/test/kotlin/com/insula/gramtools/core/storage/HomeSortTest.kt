@@ -33,6 +33,15 @@ class HomeSortTest {
     }
 
     @Test
+    fun foldersByName() {
+        fun inFolder(f: String) = meta("a", ProjectKind.POST, 1).copy(folder = f)
+        assertEquals(listOf("Clinic" to 1, "migraine" to 2), HomeOrder.folders(listOf(inFolder("migraine"), inFolder(""), inFolder("Clinic"), inFolder("migraine"))))
+        assertEquals("Clinic", HomeOrder.folderName("  clinic ", listOf("Clinic")))
+        assertEquals("Sleep series", HomeOrder.folderName(" Sleep   series", listOf("Clinic")))
+        assertEquals(HomeOrder.FOLDER_NAME, HomeOrder.folderName("x".repeat(99), emptyList()).length)
+    }
+
+    @Test
     fun remindsOnlyWhenThereIsSomethingToLose() {
         val day = 24L * 60 * 60 * 1000
         val now = 100 * day

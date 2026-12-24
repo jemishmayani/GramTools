@@ -1,13 +1,17 @@
 package com.insula.gramtools.feature.home
 
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
@@ -34,6 +38,7 @@ import com.insula.gramtools.core.ui.GtIconButton
 import com.insula.gramtools.core.ui.Pop
 import com.insula.gramtools.core.ui.PopButton
 import com.insula.gramtools.core.ui.PopCard
+import com.insula.gramtools.core.ui.PopChip
 import com.insula.gramtools.core.ui.R as UiR
 
 /** "Your designs", with search and sorting once there are [several]. [query] is null while the search field is closed. */
@@ -95,4 +100,45 @@ internal fun BackupCard(words: String, onBackUp: () -> Unit, onLater: () -> Unit
             }
         }
     }
+}
+
+/** The folders as pills, with how many designs are in each; under them, what can be done with the one that's [shown] (empty = all designs). */
+@Composable
+internal fun FolderRow(folders: List<Pair<String, Int>>, all: Int, shown: String, onPick: (String) -> Unit, onRename: () -> Unit, onRemove: () -> Unit, modifier: Modifier = Modifier) {
+    Column(modifier.fillMaxWidth()) {
+        Row(Modifier.horizontalScroll(androidx.compose.foundation.rememberScrollState()).padding(bottom = 4.dp, end = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            PopChip("All ($all)", { onPick("") }, selected = shown.isEmpty())
+            folders.forEachIndexed { i, (name, count) -> PopChip("$name ($count)", { onPick(name) }, color = Pop.pastel(i), selected = name == shown) }
+        }
+        if (shown.isNotEmpty()) Row {
+            TextButton(onClick = onRename) { Text("Rename folder") }
+            TextButton(onClick = onRemove) { Text("Remove folder") }
+        }
+    }
+}
+
+/** Where to put a design: one of [folders], a new one, or none. */
+@Composable
+internal fun FolderDialog(now: String, folders: List<String>, onDismiss: () -> Unit, onPick: (String) -> Unit) {
+    var typed by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("") }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Move to folder") },
+        text = {
+            Column(Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                if (folders.isNotEmpty()) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (now.isNotEmpty()) PopChip("No folder", { onPick("") })
+                    folders.forEachIndexed { i, f -> PopChip(f, { onPick(f) }, color = Pop.pastel(i), selected = f == now) }
+                }
+                OutlinedTextField(
+                    typed, { typed = it.take(com.insula.gramtools.core.storage.HomeOrder.FOLDER_NAME) }, singleLine = true,
+                    label = { Text("New folder") }, placeholder = { Text("Like Migraine series") }, modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(enabled = typed.isNotBlank(), onClick = { onPick(com.insula.gramtools.core.storage.HomeOrder.folderName(typed, folders)) }) { Text("Move") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+    )
 }
