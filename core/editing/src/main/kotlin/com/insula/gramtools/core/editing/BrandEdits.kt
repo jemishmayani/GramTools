@@ -40,6 +40,7 @@ object BrandEdits {
             slides = p.slides.map { s -> s.copy(background = s.background?.let { recolor(it, brand) }) },
             layers = p.layers.map { node(it, brand, fonts) },
             palette = p.palette + brand.colors,
+            subtitles = p.subtitles?.let { SubtitleEdits.branded(it, brand, fonts) },
         )
         // Brand colors can land text on a background it can't be read on: those texts take the
         // most fitting readable brand color instead.

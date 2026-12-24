@@ -84,6 +84,8 @@ data class AudioTrack(
     val duckUnderClips: Boolean = true,
     /** v22: silent for now, its volume kept for when it's turned on again. */
     val muted: Boolean = false,
+    /** v24: the song's beats, in ms from the start of its file; empty = not looked for, or none found. */
+    val beats: List<Long> = emptyList(),
 ) {
     /** No sound comes from it: muted, or its volume is all the way down. */
     val silent: Boolean get() = muted || volume <= 0f

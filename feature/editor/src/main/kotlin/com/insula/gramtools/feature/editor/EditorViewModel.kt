@@ -1406,6 +1406,88 @@ class EditorViewModel(
         _pickedVoice.value = id
     }
 
+    /** The subtitle line picked on the timeline or in the Subtitles panel. */
+    private val _pickedLine = MutableStateFlow<String?>(null)
+    val pickedLine: StateFlow<String?> = _pickedLine.asStateFlow()
+
+    fun pickLine(id: String?) {
+        _pickedLine.value = id
+    }
+
+    /**
+     * Setting when subtitles show by tapping along: the design plays, and each tap starts the next
+     * line. [starts] are the taps so far, the first for line [first].
+     */
+    data class Tapping(val first: Int, val starts: List<Long>)
+
+    private val _tapping = MutableStateFlow<Tapping?>(null)
+    val tapping: StateFlow<Tapping?> = _tapping.asStateFlow()
+
+    /** Plays from just before line [first], waiting for taps. */
+    fun startTapping(first: Int) {
+        val line = store?.project?.value?.subtitles?.lines?.getOrNull(first) ?: return
+        endModes()
+        pause()
+        setPlayhead(if (first == 0) 0L else (line.startMs - TAP_LEAD_MS).coerceAtLeast(0L))
+        stopAt = null
+        _tapping.value = Tapping(first, emptyList())
+        _moment.value = true
+        _playing.value = true
+        syncMedia(true)
+    }
+
+    /** The next line starts now. After the last one it's done. */
+    fun tapLine() {
+        val t = _tapping.value ?: return
+        val count = store?.project?.value?.subtitles?.lines?.size ?: return
+        val next = t.copy(starts = t.starts + _playhead.value)
+        _tapping.value = next
+        if (next.first + next.starts.size >= count) pause()
+    }
+
+    /** Stops without changing any times. */
+    fun cancelTapping() {
+        _tapping.value = null
+        pause()
+    }
+
+    private fun keepTaps() {
+        val t = _tapping.value ?: return
+        _tapping.value = null
+        if (t.starts.isNotEmpty()) store?.dispatch("Subtitle times", com.insula.gramtools.core.editing.SubtitleEdits.tapped(t.first, t.starts))
+    }
+
+    /** Looks for the song's beat and marks it on the timeline. */
+    fun findBeats() {
+        val st = store ?: return
+        val track = st.project.value.audio.firstOrNull() ?: return
+        val song = st.project.value.assets[track.assetId] ?: return
+        pause()
+        viewModelScope.launch {
+            val beats = busy("Listening for the beat") { withContext(Dispatchers.IO) { com.insula.gramtools.core.media.BeatReader.read(java.io.File(storage.assetsDir(projectId), song.fileName)) } }
+            // Another song may have been picked meanwhile.
+            if (st.project.value.audio.firstOrNull()?.assetId != song.id) return@launch
+            when {
+                beats == null -> _notice.value = "This phone can't read that song's sound, so its beat can't be found."
+                beats.isEmpty() -> _notice.value = "No steady beat was found in this song."
+                else -> st.dispatch("Find the beat", com.insula.gramtools.core.editing.MusicEdits.setBeats(beats))
+            }
+        }
+    }
+
+    /** Moves every change of photo or clip to the nearest beat. */
+    fun cutToBeats() {
+        val st = store ?: return
+        pause()
+        val before = st.project.value
+        if (com.insula.gramtools.core.editing.MusicEdits.cuts(before).isEmpty()) {
+            _notice.value = "There are no changes of photo or clip to move yet."
+            return
+        }
+        st.dispatch("Cut on the beat", com.insula.gramtools.core.editing.MusicEdits.cutToBeats)
+        if (st.project.value == before) _notice.value = "Every cut is already as near a beat as it can be."
+    }
+
     /**
      * Records the microphone from the playhead on, with the design playing along without sound (the
      * screen has the permission by now). Pausing in any way ends it and keeps the recording.
@@ -1480,6 +1562,7 @@ class EditorViewModel(
 
     fun pause() {
         keepRecording()
+        keepTaps()
         _playing.value = false
         syncMedia(false)
         savedState[KEY_PLAYHEAD] = _playhead.value
@@ -1495,6 +1578,11 @@ class EditorViewModel(
             // Recording runs on past the end: the design waits on its last moment instead of starting over.
             setPlayhead((_playhead.value + ms).coerceAtMost(len))
             syncMedia(true)
+            return
+        }
+        if (_tapping.value != null && _playhead.value + ms >= len) {
+            // The end came before the last line: what was tapped is kept.
+            pause()
             return
         }
         val end = stopAt
@@ -2067,6 +2155,9 @@ class EditorViewModel(
 
         /** A recording shorter than this is a slip of the finger. */
         const val MIN_RECORDING_MS = 300L
+
+        /** Tapping along starts this much before the line it begins with. */
+        const val TAP_LEAD_MS = 1_500L
 
         /** Width of each format's preview in the Resize sheet. */
         const val RESIZE_PREVIEW_PX = 360

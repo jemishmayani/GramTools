@@ -250,7 +250,23 @@ class DocumentRenderer {
         }
 
         for (node in shown.layers) drawNode(canvas, node, timeMs, 1f)
+        // Subtitles go over everything, playing or not: the line of the moment shown.
+        if (project.timeline.durationMs > 0) project.subtitles?.let { s -> s.at(timeMs)?.let { drawNode(canvas, subtitle(s, it, project.slideSize), timeMs, 1f) } }
         canvas.restoreToCount(count)
+    }
+
+    /** The subtitle line drawn last, as the layer made of it: the same for every frame it's on screen. */
+    private var lineKey: Any? = null
+    private var lineLayer: TextNode? = null
+
+    private fun subtitle(s: com.insula.gramtools.core.model.Subtitles, line: com.insula.gramtools.core.model.SubtitleLine, slide: com.insula.gramtools.core.model.PixelSize): TextNode {
+        val key = listOf(line.text, s.style, s.place, slide)
+        lineLayer?.let { if (lineKey == key) return it }
+        val typeface = fonts?.typeface(s.style.font) ?: Typeface.DEFAULT
+        return s.layer(line, slide) { textLayouts.get(it, typeface, bold = null).height.toFloat().coerceAtLeast(1f) }.also {
+            lineKey = key
+            lineLayer = it
+        }
     }
 
     /** The design whose transitions were worked out last, and what they made of it: the same for every frame until it's edited. */

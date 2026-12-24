@@ -158,7 +158,7 @@ object Resize {
             assets = posts.fold(emptyMap()) { acc, post -> acc + post.assets },
             timeline = first.timeline.copy(durationMs = posts.maxOf { it.timeline.durationMs }),
             palette = posts.fold(emptyMap()) { acc, post -> post.palette + acc },
-            coverMs = 0L, resizedFrom = null,
+            coverMs = 0L, resizedFrom = null, subtitles = null,
             caption = posts.map { it.caption.trim() }.filter { it.isNotEmpty() }.distinct().joinToString("\n\n"),
         )
     }
@@ -214,7 +214,7 @@ object Resize {
                 val after = (placed[s.node.id] as? TextNode)?.style?.size ?: before
                 if (after < before * NOTICEABLY_SMALLER - 0.01f && notes.none { it.layerId == s.node.id }) notes += Note(s.node.id, Concern.TEXT_SMALLER)
             }
-            val project = p.copy(slideSize = size, kind = kind, layers = p.layers.map { placed.getValue(it.id) })
+            val project = p.copy(slideSize = size, kind = kind, layers = p.layers.map { placed.getValue(it.id) }, subtitles = p.subtitles?.let { SubtitleEdits.scaled(it, k) })
             return Result(project, notes.distinct())
         }
 

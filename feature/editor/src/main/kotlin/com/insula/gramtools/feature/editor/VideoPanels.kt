@@ -188,6 +188,20 @@ fun MusicPanel(project: Project, store: EditorStore, vm: EditorViewModel, onPick
         Text("Lower under clip sound and voice", style = MaterialTheme.typography.labelLarge, modifier = Modifier.weight(1f))
         Switch(checked = track.duckUnderClips, onCheckedChange = { on -> store.dispatch("Music", com.insula.gramtools.core.editing.MusicEdits.change { it.copy(duckUnderClips = on) }) })
     }
+    val cuts = androidx.compose.runtime.remember(project) { com.insula.gramtools.core.editing.MusicEdits.cuts(project) }
+    Text(
+        if (track.beats.isEmpty()) "Find the beat marks it on the timeline, so your cuts can land on it."
+        else if (cuts.isEmpty()) "The beat is marked on the timeline. What you drag there snaps to it."
+        else "The beat is marked on the timeline. Cut on the beat moves each change of photo or clip to the nearest one.",
+        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 6.dp),
+    )
+    Row(Modifier.horizontalScroll(rememberScrollState()).padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (track.beats.isEmpty()) OutlinedButton(onClick = vm::findBeats) { Text("Find the beat") }
+        else {
+            if (cuts.isNotEmpty()) OutlinedButton(onClick = vm::cutToBeats) { Text("Cut on the beat") }
+            OutlinedButton(onClick = { store.dispatch("Remove beat marks", com.insula.gramtools.core.editing.MusicEdits.setBeats(emptyList())) }) { Text("Remove the marks") }
+        }
+    }
     Row(Modifier.horizontalScroll(rememberScrollState()).padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         OutlinedButton(onClick = { vm.seek(track.startMs); vm.play() }) { Text("Play") }
         OutlinedButton(onClick = vm::chooseSongPart) { Text("Choose part\u2026") }

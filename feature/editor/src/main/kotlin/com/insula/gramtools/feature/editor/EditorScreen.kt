@@ -578,6 +578,7 @@ private fun ReadyContent(
                             if (context.checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED) vm.startRecording(context)
                             else askMicrophone.launch(android.Manifest.permission.RECORD_AUDIO)
                         })
+                        Panel.SUBTITLES -> SubtitlePanel(panelProject.value, store, vm)
                         Panel.TRANSITION -> TransitionPanel(panelProject.value, ids, store, vm)
                         Panel.CLIP -> ClipPanel(panelProject.value, ids, store, vm, onReplace = {
                             pickVideos.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly))
@@ -639,6 +640,7 @@ private fun ReadyContent(
                             GtToggleButton(UiR.drawable.gt_animation, "Animate", panel == Panel.ANIMATE, onCheckedChange = toggle(Panel.ANIMATE))
                             GtToggleButton(UiR.drawable.gt_music_note, "Music", panel == Panel.MUSIC, onCheckedChange = toggle(Panel.MUSIC))
                             GtToggleButton(UiR.drawable.gt_mic, "Voice", panel == Panel.VOICE, onCheckedChange = toggle(Panel.VOICE))
+                            if (com.insula.gramtools.core.editing.SubtitleEdits.fits(panelProject.value)) GtToggleButton(UiR.drawable.gt_subtitles, "Subtitles", panel == Panel.SUBTITLES, onCheckedChange = toggle(Panel.SUBTITLES))
                             GtToggleButton(UiR.drawable.gt_grid_on, "Grid and guides", panel == Panel.GUIDES, onCheckedChange = toggle(Panel.GUIDES))
                             GtToggleButton(
                                 if (multiSelect) UiR.drawable.gt_check_box else UiR.drawable.gt_check_box_outline_blank,
@@ -1203,7 +1205,7 @@ private fun hasRectangle(project: Project, selection: Set<String>) = selection.a
 }
 
 private fun panelsFor(kind: SelectionKind): Set<Panel> = when (kind) {
-    SelectionKind.NONE -> setOf(Panel.NONE, Panel.ANIMATE, Panel.TIMELINE, Panel.MUSIC, Panel.VOICE, Panel.ADD, Panel.COLLAGE_ADD, Panel.BACKGROUND, Panel.GUIDES)
+    SelectionKind.NONE -> setOf(Panel.NONE, Panel.ANIMATE, Panel.TIMELINE, Panel.MUSIC, Panel.VOICE, Panel.SUBTITLES, Panel.ADD, Panel.COLLAGE_ADD, Panel.BACKGROUND, Panel.GUIDES)
     SelectionKind.COLLAGE -> setOf(Panel.NONE, Panel.ANIMATE, Panel.TIMELINE, Panel.LENGTH, Panel.COLLAGE_LAYOUT, Panel.COLLAGE_SPACING, Panel.OPACITY, Panel.ARRANGE, Panel.ALIGN, Panel.FRAME, Panel.SIZE, Panel.ROTATE)
     SelectionKind.SHAPE -> setOf(Panel.NONE, Panel.ANIMATE, Panel.TIMELINE, Panel.LENGTH, Panel.ARROW, Panel.LOOKS, Panel.FILL, Panel.CORNER, Panel.OPACITY, Panel.ARRANGE, Panel.ALIGN, Panel.FRAME, Panel.SIZE, Panel.ROTATE, Panel.BORDER, Panel.SHADOW)
     SelectionKind.SHAPES -> setOf(Panel.NONE, Panel.ANIMATE, Panel.TIMELINE, Panel.LOOKS, Panel.FILL, Panel.CORNER, Panel.OPACITY, Panel.ARRANGE, Panel.ALIGN, Panel.BORDER, Panel.SHADOW)
@@ -1264,7 +1266,7 @@ private val RulerSize = 20.dp
 private const val MAX_PICK = 20
 
 private enum class Panel {
-    NONE, ANIMATE, TRANSITION, VOICE, TIMELINE, CLIP, TRIM, LENGTH, CELL_PHOTO, MUSIC, ARROW, LOOKS, COLLAGE_ADD, COLLAGE_LAYOUT, COLLAGE_SPACING, SIZE, ROTATE, PHOTO_BACKGROUND, ADD, BACKGROUND, GUIDES, FILL, CORNER, OPACITY, ARRANGE, PIN, ALIGN, FRAME, MASK, FLIP, ADJUST, BLUR, BORDER, SHADOW,
+    NONE, ANIMATE, TRANSITION, VOICE, SUBTITLES, TIMELINE, CLIP, TRIM, LENGTH, CELL_PHOTO, MUSIC, ARROW, LOOKS, COLLAGE_ADD, COLLAGE_LAYOUT, COLLAGE_SPACING, SIZE, ROTATE, PHOTO_BACKGROUND, ADD, BACKGROUND, GUIDES, FILL, CORNER, OPACITY, ARRANGE, PIN, ALIGN, FRAME, MASK, FLIP, ADJUST, BLUR, BORDER, SHADOW,
     TEXT_BOX_BORDER, TEXT_BOX_SHADOW, TEXT_FONT, TEXT_FORMAT, TEXT_MARKER, TEXT_STYLES, TEXT_SIZE, TEXT_COLOR, TEXT_ALIGN, TEXT_SPACING, TEXT_OUTLINE, TEXT_SHADOW, TEXT_BACKGROUND, TEXT_CURVE,
 }
 
@@ -1534,8 +1536,20 @@ private fun TimelineActions(
     val node = id?.let { i -> project.layers.first { it.id == i } }
     val voicePicked by vm.pickedVoice.collectAsStateWithLifecycle()
     val voice = project.voice.firstOrNull { it.id == voicePicked }
+    val linePicked by vm.pickedLine.collectAsStateWithLifecycle()
+    val line = project.subtitles?.lines?.firstOrNull { it.id == linePicked }
     ToolStrip {
         when {
+            line != null -> {
+                ToolGroup("Subtitles", com.insula.gramtools.core.ui.Pop.pastel(1)) {
+                    GtToggleButton(UiR.drawable.gt_subtitles, "Words & style", panel == Panel.SUBTITLES, onCheckedChange = toggle(Panel.SUBTITLES))
+                    GtIconButton(UiR.drawable.gt_trim_start, "Start here", { store.dispatch("Subtitle time", com.insula.gramtools.core.editing.SubtitleEdits.setStart(line.id, at())) })
+                    GtIconButton(UiR.drawable.gt_delete, "Delete line", {
+                        store.dispatch("Delete subtitle", com.insula.gramtools.core.editing.SubtitleEdits.removeLine(line.id))
+                        vm.pickLine(null)
+                    })
+                }
+            }
             voice != null -> {
                 ToolGroup("Voice", com.insula.gramtools.core.ui.Pop.pastel(1)) {
                     GtIconButton(UiR.drawable.gt_move_here, "Move here", { store.dispatch("Move recording", com.insula.gramtools.core.editing.VoiceEdits.moveTo(voice.id, at())) })
@@ -1553,6 +1567,8 @@ private fun TimelineActions(
                     GtIconButton(UiR.drawable.gt_trim_end, "Cut after", { store.dispatch("Cut music", t.cutMusicAfter(at())) })
                     GtIconButton(UiR.drawable.gt_move_here, "Move here", { store.dispatch("Move music", t.moveMusicTo(at())) })
                     GtToggleButton(UiR.drawable.gt_tune, "Volume & fades", panel == Panel.MUSIC, onCheckedChange = toggle(Panel.MUSIC))
+                    if (project.audio.first().beats.isEmpty()) GtIconButton(UiR.drawable.gt_beat, "Find the beat", vm::findBeats)
+                    else GtIconButton(UiR.drawable.gt_beat, "Cut on the beat", vm::cutToBeats)
                     GtIconButton(UiR.drawable.gt_delete, "Remove", {
                         store.dispatch("Remove music", com.insula.gramtools.core.editing.MusicEdits.remove)
                         onMusicPicked(false)
@@ -1610,6 +1626,7 @@ private fun TimelineActions(
                     GtToggleButton(UiR.drawable.gt_add, "Add", panel == Panel.ADD, onCheckedChange = toggle(Panel.ADD))
                     GtToggleButton(UiR.drawable.gt_music_note, "Music", panel == Panel.MUSIC, onCheckedChange = toggle(Panel.MUSIC))
                     GtToggleButton(UiR.drawable.gt_mic, "Voice", panel == Panel.VOICE, onCheckedChange = toggle(Panel.VOICE))
+                    if (com.insula.gramtools.core.editing.SubtitleEdits.fits(project)) GtToggleButton(UiR.drawable.gt_subtitles, "Subtitles", panel == Panel.SUBTITLES, onCheckedChange = toggle(Panel.SUBTITLES))
                 }
                 ToolDivider()
                 GtIconButton(UiR.drawable.gt_edit, "Edit on canvas", onCanvas)
@@ -1913,7 +1930,7 @@ private fun EditorCanvas(
             if (imagesVersion.value < 0 || clipVersion.value < 0 || effectsVersion.intValue < 0) return@Canvas
             // Panning/zooming: the snapshot below is shown instead (never during an object drag).
             if (gesture && viewGesture != 0 && snapshot.active) return@Canvas
-            if (project.layers.isEmpty() && project.background == LayerSplit.Clear) return@Canvas
+            if (project.layers.isEmpty() && project.background == LayerSplit.Clear && project.subtitles == null) return@Canvas
             val region = v.visibleRegion(size.width, size.height, project.artboardRect()) ?: return@Canvas
             drawIntoCanvas { canvas ->
                 val native = canvas.nativeCanvas
@@ -2342,8 +2359,8 @@ private fun com.insula.gramtools.core.model.Node.usesBlend(): Boolean =
  * object (and anything stacked between them); the rest is still.
  */
 data class LayerSplit(val lo: Int, val hi: Int) {
-    fun below(p: Project): Project = p.copy(layers = p.layers.subList(0, lo))
-    fun moving(p: Project): Project = p.copy(layers = p.layers.subList(lo, hi + 1), background = Clear)
+    fun below(p: Project): Project = p.copy(layers = p.layers.subList(0, lo), subtitles = null)
+    fun moving(p: Project): Project = p.copy(layers = p.layers.subList(lo, hi + 1), background = Clear, subtitles = null)
     fun above(p: Project): Project = p.copy(layers = p.layers.subList(hi + 1, p.layers.size), background = Clear)
 
     companion object {

@@ -93,6 +93,7 @@ object TimelineEdits {
             points += KeyframeEdits.times(n)
         }
         (p.audio + p.voice).forEach { points += it.startMs; points += musicEnd(p, it) }
+        p.subtitles?.lines?.forEach { points += it.startMs }
         return points.filter { it in 0L..len }.distinct().sorted()
     }
 

@@ -92,6 +92,8 @@ class ProjectMigrator(
                 21 to Migration { it },
                 // v23: photos and clips can have a transition from the one before, or their background removed; designs can have voice recordings. Existing designs have none.
                 22 to Migration { it },
+                // v24: designs can have subtitles and a folder, and songs the moments of their beats. Existing designs have none.
+                23 to Migration { it },
             ),
         )
     }

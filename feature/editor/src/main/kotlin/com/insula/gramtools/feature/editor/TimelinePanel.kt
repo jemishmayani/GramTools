@@ -120,7 +120,8 @@ fun TimelineEditor(
         snapshotFlow { playhead.value }.collect { t -> window = view.value.showing(t) }
     }
     val voicePicked by vm.pickedVoice.collectAsStateWithLifecycle()
-    LaunchedEffect(ids) { if (ids.isNotEmpty()) { onMusicPicked(false); vm.pickVoice(null) } }
+    val linePicked by vm.pickedLine.collectAsStateWithLifecycle()
+    LaunchedEffect(ids) { if (ids.isNotEmpty()) { onMusicPicked(false); vm.pickVoice(null); vm.pickLine(null) } }
     var snap by remember { mutableStateOf(true) }
     // The keyframe picked in a lane (its layer, moment and property; null property = all of them).
     var picked by remember { mutableStateOf<PickedKey?>(null) }
@@ -223,11 +224,19 @@ fun TimelineEditor(
         VoiceLane(project, store, vm, playhead, mediaVersion, view, voicePicked, endDrag ?: len) {
             store.setSelection(emptySet())
             onMusicPicked(false)
+            vm.pickLine(null)
             vm.pickVoice(it)
+        }
+        SubtitleLane(project, store, vm, playhead, view, linePicked, endDrag ?: len) {
+            store.setSelection(emptySet())
+            onMusicPicked(false)
+            vm.pickVoice(null)
+            vm.pickLine(it)
         }
         MusicLane(project, store, vm, playhead, mediaVersion, view, musicPicked, endDrag ?: len) {
             store.setSelection(emptySet())
             vm.pickVoice(null)
+            vm.pickLine(null)
             onMusicPicked(true)
         }
     }
@@ -605,8 +614,8 @@ private fun LayerBar(project: Project, n: Node, selected: Boolean, store: Editor
     val start = a?.startMs ?: 0L
     val end = a?.endMs ?: len
     val colors = MaterialTheme.colorScheme
-    val others = remember(project.layers, n.id) {
-        project.layers.filter { it.id != n.id }.flatMap { o -> listOfNotNull(o.animation?.startMs, o.animation?.endMs) }
+    val others = remember(project.layers, project.audio, n.id) {
+        project.layers.filter { it.id != n.id }.flatMap { o -> listOfNotNull(o.animation?.startMs, o.animation?.endMs) } + com.insula.gramtools.core.editing.MusicEdits.beats(project)
     }
     val latest by rememberUpdatedState(Triple(start, end, len))
     val latestClip by rememberUpdatedState(clipNode)
@@ -816,6 +825,7 @@ private fun MusicLane(project: Project, store: EditorStore, vm: EditorViewModel,
     val peaks = if (mediaVersion >= 0) vm.clipFrames.waveform(song) else null
     val latest by rememberUpdatedState(track)
     val live = LiveEdit(store, "Music start")
+    val beats = remember(track, project.timeline.durationMs) { com.insula.gramtools.core.editing.MusicEdits.beats(project) }
     Row(verticalAlignment = Alignment.CenterVertically) {
         var menu by remember { mutableStateOf(false) }
         androidx.compose.foundation.layout.Box(Modifier.width(NAME_WIDTH)) {
@@ -884,6 +894,15 @@ private fun MusicLane(project: Project, store: EditorStore, vm: EditorViewModel,
                     val v = p[(f * p.size).toInt().coerceIn(0, p.size - 1)].coerceIn(0.05f, 1f)
                     val h = v * (size.height - 8.dp.toPx())
                     drawRect(com.insula.gramtools.core.ui.Pop.Ink.copy(alpha = if (track.silent) 0.25f else 0.7f), Offset(x0 + i * 3.dp.toPx(), (size.height - h) / 2f), Size(2.dp.toPx(), h))
+                }
+            }
+            // Its beats, as marks along the top; only every other or fourth when they'd run into each other.
+            if (beats.size > 1) {
+                val apart = (v.x(beats.last(), w) - v.x(beats.first(), w)) / (beats.size - 1)
+                val every = if (apart >= 5.dp.toPx()) 1 else if (apart >= 2.5f.dp.toPx()) 2 else 4
+                for (i in beats.indices step every) {
+                    val x = v.x(beats[i], w)
+                    if (x in 0f..w) drawLine(com.insula.gramtools.core.ui.Pop.Ink, Offset(x, 3.dp.toPx()), Offset(x, 10.dp.toPx()), strokeWidth = 2.dp.toPx())
                 }
             }
             drawPastEnd(v, shownEnd, colors.surfaceContainerLow.copy(alpha = 0.75f))

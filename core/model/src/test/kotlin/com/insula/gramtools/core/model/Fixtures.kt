@@ -130,11 +130,17 @@ fun fullFixtureProject(): Project {
             "m1" to Asset("m1", AssetType.AUDIO, "song.m4a", "aac789", durationMs = 180_000),
             "r1" to Asset("r1", AssetType.AUDIO, "voice.m4a", "rec1", durationMs = 4000, hasAudio = true),
         ),
-        audio = listOf(AudioTrack("track-1", "m1", startMs = 0, trimStartMs = 30_000, trimEndMs = 60_000, volume = 0.8f, fadeInMs = 500, fadeOutMs = 1500, muted = true)),
+        audio = listOf(AudioTrack("track-1", "m1", startMs = 0, trimStartMs = 30_000, trimEndMs = 60_000, volume = 0.8f, fadeInMs = 500, fadeOutMs = 1500, muted = true, beats = listOf(30_250, 30_750))),
         coverMs = 400,
         resizedFrom = "project-0",
         caption = "Three ways to sleep better\n#sleep #health",
         voice = listOf(AudioTrack("voice-1", "r1", startMs = 200, duckUnderClips = false)),
+        subtitles = Subtitles(
+            lines = listOf(SubtitleLine("line-1", "Three ways to sleep better", 0, 900), SubtitleLine("line-2", "Keep the same hours", 900, 1000)),
+            style = TypeStyle(font = FontRef(family = "inter", weight = 700, role = FontRole.HEADING), size = 66f, fill = Fill.Solid(Color.Black), background = TextBackground(red, padding = 20f)),
+            place = 0.7f, hidden = true,
+        ),
+        folder = "Sleep",
         timeline = Timeline(durationMs = 1000, fps = 30),
     )
 }
