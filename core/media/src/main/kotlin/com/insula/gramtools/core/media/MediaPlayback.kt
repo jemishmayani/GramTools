@@ -86,7 +86,7 @@ class MediaPlayback(private val context: Context, private val assetsDir: File) {
         val l = lead ?: return frameMs
         val at = lastMs ?: return frameMs
         waitingSince?.let { since ->
-            if (!l.by.heard && now() - since < MAX_WAIT_MS) return 0L
+            if (!l.by.heard && !l.by.broken && now() - since < MAX_WAIT_MS) return 0L
             waitingSince = null
         }
         if (!l.by.running) return frameMs
@@ -398,6 +398,9 @@ class MediaPlayback(private val context: Context, private val assetsDir: File) {
 
         val positionMs: Long get() = player.currentPosition
 
+        /** Its file can't be played: it isn't worth waiting for. */
+        val broken: Boolean get() = player.playerError != null
+
         /** Playing, not loading or at its end: where it is says something. */
         val running: Boolean get() = player.playbackState == Player.STATE_READY
 
@@ -414,7 +417,7 @@ class MediaPlayback(private val context: Context, private val assetsDir: File) {
          * Starts at [positionMs] if it isn't playing yet, or goes there when the playhead [jumped].
          * After that the one that [leads] is left alone: the playhead follows it. Another one is put
          * back when it's more than [drift] ms out, once it has had time to settle, and only a few
-         * times: each time is a gap that's heard. [loopMs]: it plays over and over, this long.
+         * times: each time is a gap that's heard. The leading one is only sent on when the playhead is far off. [loopMs]: it plays over and over, this long.
          */
         fun keepUp(positionMs: Long, drift: Float = DRIFT_MS.toFloat(), jumped: Boolean, leads: Boolean, loopMs: Long? = null) {
             // It finished a moment before the playhead got there: starting it again would only be a blip.
@@ -431,6 +434,7 @@ class MediaPlayback(private val context: Context, private val assetsDir: File) {
             // Around the end of a clip that loops, the short way round.
             if (loopMs != null && abs(out) > loopMs / 2) out -= if (out > 0) loopMs else -loopMs
             val far = com.insula.gramtools.core.model.SoundClock.JUMP_MS
+            if (leads && tries >= MAX_TRIES) return
             if (abs(out) <= if (leads) far.toFloat() else if (tries < MAX_TRIES) drift else maxOf(drift, far / 2f)) return
             tries++
             if (player.volume > 0f) corrections++
@@ -445,8 +449,8 @@ class MediaPlayback(private val context: Context, private val assetsDir: File) {
         /** How long a player gets to start before where it is says anything (ms). */
         private const val SETTLE_MS = 700L
         private const val MAX_TRIES = 3
-        /** The longest the playhead waits for sound (ms); a file that can't be played doesn't stop the design. */
-        private const val MAX_WAIT_MS = 1_500L
+        /** The longest the playhead waits for sound (ms): a big song file can take a moment to get to its part. */
+        private const val MAX_WAIT_MS = 4_000L
         private const val MUSIC = "music"
 
         /** How many times sound being heard was put back in step, each a gap in it (the phone tours check it stays low). */
