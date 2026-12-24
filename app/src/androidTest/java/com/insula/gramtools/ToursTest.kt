@@ -362,7 +362,13 @@ class ToursTest {
             Thread.sleep(2_500)
             tap("Timeline")
             picture("timeline")
-            find("Part 7")?.click() ?: note("No Part 7 on the timeline")
+            // The photos and clips share a row: its name picks the one at the playhead, here the seventh, at 9 s.
+            for (i in 1..20) {
+                if (find("0:09.0", 300L) != null) break
+                tap("Next edit point")
+            }
+            expect("0:09.0")
+            tap("Photos and clips (9)")
             Thread.sleep(600)
             if (tool("Transition")) {
                 Thread.sleep(600)
