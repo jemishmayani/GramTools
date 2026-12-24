@@ -26,11 +26,14 @@ object SlideMotion {
         else -> emptyList()
     }
 
-    /** True when something on slide [slide] moves: a video, an animation, a keyframe, or a layer that comes or goes. */
+    /** When the last subtitle on slide [slide] is over; 0 without any (they're on the first slide). */
+    private fun subtitlesEnd(p: Project, slide: Int): Long = p.subtitles?.takeIf { slide == 0 && !it.hidden }?.lines?.lastOrNull()?.endMs ?: 0L
+
+    /** True when something on slide [slide] moves: a video, an animation, a keyframe, subtitles, or a layer that comes or goes. */
     fun moves(p: Project, slide: Int): Boolean =
-        p.timeline.durationMs > 0L && on(p, slide).any { top ->
+        p.timeline.durationMs > 0L && (subtitlesEnd(p, slide) > 0L || on(p, slide).any { top ->
             top.inside().any { n -> (n as? ImageNode)?.isVideo == true || n.animation != null || KeyframeEdits.hasKeyframes(n) }
-        }
+        })
 
     /**
      * How long slide [slide]'s own video needs to be: until its last clip, animation or keyframe is
@@ -55,6 +58,6 @@ object SlideMotion {
                 )
             }
         } ?: whole
-        return needed.coerceIn(minOf(AnimationEdits.MIN_LENGTH_MS, whole), whole)
+        return maxOf(needed, subtitlesEnd(p, slide)).coerceIn(minOf(AnimationEdits.MIN_LENGTH_MS, whole), whole)
     }
 }

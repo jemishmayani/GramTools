@@ -133,6 +133,48 @@ class SubtitlesTest {
     }
 
     @Test
+    fun wordsInOnlyBracketsAndQuotesDontStopIt() {
+        val said = SubtitleText.read("Then the doctor said )))) \"\"\"\" and [[]] )]\"' that it was only a very long headache.").lines
+        assertTrue(said.size > 1)
+        assertTrue(said.joinToString(" ").endsWith("headache."))
+    }
+
+    @Test
+    fun aLineDraggedPastAnotherLeavesItAlone() {
+        val p = SubtitleEdits.setWords("1\n00:00:01,000 --> 00:00:02,000\nOne\n\n2\n00:00:05,000 --> 00:00:06,000\nTwo").apply(reel)
+        val (one, two) = p.subtitles!!.lines
+        // Two's start dragged back past the end of One, and on.
+        val q = listOf(4000L, 2000L, 1500L).fold(p) { q, ms -> SubtitleEdits.setStart(two.id, ms, together = false).apply(q) }
+        assertEquals(listOf(one.copy(), two.copy(startMs = 2000)), q.subtitles!!.lines)
+        // Lines that follow straight on still change at one moment.
+        val r = SubtitleEdits.setStart(two.id, 1500, together = true).apply(q)
+        assertEquals(1500L, r.subtitles!!.lines[0].endMs)
+        assertEquals(1500L, r.subtitles!!.lines[1].startMs)
+    }
+
+    @Test
+    fun subtitlesStayWithTheFirstSlide() {
+        val p = SubtitleEdits.setWords("One\nTwo").apply(reel)
+        val two = SlideEdits.insert(1).apply(p)
+        assertTrue(SubtitleEdits.fits(two), "they can still be changed")
+        assertTrue(!SubtitleEdits.fits(two.copy(subtitles = null)))
+        assertTrue(SlideMotion.moves(two, 0), "words that change make it a video")
+        assertTrue(!SlideMotion.moves(two, 1))
+        assertEquals(two.subtitles!!.lines.last().endMs, SlideMotion.lengthOf(two, 0))
+        assertEquals(listOf(true, false), Resize.slidesApart(two).map { it.subtitles != null })
+    }
+
+    @Test
+    fun anotherPartOfTheSongKeepsItsBeats() {
+        val p = cutTo(listOf(1000, 2000, 3000), photo("a", 0, null))
+        val song = p.assets.getValue("song")
+        val part = MusicEdits.setPart(song, "t2", com.insula.gramtools.core.model.SongPart(500, 20_000)).apply(p)
+        assertEquals(listOf(1000L, 2000L, 3000L), part.audio.single().beats)
+        assertEquals(listOf(500L, 1500L, 2500L), MusicEdits.beats(part))
+        assertEquals(emptyList(), MusicEdits.set(song.copy(id = "other"), "t3").apply(p).audio.single().beats, "another song has its own")
+    }
+
+    @Test
     fun linesAreAddedAndRemoved() {
         val p = SubtitleEdits.setWords("1\n00:00:01,000 --> 00:00:02,000\nOne\n\n2\n00:00:05,000 --> 00:00:06,000\nTwo").apply(reel)
         val added = SubtitleEdits.addLine("new", "Hi", 3000).apply(p)

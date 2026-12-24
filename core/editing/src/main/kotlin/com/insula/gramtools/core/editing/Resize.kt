@@ -127,6 +127,8 @@ object Resize {
             p.copy(
                 slides = listOf(slide.copy(background = slide.background ?: p.background)),
                 layers = p.layers.filter { boundsOf(it).overlaps(frame, 0f) }.map { it.movedBy(-i * w, 0f) },
+                // Subtitles are on the first slide.
+                subtitles = p.subtitles.takeIf { i == 0 },
             )
         }
     }

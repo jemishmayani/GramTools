@@ -271,6 +271,8 @@ fun HomeScreen(
                             onRename = { renamingFolder = folder },
                             onRemove = {
                                 vm.renameFolder(folder, "")
+                                // Else a folder made later with this name would open by itself.
+                                folderShown = ""
                                 tell("Removed the folder. Its designs are still here.")
                             },
                             modifier = Modifier.animateItem(fadeInSpec = Motion.medium(), placementSpec = Motion.long(), fadeOutSpec = Motion.quick()),

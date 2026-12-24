@@ -242,6 +242,9 @@ internal fun SubtitleLane(project: Project, store: EditorStore, vm: EditorViewMo
                     var held: SubtitleLine? = null
                     var grip = LineGrip.NONE
                     var moved = 0f
+                    // Lines that follow straight on when the drag begins share the moment they change.
+                    // One that's only touched on the way stays as it was.
+                    var together = false
                     detectHorizontalDragGestures(
                         onDragStart = { o ->
                             val w = size.width.toFloat()
@@ -254,6 +257,8 @@ internal fun SubtitleLane(project: Project, store: EditorStore, vm: EditorViewMo
                                 val x1 = view.value.x(l.endMs, w)
                                 // The nearer end, from anywhere in its half of the bar.
                                 grip = if (o.x - x0 <= x1 - o.x) LineGrip.START else LineGrip.END
+                                val i = latest.indexOfFirst { it.id == l.id }
+                                together = if (grip == LineGrip.START) latest.getOrNull(i - 1)?.endMs == l.startMs else latest.getOrNull(i + 1)?.startMs == l.endMs
                             }
                         },
                         onDragEnd = { live.finish() },
@@ -263,12 +268,10 @@ internal fun SubtitleLane(project: Project, store: EditorStore, vm: EditorViewMo
                         val l = held ?: return@detectHorizontalDragGestures
                         moved += dx
                         val by = view.value.duration(moved, size.width.toFloat())
-                        if (grip == LineGrip.START) live.update(SubtitleEdits.setStart(l.id, l.startMs + by))
+                        if (grip == LineGrip.START) live.update(SubtitleEdits.setStart(l.id, l.startMs + by, together))
                         if (grip == LineGrip.END) {
-                            // Lines that follow straight on share the moment they change.
                             val next = latest.getOrNull(latest.indexOfFirst { it.id == l.id } + 1)
-                            val now = latest.firstOrNull { it.id == l.id }
-                            if (next != null && now != null && next.startMs == now.endMs) live.update(SubtitleEdits.setStart(next.id, l.endMs + by))
+                            if (next != null && together) live.update(SubtitleEdits.setStart(next.id, l.endMs + by))
                             else live.update(SubtitleEdits.setTimes(l.id, l.startMs, l.endMs + by))
                         }
                     }

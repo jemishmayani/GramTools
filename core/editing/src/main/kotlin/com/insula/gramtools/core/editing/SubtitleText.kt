@@ -69,7 +69,7 @@ object SubtitleText {
             val word = paragraph.substring(from, i).trimEnd { it in CLOSERS }
             // "3. Rest" or "Dr. Shah" doesn't end one.
             val last = word.substringAfterLast(' ')
-            if (word.last() in SENTENCE_ENDS && !(word.last() == '.' && last.length <= 3 && (last.dropLast(1).all(Char::isDigit) || last.first().isUpperCase()))) {
+            if (word.isNotEmpty() && word.last() in SENTENCE_ENDS && !(word.last() == '.' && last.length <= 3 && (last.dropLast(1).all(Char::isDigit) || last.first().isUpperCase()))) {
                 sentences += paragraph.substring(from, i).trim()
                 from = i + 1
             }

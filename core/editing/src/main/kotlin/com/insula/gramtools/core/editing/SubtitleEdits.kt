@@ -26,8 +26,8 @@ enum class SubtitleLook(val label: String) {
 object SubtitleEdits {
     private const val SHORTEST = SubtitleText.SHORTEST_MS
 
-    /** Subtitles need a design that moves, on one slide. */
-    fun fits(p: Project): Boolean = p.slides.size == 1
+    /** Subtitles are for a design of one slide. One that got more slides afterwards keeps them on its first, where they can still be changed. */
+    fun fits(p: Project): Boolean = p.slides.size == 1 || p.subtitles != null
 
     /** The parts of the design someone speaks in: its recordings, else all of it. */
     fun spoken(p: Project): List<LongRange> {
@@ -92,15 +92,16 @@ object SubtitleEdits {
 
     /**
      * Where line [id] begins, for lines that follow straight on: the one before it ends there too, so
-     * the words change at one moment.
+     * the words change at one moment. [together] says whether they do, for a drag that only touches
+     * the line before on its way.
      */
-    fun setStart(id: String, ms: Long) = Command { p ->
+    fun setStart(id: String, ms: Long, together: Boolean? = null) = Command { p ->
         p.changed { s ->
             val i = s.lines.indexOfFirst { it.id == id }
             if (i < 0) return@changed s
             val before = s.lines.getOrNull(i - 1)
             val me = s.lines[i]
-            val joined = before != null && before.endMs == me.startMs
+            val joined = before != null && before.endMs == me.startMs && together != false
             val earliest = if (before == null) 0L else if (joined) before.startMs + minOf(SHORTEST, before.endMs - before.startMs) else before.endMs
             val latest = me.endMs - minOf(SHORTEST, me.endMs - me.startMs)
             val at = ms.coerceIn(minOf(earliest, latest), latest)

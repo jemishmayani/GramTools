@@ -20,7 +20,7 @@ object MusicEdits {
     fun set(song: Asset, trackId: String) = Command { p ->
         val songMs = song.durationMs.coerceAtLeast(1L)
         val len = if (p.timeline.durationMs > 0L) p.timeline.durationMs else minOf(songMs, STILL_LENGTH_MS)
-        val track = AudioTrack(trackId, song.id, trimEndMs = if (songMs > len) len else null, fadeOutMs = minOf(1000L, len / 4))
+        val track = AudioTrack(trackId, song.id, trimEndMs = if (songMs > len) len else null, fadeOutMs = minOf(1000L, len / 4), beats = beatsOf(p, song))
         p.copy(
             audio = listOf(track),
             assets = p.assets + (song.id to song),
@@ -38,7 +38,7 @@ object MusicEdits {
         val len = if (p.timeline.durationMs > 0L) p.timeline.durationMs else pt.lengthMs.coerceIn(AnimationEdits.MIN_LENGTH_MS, AnimationEdits.MAX_LENGTH_MS)
         val track = AudioTrack(
             trackId, song.id, trimStartMs = pt.fromMs, trimEndMs = pt.toMs.takeIf { it < songMs },
-            fadeOutMs = minOf(1000L, minOf(len, pt.lengthMs) / 4),
+            fadeOutMs = minOf(1000L, minOf(len, pt.lengthMs) / 4), beats = beatsOf(p, song),
         )
         p.copy(
             audio = listOf(track),
@@ -46,6 +46,9 @@ object MusicEdits {
             timeline = if (p.timeline.durationMs > 0L) p.timeline else p.timeline.copy(durationMs = len),
         )
     }
+
+    /** The beats already found in [song]: they're in its file, whichever part of it plays. */
+    private fun beatsOf(p: Project, song: Asset): List<Long> = p.audio.firstOrNull { it.assetId == song.id }?.beats.orEmpty()
 
     fun change(change: (AudioTrack) -> AudioTrack) = Command { p ->
         val t = p.audio.firstOrNull() ?: return@Command p

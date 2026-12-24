@@ -260,9 +260,10 @@ class DocumentRenderer {
     private var lineLayer: TextNode? = null
 
     private fun subtitle(s: com.insula.gramtools.core.model.Subtitles, line: com.insula.gramtools.core.model.SubtitleLine, slide: com.insula.gramtools.core.model.PixelSize): TextNode {
-        val key = listOf(line.text, s.style, s.place, slide)
-        lineLayer?.let { if (lineKey == key) return it }
         val typeface = fonts?.typeface(s.style.font) ?: Typeface.DEFAULT
+        // The font too: one still being read when the line first showed has other measures afterwards.
+        val key = listOf(line.text, s.style, s.place, slide, typeface)
+        lineLayer?.let { if (lineKey == key) return it }
         return s.layer(line, slide) { textLayouts.get(it, typeface, bold = null).height.toFloat().coerceAtLeast(1f) }.also {
             lineKey = key
             lineLayer = it
