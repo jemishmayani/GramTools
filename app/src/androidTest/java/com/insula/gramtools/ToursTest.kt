@@ -791,7 +791,7 @@ class ToursTest {
         }
         step("the sound plays on") {
             // The playhead goes with the sound, which is never put back while it plays.
-            fun play(name: String, seconds: Int) {
+            fun play(name: String, seconds: Int, lengthMs: Long) {
                 val before = com.insula.gramtools.core.media.MediaPlayback.corrections
                 fun at(): Long? = device.findObjects(By.text(Pattern.compile("\\d+:\\d\\d\\.\\d"))).firstOrNull()?.text?.let { t -> t.substringBefore(':').toLong() * 60_000L + (t.substringAfter(':').toDouble() * 1000).toLong() }
                 val from = at()
@@ -805,11 +805,12 @@ class ToursTest {
                 val tb = System.currentTimeMillis()
                 tap("Pause")
                 val put = com.insula.gramtools.core.media.MediaPlayback.corrections - before
-                log("$name: from $from, at $a after ${ta - t0} ms, then ${if (a != null && b != null) b - a else null} ms in ${tb - ta} ms; put back $put times")
+                log("$name: from $from, at $a after ${ta - t0} ms, then ${if (a != null && b != null) Math.floorMod(b - a, lengthMs) else null} ms in ${tb - ta} ms; put back $put times")
                 if (put > 2) note("$name: the sound was put back $put times in $seconds s")
-                if (a != null && b != null && kotlin.math.abs((b - a) - (tb - ta)) > 900L) note("$name: the playhead went ${b - a} ms in ${tb - ta} ms")
+                // Going round to the start waits for the song each time.
+                if (a != null && b != null && b > a && kotlin.math.abs((b - a) - (tb - ta)) > 900L) note("$name: the playhead went ${b - a} ms in ${tb - ta} ms")
             }
-            play("Photos and a song", 9)
+            play("Photos and a song", 9, 32_000L)
             back()
             back()
             reel()
@@ -818,7 +819,7 @@ class ToursTest {
             Thread.sleep(2_500)
             tap("Timeline")
             Thread.sleep(1_000)
-            play("Clips and a song", 6)
+            play("Clips and a song", 6, 12_000L)
         }
         finish()
     }

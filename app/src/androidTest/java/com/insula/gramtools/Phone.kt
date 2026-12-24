@@ -190,13 +190,15 @@ class Phone(private val tour: String) {
     /** What a screen reader says about the state of what's called [words] ("In use", "Starts at 0:20.0"), or null. */
     fun state(words: String): String? {
         refresh()
-        fun walk(n: android.view.accessibility.AccessibilityNodeInfo?): String? {
-            if (n == null) return null
-            if (n.contentDescription?.startsWith(words) == true && android.os.Build.VERSION.SDK_INT >= 30) n.stateDescription?.let { return it.toString() }
-            for (i in 0 until n.childCount) walk(n.getChild(i))?.let { return it }
+        // A button's name can be on a node of its own inside it: the state is then the button's.
+        fun walk(n: android.view.accessibility.AccessibilityNodeInfo?, over: CharSequence?): String? {
+            if (n == null || android.os.Build.VERSION.SDK_INT < 30) return null
+            val own = n.stateDescription
+            if (n.contentDescription?.startsWith(words) == true) (own ?: over)?.let { return it.toString() }
+            for (i in 0 until n.childCount) walk(n.getChild(i), own)?.let { return it }
             return null
         }
-        return walk(instrumentation.uiAutomation.rootInActiveWindow)
+        return walk(instrumentation.uiAutomation.rootInActiveWindow, null)
     }
 
     /** One finger along [points] without lifting, [msEach] between one and the next. */

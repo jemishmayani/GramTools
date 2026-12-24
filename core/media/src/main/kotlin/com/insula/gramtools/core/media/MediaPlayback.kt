@@ -433,7 +433,7 @@ class MediaPlayback(private val context: Context, private val assetsDir: File) {
             val far = com.insula.gramtools.core.model.SoundClock.JUMP_MS
             if (abs(out) <= if (leads) far.toFloat() else if (tries < MAX_TRIES) drift else maxOf(drift, far / 2f)) return
             tries++
-            corrections++
+            if (player.volume > 0f) corrections++
             if (!leads) late = (late + out).coerceIn(0L, far)
             send(if (leads) positionMs else positionMs + late)
         }
@@ -449,7 +449,7 @@ class MediaPlayback(private val context: Context, private val assetsDir: File) {
         private const val MAX_WAIT_MS = 1_500L
         private const val MUSIC = "music"
 
-        /** How many times a player was put back while playing, each a gap in its sound (the phone tours check it stays low). */
+        /** How many times sound being heard was put back in step, each a gap in it (the phone tours check it stays low). */
         @Volatile var corrections = 0
             private set
 

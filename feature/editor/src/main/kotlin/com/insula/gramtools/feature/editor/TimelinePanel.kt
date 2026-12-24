@@ -883,8 +883,11 @@ private fun LayerRow(
                 if (selected) {
                     drawRoundRect(
                         line, Offset(x0, 3.dp.toPx()), Size((x1 - x0).coerceAtLeast(2f), size.height - 6.dp.toPx()), CornerRadius(4.dp.toPx()),
-                        style = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.5.dp.toPx()),
+                        style = androidx.compose.ui.graphics.drawscope.Stroke(width = 2.5.dp.toPx()),
                     )
+                } else if (row.size > 1) {
+                    // Where it takes over from the one before.
+                    drawRect(colors.surfaceContainerLow, Offset(x0, 3.dp.toPx()), Size(1.5.dp.toPx(), size.height - 6.dp.toPx()))
                 }
                 // Hidden or locked: hatched over, so it reads as off (hidden) or not to be moved (locked).
                 if (n.hidden || n.locked) {
@@ -894,16 +897,17 @@ private fun LayerRow(
                         hx += 8.dp.toPx()
                     }
                 }
-                // In and Out: the stronger parts at the ends.
+                // In and Out: the stronger parts at the ends, with a picture under them still showing.
+                val motion = if (strip == null && photo == null) barColor else barColor.copy(alpha = 0.6f)
                 a?.enter?.let { m ->
                     val ix0 = v.x(start + m.delayMs, w)
                     val ix1 = v.x((start + m.delayMs + m.durationMs).coerceAtMost(end), w)
-                    drawRoundRect(barColor, Offset(ix0, 3.dp.toPx()), Size((ix1 - ix0).coerceAtLeast(2f), size.height - 6.dp.toPx()), CornerRadius(4.dp.toPx()))
+                    drawRoundRect(motion, Offset(ix0, 3.dp.toPx()), Size((ix1 - ix0).coerceAtLeast(2f), size.height - 6.dp.toPx()), CornerRadius(4.dp.toPx()))
                 }
                 a?.exit?.let { m ->
                     val ox1 = v.x(end - m.delayMs, w)
                     val ox0 = v.x((end - m.delayMs - m.durationMs).coerceAtLeast(start), w)
-                    drawRoundRect(barColor, Offset(ox0, 3.dp.toPx()), Size((ox1 - ox0).coerceAtLeast(2f), size.height - 6.dp.toPx()), CornerRadius(4.dp.toPx()))
+                    drawRoundRect(motion, Offset(ox0, 3.dp.toPx()), Size((ox1 - ox0).coerceAtLeast(2f), size.height - 6.dp.toPx()), CornerRadius(4.dp.toPx()))
                 }
                 // A transition: a bow tie over the time it takes to come in.
                 (n as? ImageNode)?.transition?.takeIf { com.insula.gramtools.core.model.Transitions.before(project, n.id) != null }?.let { t ->
