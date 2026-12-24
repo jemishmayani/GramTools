@@ -88,12 +88,12 @@ class EditorViewModel(
     }
 
     /** Starts clips and music with playback (frames come from their players), or pauses them. */
-    private fun syncMedia(playing: Boolean) {
+    private fun syncMedia(playing: Boolean, paced: Boolean = true) {
         val m = media ?: return
         val p = store?.project?.value ?: return
         if (playing) {
             clipFrames.playback = m.frames
-            m.sync(p, _playhead.value, true)
+            m.sync(p, _playhead.value, true, paced)
         } else {
             m.pause()
             clipFrames.playback = null
@@ -1512,7 +1512,7 @@ class EditorViewModel(
             stopAt = null
             _moment.value = true
             _playing.value = true
-            syncMedia(true)
+            syncMedia(true, paced = false)
         }
         viewModelScope.launch {
             while (recorder === r) {
@@ -1570,16 +1570,18 @@ class EditorViewModel(
 
     fun togglePlay() = if (_playing.value) pause() else play()
 
-    /** Moves the playback on by [ms] (one display frame), looping at the end. */
-    fun advance(ms: Long) {
+    /** Moves the playback on by a display frame that took [frameMs], at the pace of the sound, looping at the end. */
+    fun advance(frameMs: Long) {
         val len = designLength()
         if (!_playing.value || len <= 0L) return
         if (recorder != null) {
             // Recording runs on past the end: the design waits on its last moment instead of starting over.
-            setPlayhead((_playhead.value + ms).coerceAtMost(len))
-            syncMedia(true)
+            // It keeps real time, as the recording does.
+            setPlayhead((_playhead.value + frameMs).coerceAtMost(len))
+            syncMedia(true, paced = false)
             return
         }
+        val ms = media?.step(frameMs) ?: frameMs
         if (_tapping.value != null && _playhead.value + ms >= len) {
             // The end came before the last line: what was tapped is kept.
             pause()

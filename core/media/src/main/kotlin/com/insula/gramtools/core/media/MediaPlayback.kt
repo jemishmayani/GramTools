@@ -52,15 +52,25 @@ fun clipSlots(design: Project): List<ClipSlot> {
 }
 
 /**
- * Plays a design's clips and music in step with the editor's playhead. The playhead is the clock:
- * [sync] is called every display frame and nudges each player back when it drifts. Each clip
- * decodes straight into graphics memory, and [frames] hands those frames to the renderer. Players
- * are made on the first play and kept until [release].
+ * Plays a design's clips and music in step with the editor's playhead. One player leads: the music,
+ * else a voice recording, else a clip with sound. The playhead goes at that sound's pace ([step]) and
+ * waits for it to be heard, so the sound plays on without a gap; the other players are put back
+ * when they drift. [sync] is called every display frame. Each clip decodes straight into graphics
+ * memory, and [frames] hands those frames to the renderer. Players are made on the first play and
+ * kept until [release].
  */
 class MediaPlayback(private val context: Context, private val assetsDir: File) {
     private val clips = java.util.concurrent.ConcurrentHashMap<String, ClipPlayer>()
-    private var music: ExoPlayer? = null
+    private var music: Follower? = null
     private var musicKey: String? = null
+
+    /** The player whose sound the playhead follows, and where on the design that sound is. */
+    private class Lead(val by: Follower, val designMs: () -> Long)
+    private var lead: Lead? = null
+    /** Where the playhead was at the last [sync]; null when nothing plays. */
+    private var lastMs: Long? = null
+    /** Waiting for the leading sound since (real time), or null: nothing moves until it's heard. */
+    private var waitingSince: Long? = null
 
     /** Frames from the clip players (Android 10 and later); null on older phones, where exact frames are read instead. */
     val frames: VideoFrames? = if (android.os.Build.VERSION.SDK_INT >= 29) Frames() else null
@@ -68,12 +78,51 @@ class MediaPlayback(private val context: Context, private val assetsDir: File) {
     /** Nothing is heard while this is on (recording a voice), so the phone's own sound isn't recorded too. */
     var muted = false
 
-    /** Brings every player in line with design moment [timeMs]; [playing] false pauses them all. */
-    fun sync(p: Project, timeMs: Long, playing: Boolean) {
+    /**
+     * How far the playhead moves on in a display frame [frameMs] long: at the leading sound's pace,
+     * and not at all while that sound is about to start.
+     */
+    fun step(frameMs: Long): Long {
+        val l = lead ?: return frameMs
+        val at = lastMs ?: return frameMs
+        waitingSince?.let { since ->
+            if (!l.by.heard && now() - since < MAX_WAIT_MS) return 0L
+            waitingSince = null
+        }
+        if (!l.by.running) return frameMs
+        return com.insula.gramtools.core.model.SoundClock.step(frameMs, at, l.designMs())
+    }
+
+    /** The sound that leads at [timeMs]: the music, else a recording, else a clip's own sound. Its player isn't made yet the first time. */
+    private fun leader(p: Project, slots: List<ClipSlot>, timeMs: Long): String? {
+        p.audio.firstOrNull()?.let { t ->
+            val a = p.assets[t.assetId]
+            if (a != null && timeMs >= t.startMs && timeMs - t.startMs < t.playMs(a.durationMs)) return MUSIC
+        }
+        p.voice.firstOrNull { v -> p.assets[v.assetId]?.let { timeMs >= v.startMs && timeMs - v.startMs < v.playMs(it.durationMs) } == true }?.let { return it.id }
+        return slots.firstOrNull { s ->
+            s.asset.hasAudio && !s.clip.silent && !s.clip.loop && timeMs >= s.startMs && timeMs < s.endMs &&
+                (timeMs - s.startMs) * s.clip.speed < s.clip.usedMs(s.asset.durationMs.coerceAtLeast(1L))
+        }?.layerId
+    }
+
+    /**
+     * Brings every player in line with design moment [timeMs]; [playing] false pauses them all. Not
+     * [paced], the playhead keeps its own time (while a voice is recorded) and every player follows it.
+     */
+    fun sync(p: Project, timeMs: Long, playing: Boolean, paced: Boolean = true) {
         val slots = slotsOf?.takeIf { it.first === p }?.second ?: clipSlots(p).also { slotsOf = p to it }
         val live = slots.map { it.layerId }.toSet()
         // Layers removed since: let their players go.
         clips.keys.filter { it !in live }.forEach { clips.remove(it)?.release() }
+        val was = lastMs
+        val fresh = was == null || com.insula.gramtools.core.model.SoundClock.jumped(was, timeMs)
+        lastMs = timeMs.takeIf { playing }
+        val first = if (playing && paced) leader(p, slots, timeMs) else null
+        // From the start, or from another moment: nothing moves until the leading sound is heard.
+        if (fresh) waitingSince = if (first != null) now() else null
+        val held = waitingSince != null
+        var leads: Lead? = null
         var clipSound = false
         for (s in slots) {
             val player = clips.getOrPut(s.layerId) { ClipPlayer(s) }
@@ -82,87 +131,105 @@ class MediaPlayback(private val context: Context, private val assetsDir: File) {
             val target = s.clip.sourceAt(timeMs - s.startMs, s.asset.durationMs.coerceAtLeast(1L))
             player.expectedMs = target
             player.loudness = if (s.asset.hasAudio && !muted) s.clip.loudnessAt(timeMs - s.startMs, s.asset.durationMs.coerceAtLeast(1L), s.endMs - s.startMs) else 0f
-            player.follow(onScreen && playing, target - s.clip.trimStartMs, s.clip, ended = !s.clip.loop && (timeMs - s.startMs) * s.clip.speed >= s.clip.usedMs(s.asset.durationMs))
+            val isLead = s.layerId == first
+            player.follow(
+                onScreen && playing && (isLead || !held), target - s.clip.trimStartMs, s.clip,
+                ended = !s.clip.loop && (timeMs - s.startMs) * s.clip.speed >= s.clip.usedMs(s.asset.durationMs), jumped = fresh, leads = isLead,
+            )
+            if (isLead) leads = Lead(player.follower) { s.startMs + (player.follower.positionMs / s.clip.speed).toLong() }
             if (onScreen && playing && s.asset.hasAudio && !s.clip.silent) clipSound = true
         }
-        if (syncVoice(p, timeMs, playing)) clipSound = true
-        syncMusic(p, p.audio.firstOrNull(), timeMs, playing, clipSound)
+        if (syncVoice(p, timeMs, playing, first, held, fresh)) clipSound = true
+        syncMusic(p, p.audio.firstOrNull(), timeMs, playing, clipSound, first == MUSIC, held, fresh)
+        if (first == MUSIC) leads = p.audio.firstOrNull()?.let { t -> music?.let { m -> Lead(m) { t.startMs + m.positionMs } } }
+        else p.voice.firstOrNull { it.id == first }?.let { v -> leads = voices[v.id]?.second?.let { f -> Lead(f) { v.startMs + f.positionMs } } }
+        lead = leads
     }
 
     /** The design's clips as they were worked out last (the same for every frame until it's edited). */
     private var slotsOf: Pair<Project, List<ClipSlot>>? = null
 
     /** Voice recordings' players, by recording. */
-    private val voices = HashMap<String, Pair<String, ExoPlayer>>()
+    private val voices = HashMap<String, Pair<String, Follower>>()
 
     /** Keeps the voice recordings in step; true while one is heard. */
-    private fun syncVoice(p: Project, timeMs: Long, playing: Boolean): Boolean {
-        voices.keys.filter { id -> p.voice.none { it.id == id } }.forEach { voices.remove(it)?.second?.release() }
+    private fun syncVoice(p: Project, timeMs: Long, playing: Boolean, first: String?, held: Boolean, fresh: Boolean): Boolean {
+        voices.keys.filter { id -> p.voice.none { it.id == id } }.forEach { voices.remove(it)?.second?.player?.release() }
         var heard = false
         for (v in p.voice) {
             val asset = p.assets[v.assetId] ?: continue
             val key = "${asset.fileName}:${v.trimStartMs}:${v.trimEndMs}"
-            voices[v.id]?.let { (k, old) -> if (k != key) { old.release(); voices.remove(v.id) } }
-            val (_, player) = voices.getOrPut(v.id) {
-                key to ExoPlayer.Builder(context).build().apply {
+            voices[v.id]?.let { (k, old) -> if (k != key) { old.player.release(); voices.remove(v.id) } }
+            val follower = voices.getOrPut(v.id) {
+                key to Follower(ExoPlayer.Builder(context).build().apply {
                     setMediaItem(clipped(File(assetsDir, asset.fileName), v.trimStartMs, v.trimEndMs))
                     prepare()
-                }
-            }
+                })
+            }.second
+            val player = follower.player
             val loud = if (muted) 0f else v.loudnessAt(timeMs, asset.durationMs, clipSound = false)
             if (player.volume != loud) player.volume = loud
             val local = timeMs - v.startMs
             val inside = local >= 0L && local < v.playMs(asset.durationMs)
-            if (playing && inside) {
-                player.keepUp(local)
+            if (playing && inside && (v.id == first || !held)) {
+                follower.keepUp(local, jumped = fresh, leads = v.id == first)
                 if (!v.silent) heard = true
-            } else if (player.isPlaying) player.pause()
+            } else if (player.playWhenReady) player.pause()
         }
         return heard
     }
 
-    private fun syncMusic(p: Project, track: AudioTrack?, timeMs: Long, playing: Boolean, clipSound: Boolean) {
+    private fun syncMusic(p: Project, track: AudioTrack?, timeMs: Long, playing: Boolean, clipSound: Boolean, leads: Boolean, held: Boolean, fresh: Boolean) {
         val asset = track?.let { p.assets[it.assetId] }
         val key = asset?.let { "${it.fileName}:${track.trimStartMs}:${track.trimEndMs}" }
         if (key != musicKey) {
-            music?.release()
+            music?.player?.release()
             music = null
             musicKey = key
             if (asset != null) {
-                music = ExoPlayer.Builder(context).build().apply {
+                music = Follower(ExoPlayer.Builder(context).build().apply {
                     setMediaItem(clipped(File(assetsDir, asset.fileName), track.trimStartMs, track.trimEndMs))
                     prepare()
-                }
+                })
             }
         }
-        val m = music ?: return
+        val follower = music ?: return
+        val m = follower.player
         if (track == null || asset == null) return
         val loud = if (muted) 0f else track.loudnessAt(timeMs, asset.durationMs, clipSound)
         if (m.volume != loud) m.volume = loud
         val local = timeMs - track.startMs
         val inside = local >= 0L && local < track.playMs(asset.durationMs)
-        if (!playing || !inside) {
-            if (m.isPlaying) m.pause()
+        if (!playing || !inside || (held && !leads)) {
+            if (m.playWhenReady) m.pause()
             return
         }
-        m.keepUp(local)
+        follower.keepUp(local, jumped = fresh, leads = leads)
     }
 
     /** Pauses everything (editing again). Players stay ready for the next play. */
     fun pause() {
         clips.values.forEach { it.pause() }
-        voices.values.forEach { it.second.pause() }
-        music?.pause()
+        voices.values.forEach { it.second.player.pause() }
+        music?.player?.pause()
+        letGo()
+    }
+
+    private fun letGo() {
+        lead = null
+        lastMs = null
+        waitingSince = null
     }
 
     /** Lets go of every player (the editor closed). */
     fun release() {
         clips.values.forEach { it.release() }
         clips.clear()
-        voices.values.forEach { it.second.release() }
+        voices.values.forEach { it.second.player.release() }
         voices.clear()
         slotsOf = null
-        music?.release()
+        letGo()
+        music?.player?.release()
         music = null
         musicKey = null
     }
@@ -182,6 +249,7 @@ class MediaPlayback(private val context: Context, private val assetsDir: File) {
     private inner class ClipPlayer(slot: ClipSlot) {
         private var key = ""
         private val player: ExoPlayer = ExoPlayer.Builder(context).build()
+        val follower = Follower(player)
         private var output: ClipOutput? = null
         @Volatile var expectedMs = 0L
         /** How loud the clip is now: its volume and fades (only changes are sent, this is set every frame). */
@@ -221,7 +289,7 @@ class MediaPlayback(private val context: Context, private val assetsDir: File) {
         }
 
         /** Plays from [positionMs] (within the trimmed clip) when [active], staying within [DRIFT_MS] of it. */
-        fun follow(active: Boolean, positionMs: Long, clip: VideoClip, ended: Boolean) {
+        fun follow(active: Boolean, positionMs: Long, clip: VideoClip, ended: Boolean, jumped: Boolean, leads: Boolean) {
             if (!active || ended) {
                 if (player.playWhenReady) player.pause()
                 if (!active) return
@@ -232,7 +300,7 @@ class MediaPlayback(private val context: Context, private val assetsDir: File) {
                 if (abs(player.currentPosition - pos) > DRIFT_MS) player.seekTo(pos)
                 return
             }
-            player.keepUp(pos, DRIFT_MS * max(1f, clip.speed))
+            follower.keepUp(pos, DRIFT_MS * max(1f, clip.speed), jumped, leads, loopMs = used.takeIf { clip.loop })
         }
 
         fun pause() {
@@ -319,23 +387,72 @@ class MediaPlayback(private val context: Context, private val assetsDir: File) {
                 .minByOrNull { abs(it.expectedMs - sourceMs) }?.latest
     }
 
-    /**
-     * Starts this player at [positionMs] if it isn't playing yet, and once it's running puts it back
-     * when it drifts more than [drift] ms from where the playhead says it should be. (A player still
-     * loading after a seek isn't sought again, or it would never start.)
-     */
-    private fun ExoPlayer.keepUp(positionMs: Long, drift: Float = DRIFT_MS.toFloat()) {
-        // Not started yet, or it ran to its end (a song or clip that finished just before the design looped).
-        if (!playWhenReady || playbackState == Player.STATE_ENDED) {
-            seekTo(positionMs)
-            play()
-            return
+    /** A player that's kept with the playhead, or leads it. */
+    private class Follower(val player: ExoPlayer) {
+        /** Where it was last sent, and when (real time). */
+        private var sentTo = 0L
+        private var sentAt = 0L
+        /** How much later than asked it turned out to play: it's sent that much further on (wireless headphones, slow files). */
+        private var late = 0L
+        private var tries = 0
+
+        val positionMs: Long get() = player.currentPosition
+
+        /** Playing, not loading or at its end: where it is says something. */
+        val running: Boolean get() = player.playbackState == Player.STATE_READY
+
+        /** True once it has moved on from where it was sent: its sound has started. */
+        val heard: Boolean get() = player.isPlaying && player.currentPosition > sentTo + 20L
+
+        private fun send(ms: Long) {
+            sentTo = ms.coerceAtLeast(0L)
+            sentAt = now()
+            player.seekTo(sentTo)
         }
-        if (playbackState == Player.STATE_READY && abs(currentPosition - positionMs) > drift) seekTo(positionMs)
+
+        /**
+         * Starts at [positionMs] if it isn't playing yet, or goes there when the playhead [jumped].
+         * After that the one that [leads] is left alone: the playhead follows it. Another one is put
+         * back when it's more than [drift] ms out, once it has had time to settle, and only a few
+         * times: each time is a gap that's heard. [loopMs]: it plays over and over, this long.
+         */
+        fun keepUp(positionMs: Long, drift: Float = DRIFT_MS.toFloat(), jumped: Boolean, leads: Boolean, loopMs: Long? = null) {
+            // It finished a moment before the playhead got there: starting it again would only be a blip.
+            if (!jumped && player.playWhenReady && player.playbackState == Player.STATE_ENDED && loopMs == null && positionMs > player.duration - SETTLE_MS) return
+            // Not started yet, or it ran to its end (a song or clip that finished just before the design looped).
+            if (!player.playWhenReady || player.playbackState == Player.STATE_ENDED || jumped) {
+                tries = 0
+                send(if (leads) positionMs else positionMs + late)
+                player.play()
+                return
+            }
+            if (player.playbackState != Player.STATE_READY || now() - sentAt < SETTLE_MS) return
+            var out = positionMs - player.currentPosition
+            // Around the end of a clip that loops, the short way round.
+            if (loopMs != null && abs(out) > loopMs / 2) out -= if (out > 0) loopMs else -loopMs
+            val far = com.insula.gramtools.core.model.SoundClock.JUMP_MS
+            if (abs(out) <= if (leads) far.toFloat() else if (tries < MAX_TRIES) drift else maxOf(drift, far / 2f)) return
+            tries++
+            corrections++
+            if (!leads) late = (late + out).coerceIn(0L, far)
+            send(if (leads) positionMs else positionMs + late)
+        }
     }
 
-    private companion object {
+    companion object {
         /** How far a player may drift from the playhead before it's put back (ms). */
-        const val DRIFT_MS = 150L
+        private const val DRIFT_MS = 150L
+        /** How long a player gets to start before where it is says anything (ms). */
+        private const val SETTLE_MS = 700L
+        private const val MAX_TRIES = 3
+        /** The longest the playhead waits for sound (ms); a file that can't be played doesn't stop the design. */
+        private const val MAX_WAIT_MS = 1_500L
+        private const val MUSIC = "music"
+
+        /** How many times a player was put back while playing, each a gap in its sound (the phone tours check it stays low). */
+        @Volatile var corrections = 0
+            private set
+
+        private fun now() = android.os.SystemClock.elapsedRealtime()
     }
 }
