@@ -17,6 +17,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.MaterialTheme
@@ -30,12 +32,20 @@ import androidx.compose.ui.Modifier
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 
 /**
  * When true, icon buttons show their name in small text underneath. The editor's toolbar and
  * panels turn this on; top bars stay icon-only.
  */
 val LocalToolLabels = staticCompositionLocalOf { false }
+
+/**
+ * The tools, by the name on their button, that already do something to what's selected (or to the
+ * design): their tiles carry a small check mark, so it shows what a one-tap maker has set up.
+ */
+val LocalToolsInUse = androidx.compose.runtime.compositionLocalOf { emptySet<String>() }
 
 /** Puts [label] under [button] when tool labels are on. */
 @Composable
@@ -99,9 +109,12 @@ private fun ToolTile(
         Motion.quick(), label = "toolInk",
     )
     val press = androidx.compose.runtime.remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+    val inUse = label in LocalToolsInUse.current
+    androidx.compose.foundation.layout.Box {
     androidx.compose.foundation.layout.Box(
         Modifier
             .size(48.dp)
+            .then(if (inUse) Modifier.semantics { stateDescription = "In use" } else Modifier)
             .popPress(press, scale = 0.9f)
             .clip(shape)
             .background(fill)
@@ -118,6 +131,18 @@ private fun ToolTile(
             tint = ink.copy(alpha = if (enabled) 1f else 0.4f),
             modifier = Modifier.size(22.dp),
         )
+    }
+    if (inUse) {
+        // Over the tile's corner, outside its own clipping.
+        androidx.compose.foundation.layout.Box(
+            Modifier.align(Alignment.TopEnd).offset(x = 5.dp, y = (-5).dp).size(18.dp)
+                .clip(androidx.compose.foundation.shape.CircleShape).background(Pop.Mint)
+                .border(1.5.dp, Pop.Ink, androidx.compose.foundation.shape.CircleShape),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(painterResource(R.drawable.gt_check), contentDescription = null, tint = Pop.Ink, modifier = Modifier.size(12.dp))
+        }
+    }
     }
 }
 

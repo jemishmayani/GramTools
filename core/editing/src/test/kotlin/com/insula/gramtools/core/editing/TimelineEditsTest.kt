@@ -95,4 +95,43 @@ class TimelineEditsTest {
         val ended = TimelineEdits.cutMusicAfter(4_000).apply(p).audio.single()
         assertEquals(9_000L, ended.trimEndMs)
     }
+
+    private fun reelOf(count: Int, song: Boolean = true): Project = CarouselMaker.photosToReel(
+        (1..count).map { Asset("p$it", AssetType.IMAGE, "p$it.jpg", "p$it", width = 1200, height = 1600) },
+        if (song) Asset("song", AssetType.AUDIO, "song.m4a", "song", durationMs = 200_000, hasAudio = true) else null, 0,
+        part = com.insula.gramtools.core.model.SongPart(20_000, 56_000),
+    )
+
+    @Test
+    fun thePhotosOfAReelShareOneRow() {
+        val reel = reelOf(9)
+        val rows = TimelineEdits.rows(reel)
+        assertEquals(1, rows.size, "rows: ${rows.map { r -> r.map { it.name } }}")
+        assertEquals(reel.layers.map { it.id }, rows.single().map { it.id }, "in the order they play")
+        // A title over them all has a row of its own, in front.
+        val title = rect("title", 0f, 0f, 10f, 10f)
+        val titled = reel.copy(layers = reel.layers + title)
+        assertEquals(listOf(listOf("title"), reel.layers.map { it.id }), TimelineEdits.rows(titled).map { r -> r.map { it.id } })
+        // The last photo moved over the first two: nothing in a row covers another.
+        val moved = AnimationEdits.setWindow(reel.layers.last().id, 1_000, 6_000).apply(reel)
+        assertEquals(listOf(7, 2), TimelineEdits.rows(moved).map { it.size })
+    }
+
+    @Test
+    fun layersOnScreenAtTheSameTimeKeepTheirOwnRows() {
+        val p = photos()
+        assertEquals(3, TimelineEdits.rows(p).size, "shapes aren't photos")
+        val still = reelOf(3).let { r -> r.copy(layers = r.layers.map { it.withAnimation(null) }) }
+        assertEquals(3, TimelineEdits.rows(still).size)
+    }
+
+    @Test
+    fun aReelFromPhotosMarksTheToolsItUsed() {
+        val reel = reelOf(3)
+        assertEquals(setOf("Animate", "Music"), ToolsInUse.of(reel, emptyList()))
+        assertEquals(setOf("Animate"), ToolsInUse.of(reelOf(3, song = false), emptyList()))
+        val photo = ToolsInUse.of(reel, listOf(reel.layers[1].id))
+        assertEquals(setOf("Animate", "Length", "Crop"), photo)
+        assertEquals(emptySet(), ToolsInUse.of(photos().let { p -> p.copy(layers = listOf(rect("x", 0f, 0f, 10f, 10f))) }, listOf("x")))
+    }
 }

@@ -33,6 +33,31 @@ object TimelineEdits {
     fun endOf(p: Project, n: Node): Long =
         if (n is ImageNode && n.isVideo) ClipRuns.end(p, n) else n.animation?.endMs ?: p.timeline.durationMs
 
+    /**
+     * The Timeline's rows, front-most first. Photos and clips next to each other in the layers that
+     * follow one another in time (as a Reel from photos has them, each fading in over the last
+     * moments of the one before) share a row, in the order they play; every other layer has its own.
+     */
+    fun rows(p: Project): List<List<Node>> {
+        val rows = ArrayList<MutableList<Node>>()
+        for (n in p.layers.asReversed()) {
+            val row = rows.lastOrNull()
+            if (row != null && inTurn(n) && row.all { inTurn(it) && follow(p, it, n) }) row += n else rows += mutableListOf(n)
+        }
+        return rows.map { row -> row.sortedBy { start(it) } }
+    }
+
+    /** A photo or clip that's on screen for a part of the design. */
+    private fun inTurn(n: Node): Boolean = n is ImageNode && n.animation.let { it != null && (it.startMs > 0L || it.endMs != null) }
+
+    /** True when [a] and [b] are one after the other, sharing at most a crossfade. */
+    private fun follow(p: Project, a: Node, b: Node): Boolean {
+        val (first, next) = if (start(a) <= start(b)) a to b else b to a
+        val shared = endOf(p, first) - start(next)
+        val shorter = minOf(endOf(p, first) - start(first), endOf(p, next) - start(next))
+        return start(first) < start(next) && shared <= minOf(ClipRuns.MAX_OVERLAP_MS, shorter / 2)
+    }
+
     /** How long music track [t] plays: the part of its song used. */
     fun musicLength(p: Project, t: AudioTrack): Long {
         val song = p.assets[t.assetId]?.durationMs ?: 0L

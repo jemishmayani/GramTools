@@ -70,4 +70,22 @@ class TimelineWindowTest {
         assertEquals(100L, TimelineWindow.tickStep(500, 1000f, 60f))
         assertEquals(60_000L, TimelineWindow.tickStep(10_000_000, 100f, 60f))
     }
+
+    @Test
+    fun aLongReelOfShortPhotosOpensCloseEnoughToReadAndSlidesAlong() {
+        // Nine photos of 4 s: about four of them fill the lane.
+        val v = TimelineWindow.opening(TimelineWindow.withRoom(36_000), 4_000)
+        assertEquals(16_000L, v.spanMs)
+        assertEquals(0L, v.startMs)
+        val on = v.slid(5_000)
+        assertEquals(5_000L, on.startMs)
+        assertEquals(16_000L, on.spanMs)
+        assertEquals(v.lengthMs, v.slid(900_000).endMs, "it stops at the end")
+        assertEquals(0L, v.slid(-3_000).startMs, "and at the start")
+        // Nothing to gain: all of it shows.
+        assertFalse(TimelineWindow.opening(8_000, 3_000).zoomed)
+        assertFalse(TimelineWindow.opening(30_000, null).zoomed)
+        // Very short bars don't open it closer than a few seconds.
+        assertEquals(4_000L, TimelineWindow.opening(60_000, 100).spanMs)
+    }
 }

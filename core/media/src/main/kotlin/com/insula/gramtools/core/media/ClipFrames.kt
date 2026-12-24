@@ -151,6 +151,22 @@ class ClipFrames(private val assetsDir: File, private val scope: CoroutineScope)
         return null
     }
 
+    /** A small picture of photo [asset] for the timeline, or null until it's read in the background ([version] changes then). */
+    fun photo(asset: Asset): Bitmap? {
+        val key = "photo:${asset.fileName}"
+        strips[key]?.let { return it.firstOrNull() }
+        if (stripsWanted.add(key)) {
+            scope.launch(worker) {
+                val sample = com.insula.gramtools.core.render.ImageDecoding.sampleSize(asset.width, asset.height, STRIP_SIDE, STRIP_SIDE)
+                runCatching { com.insula.gramtools.core.render.ImageDecoding.decode(File(assetsDir, asset.fileName), sample) }.getOrNull()?.let {
+                    strips[key] = listOf(it)
+                    _version.value++
+                }
+            }
+        }
+        return null
+    }
+
     /** A song's (or clip's) loudness over its length for a waveform, or null until it's read. */
     fun waveform(asset: Asset): FloatArray? {
         waves[asset.fileName]?.let { return it }

@@ -6,6 +6,7 @@ import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.provider.MediaStore
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.uiautomator.By
 import com.insula.gramtools.core.editing.BuiltInTemplates
 import com.insula.gramtools.core.editing.CarouselMaker
 import com.insula.gramtools.core.export.Destination
@@ -17,6 +18,7 @@ import com.insula.gramtools.core.export.VideoRequest
 import com.insula.gramtools.core.model.CarouselAspect
 import com.insula.gramtools.core.model.Project
 import java.io.File
+import java.util.regex.Pattern
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -666,6 +668,159 @@ class ToursTest {
         val off = got.zip(patches) { g, p -> furthest(g, p) }
         log("$what: ${got.joinToString(" ") { "%06x".format(it) }}, furthest off ${off.max()}")
         if (off.max() > by) note("$what has the wrong colours: off by $off")
+    }
+
+    @Test
+    fun o_song() = Phone("song").run {
+        clear()
+        // 24 s of photos over a song of a minute: there's a part to choose.
+        val run = reel("photo_1.jpg", "photo_2.jpg", "photo_3.jpg", "song_long.m4a")
+        step("choose the part") {
+            open()
+            home("Trip reel")
+            Thread.sleep(2_500)
+            tool("Music")
+            tap("Choose part\u2026")
+            expect("Choose the part that plays")
+            // The loudest parts are worked out from the song.
+            val star = findStarting("\u2605 ", 15_000L)
+            log("The first highlight is ${star?.text}")
+            if (star == null) note("No highlight was found")
+            findStarting("Long test song", 2_000L) ?: note("The song's name isn't shown")
+            picture("sheet")
+            val close = findStarting("Song, up close")?.visibleBounds ?: error("No song to slide")
+            val whole = findStarting("Whole song.")?.visibleBounds ?: error("No whole song")
+            fun starts() = state("Song, up close")
+            val first = starts()
+            // As a thumb does it: to the side, sinking, then straight down before it lifts.
+            slide(close.right * 8 / 10 to close.centerY(), close.right * 3 / 10 to close.centerY() + 60, close.right * 3 / 10 to close.centerY() + 500)
+            if (find("Use this part", 1_500L) == null) error("A slanted slide closed the sheet")
+            val slid = starts()
+            log("Slid from $first to $slid")
+            if (slid == first) note("Sliding the song did nothing")
+            picture("slid")
+            // On the whole song: a tap puts the part there, and a slide that begins on it keeps its length.
+            device.click(whole.left + whole.width() * 6 / 10, whole.centerY())
+            Thread.sleep(800)
+            val tapped = state("Whole song.")
+            slide(whole.left + whole.width() * 6 / 10 to whole.centerY(), whole.left + whole.width() * 4 / 10 to whole.centerY() + 40)
+            val moved = state("Whole song.")
+            log("On the whole song: $tapped, then $moved")
+            if (tapped == moved) note("Sliding on the whole song did nothing")
+            tap("Use this part")
+            val used = saved(run.id) { (it.audio.firstOrNull()?.trimStartMs ?: 0L) > 0L }.audio.first()
+            log("Used ${used.trimStartMs} to ${used.trimEndMs}")
+            if (kotlin.math.abs((used.trimEndMs ?: 60_000L) - used.trimStartMs - 24_000L) > 200L) note("The part is no longer 24 s: ${used.trimStartMs} to ${used.trimEndMs}")
+            // Leaving with another part asks first.
+            tap("Choose part\u2026")
+            tap("Beginning")
+            Thread.sleep(1_000)
+            tap("Close")
+            expect("Use the part you chose?")
+            picture("leaving")
+            tap("Don't use it")
+            Thread.sleep(1_500)
+            val kept = saved(run.id) { true }.audio.first()
+            if (kept.trimStartMs != used.trimStartMs) note("A part that wasn't used was kept: ${kept.trimStartMs}")
+        }
+        finish()
+    }
+
+    @Test
+    fun p_timeline() = Phone("timeline").run {
+        clear()
+        val run = design("photo_1.jpg", "photo_2.jpg", "photo_3.jpg", "photo_4.jpg", "song_long.m4a") { a ->
+            val photos = a.dropLast(1)
+            CarouselMaker.photosToReel(photos + photos, a.last(), now + 1, name = "Long reel", part = com.insula.gramtools.core.model.SongPart(20_000, 52_000))
+        }
+        fun times(p: Project) = p.layers.map { (it.animation?.startMs ?: 0L) to it.animation?.endMs }
+        step("marks") {
+            open()
+            home("Long reel")
+            Thread.sleep(2_500)
+            picture("marks")
+            listOf("Animate" to true, "Music" to true, "Background" to false).forEach { (t, on) ->
+                if (find(t, 1_000L) != null && (state(t) == "In use") != on) note("$t says \"${state(t)}\"")
+            }
+        }
+        step("scroll") {
+            tap("Timeline")
+            Thread.sleep(2_000)
+            picture("opened")
+            expect("Photos (8)")
+            findStarting("Slide the tracks")?.let { tap("Dismiss tip") } ?: note("The tip isn't shown")
+            val track = findStarting("Track: Photos")?.visibleBounds ?: error("No row of photos")
+            fun shows() = findStarting("Shows ")?.contentDescription?.substringBefore('.', "") + findStarting("Shows ")?.contentDescription?.substringAfter('.')?.take(12)
+            val before = shows()
+            val was = times(saved(run.id) { true })
+            repeat(2) { slide(track.right * 8 / 10 to track.centerY(), track.right * 4 / 10 to track.centerY() + 25) }
+            Thread.sleep(1_500)
+            log("The view went from \"$before\" to \"${shows()}\"")
+            if (shows() == before) note("The tracks don't scroll")
+            if (times(saved(run.id) { true }) != was) note("Scrolling moved a photo: ${times(saved(run.id) { true })}")
+            picture("scrolled")
+            repeat(3) { slide(track.right * 4 / 10 to track.centerY(), track.right * 9 / 10 to track.centerY()) }
+            if (shows() != before) note("It doesn't scroll back to the start: ${shows()}")
+        }
+        step("trim and move") {
+            val track = findStarting("Track: Photos")?.visibleBounds ?: error("No row of photos")
+            val was = times(saved(run.id) { true })
+            // The first photo runs 4.4 s of the 16 s shown.
+            val x = { ms: Long -> track.left + (track.width() * ms / 16_000L).toInt() }
+            device.click(x(2_000), track.centerY())
+            Thread.sleep(800)
+            picture("picked")
+            slide(x(4_300) to track.centerY(), x(3_000) to track.centerY())
+            val trimmed = times(saved(run.id) { times(it) != was })
+            log("Trimmed: $was to $trimmed")
+            val by = (was[0].second ?: 0L) - (trimmed[0].second ?: 0L)
+            if (by !in 600L..2_200L) note("The first photo is $by ms shorter")
+            if (trimmed.zip(was).drop(1).any { (a, b) -> kotlin.math.abs(b.first - a.first - by) > 5L }) note("The photos after it didn't move along")
+            picture("trimmed")
+            // Held, then dragged: the second photo moves, and only that one.
+            device.drag(x(4_500), track.centerY(), x(6_500), track.centerY(), 40)
+            Thread.sleep(800)
+            val after = times(saved(run.id) { times(it) != trimmed })
+            log("Held and dragged: $after")
+            if (after.zip(trimmed).count { (a, b) -> a != b } != 1) note("Holding and dragging changed ${after.zip(trimmed).count { (a, b) -> a != b }} photos")
+            picture("moved")
+            tap("Undo")
+            tap("Undo")
+            Thread.sleep(1_500)
+            if (times(saved(run.id) { times(it) == was }) != was) note("Undo didn't put it back")
+        }
+        step("the sound plays on") {
+            // The playhead goes with the sound, which is never put back while it plays.
+            fun play(name: String, seconds: Int) {
+                val before = com.insula.gramtools.core.media.MediaPlayback.corrections
+                fun at(): Long? = device.findObjects(By.text(Pattern.compile("\\d+:\\d\\d\\.\\d"))).firstOrNull()?.text?.let { t -> t.substringBefore(':').toLong() * 60_000L + (t.substringAfter(':').toDouble() * 1000).toLong() }
+                val from = at()
+                tap("Play")
+                val t0 = System.currentTimeMillis()
+                Thread.sleep(2_000)
+                val a = at()
+                val ta = System.currentTimeMillis()
+                Thread.sleep(seconds * 1000L)
+                val b = at()
+                val tb = System.currentTimeMillis()
+                tap("Pause")
+                val put = com.insula.gramtools.core.media.MediaPlayback.corrections - before
+                log("$name: from $from, at $a after ${ta - t0} ms, then ${if (a != null && b != null) b - a else null} ms in ${tb - ta} ms; put back $put times")
+                if (put > 2) note("$name: the sound was put back $put times in $seconds s")
+                if (a != null && b != null && kotlin.math.abs((b - a) - (tb - ta)) > 900L) note("$name: the playhead went ${b - a} ms in ${tb - ta} ms")
+            }
+            play("Photos and a song", 9)
+            back()
+            back()
+            reel()
+            open()
+            home("Trip reel")
+            Thread.sleep(2_500)
+            tap("Timeline")
+            Thread.sleep(1_000)
+            play("Clips and a song", 6)
+        }
+        finish()
     }
 
     @Test

@@ -33,6 +33,9 @@ data class TimelineWindow(val lengthMs: Long, val startMs: Long = 0L, val spanMs
         return fitted(start.toLong(), span)
     }
 
+    /** Slid along by [byMs] (later moments when it's more than 0), as far as either end. */
+    fun slid(byMs: Long): TimelineWindow = fitted(startMs + byMs, spanMs)
+
     /** Keeps [ms] (the playhead) on screen: when it's off either side, the view jumps so it's near the left. */
     fun showing(ms: Long): TimelineWindow =
         if (!zoomed || ms in startMs..endMs) this else fitted(ms - spanMs / 10, spanMs)
@@ -53,6 +56,17 @@ data class TimelineWindow(val lengthMs: Long, val startMs: Long = 0L, val spanMs
         const val MIN_SPAN_MS = 500L
         /** What the lanes show of a design [designMs] long: all of it, and room after its end to drag the end marker into. */
         fun withRoom(designMs: Long): Long = designMs + (designMs / 12).coerceAtLeast(500L)
+
+        /**
+         * How a timeline [lengthMs] long opens: all of it, or, when its shortest bar ([shortestMs])
+         * would be too narrow to read or take hold of, close enough for about [OPEN_BARS] of them.
+         */
+        fun opening(lengthMs: Long, shortestMs: Long?): TimelineWindow {
+            val span = (shortestMs ?: lengthMs).coerceAtLeast(1_000L) * OPEN_BARS
+            return if (span * 5 / 4 >= lengthMs) TimelineWindow(lengthMs) else TimelineWindow(lengthMs, 0L, span)
+        }
+
+        private const val OPEN_BARS = 4
 
         private val STEPS = longArrayOf(100, 250, 500, 1000, 2000, 5000, 10_000, 30_000, 60_000)
 

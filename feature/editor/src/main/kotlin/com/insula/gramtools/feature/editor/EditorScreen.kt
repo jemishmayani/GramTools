@@ -221,6 +221,8 @@ private fun ReadyContent(
         derivedStateOf { held.takeIf { gestureState.value } ?: projectState.value.also { held = it } }
     }
     val rawSelectionState = store.selection.collectAsStateWithLifecycle()
+    // What's already set on the selection (or the design), marked on the toolbar.
+    val toolsInUse by remember { derivedStateOf { com.insula.gramtools.core.editing.ToolsInUse.of(panelProject.value, rawSelectionState.value) } }
     val viewportState = vm.viewport.collectAsStateWithLifecycle()
     val title by remember { derivedStateOf { projectState.value.name } }
     val selection by remember { derivedStateOf { projectState.value.liveSelection(rawSelectionState.value) } }
@@ -232,7 +234,7 @@ private fun ReadyContent(
     val guides by vm.guides.collectAsStateWithLifecycle()
     val snapping by vm.snapping.collectAsStateWithLifecycle()
     val hintSeen by settings.editorHintSeen.collectAsStateWithLifecycle(initialValue = true)
-    val tipsSeen by settings.tipsSeen.collectAsStateWithLifecycle(initialValue = setOf(TIP_ANIMATION))
+    val tipsSeen by settings.tipsSeen.collectAsStateWithLifecycle(initialValue = setOf(TIP_ANIMATION, TIP_TIMELINE))
     val fingerTapsState = settings.fingerTaps.collectAsStateWithLifecycle(initialValue = false)
     val savedLooks by settings.savedLooks.collectAsStateWithLifecycle(initialValue = emptyList())
     val scope = rememberCoroutineScope()
@@ -452,6 +454,7 @@ private fun ReadyContent(
               val suggestions = remember(smart, designColors) { (smart + designColors).distinct() }
               CompositionLocalProvider(
                   LocalToolLabels provides true,
+                  com.insula.gramtools.core.ui.LocalToolsInUse provides toolsInUse,
                   LocalPanelHeight provides panelHeight,
                   LocalWideEditor provides wide,
                   com.insula.gramtools.core.ui.LocalBrandSwatches provides brandSwatches,
@@ -1177,6 +1180,7 @@ private fun ReadyContent(
                     panelProject.value, ids, store, vm, ripple, { ripple = it }, musicPicked, { musicPicked = it },
                     onTotal = { totalOpen = true },
                     modifier = Modifier.weight(1.3f),
+                    onTipSeen = { scope.launch { settings.markTipSeen(TIP_TIMELINE) }; Unit }.takeIf { TIP_TIMELINE !in tipsSeen },
                 )
             }
             vm.cutting.collectAsStateWithLifecycle().value?.let { CutoutScreen(it, vm) }
@@ -1263,6 +1267,7 @@ private fun FirstUseHint(modifier: Modifier, onDismiss: () -> Unit) = com.insula
 /** One-time tip ids (see AppSettings.tipsSeen). */
 private const val TIP_ANIMATION = "editor_animation"
 private const val TIP_CELL = "editor_collage_photo"
+private const val TIP_TIMELINE = "editor_timeline_slide"
 private const val SLOW_OPEN_MS = 300L
 
 private val RulerSize = 20.dp
@@ -2154,7 +2159,8 @@ private val FrameStages: List<Pair<Int, String>> = buildList {
 @Composable
 private fun PanelHost(content: @Composable () -> Unit) {
     SideEffect { PerfProbe.count("Panel rebuild") }
-    content()
+    // The marks are for the toolbar: inside a panel each control already shows its own value.
+    CompositionLocalProvider(com.insula.gramtools.core.ui.LocalToolsInUse provides emptySet(), content = content)
 }
 
 /**

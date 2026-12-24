@@ -3,7 +3,7 @@ package com.insula.gramtools.feature.editor
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -102,7 +102,7 @@ private fun LevelBar(level: Float) {
     }
 }
 
-/** The voice recordings on the timeline, each a bar with its waveform: tap one to pick it, drag it to move it. */
+/** The voice recordings on the timeline, each a bar with its waveform: tap one to pick it, hold it, then drag, to move it. */
 @Composable
 internal fun VoiceLane(project: Project, store: EditorStore, vm: EditorViewModel, playhead: State<Long>, mediaVersion: Int, view: State<TimelineWindow>, picked: String?, shownEnd: Long, onPick: (String) -> Unit) {
     if (project.voice.isEmpty()) return
@@ -110,6 +110,7 @@ internal fun VoiceLane(project: Project, store: EditorStore, vm: EditorViewModel
     val voices = project.voice.mapNotNull { v -> project.assets[v.assetId]?.let { Triple(v, it, if (mediaVersion >= 0) vm.clipFrames.waveform(it) else null) } }
     val latest by rememberUpdatedState(voices)
     val live = LiveEdit(store, "Move recording")
+    val haptics = androidx.compose.ui.platform.LocalHapticFeedback.current
 
     fun at(x: Float, width: Float): AudioTrack? = latest.lastOrNull { (v, a, _) ->
         x >= view.value.x(v.startMs, width) - 8f && x <= view.value.x(v.startMs + v.playMs(a.durationMs), width) + 8f
@@ -125,17 +126,22 @@ internal fun VoiceLane(project: Project, store: EditorStore, vm: EditorViewModel
                 .pointerInput(Unit) {
                     var held: AudioTrack? = null
                     var moved = 0f
-                    detectHorizontalDragGestures(
+                    // Held first: a plain slide scrolls the tracks.
+                    detectDragGesturesAfterLongPress(
                         onDragStart = { o ->
-                            held = at(o.x, size.width.toFloat())?.also { vm.pause(); onPick(it.id) }
+                            held = at(o.x, size.width.toFloat())?.also {
+                                haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
+                                vm.pause()
+                                onPick(it.id)
+                            }
                             moved = 0f
                         },
                         onDragEnd = { live.finish() },
                         onDragCancel = { live.finish() },
-                    ) { change, dx ->
+                    ) { change, by ->
+                        val v = held ?: return@detectDragGesturesAfterLongPress
                         change.consume()
-                        val v = held ?: return@detectHorizontalDragGestures
-                        moved += dx
+                        moved += by.x
                         live.update(VoiceEdits.moveTo(v.id, v.startMs + view.value.duration(moved, size.width.toFloat())))
                     }
                 },

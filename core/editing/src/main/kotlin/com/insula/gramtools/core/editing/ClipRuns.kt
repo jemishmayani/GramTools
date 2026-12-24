@@ -67,7 +67,7 @@ object ClipRuns {
     }
 
     /** Layers that come in over the end of the one before them (a crossfade) overlap it by up to this. */
-    private const val MAX_OVERLAP_MS = 1_000L
+    internal const val MAX_OVERLAP_MS = 1_000L
 
     /**
      * Where what follows layer [id] (on screen from [startMs] to [endMs]) begins. Normally that's its

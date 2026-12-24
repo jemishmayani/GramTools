@@ -3,7 +3,6 @@ package com.insula.gramtools.feature.editor
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -54,6 +53,7 @@ import com.insula.gramtools.core.model.SubtitleLine
 import com.insula.gramtools.core.model.newId
 import com.insula.gramtools.core.ui.GtIconButton
 import com.insula.gramtools.core.ui.Pop
+import com.insula.gramtools.core.ui.detectSideDrag
 import com.insula.gramtools.core.ui.PopButton
 import com.insula.gramtools.core.ui.PopChip
 import com.insula.gramtools.core.ui.SliderRow
@@ -210,12 +210,13 @@ private fun tenths(ms: Long): String = "%d:%02d.%d".format(ms / 60_000, ms / 100
 
 private enum class LineGrip { NONE, START, END }
 
-/** The subtitles on the timeline, a bar per line: tap one to pick it, drag its ends to change when it shows. */
+/** The subtitles on the timeline, a bar per line: tap one to pick it, then drag its ends to change when it shows. */
 @Composable
 internal fun SubtitleLane(project: Project, store: EditorStore, vm: EditorViewModel, playhead: State<Long>, view: State<TimelineWindow>, picked: String?, shownEnd: Long, onPick: (String) -> Unit) {
     val s = project.subtitles ?: return
     val colors = MaterialTheme.colorScheme
     val latest by rememberUpdatedState(s.lines)
+    val chosen by rememberUpdatedState(picked)
     val live = LiveEdit(store, "Subtitle time")
     val measurer = rememberTextMeasurer()
     fun at(x: Float, width: Float): SubtitleLine? = latest.lastOrNull { l -> x >= view.value.x(l.startMs, width) - 8f && x <= view.value.x(l.endMs, width) + 8f }
@@ -241,14 +242,16 @@ internal fun SubtitleLane(project: Project, store: EditorStore, vm: EditorViewMo
                 .pointerInput(Unit) {
                     var held: SubtitleLine? = null
                     var grip = LineGrip.NONE
-                    var moved = 0f
+                    var startX = 0f
                     // Lines that follow straight on when the drag begins share the moment they change.
                     // One that's only touched on the way stays as it was.
                     var together = false
-                    detectHorizontalDragGestures(
-                        onDragStart = { o ->
+                    detectSideDrag(
+                        // The picked line's ends: any other slide scrolls the tracks.
+                        takes = { o -> chosen != null && at(o.x, size.width.toFloat())?.id == chosen },
+                        onStart = { o ->
                             val w = size.width.toFloat()
-                            moved = 0f
+                            startX = o.x
                             grip = LineGrip.NONE
                             held = at(o.x, w)?.also { l ->
                                 vm.pause()
@@ -261,20 +264,18 @@ internal fun SubtitleLane(project: Project, store: EditorStore, vm: EditorViewMo
                                 together = if (grip == LineGrip.START) latest.getOrNull(i - 1)?.endMs == l.startMs else latest.getOrNull(i + 1)?.startMs == l.endMs
                             }
                         },
-                        onDragEnd = { live.finish() },
-                        onDragCancel = { live.finish() },
-                    ) { change, dx ->
-                        change.consume()
-                        val l = held ?: return@detectHorizontalDragGestures
-                        moved += dx
-                        val by = view.value.duration(moved, size.width.toFloat())
+                        onEnd = { live.finish() },
+                        onMove = move@{ o ->
+                        val l = held ?: return@move
+                        val by = view.value.duration(o.x - startX, size.width.toFloat())
                         if (grip == LineGrip.START) live.update(SubtitleEdits.setStart(l.id, l.startMs + by, together))
                         if (grip == LineGrip.END) {
                             val next = latest.getOrNull(latest.indexOfFirst { it.id == l.id } + 1)
                             if (next != null && together) live.update(SubtitleEdits.setStart(next.id, l.endMs + by))
                             else live.update(SubtitleEdits.setTimes(l.id, l.startMs, l.endMs + by))
                         }
-                    }
+                        },
+                    )
                 },
         ) {
             val w = size.width

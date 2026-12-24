@@ -187,6 +187,24 @@ class Phone(private val tour: String) {
         Thread.sleep(800)
     }
 
+    /** What a screen reader says about the state of what's called [words] ("In use", "Starts at 0:20.0"), or null. */
+    fun state(words: String): String? {
+        refresh()
+        fun walk(n: android.view.accessibility.AccessibilityNodeInfo?): String? {
+            if (n == null) return null
+            if (n.contentDescription?.startsWith(words) == true && android.os.Build.VERSION.SDK_INT >= 30) n.stateDescription?.let { return it.toString() }
+            for (i in 0 until n.childCount) walk(n.getChild(i))?.let { return it }
+            return null
+        }
+        return walk(instrumentation.uiAutomation.rootInActiveWindow)
+    }
+
+    /** One finger along [points] without lifting, [msEach] between one and the next. */
+    fun slide(vararg points: Pair<Int, Int>, msEach: Int = 250) {
+        device.swipe(points.map { (x, y) -> android.graphics.Point(x, y) }.toTypedArray(), msEach / 5)
+        Thread.sleep(600)
+    }
+
     fun expect(words: String, waitMs: Long = 6_000L): Boolean = (find(words, waitMs) != null).also { if (!it) note("\"$words\" isn't on screen") }
 
     // --- Pictures and checks ---

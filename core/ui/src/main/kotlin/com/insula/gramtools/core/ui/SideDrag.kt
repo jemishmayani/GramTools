@@ -22,7 +22,7 @@ suspend fun PointerInputScope.detectSideDrag(
     onTap: ((Offset) -> Unit)? = null,
     takes: (Offset) -> Boolean = { true },
 ) = awaitEachGesture {
-    val down = awaitFirstDown()
+    val down = awaitFirstDown(requireUnconsumed = false)
     if (!takes(down.position)) return@awaitEachGesture
     val first = awaitHorizontalTouchSlopOrCancellation(down.id) { change, _ -> change.consume() }
     if (first == null) {
