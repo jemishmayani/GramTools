@@ -2,7 +2,6 @@ package com.insula.gramtools.feature.editor
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -212,30 +211,26 @@ private enum class LineGrip { NONE, START, END }
 
 /** The subtitles on the timeline, a bar per line: tap one to pick it, then drag its ends to change when it shows. */
 @Composable
-internal fun SubtitleLane(project: Project, store: EditorStore, vm: EditorViewModel, playhead: State<Long>, view: State<TimelineWindow>, picked: String?, shownEnd: Long, onPick: (String) -> Unit) {
+internal fun SubtitleLane(project: Project, store: EditorStore, vm: EditorViewModel, view: State<TimelineWindow>, picked: String?, shownEnd: Long, onGo: (Long) -> Unit, onPick: (String) -> Unit) {
     val s = project.subtitles ?: return
     val colors = MaterialTheme.colorScheme
     val latest by rememberUpdatedState(s.lines)
     val chosen by rememberUpdatedState(picked)
+    val go by rememberUpdatedState(onGo)
     val live = LiveEdit(store, "Subtitle time")
     val measurer = rememberTextMeasurer()
     fun at(x: Float, width: Float): SubtitleLine? = latest.lastOrNull { l -> x >= view.value.x(l.startMs, width) - 8f && x <= view.value.x(l.endMs, width) + 8f }
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Text(
-            if (s.hidden) "Subtitles (off)" else "Subtitles", style = MaterialTheme.typography.labelMedium, maxLines = 1,
-            color = if (picked != null) colors.primary else if (s.hidden) colors.onSurfaceVariant else colors.onSurface,
-            modifier = Modifier.width(NAME_WIDTH).combinedClickable(onClickLabel = "Select a subtitle") {
-                (latest.lastOrNull { it.startMs <= vm.playhead.value } ?: latest.firstOrNull())?.let { onPick(it.id) }
-            },
-        )
+        RowMark(com.insula.gramtools.core.ui.R.drawable.gt_subtitles, if (s.hidden) "Subtitle track (off)" else "Subtitle track", Pop.Butter, selected = picked != null, faint = s.hidden) {
+            (latest.lastOrNull { it.startMs <= vm.playhead.value } ?: latest.firstOrNull())?.let { onPick(it.id) }
+        }
         Canvas(
             Modifier.weight(1f).height(TRACK_HEIGHT).clip(RoundedCornerShape(6.dp)).background(colors.surfaceContainerHigh)
                 .pointerInput(Unit) {
                     detectTapGestures { o ->
                         at(o.x, size.width.toFloat())?.let {
-                            vm.pause()
                             onPick(it.id)
-                            vm.seek(it.startMs)
+                            go(it.startMs)
                         }
                     }
                 }
@@ -298,8 +293,6 @@ internal fun SubtitleLane(project: Project, store: EditorStore, vm: EditorViewMo
                 if (l.id == picked) drawRoundRect(Pop.Ink, Offset(x0, pad), bar, round, style = Stroke(1.5.dp.toPx()))
             }
             drawPastEnd(win, shownEnd, colors.surfaceContainerLow.copy(alpha = 0.75f))
-            val px = win.x(playhead.value, w)
-            drawLine(colors.primary, Offset(px, 0f), Offset(px, size.height), strokeWidth = 2.dp.toPx())
         }
     }
 }

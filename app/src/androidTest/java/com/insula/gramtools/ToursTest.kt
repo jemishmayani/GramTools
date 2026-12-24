@@ -364,7 +364,7 @@ class ToursTest {
             picture("timeline")
             // The photos and clips share a row: its name picks the one at the playhead, here the seventh, at 9 s.
             repeat(com.insula.gramtools.core.editing.TimelineEdits.editPoints(run).count { it in 1L..9_000L }) { tap("Next edit point") }
-            expect("0:09.0")
+            expect("0:09.00")
             tap("Photos and clips (9)")
             Thread.sleep(600)
             if (tool("Transition")) {
@@ -683,7 +683,7 @@ class ToursTest {
             home("Trip reel")
             Thread.sleep(2_500)
             tool("Music")
-            tap("Choose part\u2026")
+            tap("Choose the part")
             expect("Choose the part that plays")
             // The loudest parts are worked out from the song.
             val star = findStarting("\u2605 ", 15_000L)
@@ -715,7 +715,7 @@ class ToursTest {
             log("Used ${used.trimStartMs} to ${used.trimEndMs}")
             if (kotlin.math.abs((used.trimEndMs ?: 60_000L) - used.trimStartMs - 24_000L) > 200L) note("The part is no longer 24 s: ${used.trimStartMs} to ${used.trimEndMs}")
             // Leaving with another part asks first.
-            tap("Choose part\u2026")
+            tap("Choose the part")
             tap("Beginning")
             Thread.sleep(1_000)
             tap("Close")
@@ -746,6 +746,8 @@ class ToursTest {
                 if (find(t, 1_000L) != null && (state(t) == "In use") != on) note("$t says \"${state(t)}\"")
             }
         }
+        /** The moment shown, in ms: the tracks' own clock, still ("0:04.33") or running ("0:04.3"). */
+        fun at(): Long? = device.findObjects(By.text(Pattern.compile("\\d+:\\d\\d\\.\\d+"))).firstOrNull()?.text?.let { t -> Math.round(t.substringBefore(':').toLong() * 60_000.0 + t.substringAfter(':').toDouble() * 1000) }
         step("scroll") {
             tap("Timeline")
             Thread.sleep(2_000)
@@ -753,23 +755,45 @@ class ToursTest {
             expect("Photos (8)")
             findStarting("Slide the tracks")?.let { tap("Dismiss tip") } ?: note("The tip isn't shown")
             val track = findStarting("Track: Photos")?.visibleBounds ?: error("No row of photos")
-            fun shows() = findStarting("Shows ")?.contentDescription?.substringBefore('.', "") + findStarting("Shows ")?.contentDescription?.substringAfter('.')?.take(12)
-            val before = shows()
+            val before = at()
             val was = times(saved(run.id) { true })
             repeat(2) { slide(track.right * 8 / 10 to track.centerY(), track.right * 4 / 10 to track.centerY() + 25) }
             Thread.sleep(1_500)
-            log("The view went from \"$before\" to \"${shows()}\"")
-            if (shows() == before) note("The tracks don't scroll")
-            if (times(saved(run.id) { true }) != was) note("Scrolling moved a photo: ${times(saved(run.id) { true })}")
+            val on = at()
+            log("Sliding the tracks went from $before to $on")
+            if (before == null || on == null || on < before + 5_000L) note("The tracks don't slide: $before to $on")
+            if (times(saved(run.id) { true }) != was) note("Sliding moved a photo: ${times(saved(run.id) { true })}")
             picture("scrolled")
-            repeat(3) { slide(track.right * 4 / 10 to track.centerY(), track.right * 9 / 10 to track.centerY()) }
-            if (shows() != before) note("It doesn't scroll back to the start: ${shows()}")
+            // A frame at a time, there and back, and many while it's held.
+            tap("Forward one frame")
+            val next = at()
+            tap("Back one frame")
+            log("A frame on from $on is $next, and back ${at()}")
+            if (next == null || on == null || next - on !in 10L..50L) note("A frame on from $on is $next")
+            find("Forward one frame")?.let { longPress(it) }
+            val far = at()
+            if (far == null || on == null || far - on < 100L) note("Holding it goes from $on to $far")
+            // The small one of the whole design: a tap goes there.
+            val map = findStarting("The whole design")?.visibleBounds ?: error("The whole design isn't shown")
+            device.click(map.left + map.width() * 3 / 4, map.centerY())
+            Thread.sleep(800)
+            log("Three quarters along is ${at()}")
+            if (at()?.let { it in 23_000L..25_000L } != true) note("Three quarters of 32 s along is ${at()}")
+            tap("Zoom out")
+            tap("Zoom out")
+            picture("all")
+            tap("Zoom in")
+            tap("Zoom in")
+            repeat(5) { slide(track.right * 4 / 10 to track.centerY(), track.right * 9 / 10 to track.centerY()) }
+            Thread.sleep(1_000)
+            if (at() != 0L) note("It doesn't slide back to the start: ${at()}")
         }
         step("trim and move") {
             val track = findStarting("Track: Photos")?.visibleBounds ?: error("No row of photos")
             val was = times(saved(run.id) { true })
-            // The first photo runs 4.4 s of the 16 s shown.
-            val x = { ms: Long -> track.left + (track.width() * ms / 16_000L).toInt() }
+            val order = saved(run.id) { true }.layers.map { it.id }
+            // At the start, with 0 s in the middle of the track and 17.6 s from side to side (four photos of 4.4 s).
+            val x = { ms: Long -> track.centerX() + (track.width() * ms / 17_600L).toInt() }
             device.click(x(2_000), track.centerY())
             Thread.sleep(800)
             picture("picked")
@@ -780,12 +804,14 @@ class ToursTest {
             if (by !in 600L..2_200L) note("The first photo is $by ms shorter")
             if (trimmed.zip(was).drop(1).any { (a, b) -> kotlin.math.abs(b.first - a.first - by) > 5L }) note("The photos after it didn't move along")
             picture("trimmed")
-            // Held, then dragged: the second photo moves, and only that one.
-            device.drag(x(4_500), track.centerY(), x(6_500), track.centerY(), 40)
+            // Held, then dragged past the one after it: the second photo becomes the third, and the times stay whole.
+            device.drag(x(4_000), track.centerY(), x(8_300), track.centerY(), 40)
             Thread.sleep(800)
-            val after = times(saved(run.id) { times(it) != trimmed })
-            log("Held and dragged: $after")
-            if (after.zip(trimmed).count { (a, b) -> a != b } != 1) note("Holding and dragging changed ${after.zip(trimmed).count { (a, b) -> a != b }} photos")
+            val after = saved(run.id) { p -> p.layers.map { it.id } != order }
+            log("Held and dragged: ${after.layers.map { order.indexOf(it.id) }}, ${times(after)}")
+            if (after.layers.map { order.indexOf(it.id) } != listOf(0, 2, 1, 3, 4, 5, 6, 7)) note("The order is ${after.layers.map { order.indexOf(it.id) }}")
+            if (times(after).zipWithNext().any { (a, b) -> (a.second ?: 0L) - b.first !in 0L..500L }) note("There's a gap: ${times(after)}")
+            expect("Photos (8)")
             picture("moved")
             tap("Undo")
             tap("Undo")
@@ -795,8 +821,8 @@ class ToursTest {
         step("the sound plays on") {
             // The playhead goes with the sound, which is never put back while it plays.
             fun play(name: String, seconds: Int, lengthMs: Long) {
+                val whole = "%02d.%d total".format(lengthMs / 1000, lengthMs / 100 % 10)
                 val before = com.insula.gramtools.core.media.MediaPlayback.corrections
-                fun at(): Long? = device.findObjects(By.text(Pattern.compile("\\d+:\\d\\d\\.\\d"))).firstOrNull()?.text?.let { t -> t.substringBefore(':').toLong() * 60_000L + (t.substringAfter(':').toDouble() * 1000).toLong() }
                 val from = at()
                 tap("Play")
                 val t0 = System.currentTimeMillis()
@@ -806,6 +832,9 @@ class ToursTest {
                 Thread.sleep(seconds * 1000L)
                 val b = at()
                 val tb = System.currentTimeMillis()
+                // What's beside the time stays where it is, whatever the digits.
+                val beside = (0 until 8).mapNotNull { Thread.sleep(130); runCatching { findStarting("0:$whole", 300L)?.visibleBounds?.left }.getOrNull() }.distinct()
+                if (beside.size > 1) note("$name: the row moves with the time: $beside")
                 tap("Pause")
                 val put = com.insula.gramtools.core.media.MediaPlayback.corrections - before
                 log("$name: from $from, at $a after ${ta - t0} ms, then ${if (a != null && b != null) Math.floorMod(b - a, lengthMs) else null} ms in ${tb - ta} ms; put back $put times")
@@ -823,6 +852,53 @@ class ToursTest {
             tap("Timeline")
             Thread.sleep(1_000)
             play("Clips and a song", 6, 12_000L)
+        }
+        finish()
+    }
+
+    /** Photos to Reel from shared photos: they show, go to another place, and the Reel plays them in that order. */
+    @Test
+    fun q_photos() = Phone("photos").run {
+        clear()
+        open()
+        val names = listOf("photo_1.jpg", "photo_2.jpg", "photo_3.jpg", "photo_4.jpg")
+        val files = names.map { n -> java.security.MessageDigest.getInstance("SHA-256").digest(ownFile(n)).joinToString("") { "%02x".format(it) } }
+        step("order") {
+            val uris = names.map { inGallery(it, "image/jpeg") }
+            context.startActivity(
+                Intent(Intent.ACTION_SEND_MULTIPLE).setPackage(Phone.PACKAGE).setType("*/*")
+                    .putParcelableArrayListExtra(Intent.EXTRA_STREAM, ArrayList(uris))
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION),
+            )
+            Thread.sleep(2_500)
+            tap("Reel")
+            Thread.sleep(2_500)
+            expect("4 photos")
+            expect("Add a song")
+            picture("picked")
+            val first = find("Photo 1 of 4")?.visibleBounds ?: error("The photos don't show")
+            val third = find("Photo 3 of 4")?.visibleBounds ?: error("The third photo doesn't show")
+            // Held, then dragged: the first goes to the third's place.
+            device.drag(first.centerX(), first.centerY(), third.centerX(), third.centerY(), 60)
+            Thread.sleep(1_000)
+            picture("moved")
+            tap("Photo 4 of 4")
+            expect("4 of 4")
+            picture("big")
+            tap("Move earlier")
+            expect("3 of 4")
+            tap("Close")
+            tap("Remove photo 1")
+            expect("3 photos")
+            picture("removed")
+            tap("Create Reel")
+            Thread.sleep(4_000)
+            picture("reel")
+            // 2 3 1 4, then 2 3 4 1, then without the first: 3 4 1.
+            val made = container.storage.list().mapNotNull { (container.storage.load(it.id) as? com.insula.gramtools.core.storage.LoadResult.Loaded)?.project }.singleOrNull() ?: error("No Reel was made")
+            val order = made.layers.filterIsInstance<com.insula.gramtools.core.model.ImageNode>().map { files.indexOf(it.assetId) + 1 }
+            log("The Reel plays photos $order")
+            if (order != listOf(3, 4, 1)) note("The Reel plays photos $order, not 3, 4, 1")
         }
         finish()
     }

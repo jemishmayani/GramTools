@@ -848,8 +848,6 @@ private fun ReadyContent(
                 title = title,
                 onBack = onBack,
                 actions = {
-                    // Play the design's animation on the canvas (any touch stops it).
-                    if (animated) GtIconButton(if (playing) UiR.drawable.gt_pause else UiR.drawable.gt_play_arrow, if (playing) "Pause" else "Play", vm::togglePlay)
                     // The Timeline view, for any design (a still one gets a length there).
                     GtToggleButton(UiR.drawable.gt_timeline, "Timeline", timelineMode, onCheckedChange = { on ->
                         vm.endModes()
@@ -940,6 +938,12 @@ private fun ReadyContent(
                             modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 12.dp),
                         )
                     }
+                    // Play the design's animation on the canvas (any touch stops it), where a thumb reaches:
+                    // over the canvas's corner, clear of the slide buttons. The Timeline has its own, under its tracks.
+                    if (animated && !timelineMode) com.insula.gramtools.core.ui.PlayButton(
+                        playing, vm::togglePlay,
+                        Modifier.align(Alignment.BottomEnd).padding(end = 14.dp, bottom = if (slideCount > 1) 72.dp else 14.dp),
+                    )
                     if (movingToSlide) {
                         val from = remember { vm.currentSlide() }
                         AlertDialog(
@@ -1267,7 +1271,7 @@ private fun FirstUseHint(modifier: Modifier, onDismiss: () -> Unit) = com.insula
 /** One-time tip ids (see AppSettings.tipsSeen). */
 private const val TIP_ANIMATION = "editor_animation"
 private const val TIP_CELL = "editor_collage_photo"
-private const val TIP_TIMELINE = "editor_timeline_slide"
+private const val TIP_TIMELINE = "editor_timeline_line"
 private const val SLOW_OPEN_MS = 300L
 
 private val RulerSize = 20.dp

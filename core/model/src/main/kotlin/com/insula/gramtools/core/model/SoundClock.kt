@@ -11,16 +11,21 @@ object SoundClock {
     /** Further apart than this, the playhead was moved on purpose: the sound has to go to it. */
     const val JUMP_MS = 1_000L
 
+    /** Closer than this, a picture and its sound are seen and heard as together. */
+    const val NEAR_MS = 30L
+
     /**
      * How far the playhead (at [playheadMs]) moves on in a frame [frameMs] long, with the sound heard
-     * at [soundMs] (both on the design's time): a little faster or slower than the clock until they
-     * meet, which isn't seen, and never backwards.
+     * at [soundMs] (both on the design's time). Within [NEAR_MS] of each other they're together, and
+     * the playhead keeps the clock's own even pace: the small unevenness of what a player reports would
+     * show as shaking. Further apart, it goes a little faster or slower until they are, never backwards.
      */
     fun step(frameMs: Long, playheadMs: Long, soundMs: Long): Long {
         val ahead = soundMs - playheadMs
         if (abs(ahead) > JUMP_MS) return frameMs
-        val most = frameMs / 2
-        return frameMs + (ahead / 8).coerceIn(-most, most)
+        val apart = if (ahead > NEAR_MS) ahead - NEAR_MS else if (ahead < -NEAR_MS) ahead + NEAR_MS else return frameMs
+        val most = (frameMs / 3).coerceAtLeast(1L)
+        return frameMs + (apart / 12).coerceIn(-most, most)
     }
 
     /** True when the playhead went from [fromMs] to [toMs] in one frame on purpose (the design began again, say). */

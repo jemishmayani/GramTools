@@ -1,20 +1,24 @@
 package com.insula.gramtools.feature.editor
 
+import androidx.compose.animation.core.animate
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.MutatePriority
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.gestures.calculateCentroid
-import androidx.compose.foundation.gestures.calculatePan
 import androidx.compose.foundation.gestures.calculateZoom
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.rememberScrollableState
 import androidx.compose.foundation.gestures.scrollable
+import androidx.compose.foundation.gestures.stopScroll
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.DragInteraction
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -31,25 +35,30 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
@@ -79,18 +88,23 @@ import com.insula.gramtools.core.model.VideoClip
 import com.insula.gramtools.core.ui.GtIconButton
 import com.insula.gramtools.core.ui.detectSideDrag
 import com.insula.gramtools.core.ui.R as UiR
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
 import kotlin.math.abs
 
 /**
- * The Timeline view's tracks, like a phone video editor: play and scrub the design, its total
- * length (tap it to set it), and its layers in rows, front-most first, with the music at the
- * bottom; photos and clips that follow one another share a row. A finger sliding sideways scrolls the
- * tracks through time and never changes anything by itself. Tap a bar to select its layer, then
- * drag its ends to trim it (a video's clip trims with it); hold a bar, then drag, to move it. Bars
- * snap to the playhead and to each other while [Snap] is on. Drag the flag at the design's end to
- * make it longer or shorter; the space after it is greyed. Hold a name for Hide, Lock, Mute, Move
- * up or down. Pinch the tracks (or − and +) to zoom; ◀ ▶ step between edit points. The selected
- * layer's keyframes get their own lanes of diamonds.
+ * The Timeline view's tracks, like a phone video editor. The playhead is a line in the middle, and
+ * the tracks slide under it: a finger sliding sideways goes through the design and never changes
+ * anything by itself. All of the design is always shown small above them ([DesignMap]): tap or slide
+ * there to go anywhere. Below, within a thumb's reach: Play, a frame back or on (hold to keep
+ * going), the edit points, and closer or further out (or pinch the tracks).
+ *
+ * Layers are in rows, front-most first, with the music at the bottom; photos and clips that follow
+ * one another share a row. Tap a bar to select its layer, then drag its ends to trim it (a video's
+ * clip trims with it). Hold a bar, then drag: in a shared row it goes to another place among the
+ * others, elsewhere it moves in time. Bars snap to the playhead and to each other while [Snap] is on.
+ * Drag the flag at the design's end to make it longer or shorter. Hold a row's mark for Hide, Lock,
+ * Mute, Move up or down. The selected layer's keyframes get their own lanes of diamonds.
  */
 @Composable
 fun TimelineEditor(
@@ -127,42 +141,95 @@ fun TimelineEditor(
     val playing by vm.playing.collectAsStateWithLifecycle()
     val playhead = vm.playhead.collectAsStateWithLifecycle()
     val colors = MaterialTheme.colorScheme
+    val scope = rememberCoroutineScope()
+    val haptics = LocalHapticFeedback.current
+    val lenState = rememberUpdatedState(len)
     // While the end marker is dragged: where it is now (the design changes when it's let go).
     var endDrag by remember { mutableStateOf<Long?>(null) }
-    // A design of many short bars opens close enough to read them; the rest is a slide away.
-    var window by remember {
+    // How much of the design the tracks show. One of many short bars opens close enough to read them.
+    var span by rememberSaveable {
         val shortest = project.layers.filter { it.animation != null }.minOfOrNull { TimelineEdits.endOf(project, it) - (it.animation?.startMs ?: 0L) }
-        mutableStateOf(TimelineWindow.opening(TimelineWindow.withRoom(len), shortest))
+        mutableLongStateOf(TimelineWindow.opening(len, shortest))
     }
-    val view = rememberUpdatedState(window.forLength(TimelineWindow.withRoom(maxOf(len, endDrag ?: 0L))))
-    // While zoomed, the view follows the playhead (playing, or scrubbing to a moment out of view),
-    // unless it was slid elsewhere while playing: then it stays there until the playhead comes by.
-    var follow by remember { mutableStateOf(true) }
-    LaunchedEffect(playing) { follow = true }
-    LaunchedEffect(Unit) {
-        snapshotFlow { playhead.value }.collect { t ->
-            if (t in view.value.startMs..view.value.endMs) follow = true
-            if (follow) window = view.value.showing(t)
+    // The tracks stay with the playhead, but for a moment: while something on them is dragged, or
+    // while they glide to another moment, they're where this says.
+    var held by remember { mutableStateOf<TimelineWindow?>(null) }
+    var slidWhileHeld by remember { mutableStateOf(false) }
+    val view = remember { derivedStateOf { held ?: TimelineWindow.around(playhead.value, span) } }
+    var gliding by remember { mutableStateOf<Job?>(null) }
+    fun letGo() {
+        gliding?.cancel()
+        gliding = null
+        held = null
+    }
+    /** The tracks glide from where they are to the playhead. */
+    fun glideFrom(from: TimelineWindow) {
+        gliding?.cancel()
+        held = from
+        gliding = scope.launch {
+            animate(0f, 1f, animationSpec = tween(180)) { f, _ ->
+                held = TimelineWindow.around(from.middleMs + ((playhead.value - from.middleMs) * f).toLong(), span)
+            }
+            held = null
         }
+    }
+    /** The playhead goes to [t], and the tracks glide along. */
+    fun jump(t: Long) {
+        vm.pause()
+        val from = view.value
+        vm.seek(t)
+        glideFrom(from)
+    }
+    /** Something on the tracks is taken hold of: they stay where they are, whatever the playhead does. */
+    fun hold() {
+        val now = view.value
+        gliding?.cancel()
+        held = now
+        slidWhileHeld = false
+    }
+    /** Near an edge, what's held takes the tracks along. */
+    fun carry(by: Long) {
+        held = (held ?: view.value).slid(by, maxOf(lenState.value, endDrag ?: 0L))
+        slidWhileHeld = true
+    }
+    /** It's let go: where the tracks were taken to is the moment shown; otherwise they go back to the playhead. */
+    fun release() {
+        val at = held ?: return
+        if (slidWhileHeld) vm.seek(at.middleMs)
+        glideFrom(at)
+    }
+    fun zoom(by: Float, smooth: Boolean = false) {
+        val to = TimelineWindow.zoomed(span, by, lenState.value)
+        if (!smooth) span = to
+        else scope.launch { animate(span.toFloat(), to.toFloat(), animationSpec = tween(180)) { s, _ -> span = s.toLong() } }
     }
     var tracksWidth by remember { mutableIntStateOf(0) }
     val nameWidth = with(LocalDensity.current) { NAME_WIDTH.toPx() }
+    val points = remember(project) { TimelineEdits.editPoints(project) }
+    val marks by rememberUpdatedState(points)
     // What's left of a slide too small for a whole millisecond, for the next one.
     var rest by remember { mutableFloatStateOf(0f) }
+    val sliding = remember { MutableInteractionSource() }
     val slide = rememberScrollableState { dx ->
+        // Playing goes on until a finger slides the tracks (below), which pauses it first.
+        if (vm.playing.value) return@rememberScrollableState 0f
         val lane = (tracksWidth - nameWidth).coerceAtLeast(1f)
-        val v = view.value
-        val want = rest - dx / lane * v.spanMs
-        val to = v.slid(want.toLong())
-        val moved = to.startMs != v.startMs || abs(want) < 1f
+        val want = rest - dx / lane * span
+        val was = playhead.value
+        val to = (was + want.toLong()).coerceIn(0L, lenState.value)
+        val moved = to != was || abs(want) < 1f
         rest = if (moved) want - want.toLong() else 0f
-        if (to != v) {
-            follow = false
-            window = to
+        if (to != was) {
+            letGo()
+            vm.seek(to)
+            // A light tick as an edit point goes by.
+            if (marks.any { it != was && it in minOf(was, to)..maxOf(was, to) }) haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
         }
         // At either end it lets go, so a flung slide stops there.
         if (moved) dx else 0f
     }
+    LaunchedEffect(sliding) { sliding.interactions.collect { if (it is DragInteraction.Start) { vm.pause(); rest = 0f } } }
+    LaunchedEffect(playing) { if (playing) { slide.stopScroll(MutatePriority.PreventUserInput); letGo() } }
     val voicePicked by vm.pickedVoice.collectAsStateWithLifecycle()
     val linePicked by vm.pickedLine.collectAsStateWithLifecycle()
     LaunchedEffect(ids) { if (ids.isNotEmpty()) { onMusicPicked(false); vm.pickVoice(null); vm.pickLine(null) } }
@@ -173,87 +240,62 @@ fun TimelineEditor(
         val p = picked
         if (p != null && p.id !in ids) picked = null
     }
-    val points = remember(project) { com.insula.gramtools.core.editing.TimelineEdits.editPoints(project) }
-    fun jump(t: Long) {
-        vm.pause()
-        vm.seek(t)
-    }
-    Row(Modifier.horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically) {
-        GtIconButton(if (playing) UiR.drawable.gt_pause else UiR.drawable.gt_play_arrow, if (playing) "Pause" else "Play", vm::togglePlay)
-        GtIconButton(UiR.drawable.gt_skip_previous, "Previous edit point", { jump(points.lastOrNull { it < playhead.value } ?: 0L) })
-        GtIconButton(UiR.drawable.gt_skip_next, "Next edit point", { jump(points.firstOrNull { it > playhead.value } ?: len) })
-        Text(com.insula.gramtools.core.ui.clockTime(playhead.value), style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(horizontal = 6.dp))
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        PlayheadTime(playhead, playing)
         // The design's total length: tap to set it.
         com.insula.gramtools.core.ui.PopChip("${com.insula.gramtools.core.ui.clockTime(len)} total", onTotal, color = com.insula.gramtools.core.ui.Pop.Butter)
-        Spacer(Modifier.width(4.dp))
-        GtIconButton(UiR.drawable.gt_remove, "Zoom out", { window = view.value.pinch(0.5f, 0f, view.value.x(playhead.value, 1000f), 1000f) }, enabled = view.value.zoomed)
-        GtIconButton(UiR.drawable.gt_add, "Zoom in", { window = view.value.pinch(2f, 0f, view.value.x(playhead.value, 1000f), 1000f) })
-        com.insula.gramtools.core.ui.GtToggleButton(UiR.drawable.gt_magnet, "Snap", snap, onCheckedChange = { snap = it })
-        com.insula.gramtools.core.ui.GtToggleButton(UiR.drawable.gt_ripple, "Ripple", ripple, onCheckedChange = onRipple)
-        KeyframeButtons(project, ids, store, vm, playhead) { picked = it }
-    }
-    // Scrubber: drag or tap to show any moment on the canvas.
-    val lenState = rememberUpdatedState(len)
-    Canvas(
-        Modifier.fillMaxWidth().height(28.dp)
-            .pointerInput(Unit) {
-                detectTapGestures { o -> vm.pause(); vm.seek((o.x / size.width * lenState.value).toLong()) }
-            }
-            .pointerInput(Unit) {
-                detectHorizontalDragGestures(onDragStart = { vm.pause() }) { change, _ ->
-                    vm.seek((change.position.x / size.width * lenState.value).toLong())
-                }
-            },
-    ) {
-        val y = size.height / 2f
-        // The part the lanes show, when zoomed.
-        val v = view.value
-        if (v.zoomed) {
-            val vx0 = (v.startMs.toFloat() / lenState.value * size.width).coerceAtMost(size.width)
-            val vx1 = (v.endMs.toFloat() / lenState.value * size.width).coerceAtMost(size.width)
-            drawRoundRect(colors.primary.copy(alpha = 0.14f), Offset(vx0, 0f), Size(vx1 - vx0, size.height), CornerRadius(4.dp.toPx()))
+        Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
+            com.insula.gramtools.core.ui.GtToggleButton(UiR.drawable.gt_magnet, "Snap", snap, onCheckedChange = { snap = it })
+            com.insula.gramtools.core.ui.GtToggleButton(UiR.drawable.gt_ripple, "Ripple", ripple, onCheckedChange = onRipple)
+            KeyframeButtons(project, ids, store, vm, playhead) { picked = it }
         }
-        drawRoundRect(colors.surfaceContainerHighest, Offset(0f, y - 3.dp.toPx()), Size(size.width, 6.dp.toPx()), CornerRadius(3.dp.toPx()))
-        // A tick every second.
-        val seconds = (lenState.value / 1000L).toInt()
-        for (s in 1..seconds) {
-            val x = s * 1000f / lenState.value * size.width
-            drawLine(colors.outline, Offset(x, y - 6.dp.toPx()), Offset(x, y + 6.dp.toPx()), strokeWidth = 1.dp.toPx())
-        }
-        val x = playhead.value.toFloat() / lenState.value * size.width
-        drawCircle(colors.primary, 8.dp.toPx(), Offset(x, y))
-    }
-    onTipSeen?.let {
-        com.insula.gramtools.core.ui.TipCard(
-            "Slide the tracks sideways to scroll. Tap a bar to pick it, then drag its ends to trim. Hold a bar to move it.",
-            onDismiss = it, modifier = Modifier.padding(top = 4.dp),
-        )
     }
     // Redraw when picture strips and waveforms arrive.
     val mediaVersion by vm.clipFrames.version.collectAsStateWithLifecycle()
+    DesignMap(project, vm, playhead, view, mediaVersion, onSeek = { letGo(); vm.pause(); vm.seek(it) }, onTap = ::jump)
+    onTipSeen?.let {
+        com.insula.gramtools.core.ui.TipCard(
+            "Slide the tracks to go through your design. Tap a bar, then drag its ends to trim. Hold a photo, then drag it to another place.",
+            onDismiss = it, modifier = Modifier.padding(top = 4.dp),
+        )
+    }
+    val needle = colors.onSurface
+    val halo = colors.surfaceContainerLow
     // One bar per layer, front-most first, like the Layers list; the music lane at the bottom.
     Column(
-        Modifier.weight(1f, fill = false).onSizeChanged { tracksWidth = it.width }.pinchToZoom(view) { window = it }
-            .scrollable(slide, Orientation.Horizontal, enabled = window.zoomed)
-            .verticalScroll(rememberScrollState()).padding(top = 4.dp),
-        verticalArrangement = Arrangement.spacedBy(4.dp),
+        Modifier.weight(1f).fillMaxWidth().onSizeChanged { tracksWidth = it.width }.clipToBounds().pinchToZoom { zoom(it) }
+            .scrollable(slide, Orientation.Horizontal, interactionSource = sliding)
+            .drawWithContent {
+                drawContent()
+                // The playhead: one line over all the tracks, that stays put while they slide.
+                val x = nameWidth + view.value.x(playhead.value, size.width - nameWidth)
+                if (x >= nameWidth - 1f) {
+                    val top = 5.dp.toPx()
+                    drawLine(halo, Offset(x, top), Offset(x, size.height), strokeWidth = 5.dp.toPx())
+                    drawLine(needle, Offset(x, top), Offset(x, size.height), strokeWidth = 2.5.dp.toPx())
+                    drawCircle(halo, 7.dp.toPx(), Offset(x, top + 2.dp.toPx()))
+                    drawCircle(needle, 5.dp.toPx(), Offset(x, top + 2.dp.toPx()))
+                }
+            }
+            .padding(top = 4.dp),
     ) {
         Ruler(
             view, len, endDrag,
             onEnd = { t ->
-                vm.pause()
+                if (endDrag == null) { vm.pause(); hold() }
                 endDrag = t.coerceIn(AnimationEdits.MIN_LENGTH_MS, AnimationEdits.MAX_LENGTH_MS)
             },
-            snapTo = if (snap) listOf(TimelineEdits.contentEnd(project), playhead.value) + project.audio.map { TimelineEdits.musicEnd(project, it) } else emptyList(),
+            snapTo = { if (snap) listOf(TimelineEdits.contentEnd(project), playhead.value) + project.audio.map { TimelineEdits.musicEnd(project, it) } else emptyList() },
             onDone = { keep ->
                 val t = endDrag
-                endDrag = null
                 if (keep && t != null && t != len) {
                     store.dispatch("Total length", TimelineEdits.setTotal(t))
                     if (playhead.value > t) vm.seek(t)
                 }
+                endDrag = null
+                release()
             },
-            onSlide = { window = view.value.slid(it) },
+            onSlide = ::carry,
             onTap = { t -> jump(t.coerceIn(0L, len)) },
         )
         // What letting go here would do.
@@ -265,46 +307,51 @@ fun TimelineEditor(
                 modifier = Modifier.padding(start = NAME_WIDTH),
             )
         }
-        // The rows stay as they are while a bar in them is held, and settle when it's let go.
-        var heldRows by remember { mutableStateOf<List<List<String>>?>(null) }
-        val rows = remember(project, heldRows) {
-            val held = heldRows ?: return@remember TimelineEdits.rows(project)
-            val byId = project.layers.associateBy { it.id }
-            held.map { row -> row.mapNotNull(byId::get).sortedBy { it.animation?.startMs ?: 0L } }.filter { it.isNotEmpty() }
-        }
-        rows.forEach { row ->
-            // A row is itself for as long as its front-most layer is in it.
-            key(row.minOf { it.id }) {
-                LayerRow(
-                    project, row, ids, store, vm, playhead, mediaVersion, view, snap, endDrag ?: len,
-                    onHold = { on -> heldRows = if (on) rows.map { r -> r.map { it.id } } else null },
-                    onSlide = { by -> window = view.value.slid(by) },
-                )
+        Column(Modifier.verticalScroll(rememberScrollState()).padding(vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            // The rows stay as they are while a bar in them is held, and settle when it's let go.
+            var heldRows by remember { mutableStateOf<List<List<String>>?>(null) }
+            val rows = remember(project, heldRows) {
+                val kept = heldRows ?: return@remember TimelineEdits.rows(project)
+                val byId = project.layers.associateBy { it.id }
+                kept.map { row -> row.mapNotNull(byId::get).sortedBy { it.animation?.startMs ?: 0L } }.filter { it.isNotEmpty() }
             }
-            // The selected layer's keyframes: every moment, then one lane per property it keys.
-            row.firstOrNull { it.id == ids.singleOrNull() }?.takeIf(com.insula.gramtools.core.editing.KeyframeEdits::hasKeyframes)?.let { n ->
-                (listOf<KeyedProperty?>(null) + com.insula.gramtools.core.editing.KeyframeEdits.keyed(n)).forEach { prop ->
-                    KeyframeLane(n, prop, len, store, vm, playhead, view, picked) { picked = it }
+            rows.forEach { row ->
+                // A row is itself for as long as its front-most layer is in it.
+                key(row.minOf { it.id }) {
+                    LayerRow(
+                        project, row, ids, store, vm, mediaVersion, view, snap, endDrag ?: len,
+                        onHold = { on ->
+                            heldRows = if (on) rows.map { r -> r.map { it.id } } else null
+                            if (on) hold() else release()
+                        },
+                        onSlide = ::carry,
+                    )
+                }
+                // The selected layer's keyframes: every moment, then one lane per property it keys.
+                row.firstOrNull { it.id == ids.singleOrNull() }?.takeIf(com.insula.gramtools.core.editing.KeyframeEdits::hasKeyframes)?.let { n ->
+                    (listOf<KeyedProperty?>(null) + com.insula.gramtools.core.editing.KeyframeEdits.keyed(n)).forEach { prop ->
+                        KeyframeLane(n, prop, len, store, vm, playhead, view, picked, onHold = { on -> if (on) hold() else release() }, onGo = ::jump) { picked = it }
+                    }
                 }
             }
-        }
-        VoiceLane(project, store, vm, playhead, mediaVersion, view, voicePicked, endDrag ?: len) {
-            store.setSelection(emptySet())
-            onMusicPicked(false)
-            vm.pickLine(null)
-            vm.pickVoice(it)
-        }
-        SubtitleLane(project, store, vm, playhead, view, linePicked, endDrag ?: len) {
-            store.setSelection(emptySet())
-            onMusicPicked(false)
-            vm.pickVoice(null)
-            vm.pickLine(it)
-        }
-        MusicLane(project, store, vm, playhead, mediaVersion, view, musicPicked, endDrag ?: len) {
-            store.setSelection(emptySet())
-            vm.pickVoice(null)
-            vm.pickLine(null)
-            onMusicPicked(true)
+            VoiceLane(project, store, vm, mediaVersion, view, voicePicked, endDrag ?: len) {
+                store.setSelection(emptySet())
+                onMusicPicked(false)
+                vm.pickLine(null)
+                vm.pickVoice(it)
+            }
+            SubtitleLane(project, store, vm, view, linePicked, endDrag ?: len, onGo = ::jump) {
+                store.setSelection(emptySet())
+                onMusicPicked(false)
+                vm.pickVoice(null)
+                vm.pickLine(it)
+            }
+            MusicLane(project, store, vm, mediaVersion, view, musicPicked, endDrag ?: len) {
+                store.setSelection(emptySet())
+                vm.pickVoice(null)
+                vm.pickLine(null)
+                onMusicPicked(true)
+            }
         }
     }
     // The picked keyframe: step between keyframes, type its time, delete it, choose its ease.
@@ -313,13 +360,154 @@ fun TimelineEditor(
     if (pick != null && pickedNode != null && pick.timeMs in pick.times(pickedNode)) {
         KeyframeBar(pick, pickedNode, len, store, vm) { picked = it }
     }
+    // Under the tracks, where a thumb is: Play, and small steps either side of it.
+    Row(Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 6.dp), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
+        GtIconButton(UiR.drawable.gt_zoom_out, "Zoom out", { zoom(0.5f, smooth = true) }, enabled = span < TimelineWindow.widest(len))
+        GtIconButton(UiR.drawable.gt_skip_previous, "Previous edit point", { jump(points.lastOrNull { it < playhead.value } ?: 0L) })
+        fun frame(by: Int) {
+            letGo()
+            vm.pause()
+            vm.seek(TimelineWindow.frameStep(playhead.value, by, lenState.value))
+        }
+        com.insula.gramtools.core.ui.HoldButton(UiR.drawable.gt_chevron_left, "Back one frame", { frame(-1) })
+        com.insula.gramtools.core.ui.PlayButton(playing, vm::togglePlay, Modifier.padding(horizontal = 4.dp))
+        com.insula.gramtools.core.ui.HoldButton(UiR.drawable.gt_chevron_right, "Forward one frame", { frame(1) })
+        GtIconButton(UiR.drawable.gt_skip_next, "Next edit point", { jump(points.firstOrNull { it > playhead.value } ?: len) })
+        GtIconButton(UiR.drawable.gt_zoom_in, "Zoom in", { zoom(2f, smooth = true) }, enabled = span > TimelineWindow.MIN_SPAN_MS)
+    }
 } }
 
-/** Room for the layer names on the left of every lane. */
-internal val NAME_WIDTH = 84.dp
+/** The moment shown. Tenths while it plays, so it can be read; hundredths when it's still, so a single frame shows. */
+@Composable
+private fun PlayheadTime(playhead: State<Long>, playing: Boolean) {
+    val words by remember(playing) {
+        derivedStateOf { if (playing) com.insula.gramtools.core.ui.clockTime(playhead.value) else com.insula.gramtools.core.ui.clockTimeFine(playhead.value) }
+    }
+    com.insula.gramtools.core.ui.SteadyTime(words, MaterialTheme.typography.titleMedium, Modifier.width(76.dp).padding(start = 4.dp))
+}
+
+/**
+ * All of the design, small: its photos and clips in turn (or its layers as lines), the music under
+ * them, a frame around what the tracks show and the playhead. Tap it or slide along it to go anywhere.
+ */
+@Composable
+private fun DesignMap(project: Project, vm: EditorViewModel, playhead: State<Long>, view: State<TimelineWindow>, mediaVersion: Int, onSeek: (Long) -> Unit, onTap: (Long) -> Unit) {
+    val len by rememberUpdatedState(project.timeline.durationMs.coerceAtLeast(1L))
+    val seek by rememberUpdatedState(onSeek)
+    val tapped by rememberUpdatedState(onTap)
+    val colors = MaterialTheme.colorScheme
+    val line = com.insula.gramtools.core.ui.LocalPop.current.line
+    val rows = remember(project) { TimelineEdits.rows(project) }
+    // The photos and clips it's made of, when it is; otherwise its layers.
+    val main = rows.filter { row -> row.all { it is ImageNode } }.maxByOrNull { it.size }?.takeIf { it.size > 1 }
+    Canvas(
+        Modifier.fillMaxWidth().padding(vertical = 4.dp).height(34.dp).clip(RoundedCornerShape(8.dp)).background(colors.surfaceContainerHigh)
+            .semantics { contentDescription = "The whole design: tap or slide to go anywhere in it" }
+            .pointerInput(Unit) {
+                fun at(o: Offset) = (o.x / size.width * len).toLong().coerceIn(0L, len)
+                detectSideDrag(onStart = { seek(at(it)) }, onMove = { seek(at(it)) }, onEnd = {}, onTap = { tapped(at(it)) })
+            },
+    ) {
+        val all = TimelineWindow(0L, len)
+        val music = project.audio.isNotEmpty()
+        val under = if (music) 5.dp.toPx() else 0f
+        if (main != null) main.forEach { n ->
+            val s = n.animation?.startMs ?: 0L
+            val x0 = all.x(s, size.width)
+            val x1 = all.x(TimelineEdits.endOf(project, n).coerceAtMost(len), size.width)
+            val image = n as ImageNode
+            val asset = project.assets[image.assetId]
+            val pictures = if (mediaVersion < 0 || asset == null) null else if (image.video != null) vm.clipFrames.strip(asset, STRIP_FRAMES) else vm.clipFrames.photo(asset)?.let(::listOf)
+            clipRect(left = x0, right = x1, bottom = size.height - under) {
+                drawRect(com.insula.gramtools.core.ui.Pop.Sky, Offset(x0, 0f), Size(x1 - x0, size.height))
+                pictures?.firstOrNull()?.let { b ->
+                    // The middle of the picture, over all of its time.
+                    val h = size.height - under
+                    val scale = maxOf((x1 - x0) / b.width, h / b.height)
+                    val w = ((x1 - x0) / scale).toInt().coerceIn(1, b.width)
+                    val t = (h / scale).toInt().coerceIn(1, b.height)
+                    drawImage(
+                        b.asImageBitmap(), srcOffset = IntOffset((b.width - w) / 2, (b.height - t) / 2), srcSize = IntSize(w, t),
+                        dstOffset = IntOffset(x0.toInt(), 0), dstSize = IntSize((x1 - x0).toInt() + 1, h.toInt() + 1),
+                    )
+                }
+                if (x0 > 0f) drawRect(colors.surfaceContainerLow, Offset(x0, 0f), Size(1.5.dp.toPx(), size.height))
+            }
+        } else {
+            val shown = rows.take(5)
+            val each = (size.height - under) / shown.size.coerceAtLeast(1)
+            shown.forEachIndexed { i, row ->
+                row.forEach { n ->
+                    val x0 = all.x(n.animation?.startMs ?: 0L, size.width)
+                    val x1 = all.x(TimelineEdits.endOf(project, n).coerceAtMost(len), size.width)
+                    drawRoundRect(com.insula.gramtools.core.ui.Pop.Sky, Offset(x0, i * each + 1.dp.toPx()), Size((x1 - x0).coerceAtLeast(2f), each - 2.dp.toPx()), CornerRadius(2.dp.toPx()))
+                }
+            }
+        }
+        project.audio.firstOrNull()?.let { t ->
+            val x0 = all.x(t.startMs, size.width)
+            val x1 = all.x(TimelineEdits.musicEnd(project, t).coerceAtMost(len), size.width)
+            drawRect(com.insula.gramtools.core.ui.Pop.Mint, Offset(x0, size.height - under + 1.dp.toPx()), Size(x1 - x0, under))
+        }
+        // What the tracks show: the rest is dimmed.
+        val v = view.value
+        val vx0 = all.x(v.startMs, size.width).coerceIn(0f, size.width)
+        val vx1 = all.x(v.endMs, size.width).coerceIn(0f, size.width)
+        val dim = colors.surfaceContainerLow.copy(alpha = 0.55f)
+        drawRect(dim, Offset.Zero, Size(vx0, size.height))
+        drawRect(dim, Offset(vx1, 0f), Size(size.width - vx1, size.height))
+        val edge = 2.dp.toPx()
+        drawRoundRect(line, Offset(vx0 + edge / 2, edge / 2), Size((vx1 - vx0 - edge).coerceAtLeast(1f), size.height - edge), CornerRadius(7.dp.toPx()), style = androidx.compose.ui.graphics.drawscope.Stroke(width = edge))
+        val x = all.x(playhead.value, size.width).coerceIn(2.dp.toPx(), size.width - 2.dp.toPx())
+        drawLine(colors.surfaceContainerLow, Offset(x, 0f), Offset(x, size.height), strokeWidth = 5.dp.toPx())
+        drawLine(line, Offset(x, 0f), Offset(x, size.height), strokeWidth = 2.5.dp.toPx())
+    }
+}
+
+/** Room for the rows' marks on the left of every lane. */
+internal val NAME_WIDTH = 44.dp
 
 /** A track's height: room for a picture strip and words. */
-internal val TRACK_HEIGHT = 40.dp
+internal val TRACK_HEIGHT = 44.dp
+
+/**
+ * What a row of the tracks is, as a small mark: a picture of its kind on its color, with how many
+ * share it ([count]). [name] is what a screen reader says. Tap it to select, hold it for options.
+ */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+@Composable
+internal fun RowMark(
+    @androidx.annotation.DrawableRes icon: Int, name: String, color: androidx.compose.ui.graphics.Color, selected: Boolean, faint: Boolean = false,
+    count: Int = 1, onLongClickLabel: String? = null, onLongClick: (() -> Unit)? = null, onClick: () -> Unit,
+) {
+    val colors = MaterialTheme.colorScheme
+    val shape = RoundedCornerShape(10.dp)
+    androidx.compose.foundation.layout.Box(Modifier.width(NAME_WIDTH).height(TRACK_HEIGHT), contentAlignment = Alignment.CenterStart) {
+        androidx.compose.foundation.layout.Box(
+            Modifier.width(36.dp).height(36.dp).clip(shape)
+                .background(if (selected) colors.primary else color.copy(alpha = if (faint) 0.35f else 1f))
+                .then(if (selected) Modifier else Modifier.border(1.5.dp, com.insula.gramtools.core.ui.LocalPop.current.line.copy(alpha = if (faint) 0.35f else 1f), shape))
+                .combinedClickable(onClickLabel = "Select", onLongClickLabel = onLongClickLabel, onLongClick = onLongClick, onClick = onClick)
+                .semantics { contentDescription = name },
+            contentAlignment = Alignment.Center,
+        ) {
+            val ink = if (selected) colors.onPrimary else com.insula.gramtools.core.ui.Pop.Ink
+            androidx.compose.material3.Icon(androidx.compose.ui.res.painterResource(icon), null, Modifier.width(20.dp).height(20.dp), tint = ink.copy(alpha = if (faint) 0.6f else 1f))
+        }
+        if (count > 1) androidx.compose.foundation.layout.Box(
+            Modifier.align(Alignment.TopEnd).padding(end = 2.dp).background(com.insula.gramtools.core.ui.Pop.Ink, RoundedCornerShape(50)).padding(horizontal = 5.dp),
+        ) { Text("$count", style = MaterialTheme.typography.labelSmall, color = com.insula.gramtools.core.ui.Pop.Cream) }
+    }
+}
+
+/** The mark for [n]'s kind. */
+private fun markOf(n: Node): Int = when (n) {
+    is ImageNode -> if (n.isVideo) UiR.drawable.gt_movie else UiR.drawable.gt_photo_library
+    is com.insula.gramtools.core.model.TextNode -> UiR.drawable.gt_title
+    is com.insula.gramtools.core.model.CollageNode -> UiR.drawable.gt_collage
+    is com.insula.gramtools.core.model.GroupNode -> UiR.drawable.gt_layers
+    else -> UiR.drawable.gt_shapes
+}
 
 /** What a layer's bar says inside it: a text's first words, otherwise its name. */
 private fun barWords(n: Node): String = when (n) {
@@ -348,25 +536,25 @@ private fun TrackMenu(open: Boolean, n: Node, store: EditorStore, onDismiss: () 
     }
 }
 
-/** Two fingers anywhere on the lanes zoom and slide the view; one finger is left to the bars. */
-private fun Modifier.pinchToZoom(view: State<TimelineWindow>, onChange: (TimelineWindow) -> Unit) = pointerInput(Unit) {
+/** Two fingers anywhere on the lanes come closer or go further out, around the playhead; one finger is left to the bars. */
+private fun Modifier.pinchToZoom(onZoom: (Float) -> Unit) = pointerInput(Unit) {
     awaitEachGesture {
         awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
         do {
             val event = awaitPointerEvent(PointerEventPass.Initial)
             if (event.changes.count { it.pressed } >= 2) {
-                val lane = NAME_WIDTH.toPx()
-                val width = size.width - lane
-                val focus = event.calculateCentroid(useCurrent = true).x - lane
-                onChange(view.value.pinch(event.calculateZoom(), event.calculatePan().x, focus, width))
+                val by = event.calculateZoom()
+                if (by != 1f) onZoom(by)
                 event.changes.forEach { it.consume() }
             }
         } while (event.changes.any { it.pressed })
     }
 }
 
-/** Greys the space after the design's end ([endMs]) in a lane. */
+/** Greys the space after the design's end ([endMs]) in a lane, and leaves what's before its start empty. */
 internal fun DrawScope.drawPastEnd(v: TimelineWindow, endMs: Long, tint: androidx.compose.ui.graphics.Color) {
+    val before = v.x(0L, size.width)
+    if (before > 0f) drawRect(tint.copy(alpha = 1f), Offset.Zero, Size(before.coerceAtMost(size.width), size.height))
     val x = v.x(endMs, size.width).coerceAtLeast(0f)
     if (x < size.width) drawRect(tint, Offset(x, 0f), Size(size.width - x, size.height))
 }
@@ -378,7 +566,7 @@ internal fun DrawScope.drawPastEnd(v: TimelineWindow, endMs: Long, tint: android
  * [snapTo]. A tap anywhere puts the playhead there ([onTap]); a slide elsewhere scrolls the tracks.
  */
 @Composable
-private fun Ruler(view: State<TimelineWindow>, len: Long, endDrag: Long?, onEnd: (Long) -> Unit, snapTo: List<Long>, onDone: (Boolean) -> Unit, onSlide: (Long) -> Unit, onTap: (Long) -> Unit) {
+private fun Ruler(view: State<TimelineWindow>, len: Long, endDrag: Long?, onEnd: (Long) -> Unit, snapTo: () -> List<Long>, onDone: (Boolean) -> Unit, onSlide: (Long) -> Unit, onTap: (Long) -> Unit) {
     val end by rememberUpdatedState(endDrag ?: len)
     val move by rememberUpdatedState(onEnd)
     val done by rememberUpdatedState(onDone)
@@ -391,7 +579,7 @@ private fun Ruler(view: State<TimelineWindow>, len: Long, endDrag: Long?, onEnd:
             kotlinx.coroutines.delay(40)
             val by = view.value.spanMs / 80
             move(end + by)
-            if (view.value.zoomed) slideBy(by)
+            slideBy(by)
         }
     }
     val flag = com.insula.gramtools.core.ui.Pop.Pink
@@ -399,13 +587,13 @@ private fun Ruler(view: State<TimelineWindow>, len: Long, endDrag: Long?, onEnd:
     val colors = MaterialTheme.colorScheme
     val measurer = rememberTextMeasurer()
     val style = MaterialTheme.typography.labelSmall.copy(color = colors.onSurfaceVariant)
-    Row {
+    Row(Modifier.padding(top = 10.dp)) {
         Spacer(Modifier.width(NAME_WIDTH))
         Canvas(
             Modifier.weight(1f).height(RULER_HEIGHT).clipToBounds()
                 .semantics {
                     val v = view.value
-                    contentDescription = "Shows ${com.insula.gramtools.core.ui.clockTime(v.startMs)} to ${com.insula.gramtools.core.ui.clockTime(v.endMs)}. Design end, ${com.insula.gramtools.core.ui.clockTime(len)}: drag to change, or use Total length."
+                    contentDescription = "Shows ${com.insula.gramtools.core.ui.clockTime(v.startMs.coerceAtLeast(0L))} to ${com.insula.gramtools.core.ui.clockTime(v.endMs)}. Design end, ${com.insula.gramtools.core.ui.clockTime(len)}: drag to change, or use Total length."
                 }
                 .pointerInput(Unit) {
                     detectSideDrag(
@@ -417,7 +605,7 @@ private fun Ruler(view: State<TimelineWindow>, len: Long, endDrag: Long?, onEnd:
                             if (!atEdge) {
                                 val want = view.value.ms(o.x, w)
                                 val near = (view.value.spanMs * 0.02f).toLong()
-                                move(stops.minByOrNull { abs(it - want) }?.takeIf { abs(it - want) <= near } ?: want)
+                                move(stops().minByOrNull { abs(it - want) }?.takeIf { abs(it - want) <= near } ?: want)
                             }
                         },
                         onEnd = { atEdge = false; done(true) },
@@ -429,14 +617,20 @@ private fun Ruler(view: State<TimelineWindow>, len: Long, endDrag: Long?, onEnd:
         ) {
             val v = view.value
             val step = TimelineWindow.tickStep(v.spanMs, size.width, 56.dp.toPx())
-            var t = (v.startMs / step) * step
+            // From the design's start on, one step before what's in sight.
+            var t = (v.startMs / step - 1L).coerceAtLeast(0L) * step
             val flagAt = v.x(end, size.width).let { it - FLAG_WIDTH.toPx()..it }
             while (t <= v.endMs) {
                 val x = v.x(t, size.width)
                 drawLine(colors.outline, Offset(x, size.height - 5.dp.toPx()), Offset(x, size.height), strokeWidth = 1.dp.toPx())
-                val label = if (step % 1000L == 0L) "${t / 1000}s" else "%.${if (step == 250L) 2 else 1}fs".format(t / 1000f)
+                // The same clock as the time above, with only as much of it as the marks need.
+                val label = when {
+                    step % 1000L == 0L -> com.insula.gramtools.core.ui.clockTime(t).substringBefore('.')
+                    step == 250L -> com.insula.gramtools.core.ui.clockTimeFine(t)
+                    else -> com.insula.gramtools.core.ui.clockTime(t)
+                }
                 val laid = measurer.measure(label, style)
-                val tx = x + 2.dp.toPx()
+                val tx = x - laid.size.width / 2f
                 // Not half under the end's flag.
                 if (tx + laid.size.width < flagAt.start || tx > flagAt.endInclusive) drawText(laid, topLeft = Offset(tx, 0f))
                 t += step
@@ -470,7 +664,11 @@ private fun KeyframeButtons(project: Project, ids: List<String>, store: EditorSt
         store.dispatch("Keyframe", com.insula.gramtools.core.editing.KeyframeEdits.add(id, t))
         onPick(PickedKey(id, t, null))
     })
-    if (playhead.value in com.insula.gramtools.core.editing.KeyframeEdits.times(node)) {
+    val here by remember(node) {
+        val times = com.insula.gramtools.core.editing.KeyframeEdits.times(node).toSet()
+        derivedStateOf { playhead.value in times }
+    }
+    if (here) {
         GtIconButton(UiR.drawable.gt_keyframe_remove, "Remove keyframe here", {
             store.dispatch("Delete keyframe", com.insula.gramtools.core.editing.KeyframeEdits.remove(id, vm.playhead.value))
             onPick(null)
@@ -499,12 +697,16 @@ private fun KeyframeLane(
     playhead: State<Long>,
     view: State<TimelineWindow>,
     picked: PickedKey?,
+    onHold: (Boolean) -> Unit,
+    onGo: (Long) -> Unit,
     onPick: (PickedKey?) -> Unit,
 ) {
     val key = PickedKey(n.id, 0L, property)
     val times = key.times(n)
     val latestTimes by rememberUpdatedState(times)
     val pick by rememberUpdatedState(onPick)
+    val held by rememberUpdatedState(onHold)
+    val go by rememberUpdatedState(onGo)
     val live = LiveEdit(store, "Move keyframe")
     val colors = MaterialTheme.colorScheme
     val line = com.insula.gramtools.core.ui.LocalPop.current.line
@@ -513,8 +715,8 @@ private fun KeyframeLane(
     val layerEnd = a?.endMs ?: len
     Row(verticalAlignment = Alignment.CenterVertically) {
         Text(
-            property?.label ?: "Keyframes", style = MaterialTheme.typography.labelSmall, maxLines = 1,
-            color = colors.onSurfaceVariant, modifier = Modifier.width(NAME_WIDTH).padding(start = 10.dp),
+            property?.label ?: "Keys", style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            color = colors.onSurfaceVariant, modifier = Modifier.width(NAME_WIDTH).padding(end = 2.dp),
         )
         Canvas(
             Modifier.weight(1f).height(26.dp)
@@ -523,8 +725,7 @@ private fun KeyframeLane(
                         ?.takeIf { abs(view.value.x(it, size.width.toFloat()) - x) <= 22.dp.toPx() }
                     detectTapGestures { o ->
                         val t = nearest(o.x) ?: return@detectTapGestures
-                        vm.pause()
-                        vm.seek(t)
+                        go(t)
                         pick(key.copy(timeMs = t))
                     }
                 }
@@ -541,9 +742,11 @@ private fun KeyframeLane(
                             from = cur
                             startX = o.x
                             vm.pause()
+                            // The tracks stay still under the finger while the playhead goes with the diamond.
+                            held(true)
                             pick(key.copy(timeMs = cur))
                         },
-                        onEnd = { live.finish() },
+                        onEnd = { live.finish(); held(false) },
                         onMove = move@{ o ->
                         val want = from + view.value.duration(o.x - startX, size.width.toFloat())
                         // Snap to the playhead, the layer's ends and the other keyframes.
@@ -588,8 +791,6 @@ private fun KeyframeLane(
                 drawPath(diamond, fill)
                 drawPath(diamond, line, style = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.5.dp.toPx()))
             }
-            val px = v.x(playhead.value, w)
-            drawLine(colors.primary, Offset(px, 0f), Offset(px, size.height), strokeWidth = 2.dp.toPx())
         }
     }
 }
@@ -688,7 +889,7 @@ private fun rowName(row: List<Node>): String {
  */
 @Composable
 private fun LayerRow(
-    project: Project, row: List<Node>, ids: List<String>, store: EditorStore, vm: EditorViewModel, playhead: State<Long>, mediaVersion: Int,
+    project: Project, row: List<Node>, ids: List<String>, store: EditorStore, vm: EditorViewModel, mediaVersion: Int,
     view: State<TimelineWindow>, snapOn: Boolean, shownEnd: Long, onHold: (Boolean) -> Unit, onSlide: (Long) -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
@@ -722,8 +923,15 @@ private fun LayerRow(
     var moving by remember { mutableStateOf<HeldBar?>(null) }
     var finger by remember { mutableFloatStateOf(0f) }
     var laneWidth by remember { mutableIntStateOf(1) }
+    /** In a shared row, where among the others the held one would go: past those whose middle the finger is past. */
+    fun spot(m: HeldBar): Int {
+        val t = view.value.ms(finger, laneWidth.toFloat())
+        return bars.filter { it.id != m.id }.count { (startOf(it) + TimelineEdits.endOf(latest, it)) / 2 < t }
+    }
     fun place() {
         val m = moving ?: return
+        // It only goes there once it's let go.
+        if (bars.size > 1) return
         val l = latest.timeline.durationMs
         val by = view.value.ms(finger, laneWidth.toFloat()) - m.graspMs - m.startMs
         val (s, e) = TimelineEdits.dragged(Grip.MOVE, m.startMs, m.endMs, by, l) { snapped(it, m.id) }
@@ -739,23 +947,15 @@ private fun LayerRow(
         }
     }
     Row(verticalAlignment = Alignment.CenterVertically) {
-        // The row's name: tap to select the layer, long-press for Hide, Lock, Mute, Move up or down.
-        androidx.compose.foundation.layout.Box(Modifier.width(NAME_WIDTH)) {
+        // The row's mark: tap to select the layer, hold for Hide, Lock, Mute, Move up or down.
+        androidx.compose.foundation.layout.Box {
             val only = row.singleOrNull()
-            val selected = row.any { it.id in ids }
-            Text(
-                if (only == null) rowName(row) else (if (only.hidden) "\u25cc " else "") + (if (only.locked) "\u2022 " else "") + only.name,
-                style = MaterialTheme.typography.labelMedium, maxLines = 2, overflow = TextOverflow.Ellipsis,
-                color = when {
-                    selected -> colors.primary
-                    row.all { it.hidden } -> colors.onSurfaceVariant
-                    else -> colors.onSurface
-                },
-                modifier = Modifier.fillMaxWidth().combinedClickable(
-                    onClickLabel = "Select", onLongClickLabel = "Track options",
-                    onLongClick = { about().let { store.setSelection(setOf(it.id)); menuFor = it.id } },
-                    onClick = { store.setSelection(setOf(about().id)) },
-                ).padding(end = 4.dp),
+            RowMark(
+                if (row.all { it.hidden }) UiR.drawable.gt_visibility_off else if (row.all { it.locked }) UiR.drawable.gt_lock else markOf(only ?: row.firstOrNull { (it as? ImageNode)?.isVideo != true } ?: row.first()),
+                only?.name ?: rowName(row), com.insula.gramtools.core.ui.Pop.Sky, selected = row.any { it.id in ids }, faint = row.all { it.hidden }, count = row.size,
+                onLongClickLabel = "Track options",
+                onLongClick = { about().let { store.setSelection(setOf(it.id)); menuFor = it.id } },
+                onClick = { store.setSelection(setOf(about().id)) },
             )
             row.firstOrNull { it.id == menuFor }?.let { TrackMenu(true, it, store) { menuFor = null } }
         }
@@ -786,7 +986,14 @@ private fun LayerRow(
                                 moving = HeldBar(n.id, startOf(n), TimelineEdits.endOf(latest, n), t - startOf(n))
                             }
                         },
-                        onDragEnd = { if (moving != null) { moving = null; live.finish(); held(false) } },
+                        onDragEnd = {
+                            moving?.let { m ->
+                                val to = spot(m)
+                                moving = null
+                                if (bars.size > 1) store.dispatch("Move to another place", com.insula.gramtools.core.editing.ClipRuns.reorder(bars.map { it.id }, m.id, to)) else live.finish()
+                                held(false)
+                            }
+                        },
                         onDragCancel = { if (moving != null) { moving = null; live.finish(); held(false) } },
                     ) { change, _ ->
                         if (moving != null) {
@@ -930,9 +1137,27 @@ private fun LayerRow(
                     drawCircle(line, 4.dp.toPx(), Offset(v.x(t, w), size.height / 2f), style = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.dp.toPx()))
                 }
             }
+            // A photo held in a shared row: where it would go, and its picture under the finger.
+            moving?.takeIf { row.size > 1 }?.let { m ->
+                val was = row.indexOfFirst { it.id == m.id }.takeIf { it >= 0 } ?: return@let
+                val bar = row[was]
+                val x0 = v.x(startOf(bar), w)
+                val x1 = v.x(TimelineEdits.endOf(project, bar), w)
+                drawRect(colors.surfaceContainerLow.copy(alpha = 0.6f), Offset(x0, 0f), Size(x1 - x0, size.height))
+                val to = spot(m)
+                if (to != was) {
+                    val at = v.x(if (to < was) startOf(row[to]) else TimelineEdits.endOf(project, row[to]), w)
+                    drawRoundRect(line, Offset(at - 3.dp.toPx(), 0f), Size(6.dp.toPx(), size.height), CornerRadius(3.dp.toPx()))
+                }
+                val side = size.height
+                val left = (finger - side * 0.6f)
+                val asset = (bar as? ImageNode)?.let { project.assets[it.assetId] }
+                val picture = asset?.let { if (bar.video != null) vm.clipFrames.strip(it, STRIP_FRAMES)?.firstOrNull() else vm.clipFrames.photo(it) }
+                drawRoundRect(com.insula.gramtools.core.ui.Pop.Lilac, Offset(left, 0f), Size(side * 1.2f, side), CornerRadius(8.dp.toPx()))
+                picture?.let { drawPhotoStrip(it, left, left + side * 1.2f, 1f) }
+                drawRoundRect(line, Offset(left, 1.dp.toPx()), Size(side * 1.2f, side - 2.dp.toPx()), CornerRadius(8.dp.toPx()), style = androidx.compose.ui.graphics.drawscope.Stroke(width = 3.dp.toPx()))
+            }
             drawPastEnd(v, shownEnd, colors.surfaceContainerLow.copy(alpha = 0.75f))
-            val px = v.x(playhead.value, w)
-            drawLine(colors.primary, Offset(px, 0f), Offset(px, size.height), strokeWidth = 2.dp.toPx())
         }
     }
 }
@@ -947,14 +1172,18 @@ private fun DrawScope.drawPhotoStrip(photo: Bitmap, x0: Float, x1: Float, alpha:
     val cut = minOf(photo.width, photo.height)
     val from = IntOffset((photo.width - cut) / 2, (photo.height - cut) / 2)
     val image = photo.asImageBitmap()
+    if (minOf(x1, size.width) <= x0.coerceAtLeast(0f)) return
     clipRect(left = x0.coerceAtLeast(0f), right = x1.coerceAtMost(size.width)) {
-        var i = ((0f - x0) / side).toInt().coerceAtLeast(0)
-        while (x0 + i * side < minOf(x1, size.width)) {
-            drawImage(
-                image, srcOffset = from, srcSize = IntSize(cut, cut),
-                dstOffset = IntOffset((x0 + i * side).toInt(), top.toInt()), dstSize = IntSize(side, side), alpha = alpha,
-            )
-            i++
+        // Moved as a whole, by parts of a pixel too, so the pictures don't shiver as the track slides.
+        translate(left = x0) {
+            var i = ((0f - x0) / side).toInt().coerceAtLeast(0)
+            while (x0 + i * side < minOf(x1, size.width)) {
+                drawImage(
+                    image, srcOffset = from, srcSize = IntSize(cut, cut),
+                    dstOffset = IntOffset(i * side, top.toInt()), dstSize = IntSize(side, side), alpha = alpha,
+                )
+                i++
+            }
         }
     }
 }
@@ -973,11 +1202,12 @@ private fun DrawScope.drawClipStrip(strip: ClipStrip, start: Long, end: Long, v:
     val first = frames.first()
     val top = 3.dp.toPx()
     val fh = size.height - 2 * top
-    val tile = (fh * first.width / first.height.coerceAtLeast(1)).coerceAtLeast(8.dp.toPx())
+    val tile = (fh * first.width / first.height.coerceAtLeast(1)).coerceAtLeast(8.dp.toPx()).toInt()
     val playEnd = if (clip.loop) end else (start + clip.playMs(clipMs)).coerceAtMost(end)
     val x0 = v.x(start, size.width)
     val x1 = v.x(playEnd, size.width)
-    clipRect(left = x0.coerceAtLeast(0f), right = x1.coerceAtMost(size.width)) {
+    if (minOf(x1, size.width) <= x0.coerceAtLeast(0f)) return
+    clipRect(left = x0.coerceAtLeast(0f), right = x1.coerceAtMost(size.width)) { translate(left = x0) {
         // Only the tiles in view are drawn.
         var i = ((0f - x0) / tile).toInt().coerceAtLeast(0)
         while (x0 + i * tile < minOf(x1, size.width)) {
@@ -987,11 +1217,11 @@ private fun DrawScope.drawClipStrip(strip: ClipStrip, start: Long, end: Long, v:
             val f = frames[(src * frames.size / clipMs).toInt().coerceIn(0, frames.size - 1)]
             drawImage(
                 f.asImageBitmap(), srcOffset = IntOffset.Zero, srcSize = IntSize(f.width, f.height),
-                dstOffset = IntOffset(tx.toInt(), top.toInt()), dstSize = IntSize(tile.toInt() + 1, fh.toInt()), alpha = alpha,
+                dstOffset = IntOffset(i * tile, top.toInt()), dstSize = IntSize(tile, fh.toInt()), alpha = alpha,
             )
             i++
         }
-    }
+    } }
 }
 
 /**
@@ -999,7 +1229,7 @@ private fun DrawScope.drawClipStrip(strip: ClipStrip, start: Long, end: Long, v:
  * music starts, long-press its name to mute or remove it. Muted music is drawn faint.
  */
 @Composable
-private fun MusicLane(project: Project, store: EditorStore, vm: EditorViewModel, playhead: State<Long>, mediaVersion: Int, view: State<TimelineWindow>, picked: Boolean, shownEnd: Long, onPick: () -> Unit) {
+private fun MusicLane(project: Project, store: EditorStore, vm: EditorViewModel, mediaVersion: Int, view: State<TimelineWindow>, picked: Boolean, shownEnd: Long, onPick: () -> Unit) {
     val track = project.audio.firstOrNull() ?: return
     val song = project.assets[track.assetId] ?: return
     val len = project.timeline.durationMs.coerceAtLeast(1L)
@@ -1011,14 +1241,10 @@ private fun MusicLane(project: Project, store: EditorStore, vm: EditorViewModel,
     val beats = remember(track, project.timeline.durationMs) { com.insula.gramtools.core.editing.MusicEdits.beats(project) }
     Row(verticalAlignment = Alignment.CenterVertically) {
         var menu by remember { mutableStateOf(false) }
-        androidx.compose.foundation.layout.Box(Modifier.width(NAME_WIDTH)) {
-            Text(
-                if (track.silent) "\u266a Music (off)" else "\u266a Music", style = MaterialTheme.typography.labelMedium,
-                color = if (picked) colors.primary else if (track.silent) colors.onSurfaceVariant else colors.onSurface,
-                modifier = Modifier.fillMaxWidth().combinedClickable(
-                    onClickLabel = "Select the music", onLongClickLabel = "Music options",
-                    onLongClick = { menu = true }, onClick = onPick,
-                ),
+        androidx.compose.foundation.layout.Box {
+            RowMark(
+                UiR.drawable.gt_music_note, if (track.silent) "Music track (off)" else "Music track", com.insula.gramtools.core.ui.Pop.Mint, selected = picked, faint = track.silent,
+                onLongClickLabel = "Music options", onLongClick = { menu = true }, onClick = onPick,
             )
             androidx.compose.material3.DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                 androidx.compose.material3.DropdownMenuItem(
@@ -1073,7 +1299,9 @@ private fun MusicLane(project: Project, store: EditorStore, vm: EditorViewModel,
                 val from = track.trimStartMs.toFloat() / song.durationMs
                 val span = track.playMs(song.durationMs).toFloat() / song.durationMs
                 val bars = ((x1 - x0) / 3.dp.toPx()).toInt().coerceAtLeast(1)
-                for (i in 0 until bars) {
+                val step = 3.dp.toPx()
+                for (i in ((0f - x0) / step).toInt().coerceAtLeast(0) until bars) {
+                    if (x0 + i * step > w) break
                     val f = from + span * (i + 0.5f) / bars
                     val v = p[(f * p.size).toInt().coerceIn(0, p.size - 1)].coerceIn(0.05f, 1f)
                     val h = v * (size.height - 8.dp.toPx())
@@ -1090,8 +1318,6 @@ private fun MusicLane(project: Project, store: EditorStore, vm: EditorViewModel,
                 }
             }
             drawPastEnd(v, shownEnd, colors.surfaceContainerLow.copy(alpha = 0.75f))
-            val px = v.x(playhead.value, w)
-            drawLine(colors.primary, Offset(px, 0f), Offset(px, size.height), strokeWidth = 2.dp.toPx())
         }
     }
 }

@@ -23,9 +23,22 @@ class SoundClockTest {
     }
 
     @Test
-    fun thePlayheadMeetsTheSoundWithinTwoSeconds() {
+    fun thePlayheadMeetsTheSoundWithinThreeSeconds() {
         for (frame in listOf(8L, 16L, 33L)) for (late in listOf(-400L, -150L, 0L, 90L, 220L, 600L)) {
-            assertTrue(abs(gapAfter(2, late, frame)) <= 12L, "$late ms late at $frame ms a frame: ${gapAfter(2, late, frame)}")
+            assertTrue(abs(gapAfter(3, late, frame)) <= 45L, "$late ms late at $frame ms a frame: ${gapAfter(3, late, frame)}")
+        }
+    }
+
+    @Test
+    fun unevenReportsOfTheSoundDoNotShakeThePlayhead() {
+        // What a player says it's at is off by a few ms either way, from one frame to the next.
+        var playhead = 1_000L
+        var sound = 1_000L
+        for (i in 0 until 600) {
+            val step = SoundClock.step(16, playhead, sound + listOf(-24L, 9L, 0L, 21L, -13L)[i % 5])
+            assertEquals(16L, step, "frame $i")
+            playhead += step
+            sound += 16
         }
     }
 

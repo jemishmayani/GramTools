@@ -404,6 +404,55 @@ object ClipRuns {
         moved.updateNode(id) { it.timed(s, if (holds && newEnd >= newLen) null else newEnd) }.withLength(newLen).longEnoughForClips().settled(setOf(id))
     }
 
+    /**
+     * Photo or clip [id] at place [to] (0 = first) among the [row] of photos and clips it plays with
+     * ([row] in playing order). Each shows for as long as before; the fades, gaps and transitions
+     * between them stay with the places, and a later one is still drawn over the one before it.
+     */
+    fun reorder(row: List<String>, id: String, to: Int) = Command { p ->
+        val was = row.mapNotNull { r -> p.layers.firstOrNull { it.id == r } as? ImageNode }.sortedBy { start(it) }
+        val from = was.indexOfFirst { it.id == id }
+        val place = to.coerceIn(0, was.lastIndex.coerceAtLeast(0))
+        if (from < 0 || place == from) return@Command p
+        val now = was.toMutableList().apply { add(place, removeAt(from)) }
+        val last = was.lastIndex
+        val ends = was.map { TimelineEdits.endOf(p, it) }
+        // How much each shares with the next one (less than 0: a gap), which belongs to the place.
+        val shared = (0 until last).map { ends[it] - start(was[it + 1]) }
+        fun seen(n: ImageNode): Long {
+            val i = was.indexOf(n)
+            return (if (i < last) minOf(ends[i], start(was[i + 1])) else ends[i]) - start(n)
+        }
+        val holds = was[last].animation?.endMs == null
+        val len = p.timeline.durationMs
+        var t = start(was[0])
+        var q = p
+        now.forEachIndexed { i, n ->
+            val over = if (i < last) shared[i] else 0L
+            // A clip is as long as what it plays; a photo makes up what it shares with the next.
+            val clip = n.isVideo && n.video?.loop != true
+            val whole = if (clip) TimelineEdits.endOf(p, n) - start(n) else seen(n) + over.coerceAtLeast(0L)
+            val shows = (whole - over.coerceAtLeast(0L)).coerceAtLeast(VideoEdits.MIN_PART_MS)
+            val s = t
+            // What brings the first one in, and what brings the others in, stay with the places too.
+            val look = if (i == 0) was[0] else if (n === was[0]) now[0] else n
+            q = q.updateNode(n.id) { old ->
+                val timed = old.timed(s, if (i == last && holds) null else s + whole) as ImageNode
+                val motion = look.animation?.enter
+                val a = (timed.animation ?: LayerAnimation()).copy(enter = motion)
+                (timed.withAnimation(a.takeUnless { it.isEmpty }) as ImageNode).copy(transition = look.transition)
+            }
+            t = s + shows - over.coerceAtMost(0L)
+            if (i == last) t = s + whole
+        }
+        // The same places in the layers, so a later one still covers the one before.
+        val spots = was.map { n -> p.layers.indexOfFirst { it.id == n.id } }
+        val layers = q.layers.toMutableList()
+        now.forEachIndexed { i, n -> layers[spots[i]] = requireNotNull(q.layers.firstOrNull { it.id == n.id }) }
+        val filled = ends[last] >= len
+        q.copy(layers = layers).let { if (filled || t > len) it.withLength(t) else it }.longEnoughForClips().settled(setOf(now[last].id))
+    }
+
     /** Layer [id] appearing at [ms] instead, for the same length; the design gets long enough for it. */
     fun setStart(id: String, ms: Long) = Command { p ->
         val n = p.findNode(id) ?: return@Command p

@@ -16,11 +16,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
@@ -94,7 +92,15 @@ fun CarouselMakerScreen(
     var useBrand by rememberSaveable { mutableStateOf(false) }
     // Photos are copied into the new project's folder as soon as they're picked (sizes are needed for options).
     val projectId = rememberSaveable { newId() }
-    var assets by remember { mutableStateOf<List<Asset>>(emptyList()) }
+    var items by remember { mutableStateOf<List<PickedItem>>(emptyList()) }
+    val assets = remember(items) { items.map { it.asset } }
+    /** The photos as they are now, in this order; turning the phone brings back the same. */
+    fun keep(now: List<PickedItem>) {
+        items = now
+        picked = now.map { it.uri }
+    }
+    // The one being looked at, big.
+    var looking by remember { mutableStateOf<Int?>(null) }
     var created by remember { mutableStateOf(false) }
     // Leaving without making the carousel: the photos already copied for it are removed (they'd
     // otherwise stay on the phone in a folder no design uses). Not when the phone is only turned.
@@ -105,22 +111,32 @@ fun CarouselMakerScreen(
         }
     }
 
-    fun importPicked(uris: List<Uri>) {
+    /** Copies [uris] in, after the ones already here, or in their place ([again]: the same ones, read in anew). */
+    fun importPicked(uris: List<Uri>, again: Boolean = false) {
         if (uris.isEmpty()) return
-        picked = uris.map { it.toString() }
+        val before = if (again || mode == CarouselMakerMode.PANORAMA) emptyList() else items
+        picked = before.map { it.uri } + uris.map { it.toString() }
+        problem = null
         working = true
         scope.launch {
             val dir = storage.assetsDir(projectId).apply { mkdirs() }
             val imported = tracker.run(if (mode != CarouselMakerMode.PANORAMA) "Adding photos and videos" else "Adding the photo", if (uris.size > 1) uris.size else 0) {
-                withContext(Dispatchers.IO) { uris.mapNotNull { (if (isVideo(context, it)) importVideo(context, it, dir) else importPhoto(context, it, dir)).also { step() } } }
+                withContext(Dispatchers.IO) {
+                    uris.mapNotNull { uri ->
+                        val asset = if (isVideo(context, uri)) importVideo(context, uri, dir) else importPhoto(context, uri, dir)
+                        step()
+                        asset?.let { PickedItem(newId(), uri.toString(), it) }
+                    }
+                }
             }
-            assets = imported
-            if (imported.size < uris.size) problem = (uris.size - imported.size).let { n -> if (n == 1) "1 file couldn't be added." else "$n files couldn't be added." }
-            if (mode == CarouselMakerMode.PANORAMA) imported.firstOrNull()?.let { slides = CarouselMaker.suggestedPanoramaSlides(it, aspect) }
+            keep((before + imported).take(MAX_PICKED))
+            if (before.size + imported.size > MAX_PICKED) problem = "$MAX_PICKED fit, so the last ones were left out."
+            else if (imported.size < uris.size) problem = (uris.size - imported.size).let { n -> if (n == 1) "1 file couldn't be added." else "$n files couldn't be added." }
+            if (mode == CarouselMakerMode.PANORAMA) imported.firstOrNull()?.let { slides = CarouselMaker.suggestedPanoramaSlides(it.asset, aspect) }
             working = false
         }
     }
-    val pickMany = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(20)) { importPicked(it) }
+    val pickMany = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(MAX_PICKED)) { importPicked(it) }
     val pickOne = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri -> uri?.let { importPicked(listOf(it)) } }
     // Photos to Reel: an optional song from Files (no permission needed).
     var song by remember { mutableStateOf<Asset?>(null) }
@@ -160,13 +176,24 @@ fun CarouselMakerScreen(
     fun chosenPart(s: Asset): com.insula.gramtools.core.model.SongPart =
         if (songFrom >= 0L && songTo > songFrom) com.insula.gramtools.core.model.SongPart(songFrom, songTo).within(s.durationMs)
         else com.insula.gramtools.core.model.SongPart.initial(s.durationMs, 4_000L * assets.size.coerceAtLeast(1))
+    val songFile = song?.let { File(storage.assetsDir(projectId), it.fileName) }
+    val peaks by androidx.compose.runtime.produceState<FloatArray?>(null, songFile) {
+        value = null
+        value = songFile?.let { f -> withContext(Dispatchers.IO) { com.insula.gramtools.core.media.Waveforms.read(f) } }
+    }
+    // Hearing the chosen part on this screen, without opening the sheet.
+    val listen = remember(songFile) { songFile?.let { com.insula.gramtools.core.media.SongPreview(context, it) } }
+    var hearing by remember(songFile) { mutableStateOf(false) }
+    androidx.compose.runtime.DisposableEffect(listen) { onDispose { listen?.release() } }
+    fun hush() {
+        listen?.stop()
+        hearing = false
+    }
+    androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_STOP) { hush() }
     if (choosingPart) song?.let { s ->
         val file = remember(s.fileName) { File(storage.assetsDir(projectId), s.fileName) }
         val preview = remember(file) { com.insula.gramtools.core.media.SongPreview(context, file) }
         androidx.compose.runtime.DisposableEffect(preview) { onDispose { preview.release() } }
-        val peaks by androidx.compose.runtime.produceState<FloatArray?>(null, file) {
-            value = withContext(Dispatchers.IO) { com.insula.gramtools.core.media.Waveforms.read(file) }
-        }
         com.insula.gramtools.core.ui.SongPartSheet(
             songMs = s.durationMs.coerceAtLeast(1L), peaks = peaks, initial = chosenPart(s),
             // About 4 s a photo fits; the photos are paced to whatever part is picked (1.5 to 8 s each).
@@ -182,7 +209,7 @@ fun CarouselMakerScreen(
     // Open the picker right away the first time. After the phone is turned (or GramTools was
     // closed in the background), the photos and song already picked are read in again.
     LaunchedEffect(Unit) {
-        if (picked.isEmpty()) { if (shared.isNotEmpty()) importPicked(shared) else pick() } else if (assets.isEmpty()) importPicked(picked.map(Uri::parse))
+        if (picked.isEmpty()) { if (shared.isNotEmpty()) importPicked(shared) else pick() } else if (assets.isEmpty()) importPicked(picked.map(Uri::parse), again = true)
         if (song == null) songUri?.let(Uri::parse)?.let { importSongFrom(it, choose = false) }
     }
 
@@ -206,7 +233,25 @@ fun CarouselMakerScreen(
                 modifier = Modifier.padding(vertical = 12.dp),
             )
             problem?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
-            OutlinedButton(onClick = { pick() }, enabled = !working) { Text(if (assets.isEmpty()) "Pick" else "Pick again") }
+            val dir = remember(projectId) { storage.assetsDir(projectId) }
+            if (mode == CarouselMakerMode.PANORAMA) {
+                items.firstOrNull()?.let { WidePicture(File(dir, it.asset.fileName), it.asset) }
+                com.insula.gramtools.core.ui.PopButton({ pick() }, enabled = !working, color = com.insula.gramtools.core.ui.Pop.Butter) {
+                    androidx.compose.material3.Icon(androidx.compose.ui.res.painterResource(UiR.drawable.gt_add_photo_alternate), null)
+                    Text(if (assets.isEmpty()) "Pick a photo" else "Pick another photo")
+                }
+            } else {
+                PhotoGrid(
+                    items, dir, enabled = !working, canAdd = items.size < MAX_PICKED,
+                    onMove = { from, to -> keep(items.toMutableList().apply { add(to, removeAt(from)) }) },
+                    onRemove = { i -> keep(items.toMutableList().apply { removeAt(i) }) },
+                    onLook = { looking = it }, onAdd = { pick() },
+                )
+                if (items.size > 1) Text(
+                    "Hold a picture, then drag it to another place. Tap it to see it big.",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp),
+                )
+            }
             Spacer(Modifier.height(16.dp))
             if (mode != CarouselMakerMode.REEL) Text("Slide shape", style = MaterialTheme.typography.labelLarge)
             if (mode != CarouselMakerMode.REEL) Row(Modifier.horizontalScroll(rememberScrollState()).padding(vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -218,21 +263,19 @@ fun CarouselMakerScreen(
                 }
             }
             if (mode == CarouselMakerMode.REEL) {
-                Text("Music", style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(top = 8.dp))
-                // The song and the part of it that plays, then what can be done with them.
-                song?.let { s ->
+                Text("Music", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(bottom = 10.dp))
+                // The song and the part of it that plays, with what can be done with them.
+                val s = song
+                if (s == null) com.insula.gramtools.core.ui.AddSongCard("The photos change in time with the part you choose.", { pickSong.launch("audio/*") }, enabled = !working)
+                else {
                     val part = chosenPart(s)
-                    fun at(ms: Long) = com.insula.gramtools.core.ui.clockTime(ms).substringBefore('.')
-                    Text(
-                        songName ?: "Your song", style = MaterialTheme.typography.titleMedium, maxLines = 1,
-                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp),
+                    com.insula.gramtools.core.ui.SongCard(
+                        songName ?: "Your song", s.durationMs.coerceAtLeast(1L), part.fromMs, part.toMs, peaks,
+                        onPart = { hush(); choosingPart = true }, onChange = { hush(); pickSong.launch("audio/*") }, enabled = !working,
+                        playing = hearing, onPlay = { if (hearing) hush() else { listen?.play(part.fromMs, part.toMs); hearing = true } },
                     )
-                    Text("Plays ${at(part.fromMs)} to ${at(part.toMs)}", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                Row(Modifier.padding(vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (song != null) OutlinedButton(onClick = { choosingPart = true }, enabled = !working) { Text("Choose the part") }
-                    OutlinedButton(onClick = { pickSong.launch("audio/*") }, enabled = !working) { Text(if (song == null) "Add a song" else "Change song") }
-                }
+                Spacer(Modifier.height(12.dp))
                 if (assets.isNotEmpty()) {
                     val times = CarouselMaker.reelTimes(assets, song?.let { chosenPart(it).lengthMs })
                     val each = assets.indices.firstOrNull { assets[it].type == AssetType.IMAGE }?.let { times[it] }
@@ -277,10 +320,11 @@ fun CarouselMakerScreen(
                 }
             }
             Spacer(Modifier.height(24.dp))
-            Button(
+            com.insula.gramtools.core.ui.PopButton(
                 onClick = {
                     // Two quick taps make one carousel.
-                    if (working || created) return@Button
+                    if (working || created) return@PopButton
+                    hush()
                     working = true
                     problem = null
                     scope.launch { try { tracker.run(if (mode == CarouselMakerMode.REEL) "Making your Reel" else "Making your carousel") {
@@ -312,10 +356,25 @@ fun CarouselMakerScreen(
                 },
                 enabled = !working && assets.isNotEmpty(),
                 modifier = Modifier.fillMaxWidth(),
-            ) { Text("Create") }
+            ) { Text(if (mode == CarouselMakerMode.REEL) "Create Reel" else "Create") }
+            Spacer(Modifier.height(24.dp))
         }
     }
+    looking?.let { i ->
+        BigPicture(
+            items, i, storage.assetsDir(projectId), onLook = { looking = it }, onClose = { looking = null },
+            onMove = { to -> keep(items.toMutableList().apply { add(to, removeAt(i)) }); looking = to },
+            onRemove = {
+                val left = items.toMutableList().apply { removeAt(i) }
+                keep(left)
+                looking = if (left.isEmpty()) null else i.coerceAtMost(left.lastIndex)
+            },
+        )
+    }
 }
+
+/** How many photos and videos can be picked: as many as Instagram takes in a post. */
+private const val MAX_PICKED = 20
 
 /** Copies a picked song into [dir] (named by its content), or null if it has no sound. */
 private fun importSong(context: android.content.Context, uri: Uri, dir: File): Asset? = runCatching {

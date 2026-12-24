@@ -12,7 +12,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.RangeSlider
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -152,27 +151,18 @@ fun MusicPanel(project: Project, store: EditorStore, vm: EditorViewModel, onPick
     val track = project.audio.firstOrNull()
     val song = track?.let { project.assets[it.assetId] }
     if (track == null || song == null) {
-        Text("Music plays under the whole design. Pick a song from your files (no permission needed).", style = MaterialTheme.typography.bodyMedium)
-        OutlinedButton(onClick = onPick, modifier = Modifier.padding(top = 8.dp)) { Text("Add music") }
+        com.insula.gramtools.core.ui.AddSongCard("It plays under the whole design. Pick it from your files (no permission needed).", onPick, Modifier.padding(end = 4.dp, bottom = 6.dp))
         return@PanelSurface
     }
-    val songS = song.durationMs.coerceAtLeast(1L) / 1000f
-    val trim = LiveEdit(store, "Music part")
-    Text("Part of the song", style = MaterialTheme.typography.labelLarge)
-    Waveform(vm.clipFrames.waveform(song), track.trimStartMs.toFloat() / song.durationMs, (track.trimEndMs ?: song.durationMs).toFloat() / song.durationMs)
-    RangeSlider(
-        value = track.trimStartMs / 1000f..(track.trimEndMs ?: song.durationMs) / 1000f,
-        onValueChange = { r ->
-            val a = (r.start * 1000).toLong()
-            val b = (r.endInclusive * 1000).toLong()
-            if (b - a >= 500L) trim.update(com.insula.gramtools.core.editing.MusicEdits.change { it.copy(trimStartMs = a, trimEndMs = if (b >= song.durationMs) null else b) })
-        },
-        onValueChangeFinished = trim::finish,
-        valueRange = 0f..songS,
-    )
-    Text(
-        "%.1f s to %.1f s  ·  plays for %.1f s".format(track.trimStartMs / 1000f, (track.trimEndMs ?: song.durationMs) / 1000f, track.playMs(song.durationMs) / 1000f),
-        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+    val playing by vm.playing.collectAsStateWithLifecycle()
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val name by androidx.compose.runtime.produceState<String?>(null, song.fileName) {
+        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { com.insula.gramtools.core.media.songName(context, vm.assetFile(song)) }
+    }
+    com.insula.gramtools.core.ui.SongCard(
+        name ?: "Your song", song.durationMs.coerceAtLeast(1L), track.trimStartMs, track.trimEndMs ?: song.durationMs, vm.clipFrames.waveform(song),
+        onPart = vm::chooseSongPart, onChange = onPick, modifier = Modifier.padding(bottom = 8.dp),
+        playing = playing, onPlay = { if (playing) vm.pause() else { vm.seek(track.startMs); vm.play() } },
     )
     val len = project.timeline.durationMs.coerceAtLeast(1000L)
     val live = LiveEdit(store, "Music")
@@ -203,10 +193,7 @@ fun MusicPanel(project: Project, store: EditorStore, vm: EditorViewModel, onPick
         }
     }
     Row(Modifier.horizontalScroll(rememberScrollState()).padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        OutlinedButton(onClick = { vm.seek(track.startMs); vm.play() }) { Text("Play") }
-        OutlinedButton(onClick = vm::chooseSongPart) { Text("Choose part\u2026") }
-        OutlinedButton(onClick = onPick) { Text("Replace song") }
-        OutlinedButton(onClick = { vm.pause(); store.dispatch("Remove music", com.insula.gramtools.core.editing.MusicEdits.remove) }) { Text("Remove") }
+        OutlinedButton(onClick = { vm.pause(); store.dispatch("Remove music", com.insula.gramtools.core.editing.MusicEdits.remove) }) { Text("Remove the music") }
     }
 }
 

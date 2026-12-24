@@ -2,7 +2,6 @@ package com.insula.gramtools.feature.editor
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
@@ -104,7 +103,7 @@ private fun LevelBar(level: Float) {
 
 /** The voice recordings on the timeline, each a bar with its waveform: tap one to pick it, hold it, then drag, to move it. */
 @Composable
-internal fun VoiceLane(project: Project, store: EditorStore, vm: EditorViewModel, playhead: State<Long>, mediaVersion: Int, view: State<TimelineWindow>, picked: String?, shownEnd: Long, onPick: (String) -> Unit) {
+internal fun VoiceLane(project: Project, store: EditorStore, vm: EditorViewModel, mediaVersion: Int, view: State<TimelineWindow>, picked: String?, shownEnd: Long, onPick: (String) -> Unit) {
     if (project.voice.isEmpty()) return
     val colors = MaterialTheme.colorScheme
     val voices = project.voice.mapNotNull { v -> project.assets[v.assetId]?.let { Triple(v, it, if (mediaVersion >= 0) vm.clipFrames.waveform(it) else null) } }
@@ -116,10 +115,7 @@ internal fun VoiceLane(project: Project, store: EditorStore, vm: EditorViewModel
         x >= view.value.x(v.startMs, width) - 8f && x <= view.value.x(v.startMs + v.playMs(a.durationMs), width) + 8f
     }?.first
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Text(
-            "Voice", style = MaterialTheme.typography.labelMedium, color = if (picked != null) colors.primary else colors.onSurface,
-            modifier = Modifier.width(NAME_WIDTH).combinedClickable(onClickLabel = "Select a recording") { latest.firstOrNull()?.let { onPick(it.first.id) } },
-        )
+        RowMark(com.insula.gramtools.core.ui.R.drawable.gt_mic, "Voice track", Pop.Pink, selected = picked != null) { latest.firstOrNull()?.let { onPick(it.first.id) } }
         Canvas(
             Modifier.weight(1f).height(TRACK_HEIGHT).clip(RoundedCornerShape(6.dp)).background(colors.surfaceContainerHigh)
                 .pointerInput(Unit) { detectTapGestures { o -> at(o.x, size.width.toFloat())?.let { onPick(it.id) } } }
@@ -169,8 +165,6 @@ internal fun VoiceLane(project: Project, store: EditorStore, vm: EditorViewModel
                 if (v.id == picked) drawRoundRect(Pop.Ink, Offset(x0, pad), bar, round, style = Stroke(1.5.dp.toPx()))
             }
             drawPastEnd(win, shownEnd, colors.surfaceContainerLow.copy(alpha = 0.75f))
-            val px = win.x(playhead.value, w)
-            drawLine(colors.primary, Offset(px, 0f), Offset(px, size.height), strokeWidth = 2.dp.toPx())
         }
     }
 }

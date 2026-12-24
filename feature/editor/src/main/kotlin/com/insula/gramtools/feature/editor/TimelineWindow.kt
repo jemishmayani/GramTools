@@ -1,15 +1,15 @@
 package com.insula.gramtools.feature.editor
 
 /**
- * The part of the design the Timeline's lanes show: from [startMs], [spanMs] long, out of
- * [lengthMs]: the design's length and a little room after its end ([withRoom]). Not zoomed, it's
- * all of it. Pure math, so it's tested on its own.
+ * The part of the design the Timeline's tracks show: from [startMs], [spanMs] long. The playhead is a
+ * line in the middle and the tracks slide under it ([around]), so at the design's start the left half
+ * is empty: [startMs] can be less than 0. Pure math, so it's tested on its own.
  */
-data class TimelineWindow(val lengthMs: Long, val startMs: Long = 0L, val spanMs: Long = lengthMs) {
+data class TimelineWindow(val startMs: Long, val spanMs: Long) {
     val endMs: Long get() = startMs + spanMs
-    val zoomed: Boolean get() = spanMs < lengthMs
-    /** How many times closer than the whole design. */
-    val zoom: Float get() = lengthMs.toFloat() / spanMs.coerceAtLeast(1L)
+
+    /** The moment in the middle. */
+    val middleMs: Long get() = startMs + spanMs / 2
 
     /** Where design moment [ms] is across a lane [width] wide. */
     fun x(ms: Long, width: Float): Float = (ms - startMs).toFloat() / spanMs.coerceAtLeast(1L) * width
@@ -20,51 +20,29 @@ data class TimelineWindow(val lengthMs: Long, val startMs: Long = 0L, val spanMs
     /** How long [dx] pixels of a lane [width] wide are. */
     fun duration(dx: Float, width: Float): Long = (dx / width * spanMs).toLong()
 
-    /**
-     * Two fingers: [zoom] times closer around [focusX] (where the fingers are), moved by [panX]
-     * (fingers moving right show earlier moments). Never closer than [MIN_SPAN_MS] across the lane,
-     * never further out than the whole design, never past either end.
-     */
-    fun pinch(zoom: Float, panX: Float, focusX: Float, width: Float): TimelineWindow {
-        if (width <= 0f || lengthMs <= 0L) return this
-        val focusMs = startMs + focusX / width * spanMs
-        val span = (spanMs / zoom.coerceAtLeast(0.01f)).toLong().coerceIn(minOf(MIN_SPAN_MS, lengthMs), lengthMs)
-        val start = focusMs - focusX / width * span - panX / width * span
-        return fitted(start.toLong(), span)
-    }
-
-    /** Slid along by [byMs] (later moments when it's more than 0), as far as either end. */
-    fun slid(byMs: Long): TimelineWindow = fitted(startMs + byMs, spanMs)
-
-    /** Keeps [ms] (the playhead) on screen: when it's off either side, the view jumps so it's near the left. */
-    fun showing(ms: Long): TimelineWindow =
-        if (!zoomed || ms in startMs..endMs) this else fitted(ms - spanMs / 10, spanMs)
-
-    /** The same view for a design that's now [length] long. */
-    fun forLength(length: Long): TimelineWindow =
-        if (length == lengthMs) this else TimelineWindow(length).let { if (zoomed) it.fitted(startMs, spanMs.coerceAtMost(length)) else it }
-
-    /** Twice as close around [ms], or the whole design again when already zoomed. */
-    fun toggle(ms: Long): TimelineWindow =
-        if (zoomed) TimelineWindow(lengthMs) else fitted(ms - lengthMs / 4, (lengthMs / 2).coerceAtLeast(minOf(MIN_SPAN_MS, lengthMs)))
-
-    private fun fitted(start: Long, span: Long): TimelineWindow =
-        copy(startMs = start.coerceIn(0L, (lengthMs - span).coerceAtLeast(0L)), spanMs = span)
+    /** Slid along by [byMs] (later moments when it's more than 0), as far as either end of a design [designMs] long is in the middle. */
+    fun slid(byMs: Long, designMs: Long): TimelineWindow = around((middleMs + byMs).coerceIn(0L, designMs.coerceAtLeast(0L)), spanMs)
 
     companion object {
         /** The closest view: half a second across the lane. */
         const val MIN_SPAN_MS = 500L
-        /** What the lanes show of a design [designMs] long: all of it, and room after its end to drag the end marker into. */
-        fun withRoom(designMs: Long): Long = designMs + (designMs / 12).coerceAtLeast(500L)
+
+        /** [spanMs] of the design with [ms] in the middle. */
+        fun around(ms: Long, spanMs: Long): TimelineWindow = TimelineWindow(ms - spanMs / 2, spanMs)
+
+        /** The widest view of a design [designMs] long: all of it is in sight wherever the playhead is. */
+        fun widest(designMs: Long): Long = (designMs * 21 / 10).coerceAtLeast(MIN_SPAN_MS)
+
+        /** [spanMs] seen [zoom] times closer, in a design [designMs] long. */
+        fun zoomed(spanMs: Long, zoom: Float, designMs: Long): Long =
+            (spanMs / zoom.coerceAtLeast(0.01f)).toLong().coerceIn(MIN_SPAN_MS, widest(designMs))
 
         /**
-         * How a timeline [lengthMs] long opens: all of it, or, when its shortest bar ([shortestMs])
-         * would be too narrow to read or take hold of, close enough for about [OPEN_BARS] of them.
+         * How much a timeline of a design [designMs] long shows when it opens: close enough to read
+         * its shortest bar ([shortestMs]), about [OPEN_BARS] of them, and never more than the widest view.
          */
-        fun opening(lengthMs: Long, shortestMs: Long?): TimelineWindow {
-            val span = (shortestMs ?: lengthMs).coerceAtLeast(1_000L) * OPEN_BARS
-            return if (span * 5 / 4 >= lengthMs) TimelineWindow(lengthMs) else TimelineWindow(lengthMs, 0L, span)
-        }
+        fun opening(designMs: Long, shortestMs: Long?): Long =
+            ((shortestMs ?: designMs).coerceAtLeast(1_000L) * OPEN_BARS).coerceAtMost(designMs * 5 / 4).coerceIn(MIN_SPAN_MS, widest(designMs))
 
         private const val OPEN_BARS = 4
 
@@ -73,5 +51,13 @@ data class TimelineWindow(val lengthMs: Long, val startMs: Long = 0L, val spanMs
         /** A tick step (ms) that keeps ticks at least [minGap] pixels apart when [spanMs] fills [width]. */
         fun tickStep(spanMs: Long, width: Float, minGap: Float): Long =
             STEPS.firstOrNull { it.toFloat() / spanMs * width >= minGap } ?: STEPS.last()
+
+        /** The next frame after [ms] ([by] = 1) or the one before it (-1), at [FPS] a second, inside the design. */
+        fun frameStep(ms: Long, by: Int, designMs: Long): Long {
+            val frame = Math.round(ms * FPS / 1000.0)
+            return Math.round((frame + by) * 1000.0 / FPS).coerceIn(0L, designMs.coerceAtLeast(0L))
+        }
+
+        private const val FPS = 30
     }
 }
