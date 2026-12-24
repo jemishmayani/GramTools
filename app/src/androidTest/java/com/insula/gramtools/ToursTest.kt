@@ -461,7 +461,8 @@ class ToursTest {
     @Test
     fun j_subtitles() = Phone("subtitles").run {
         clear()
-        val run = reel()
+        // Longer than it needs: with a design playing, what's on screen takes this phone seconds to report.
+        val run = reel().let { r -> container.storage.save(r.copy(timeline = r.timeline.copy(durationMs = 45_000L))) }
         step("words") {
             open()
             home("Trip reel")
@@ -484,14 +485,22 @@ class ToursTest {
         }
         step("tapping along") {
             tap("Tap along")
-            // Looking for words takes seconds while it plays, so first where the large button is: just above this one.
-            val under = find("Stop and keep")?.visibleBounds ?: error("Tapping along didn't begin")
-            picture("tapping")
-            tap("Cancel")
-            tap("Tap along")
+            // The large button, seen on the screen itself: most of a row in the lower half is its yellow.
+            val began = System.currentTimeMillis()
+            val yellow = com.insula.gramtools.core.ui.Pop.Butter.let { c -> intArrayOf((c.red * 255).toInt(), (c.green * 255).toInt(), (c.blue * 255).toInt()) }
+            fun row(): Int? {
+                val b = androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot()?.copy(android.graphics.Bitmap.Config.ARGB_8888, false) ?: return null
+                return (b.height / 2 until b.height step 6).filter { y ->
+                    (0 until b.width step 12).count { x -> b.getPixel(x, y).let { p -> kotlin.math.abs((p shr 16 and 0xFF) - yellow[0]) + kotlin.math.abs((p shr 8 and 0xFF) - yellow[1]) + kotlin.math.abs((p and 0xFF) - yellow[2]) < 24 } } > b.width / 12 / 2
+                }.takeIf { it.size > 10 }?.let { it[it.size / 2] }
+            }
+            var large = row()
+            while (large == null && System.currentTimeMillis() - began < 8_000L) large = row()
+            log("The large button was on screen ${System.currentTimeMillis() - began} ms after Tap along, at $large")
+            val under = find("Stop and keep", 25_000L)?.visibleBounds ?: error("Tapping along didn't begin")
             repeat(2) {
                 Thread.sleep(800)
-                device.click(device.displayWidth / 2, under.top - under.height())
+                device.click(device.displayWidth / 2, large ?: (under.top - under.height()))
             }
             Thread.sleep(300)
             device.click(under.centerX(), under.centerY())
@@ -514,7 +523,8 @@ class ToursTest {
             fun apart(a: IntArray, b: IntArray) = a.indices.sumOf { i -> listOf(16, 8, 0).sumOf { s -> kotlin.math.abs((a[i] shr s and 0xFF) - (b[i] shr s and 0xFF)) } } / (a.size * 3)
             val with = small(requireNotNull(runBlocking { container.exporter.previews(done, at, 540) }.first()))
             val without = small(requireNotNull(runBlocking { container.exporter.previews(done.copy(subtitles = null), at, 540) }.first()))
-            made("subtitles", done) { container.exporter.exportVideo(done, VideoRequest(listOf(0), options = quick), Destination.SHARE) }.firstOrNull()?.let { file ->
+            val short = done.copy(timeline = done.timeline.copy(durationMs = at + 1_500L))
+            made("subtitles", short) { container.exporter.exportVideo(short, VideoRequest(listOf(0), options = quick), Destination.SHARE) }.firstOrNull()?.let { file ->
                 val r = MediaMetadataRetriever()
                 r.setDataSource(file.path)
                 val frame = small(requireNotNull(r.getFrameAtTime(at * 1000L, MediaMetadataRetriever.OPTION_CLOSEST)))
