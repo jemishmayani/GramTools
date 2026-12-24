@@ -484,15 +484,23 @@ class ToursTest {
         }
         step("tapping along") {
             tap("Tap along")
-            // The one large button, whatever it says at the time.
-            repeat(2) {
-                val lines = saved(run.id) { it.subtitles != null }.subtitles!!.lines
-                Thread.sleep(700)
-                findStarting(lines[it].text.take(12))?.click() ?: note("Nothing to tap for line ${it + 1}")
-            }
+            // Looking for words takes seconds while it plays, so first where the large button is: just above this one.
+            val under = find("Stop and keep")?.visibleBounds ?: error("Tapping along didn't begin")
             picture("tapping")
-            tap("Stop and keep")
+            tap("Cancel")
+            tap("Tap along")
+            repeat(2) {
+                Thread.sleep(800)
+                device.click(device.displayWidth / 2, under.top - under.height())
+            }
+            Thread.sleep(300)
+            device.click(under.centerX(), under.centerY())
+            Thread.sleep(1_500)
             picture("tapped")
+            val lines = saved(run.id) { p -> p.subtitles!!.lines.first().startMs > 0L }.subtitles!!.lines
+            log("Tapped: ${lines.map { "${it.startMs} to ${it.endMs}" }}")
+            if (lines.last().endMs > run.timeline.durationMs) note("The last line ends after the video does")
+            if (lines[1].startMs - lines[0].startMs !in 500L..3_000L) note("The second tap didn't count")
         }
         step("in the video") {
             val done = saved(run.id) { it.subtitles != null }
@@ -535,7 +543,7 @@ class ToursTest {
             val found = saved(run.id) { it.audio.firstOrNull()?.beats.orEmpty().isNotEmpty() }
             val beats = found.audio.first().beats
             val apart = beats.zipWithNext { a, b -> b - a }
-            log("${beats.size} beats, the first at ${beats.first()} ms, ${apart.average().toInt()} ms apart; cuts at ${com.insula.gramtools.core.editing.MusicEdits.cuts(found).map { it.to }}")
+            log("${beats.size} beats, the first at ${beats.first()} ms, ${apart.average().toInt()} ms apart; cuts at ${com.insula.gramtools.core.editing.MusicEdits.cuts(found).map { it.at }}")
             if (kotlin.math.abs(apart.average() - 500.0) > 15.0) note("The beats are ${apart.average()} ms apart, not 500")
             picture("found")
             tap("Cut on the beat")
@@ -544,9 +552,9 @@ class ToursTest {
             val cut = saved(run.id) { com.insula.gramtools.core.editing.MusicEdits.cuts(it) != com.insula.gramtools.core.editing.MusicEdits.cuts(found) }
             val on = com.insula.gramtools.core.editing.MusicEdits.beats(cut)
             com.insula.gramtools.core.editing.MusicEdits.cuts(cut).forEach { c ->
-                val off = on.minOf { kotlin.math.abs(it - c.to) }
-                log("A cut at ${c.to} ms is $off ms from a beat")
-                if (off > 40L) note("The cut at ${c.to} ms isn't on a beat")
+                val off = on.minOf { kotlin.math.abs(it - c.at) }
+                log("A cut at ${c.at} ms is $off ms from a beat")
+                if (off > 20L) note("The cut at ${c.at} ms isn't on a beat")
             }
         }
         finish()
@@ -574,7 +582,7 @@ class ToursTest {
             tap("Rename folder")
             type("Beach")
             picture("rename")
-            tap("Rename")
+            tap("Save")
             Thread.sleep(1_000)
             expect("Beach (1)")
             tap("Remove folder")

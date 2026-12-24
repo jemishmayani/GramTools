@@ -121,7 +121,8 @@ object SubtitleEdits {
 
     /**
      * The lines from [first] on begin at [starts] (as tapped along to the design), each on screen until the
-     * next begins; the last of them for as long as it was. Lines after those move along with it.
+     * next begins; the last of them for as long as it was. Lines after those move along with it, closer
+     * together when they'd otherwise come after the end of the design, where nobody would see them.
      */
     fun tapped(first: Int, starts: List<Long>) = Command { p ->
         p.changed { s ->
@@ -135,7 +136,16 @@ object SubtitleEdits {
             }
             val rest = s.lines.drop(first + at.size)
             val shift = rest.firstOrNull()?.let { maxOf(0L, timed.last().endMs - it.startMs) } ?: 0L
-            s.copy(lines = before + timed + rest.map { it.copy(startMs = it.startMs + shift, endMs = it.endMs + shift) })
+            val moved = rest.map { it.copy(startMs = it.startMs + shift, endMs = it.endMs + shift) }
+            val end = p.timeline.durationMs
+            val last = timed.last()
+            if (end <= 0L || (moved.lastOrNull() ?: last).endMs <= end) return@changed s.copy(lines = before + timed + moved)
+            // Room is made for them from the last tapped line, which keeps a moment itself.
+            val from = if (moved.isEmpty()) end else minOf(moved.first().startMs, end - moved.size * SHORTEST).coerceAtLeast(last.startMs + 100L)
+            if (from > end - moved.size * 100L || last.startMs + 100L > end) return@changed s.copy(lines = before + timed + moved)
+            val span = moved.lastOrNull()?.let { it.endMs - moved.first().startMs } ?: 1L
+            fun closer(ms: Long) = from + (ms - moved.first().startMs) * (end - from) / span
+            s.copy(lines = before + timed.dropLast(1) + last.copy(endMs = minOf(last.endMs, from)) + moved.map { it.copy(startMs = closer(it.startMs), endMs = closer(it.endMs)) })
         }
     }
 

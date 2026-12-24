@@ -119,6 +119,20 @@ class SubtitlesTest {
     }
 
     @Test
+    fun linesNotTappedStayInsideTheVideo() {
+        val p = SubtitleEdits.setWords("One\nTwo\nThree\nFour").apply(reel)
+        val end = p.timeline.durationMs
+        for (late in listOf(end / 2, end - 4_000L, end - 2_000L, end - 800L)) {
+            val lines = SubtitleEdits.tapped(0, listOf(late)).apply(p).subtitles!!.lines
+            assertEquals(late, lines[0].startMs)
+            assertTrue(lines.last().endMs <= end, "tapped at $late: $lines")
+            assertTrue(lines.all { it.endMs > it.startMs }, "tapped at $late: $lines")
+            lines.zipWithNext { x, y -> assertTrue(x.endMs <= y.startMs, "tapped at $late: $lines") }
+        }
+        assertEquals(end, SubtitleEdits.tapped(3, listOf(end - 500L)).apply(p).subtitles!!.lines.last().endMs)
+    }
+
+    @Test
     fun linesAreAddedAndRemoved() {
         val p = SubtitleEdits.setWords("1\n00:00:01,000 --> 00:00:02,000\nOne\n\n2\n00:00:05,000 --> 00:00:06,000\nTwo").apply(reel)
         val added = SubtitleEdits.addLine("new", "Hi", 3000).apply(p)
@@ -192,6 +206,9 @@ class SubtitlesTest {
         assertEquals(p, MusicEdits.cutToBeats.apply(p))
         val early = cutTo(listOf(3500), photo("a", 0, 4000), photo("b", 4000, null, VideoClip(loop = false)))
         assertEquals(early, MusicEdits.cutToBeats.apply(early))
+        // The next nearest beat will do.
+        val later = MusicEdits.cutToBeats.apply(cutTo(listOf(3700, 4400), photo("a", 0, 4000), photo("b", 4000, null, VideoClip(loop = false))))
+        assertEquals(listOf(4400L), MusicEdits.cuts(later).map { it.at })
         val room = cutTo(listOf(3500), photo("a", 0, 4000), photo("b", 4000, 6000, VideoClip(trimStartMs = 1000, loop = false)))
         val moved = MusicEdits.cutToBeats.apply(room)
         assertNotEquals(room, moved)

@@ -6,6 +6,7 @@ import com.insula.gramtools.core.model.AudioTrack
 import com.insula.gramtools.core.model.ImageNode
 import com.insula.gramtools.core.model.Project
 import com.insula.gramtools.core.model.SongBeats
+import kotlin.math.abs
 
 /** The design's music track. One undo step each. */
 object MusicEdits {
@@ -81,14 +82,17 @@ object MusicEdits {
         }.distinct().sortedBy { it.from }
     }
 
-    /** Every cut ([cuts]) on its nearest beat. A cut stays put when a clip has nothing more to show there, or its photo would be gone in a blink. */
+    /**
+     * Every cut ([cuts]) on its nearest beat, or the next nearest when a clip has nothing more to show
+     * there or a photo would be gone in a blink. A cut that can't reach any beat close by stays put.
+     */
     val cutToBeats = Command { p ->
         val beats = beats(p)
         if (beats.isEmpty()) return@Command p
         var now = p
         for (cut in cuts(p)) {
-            val to = SongBeats.nearest(beats, cut.at, MOST_MOVED_MS) ?: continue
-            if (to != cut.at) now = moveCut(now, cut, to - cut.at) ?: now
+            val near = beats.filter { abs(it - cut.at) <= MOST_MOVED_MS }.sortedBy { abs(it - cut.at) }
+            now = near.firstNotNullOfOrNull { to -> if (to == cut.at) now else moveCut(now, cut, to - cut.at) } ?: now
         }
         now
     }
