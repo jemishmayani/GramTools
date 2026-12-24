@@ -264,7 +264,7 @@ fun ExportSheet(design: Project, exporter: Exporter, momentMs: Long, onCaption: 
                     }
                 }
                 Text(
-                    "1080p, 30 fps and High are Instagram's Reel settings. The screen stays on while it's made. Keep GramTools open until it's done.",
+                    "1080p, 30 fps and High are Instagram's Reel settings. You can use other apps while it's made: a notification shows how far it is.",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(bottom = 12.dp),
                 )
@@ -286,9 +286,20 @@ fun ExportSheet(design: Project, exporter: Exporter, momentMs: Long, onCaption: 
             }
             if (onCaption != null) CaptionBox(design.caption, onCaption)
             if (mine) ExportProgress(state, exporter, ::handOver)
+            val activity = androidx.activity.compose.LocalActivity.current
+            // Whatever they answer, the video is made: without notifications it just doesn't say how far it is.
+            val askNotifications = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
+            fun askOnce() {
+                if (android.os.Build.VERSION.SDK_INT < 33 || activity == null) return
+                val permission = android.Manifest.permission.POST_NOTIFICATIONS
+                val asked = activity.shouldShowRequestPermissionRationale(permission)
+                if (!asked && activity.checkSelfPermission(permission) != android.content.pm.PackageManager.PERMISSION_GRANTED) askNotifications.launch(permission)
+            }
             fun export(to: Destination, folder: android.net.Uri? = null) = if (kind == Kind.MIXED) {
+                askOnce()
                 exporter.exportMixed(project, MixedRequest(picked.sorted(), PhotoFormat.entries[format], sound = sound && hasSound, options = options), to, folder)
             } else if (asVideo) {
+                askOnce()
                 exporter.exportVideo(project, VideoRequest(picked.sorted(), sound = sound && hasSound, options = options, coverMs = coverMs.takeIf { cover && slides == 1 }), to, folder)
             } else {
                 exporter.exportPhotos(project, PhotoRequest(picked.sorted(), PhotoFormat.entries[format], timeMs), to, folder)

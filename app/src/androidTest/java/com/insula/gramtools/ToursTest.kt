@@ -452,6 +452,180 @@ class ToursTest {
         }
         finish()
     }
+    /** Types [words] into the field on screen. */
+    private fun Phone.type(words: String) {
+        device.findObject(androidx.test.uiautomator.By.clazz("android.widget.EditText"))?.let { it.text = words } ?: note("No field to type in")
+        Thread.sleep(500)
+    }
+
+    @Test
+    fun j_subtitles() = Phone("subtitles").run {
+        clear()
+        val run = reel()
+        step("words") {
+            open()
+            home("Trip reel")
+            Thread.sleep(2_500)
+            tap("Timeline")
+            tool("Subtitles")
+            picture("empty")
+            tap("Add the words")
+            type("We left before the sun came up. The road was empty all the way to the sea, and nobody said a word. Then somebody laughed.")
+            picture("words")
+            tap("Make subtitles")
+            Thread.sleep(1_500)
+            picture("lines")
+            val made = saved(run.id) { it.subtitles != null }.subtitles!!
+            made.lines.forEach { log("${it.startMs} to ${it.endMs}: ${it.text}") }
+            if (made.lines.size < 3) note("${made.lines.size} lines were made")
+            if (made.lines.last().endMs > run.timeline.durationMs) note("The last line ends after the video does")
+            tap("Dark box")
+            picture("dark")
+        }
+        step("tapping along") {
+            tap("Tap along")
+            // The one large button, whatever it says at the time.
+            repeat(2) {
+                val lines = saved(run.id) { it.subtitles != null }.subtitles!!.lines
+                Thread.sleep(700)
+                findStarting(lines[it].text.take(12))?.click() ?: note("Nothing to tap for line ${it + 1}")
+            }
+            picture("tapping")
+            tap("Stop and keep")
+            picture("tapped")
+        }
+        step("in the video") {
+            val done = saved(run.id) { it.subtitles != null }
+            val line = done.subtitles!!.lines.first()
+            val at = (line.startMs + line.endMs) / 2
+            fun small(b: android.graphics.Bitmap): IntArray {
+                val top = (b.height * (done.subtitles!!.place - 0.06f)).toInt()
+                val band = android.graphics.Bitmap.createBitmap(b.copy(android.graphics.Bitmap.Config.ARGB_8888, false), 0, top, b.width, b.height * 12 / 100)
+                return IntArray(72 * 16).also { android.graphics.Bitmap.createScaledBitmap(band, 72, 16, true).getPixels(it, 0, 72, 0, 0, 72, 16) }
+            }
+            fun apart(a: IntArray, b: IntArray) = a.indices.sumOf { i -> listOf(16, 8, 0).sumOf { s -> kotlin.math.abs((a[i] shr s and 0xFF) - (b[i] shr s and 0xFF)) } } / (a.size * 3)
+            val with = small(requireNotNull(runBlocking { container.exporter.previews(done, at, 540) }.first()))
+            val without = small(requireNotNull(runBlocking { container.exporter.previews(done.copy(subtitles = null), at, 540) }.first()))
+            made("subtitles", done) { container.exporter.exportVideo(done, VideoRequest(listOf(0), options = quick), Destination.SHARE) }.firstOrNull()?.let { file ->
+                val r = MediaMetadataRetriever()
+                r.setDataSource(file.path)
+                val frame = small(requireNotNull(r.getFrameAtTime(at * 1000L, MediaMetadataRetriever.OPTION_CLOSEST)))
+                r.release()
+                log("The frame at $at ms is ${apart(frame, with)} from the one with subtitles, ${apart(frame, without)} from the one without")
+                if (apart(with, without) < 5) note("The subtitles hardly show")
+                if (apart(frame, with) * 2 > apart(frame, without)) note("The subtitles aren't in the video")
+            }
+        }
+        finish()
+    }
+
+    @Test
+    fun k_beats() = Phone("beats").run {
+        clear()
+        // Two beats a second, the first at 0.32 s.
+        val run = reel("photo_1.jpg", "photo_2.jpg", "clip_a.mp4", "photo_3.jpg", "song_beat.m4a")
+        step("beats") {
+            open()
+            home("Trip reel")
+            Thread.sleep(2_500)
+            tap("Timeline")
+            tool("Music")
+            picture("music")
+            tap("Find the beat")
+            val found = saved(run.id) { it.audio.firstOrNull()?.beats.orEmpty().isNotEmpty() }
+            val beats = found.audio.first().beats
+            val apart = beats.zipWithNext { a, b -> b - a }
+            log("${beats.size} beats, the first at ${beats.first()} ms, ${apart.average().toInt()} ms apart; cuts at ${com.insula.gramtools.core.editing.MusicEdits.cuts(found).map { it.to }}")
+            if (kotlin.math.abs(apart.average() - 500.0) > 15.0) note("The beats are ${apart.average()} ms apart, not 500")
+            picture("found")
+            tap("Cut on the beat")
+            Thread.sleep(2_500)
+            picture("cut")
+            val cut = saved(run.id) { com.insula.gramtools.core.editing.MusicEdits.cuts(it) != com.insula.gramtools.core.editing.MusicEdits.cuts(found) }
+            val on = com.insula.gramtools.core.editing.MusicEdits.beats(cut)
+            com.insula.gramtools.core.editing.MusicEdits.cuts(cut).forEach { c ->
+                val off = on.minOf { kotlin.math.abs(it - c.to) }
+                log("A cut at ${c.to} ms is $off ms from a beat")
+                if (off > 40L) note("The cut at ${c.to} ms isn't on a beat")
+            }
+        }
+        finish()
+    }
+
+    @Test
+    fun l_folders() = Phone("folders").run {
+        clear()
+        dump()
+        reel()
+        step("folders") {
+            open()
+            home("Holiday", hold = true)
+            tap("Move to folder\u2026")
+            type("Summer")
+            picture("move")
+            tap("Move")
+            Thread.sleep(1_000)
+            scrollDown()
+            picture("folders")
+            tap("Summer (1)")
+            picture("inside")
+            if (findStarting("Trip reel", 300L) != null) note("Summer shows a design that isn't in it")
+            expect("Rename folder")
+            tap("Rename folder")
+            type("Beach")
+            picture("rename")
+            tap("Rename")
+            Thread.sleep(1_000)
+            expect("Beach (1)")
+            tap("Remove folder")
+            Thread.sleep(1_000)
+            picture("removed")
+            if (container.storage.list().any { it.folder.isNotEmpty() }) note("The folder is still there")
+            if (container.storage.list().size != 2) note("Removing the folder removed a design")
+        }
+        finish()
+    }
+
+    @Test
+    fun m_behind() = Phone("behind").run {
+        clear()
+        reel()
+        fun shown() = ExportService.notifications(context)?.activeNotifications.orEmpty().associate { it.id to it.notification.extras.getCharSequence("android.title")?.toString() }
+        step("behind another app") {
+            open()
+            home("Trip reel", hold = true)
+            tap("Export\u2026")
+            Thread.sleep(2_000)
+            tap("Save to Gallery")
+            device.pressHome()
+            Thread.sleep(1_500)
+            if (container.exporter.state.value !is ExportState.Working) note("The export isn't running: ${container.exporter.state.value}")
+            log("Notifications while it's made: ${shown()}")
+            if (1 !in shown()) note("No notification shows the progress")
+            device.openNotification()
+            Thread.sleep(1_500)
+            picture("progress", overlaps = false)
+            device.pressBack()
+            // With the screen off too.
+            device.sleep()
+            val end = runBlocking { withTimeout(300_000L) { container.exporter.state.first { it !is ExportState.Working } } }
+            Thread.sleep(2_500)
+            log("Ended with $end; notifications: ${shown()}")
+            if (end !is ExportState.Finished) note("The export ended with $end")
+            if (shown().keys != setOf(ExportService.ENDED)) note("The notifications afterwards are ${shown()}")
+            device.wakeUp()
+            device.executeShellCommand("wm dismiss-keyguard")
+            Thread.sleep(1_000)
+            device.openNotification()
+            Thread.sleep(1_500)
+            picture("ended", overlaps = false)
+            findStarting("Saved 1 video")?.click() ?: note("The notification can't be found")
+            Thread.sleep(2_000)
+            picture("back")
+            if (shown().isNotEmpty()) note("The notification is still there: ${shown()}")
+        }
+        finish()
+    }
 
     /** Design [id] as it's saved, once [ready] is true of it. */
     private fun Phone.saved(id: String, ready: (Project) -> Boolean): Project {

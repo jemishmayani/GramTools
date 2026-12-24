@@ -13,6 +13,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0 # the build number is the count of changes
 
       - uses: actions/setup-java@v5
         with:
@@ -26,16 +28,18 @@ jobs:
 
       - name: Test, lint and build APKs
         shell: bash
-        run: ./gradlew test lint assembleDebug assembleRelease --stacktrace 2>&1 | tee build.log
+        run: ./gradlew test lint assembleDebug assembleRelease -PbuildNumber=$(git rev-list --count HEAD) --stacktrace 2>&1 | tee build.log
 
       - name: Check permissions
         shell: bash
         run: |
           AAPT2="$ANDROID_HOME/build-tools/36.0.0/aapt2"
           "$AAPT2" dump permissions app/build/outputs/apk/release/app-release.apk | tee -a build.log
-          # Allowed: AndroidX's app-private receiver permission, and the microphone (voice recordings).
+          # Allowed: AndroidX's app-private receiver permission, the microphone (voice recordings), and
+          # what making a video behind another app takes.
           if "$AAPT2" dump permissions app/build/outputs/apk/release/app-release.apk \
-              | grep "uses-permission" | grep -v -e "DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION" -e "android.permission.RECORD_AUDIO"; then
+              | grep "uses-permission" | grep -v -e "DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION" -e "android.permission.RECORD_AUDIO" \
+              -e "android.permission.FOREGROUND_SERVICE" -e "android.permission.POST_NOTIFICATIONS" -e "android.permission.WAKE_LOCK"; then
             echo "Unexpected permission found" | tee -a build.log; exit 1
           fi
           echo "Permission check passed" | tee -a build.log
@@ -43,17 +47,15 @@ jobs:
 
       # Only the release APK is kept, for 14 days: older builds piling up filled the free artifact
       # storage, which made every build fail at this step.
-      # The newest APK is always at Releases → "Latest build" (release files don't use the
-      # Actions storage quota). The artifact copy is a bonus and never fails the build.
-      - name: Publish APK to the Latest build release
+      # Every build gets a release of its own, so an older one can be put back (the last eight are
+      # kept), and "Latest build" always holds the newest under the same address. Release files don't
+      # use the Actions storage quota. The artifact copy is a bonus and never fails the build.
+      - name: Publish the APK
         shell: bash
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          cp app/build/outputs/apk/release/app-release.apk GramTools-latest.apk
-          gh release view latest >/dev/null 2>&1 || gh release create latest --prerelease --title "Latest build" --notes "Newest build from main."
-          gh release upload latest GramTools-latest.apk --clobber
-          gh release edit latest --notes "Newest build from main: ${GITHUB_SHA::7} ($(date -u '+%Y-%m-%d %H:%M UTC'))"
+          bash tools/publish-build.sh app/build/outputs/apk/release/app-release.apk
 
       - uses: actions/upload-artifact@v5
         continue-on-error: true

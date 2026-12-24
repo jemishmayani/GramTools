@@ -4,6 +4,11 @@ plugins {
     alias(libs.plugins.kotlin.serialization)
 }
 
+// Which build this is: how many changes the app has had (the workflows count them).
+val buildNumber = providers.gradleProperty("buildNumber").orNull?.toIntOrNull() ?: 0
+// The app as "Check on a phone" tours it: shrunk like the real one, and also for a computer's processor.
+val tour = providers.gradleProperty("tour").isPresent
+
 android {
     namespace = "com.insula.gramtools"
     compileSdk = 37
@@ -12,8 +17,11 @@ android {
         applicationId = "com.insula.gramtools"
         minSdk = 26
         targetSdk = 36
+        // Always the same until the Play Store release, on purpose: Android doesn't install a lower
+        // number over a higher one, so this is what lets an older build go back over a newer one
+        // without uninstalling (which would delete the designs). The name tells the builds apart.
         versionCode = 1
-        versionName = "0.1.0"
+        versionName = "0.1.$buildNumber"
         // Tours of the app on a virtual phone (src/androidTest), run by "Check on a phone".
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -29,13 +37,22 @@ android {
         }
     }
 
+    if (tour) testBuildType = "release"
+
     buildTypes {
         release {
-            isMinifyEnabled = false // R8 is configured in Phase 11
+            // Code and pictures that nothing uses are left out, which makes the download smaller.
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+            if (tour) {
+                proguardFile("tour-rules.pro")
+                testProguardFile("tour-test-rules.pro")
+            }
             signingConfig = signingConfigs.getByName("debug") // test key until Phase 11
             // Phones only: the library that removes backgrounds has a large part for each kind of
             // processor, and the ones for computers would only make the download bigger.
-            ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
+            ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") + if (tour) listOf("x86_64") else emptyList() }
         }
         all {
             // Phase 0 acceptance: on-device performance readout. Turned off in Phase 11.

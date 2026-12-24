@@ -49,7 +49,8 @@ jobs:
 
       - name: Build the app and its tours
         run: |
-          ./gradlew :app:assembleDebug :app:assembleDebugAndroidTest --stacktrace
+          # Shrunk like the app people install, so a tour finds out if something needed was left out.
+          ./gradlew :app:assembleRelease :app:assembleReleaseAndroidTest -Ptour --stacktrace
           # The phone needs the memory the build was using.
           ./gradlew --stop
 

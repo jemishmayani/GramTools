@@ -11,6 +11,9 @@ import com.insula.gramtools.core.storage.SessionLock
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
 
 class GramToolsApp : Application() {
     lateinit var container: AppContainer
@@ -75,6 +78,17 @@ class AppContainer(app: Application) {
 
     /** Makes photos and videos of designs; outlives screens, so leaving the editor doesn't stop it. */
     val exporter = com.insula.gramtools.core.export.Exporter(app, storage, typefaces, appScope)
+
+    /** GramTools is in front of the person right now (an export that ends then says so on its own sheet). */
+    @Volatile var onScreen = false
+
+    init {
+        // A video keeps being made when they switch apps: see ExportService.
+        appScope.launch {
+            exporter.state.map { it is com.insula.gramtools.core.export.ExportState.Working && it.video }
+                .distinctUntilChanged().collect { if (it) ExportService.start(app) }
+        }
+    }
 
     /** Backs everything the user made up to one file, and restores from it; outlives screens too. */
     val backups = com.insula.gramtools.core.storage.Backups(

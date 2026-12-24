@@ -2,15 +2,20 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
 
-    <!-- The app's one permission: recording a voice over a design. Asked for the first time it's
-         used, and nothing else needs it. -->
+    <!-- Recording a voice over a design. Asked for the first time it's used. -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-feature android:name="android.hardware.microphone" android:required="false" />
 
-    <!-- Media3 asks for these (streaming, keeping the screen awake); GramTools plays only files on
-         the phone while it's open, so it does without them. -->
+    <!-- Making a video while another app is open or the phone is locked (ExportService). Only the
+         notifications are asked for, with the first video; without them it works all the same. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROCESSING" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+
+    <!-- Media3 asks for this one (streaming); GramTools plays only files on the phone. -->
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" tools:node="remove" />
-    <uses-permission android:name="android.permission.WAKE_LOCK" tools:node="remove" />
 
     <!-- Lets Export see whether Instagram is installed, to offer sending straight to it (not a permission). -->
     <queries>
@@ -26,6 +31,12 @@
         android:label="@string/app_name"
         android:supportsRtl="true"
         android:theme="@style/Theme.GramTools.Starting">
+
+        <!-- Video work has its own kind from Android 15; before that it counts as working on files. -->
+        <service
+            android:name=".ExportService"
+            android:exported="false"
+            android:foregroundServiceType="mediaProcessing|dataSync" />
 
         <activity
             android:name=".MainActivity"

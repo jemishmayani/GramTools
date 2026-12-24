@@ -65,6 +65,18 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun onStart() {
+        super.onStart()
+        (application as GramToolsApp).container.onScreen = true
+        // "Your video is saved" has been seen by coming back.
+        ExportService.notifications(this)?.cancel(ExportService.ENDED)
+    }
+
+    override fun onStop() {
+        (application as GramToolsApp).container.onScreen = false
+        super.onStop()
+    }
+
     /** Something shared while GramTools was already open. */
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
