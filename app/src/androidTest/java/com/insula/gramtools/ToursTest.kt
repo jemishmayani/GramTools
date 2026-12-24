@@ -695,9 +695,11 @@ class ToursTest {
             requireNotNull(getFrameAtTime(ms * 1000L, MediaMetadataRetriever.OPTION_CLOSEST)).copy(android.graphics.Bitmap.Config.ARGB_8888, false).also { release() }
         }
         val full = listOf(0f, 0f, 1f, 1f)
+        // This phone's decoder rounds ten bits to eight, which is coarse for PQ.
+        fun near(chart: String) = if ("pq" in chart) 18 else 12
         step("one after another") {
             made("hdr-row", row) { container.exporter.exportVideo(row, VideoRequest(listOf(0), options = quick), Destination.SHARE) }.firstOrNull()?.let { f ->
-                charts.forEachIndexed { i, n -> compare("$n on its own", chartIn(frame(f, i * each + each / 2), full)) }
+                charts.forEachIndexed { i, n -> compare("$n on its own", chartIn(frame(f, i * each + each / 2), full), near(n)) }
             }
         }
         step("together") {
@@ -716,7 +718,7 @@ class ToursTest {
             made("hdr-collage", grid) { container.exporter.exportVideo(grid, VideoRequest(listOf(0), options = quick), Destination.SHARE) }.firstOrNull()?.let { f ->
                 log("The collage took ${System.currentTimeMillis() - began} ms")
                 val b = frame(f, 700L)
-                charts.forEachIndexed { i, n -> compare("$n in a collage", chartIn(b, listOf(0.5f * (i % 2), 0.5f * (i / 2), 0.5f, 0.5f))) }
+                charts.forEachIndexed { i, n -> compare("$n in a collage", chartIn(b, listOf(0.5f * (i % 2), 0.5f * (i / 2), 0.5f, 0.5f)), near(n)) }
             }
         }
         step("a clip this phone can't read") {
@@ -728,10 +730,10 @@ class ToursTest {
             if (list.findDecoderForFormat(android.media.MediaExtractor().run { setDataSource(File(container.storage.assetsDir(none.id), none.assets.values.first().fileName).path); getTrackFormat(0) }) == null && end !is ExportState.Failed) note("It was saved as an empty box")
         }
         step("photo") {
-            // A still of each, which the phone's own frame reader makes: said here, not held to it.
+            // Covers and photos of a moment have the video's colours.
             charts.forEachIndexed { i, n ->
                 val b = requireNotNull(runBlocking { container.exporter.previews(row, i * each + each / 2, 540) }.first())
-                log("$n as a still: ${chartIn(b, full).joinToString(" ") { "%06x".format(it) }}")
+                compare("$n as a photo", chartIn(b, full), near(n))
             }
         }
         finish()

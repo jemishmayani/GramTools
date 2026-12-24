@@ -123,7 +123,7 @@ class Exporter(
     private fun rendererFor(project: Project, forVideo: Boolean = false) = DocumentRenderer().apply {
         fonts = typefaces
         images = SyncImageSource(storage.assetsDir(project.id), forVideo)
-        videos = SyncClipFrames(storage.assetsDir(project.id))
+        videos = storage.assetsDir(project.id).let { if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) StillClipFrames(it) else SyncClipFrames(it) }
         showPlaceholders = false
     }
 
