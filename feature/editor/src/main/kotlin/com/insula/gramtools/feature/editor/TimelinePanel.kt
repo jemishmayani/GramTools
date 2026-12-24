@@ -592,8 +592,7 @@ private fun Ruler(view: State<TimelineWindow>, len: Long, endDrag: Long?, onEnd:
         Canvas(
             Modifier.weight(1f).height(RULER_HEIGHT).clipToBounds()
                 .semantics {
-                    val v = view.value
-                    contentDescription = "Shows ${com.insula.gramtools.core.ui.clockTime(v.startMs.coerceAtLeast(0L))} to ${com.insula.gramtools.core.ui.clockTime(v.endMs)}. Design end, ${com.insula.gramtools.core.ui.clockTime(len)}: drag to change, or use Total length."
+                    contentDescription = "Time marks. Design end, ${com.insula.gramtools.core.ui.clockTime(len)}: drag to change, or use Total length."
                 }
                 .pointerInput(Unit) {
                     detectSideDrag(

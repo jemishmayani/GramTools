@@ -221,6 +221,19 @@ class Phone(private val tour: String) {
         if (overlaps) overlapping().forEach { note("$name: $it") }
     }
 
+    /** [picture], and a small copy of it in the log too, in pieces: for where only the log can be read. */
+    fun show(name: String) {
+        picture(name)
+        val b = instrumentation.uiAutomation.takeScreenshot() ?: return
+        val small = android.graphics.Bitmap.createScaledBitmap(b.copy(android.graphics.Bitmap.Config.ARGB_8888, false), 420, 420 * b.height / b.width, true)
+        val bytes = java.io.ByteArrayOutputStream().also { small.compress(android.graphics.Bitmap.CompressFormat.WEBP_LOSSY, 45, it) }.toByteArray()
+        val pieces = android.util.Base64.encodeToString(bytes, android.util.Base64.NO_WRAP).chunked(3_000)
+        pieces.forEachIndexed { i, p ->
+            android.util.Log.i(TAG, "PICTURE $tour-$name ${i + 1}/${pieces.size} $p")
+            Thread.sleep(15)
+        }
+    }
+
     /** Words drawn over other words, as "A over B". */
     private fun overlapping(): List<String> {
         val words = device.findObjects(By.pkg(PACKAGE).text(Pattern.compile(".+", Pattern.DOTALL))).mapNotNull { o ->

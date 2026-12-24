@@ -399,7 +399,7 @@ class ToursTest {
                 picture("voice-recording")
                 tap("Stop")
                 Thread.sleep(2_000)
-                picture("voice-made")
+                show("voice-made")
                 val spoken = saved(run.id) { it.voice.isNotEmpty() }
                 val ms = spoken.assets[spoken.voice.first().assetId]?.durationMs ?: 0L
                 if (ms !in 2_000L..40_000L) note("The recording is $ms ms long")
@@ -480,7 +480,7 @@ class ToursTest {
             picture("words")
             tap("Make subtitles")
             Thread.sleep(1_500)
-            picture("lines")
+            show("lines")
             val made = saved(run.id) { it.subtitles != null }.subtitles!!
             made.lines.forEach { log("${it.startMs} to ${it.endMs}: ${it.text}") }
             if (made.lines.size < 3) note("${made.lines.size} lines were made")
@@ -553,7 +553,7 @@ class ToursTest {
             Thread.sleep(2_500)
             tap("Timeline")
             tool("Music")
-            picture("music")
+            show("music")
             tap("Find the beat")
             val found = saved(run.id) { it.audio.firstOrNull()?.beats.orEmpty().isNotEmpty() }
             val beats = found.audio.first().beats
@@ -741,7 +741,7 @@ class ToursTest {
             open()
             home("Long reel")
             Thread.sleep(2_500)
-            picture("marks")
+            show("marks")
             listOf("Animate" to true, "Music" to true, "Background" to false).forEach { (t, on) ->
                 if (find(t, 1_000L) != null && (state(t) == "In use") != on) note("$t says \"${state(t)}\"")
             }
@@ -751,7 +751,7 @@ class ToursTest {
         step("scroll") {
             tap("Timeline")
             Thread.sleep(2_000)
-            picture("opened")
+            show("opened")
             expect("Photos (8)")
             findStarting("Slide the tracks")?.let { tap("Dismiss tip") } ?: note("The tip isn't shown")
             val track = findStarting("Track: Photos")?.visibleBounds ?: error("No row of photos")
@@ -763,7 +763,7 @@ class ToursTest {
             log("Sliding the tracks went from $before to $on")
             if (before == null || on == null || on < before + 5_000L) note("The tracks don't slide: $before to $on")
             if (times(saved(run.id) { true }) != was) note("Sliding moved a photo: ${times(saved(run.id) { true })}")
-            picture("scrolled")
+            show("scrolled")
             // A frame at a time, there and back, and many while it's held.
             tap("Forward one frame")
             val next = at()
@@ -781,7 +781,7 @@ class ToursTest {
             if (at()?.let { it in 23_000L..25_000L } != true) note("Three quarters of 32 s along is ${at()}")
             tap("Zoom out")
             tap("Zoom out")
-            picture("all")
+            show("all")
             tap("Zoom in")
             tap("Zoom in")
             repeat(5) { slide(track.right * 4 / 10 to track.centerY(), track.right * 9 / 10 to track.centerY()) }
@@ -796,14 +796,14 @@ class ToursTest {
             val x = { ms: Long -> track.centerX() + (track.width() * ms / 17_600L).toInt() }
             device.click(x(2_000), track.centerY())
             Thread.sleep(800)
-            picture("picked")
+            show("picked")
             slide(x(4_300) to track.centerY(), x(3_000) to track.centerY())
             val trimmed = times(saved(run.id) { times(it) != was })
             log("Trimmed: $was to $trimmed")
             val by = (was[0].second ?: 0L) - (trimmed[0].second ?: 0L)
             if (by !in 600L..2_200L) note("The first photo is $by ms shorter")
             if (trimmed.zip(was).drop(1).any { (a, b) -> kotlin.math.abs(b.first - a.first - by) > 5L }) note("The photos after it didn't move along")
-            picture("trimmed")
+            show("trimmed")
             // Held, then dragged past the one after it: the second photo becomes the third, and the times stay whole.
             device.drag(x(4_000), track.centerY(), x(8_300), track.centerY(), 40)
             Thread.sleep(800)
@@ -812,7 +812,7 @@ class ToursTest {
             if (after.layers.map { order.indexOf(it.id) } != listOf(0, 2, 1, 3, 4, 5, 6, 7)) note("The order is ${after.layers.map { order.indexOf(it.id) }}")
             if (times(after).zipWithNext().any { (a, b) -> (a.second ?: 0L) - b.first !in 0L..500L }) note("There's a gap: ${times(after)}")
             expect("Photos (8)")
-            picture("moved")
+            show("moved")
             tap("Undo")
             tap("Undo")
             Thread.sleep(1_500)
@@ -875,16 +875,16 @@ class ToursTest {
             Thread.sleep(2_500)
             expect("4 photos")
             expect("Add a song")
-            picture("picked")
+            show("picked")
             val first = find("Photo 1 of 4")?.visibleBounds ?: error("The photos don't show")
             val third = find("Photo 3 of 4")?.visibleBounds ?: error("The third photo doesn't show")
             // Held, then dragged: the first goes to the third's place.
             device.drag(first.centerX(), first.centerY(), third.centerX(), third.centerY(), 60)
             Thread.sleep(1_000)
-            picture("moved")
+            show("moved")
             tap("Photo 4 of 4")
             expect("4 of 4")
-            picture("big")
+            show("big")
             tap("Move earlier")
             expect("3 of 4")
             tap("Close")
@@ -893,7 +893,7 @@ class ToursTest {
             picture("removed")
             tap("Create Reel")
             Thread.sleep(4_000)
-            picture("reel")
+            show("reel")
             // 2 3 1 4, then 2 3 4 1, then without the first: 3 4 1.
             val made = container.storage.list().mapNotNull { (container.storage.load(it.id) as? com.insula.gramtools.core.storage.LoadResult.Loaded)?.project }.singleOrNull() ?: error("No Reel was made")
             val order = made.layers.filterIsInstance<com.insula.gramtools.core.model.ImageNode>().map { files.indexOf(it.assetId) + 1 }
