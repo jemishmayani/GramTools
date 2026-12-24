@@ -187,4 +187,23 @@ class ClipRunsTest {
         assertEquals(25_000L, q.timeline.durationMs)
         assertEquals(p, ClipRuns.reorder(listOf("a", "b", "c"), "b", 1).apply(p), "to where it is already")
     }
+
+    @Test
+    fun photosAndClipsTogetherNeverLeaveAGap() {
+        for (song in listOf(null, Asset("s", AssetType.AUDIO, "s.m4a", "s", durationMs = 60_000, hasAudio = true))) {
+            val p = CarouselMaker.photosToReel(listOf(photo("a"), clip("v", 3_000), photo("b"), clip("w", 20_000), photo("c")), song, 0L)
+            val row = p.played().map { it.id }
+            for (from in row.indices) for (to in row.indices) {
+                val q = ClipRuns.reorder(row, row[from], to).apply(p)
+                val now = q.played()
+                now.zipWithNext().forEach { (a, b) ->
+                    val shared = TimelineEdits.endOf(q, a) - ClipRuns.start(b)
+                    assertTrue(shared in 0L..500L, "$from to $to: ${a.assetId} and ${b.assetId} share $shared ms")
+                }
+                assertEquals(q.timeline.durationMs, TimelineEdits.endOf(q, now.last()), "$from to $to")
+                assertTrue(kotlin.math.abs(q.timeline.durationMs - p.timeline.durationMs) <= 800L, "$from to $to: ${q.timeline.durationMs}")
+                assertEquals(row.toSet(), now.map { it.id }.toSet())
+            }
+        }
+    }
 }

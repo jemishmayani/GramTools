@@ -101,7 +101,7 @@ class Phone(private val tour: String) {
     fun tap(words: String, waitMs: Long = 4_000L): Boolean {
         repeat(4) { i ->
             val o = find(words, if (i == 0) waitMs else 700L)
-            if (o != null && !o.visibleBounds.isEmpty) {
+            if (o != null && runCatching { !o.visibleBounds.isEmpty }.getOrDefault(false)) {
                 val ok = runCatching { o.click() }.isSuccess
                 Thread.sleep(700)
                 if (ok) return true
@@ -224,6 +224,16 @@ class Phone(private val tour: String) {
     /** [picture], and a small copy of it in the log too, in pieces: for where only the log can be read. */
     fun show(name: String) {
         picture(name)
+        small(name)
+    }
+
+    /** The small copy alone, [afterMs] from now, while something else goes on (a finger is down, say). */
+    fun showLater(name: String, afterMs: Long): Thread = kotlin.concurrent.thread {
+        Thread.sleep(afterMs)
+        runCatching { small(name) }
+    }
+
+    private fun small(name: String) {
         val b = instrumentation.uiAutomation.takeScreenshot() ?: return
         val small = android.graphics.Bitmap.createScaledBitmap(b.copy(android.graphics.Bitmap.Config.ARGB_8888, false), 420, 420 * b.height / b.width, true)
         val bytes = java.io.ByteArrayOutputStream().also { small.compress(android.graphics.Bitmap.CompressFormat.WEBP_LOSSY, 45, it) }.toByteArray()

@@ -747,13 +747,14 @@ class ToursTest {
             }
         }
         /** The moment shown, in ms: the tracks' own clock, still ("0:04.33") or running ("0:04.3"). */
-        fun at(): Long? = device.findObjects(By.text(Pattern.compile("\\d+:\\d\\d\\.\\d+"))).firstOrNull()?.text?.let { t -> Math.round(t.substringBefore(':').toLong() * 60_000.0 + t.substringAfter(':').toDouble() * 1000) }
+        fun at(): Long? = device.findObjects(By.text(Pattern.compile("\\d+:\\d\\d\\.\\d+"))).firstNotNullOfOrNull { o -> runCatching { o.text }.getOrNull() }?.let { t -> Math.round(t.substringBefore(':').toLong() * 60_000.0 + t.substringAfter(':').toDouble() * 1000) }
         step("scroll") {
             tap("Timeline")
             Thread.sleep(2_000)
             show("opened")
             expect("Photos (8)")
-            findStarting("Slide the tracks")?.let { tap("Dismiss tip") } ?: note("The tip isn't shown")
+            findStarting("Slide the tracks") ?: note("The tip isn't shown")
+            repeat(4) { find("Dismiss tip", 800L)?.let { o -> runCatching { o.click() }; Thread.sleep(500) } }
             val track = findStarting("Track: Photos")?.visibleBounds ?: error("No row of photos")
             val before = at()
             val was = times(saved(run.id) { true })
@@ -805,7 +806,9 @@ class ToursTest {
             if (trimmed.zip(was).drop(1).any { (a, b) -> kotlin.math.abs(b.first - a.first - by) > 5L }) note("The photos after it didn't move along")
             show("trimmed")
             // Held, then dragged past the one after it: the second photo becomes the third, and the times stay whole.
-            device.drag(x(4_000), track.centerY(), x(8_300), track.centerY(), 40)
+            val during = showLater("held", 1_500L)
+            device.drag(x(4_000), track.centerY(), x(8_300), track.centerY(), 400)
+            during.join()
             Thread.sleep(800)
             val after = saved(run.id) { p -> p.layers.map { it.id } != order }
             log("Held and dragged: ${after.layers.map { order.indexOf(it.id) }}, ${times(after)}")
@@ -879,7 +882,9 @@ class ToursTest {
             val first = find("Photo 1 of 4")?.visibleBounds ?: error("The photos don't show")
             val third = find("Photo 3 of 4")?.visibleBounds ?: error("The third photo doesn't show")
             // Held, then dragged: the first goes to the third's place.
-            device.drag(first.centerX(), first.centerY(), third.centerX(), third.centerY(), 60)
+            val during = showLater("held", 1_500L)
+            device.drag(first.centerX(), first.centerY(), third.centerX(), third.centerY(), 400)
+            during.join()
             Thread.sleep(1_000)
             show("moved")
             tap("Photo 4 of 4")

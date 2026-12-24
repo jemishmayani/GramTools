@@ -429,9 +429,13 @@ object ClipRuns {
         var q = p
         now.forEachIndexed { i, n ->
             val over = if (i < last) shared[i] else 0L
-            // A clip is as long as what it plays; a photo makes up what it shares with the next.
-            val clip = n.isVideo && n.video?.loop != true
-            val whole = if (clip) TimelineEdits.endOf(p, n) - start(n) else seen(n) + over.coerceAtLeast(0L)
+            // A clip is as long as what it plays (on its last picture under a fade); a photo makes up what it shares with the next.
+            val clip = n.video?.takeIf { !it.loop }
+            val whole = when {
+                clip == null -> seen(n) + over.coerceAtLeast(0L)
+                i == last && holds -> clip.playMs(clipMs(p, n) ?: (TimelineEdits.endOf(p, n) - start(n)))
+                else -> TimelineEdits.endOf(p, n) - start(n)
+            }
             val shows = (whole - over.coerceAtLeast(0L)).coerceAtLeast(VideoEdits.MIN_PART_MS)
             val s = t
             // What brings the first one in, and what brings the others in, stay with the places too.

@@ -124,7 +124,10 @@ fun TimelineEditor(
     modifier.fillMaxWidth(),
     color = MaterialTheme.colorScheme.surfaceContainerLow,
     border = androidx.compose.foundation.BorderStroke(com.insula.gramtools.core.ui.Pop.Outline, com.insula.gramtools.core.ui.LocalPop.current.line),
-) { Column(Modifier.padding(horizontal = 8.dp, vertical = 4.dp)) {
+) { androidx.compose.foundation.layout.BoxWithConstraints {
+    // With a panel open under it there's little room, and it goes to the tracks: Play moves up beside the time.
+    val short = maxHeight < 270.dp
+    Column(Modifier.padding(horizontal = 8.dp, vertical = 4.dp)) {
     val len = project.timeline.durationMs
     if (len <= 0L) {
         Text(
@@ -240,7 +243,8 @@ fun TimelineEditor(
         val p = picked
         if (p != null && p.id !in ids) picked = null
     }
-    Row(verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.height(48.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (short) com.insula.gramtools.core.ui.PlayButton(playing, vm::togglePlay, Modifier.padding(start = 2.dp, end = 8.dp), size = 38.dp)
         PlayheadTime(playhead, playing)
         // The design's total length: tap to set it.
         com.insula.gramtools.core.ui.PopChip("${com.insula.gramtools.core.ui.clockTime(len)} total", onTotal, color = com.insula.gramtools.core.ui.Pop.Butter)
@@ -252,8 +256,8 @@ fun TimelineEditor(
     }
     // Redraw when picture strips and waveforms arrive.
     val mediaVersion by vm.clipFrames.version.collectAsStateWithLifecycle()
-    DesignMap(project, vm, playhead, view, mediaVersion, onSeek = { letGo(); vm.pause(); vm.seek(it) }, onTap = ::jump)
-    onTipSeen?.let {
+    if (!short) DesignMap(project, vm, playhead, view, mediaVersion, onSeek = { letGo(); vm.pause(); vm.seek(it) }, onTap = ::jump)
+    onTipSeen?.takeIf { !short }?.let {
         com.insula.gramtools.core.ui.TipCard(
             "Slide the tracks to go through your design. Tap a bar, then drag its ends to trim. Hold a photo, then drag it to another place.",
             onDismiss = it, modifier = Modifier.padding(top = 4.dp),
@@ -361,7 +365,7 @@ fun TimelineEditor(
         KeyframeBar(pick, pickedNode, len, store, vm) { picked = it }
     }
     // Under the tracks, where a thumb is: Play, and small steps either side of it.
-    Row(Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 6.dp), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
+    if (!short) Row(Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 6.dp), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
         GtIconButton(UiR.drawable.gt_zoom_out, "Zoom out", { zoom(0.5f, smooth = true) }, enabled = span < TimelineWindow.widest(len))
         GtIconButton(UiR.drawable.gt_skip_previous, "Previous edit point", { jump(points.lastOrNull { it < playhead.value } ?: 0L) })
         fun frame(by: Int) {
@@ -375,7 +379,7 @@ fun TimelineEditor(
         GtIconButton(UiR.drawable.gt_skip_next, "Next edit point", { jump(points.firstOrNull { it > playhead.value } ?: len) })
         GtIconButton(UiR.drawable.gt_zoom_in, "Zoom in", { zoom(2f, smooth = true) }, enabled = span > TimelineWindow.MIN_SPAN_MS)
     }
-} }
+} } }
 
 /** The moment shown. Tenths while it plays, so it can be read; hundredths when it's still, so a single frame shows. */
 @Composable
@@ -618,6 +622,7 @@ private fun Ruler(view: State<TimelineWindow>, len: Long, endDrag: Long?, onEnd:
             val step = TimelineWindow.tickStep(v.spanMs, size.width, 56.dp.toPx())
             // From the design's start on, one step before what's in sight.
             var t = (v.startMs / step - 1L).coerceAtLeast(0L) * step
+            drawPastEnd(v, end, colors.surfaceContainerLow.copy(alpha = 0.75f))
             val flagAt = v.x(end, size.width).let { it - FLAG_WIDTH.toPx()..it }
             while (t <= v.endMs) {
                 val x = v.x(t, size.width)
@@ -629,12 +634,11 @@ private fun Ruler(view: State<TimelineWindow>, len: Long, endDrag: Long?, onEnd:
                     else -> com.insula.gramtools.core.ui.clockTime(t)
                 }
                 val laid = measurer.measure(label, style)
-                val tx = x - laid.size.width / 2f
+                val tx = x + 4.dp.toPx()
                 // Not half under the end's flag.
                 if (tx + laid.size.width < flagAt.start || tx > flagAt.endInclusive) drawText(laid, topLeft = Offset(tx, 0f))
                 t += step
             }
-            drawPastEnd(v, end, colors.surfaceContainerLow.copy(alpha = 0.75f))
             // The end: a flag on a pole, big enough to take hold of.
             val ex = v.x(end, size.width)
             if (ex in -FLAG_WIDTH.toPx()..size.width + 1f) {
