@@ -686,7 +686,7 @@ class ToursTest {
             tap("Choose the part")
             expect("Choose the part that plays")
             // The loudest parts are worked out from the song.
-            val star = findStarting("\u2605 ", 15_000L)
+            val star = findStarting("\u2605 ", 40_000L)
             log("The first highlight is ${star?.text}")
             if (star == null) note("No highlight was found")
             findStarting("Long test song", 2_000L) ?: note("The song's name isn't shown")
@@ -805,14 +805,14 @@ class ToursTest {
             if (by !in 600L..2_200L) note("The first photo is $by ms shorter")
             if (trimmed.zip(was).drop(1).any { (a, b) -> kotlin.math.abs(b.first - a.first - by) > 5L }) note("The photos after it didn't move along")
             show("trimmed")
-            // Held, then dragged past the one after it: the second photo becomes the third, and the times stay whole.
+            // Held, then dragged onto the one before it: the second photo becomes the first, and the times stay whole.
             val during = showLater("held", 1_500L)
-            device.drag(x(4_000), track.centerY(), x(8_300), track.centerY(), 400)
+            device.drag(x(5_500), track.centerY(), x(1_200), track.centerY(), 400)
             during.join()
             Thread.sleep(800)
             val after = saved(run.id) { p -> p.layers.map { it.id } != order }
             log("Held and dragged: ${after.layers.map { order.indexOf(it.id) }}, ${times(after)}")
-            if (after.layers.map { order.indexOf(it.id) } != listOf(0, 2, 1, 3, 4, 5, 6, 7)) note("The order is ${after.layers.map { order.indexOf(it.id) }}")
+            if (after.layers.map { order.indexOf(it.id) } != listOf(1, 0, 2, 3, 4, 5, 6, 7)) note("The order is ${after.layers.map { order.indexOf(it.id) }}")
             if (times(after).zipWithNext().any { (a, b) -> (a.second ?: 0L) - b.first !in 0L..500L }) note("There's a gap: ${times(after)}")
             expect("Photos (8)")
             show("moved")

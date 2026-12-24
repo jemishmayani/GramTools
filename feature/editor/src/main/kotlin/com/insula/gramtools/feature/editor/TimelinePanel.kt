@@ -635,8 +635,8 @@ private fun Ruler(view: State<TimelineWindow>, len: Long, endDrag: Long?, onEnd:
                 }
                 val laid = measurer.measure(label, style)
                 val tx = x + 4.dp.toPx()
-                // Not half under the end's flag.
-                if (tx + laid.size.width < flagAt.start || tx > flagAt.endInclusive) drawText(laid, topLeft = Offset(tx, 0f))
+                // Not half under the end's flag, nor cut off at the left edge.
+                if (tx >= 0f && (tx + laid.size.width < flagAt.start || tx > flagAt.endInclusive)) drawText(laid, topLeft = Offset(tx, 0f))
                 t += step
             }
             // The end: a flag on a pole, big enough to take hold of.
@@ -926,10 +926,12 @@ private fun LayerRow(
     var moving by remember { mutableStateOf<HeldBar?>(null) }
     var finger by remember { mutableFloatStateOf(0f) }
     var laneWidth by remember { mutableIntStateOf(1) }
-    /** In a shared row, where among the others the held one would go: past those whose middle the finger is past. */
+    /** In a shared row, where the held one would go: to the place of the one under the finger. */
     fun spot(m: HeldBar): Int {
         val t = view.value.ms(finger, laneWidth.toFloat())
-        return bars.filter { it.id != m.id }.count { (startOf(it) + TimelineEdits.endOf(latest, it)) / 2 < t }
+        // Over the one held, where a fade makes two share a moment, it stays.
+        if (t in m.startMs..m.endMs) return bars.indexOfFirst { it.id == m.id }.coerceAtLeast(0)
+        return bars.indexOfLast { startOf(it) <= t }.coerceAtLeast(0)
     }
     fun place() {
         val m = moving ?: return
@@ -945,7 +947,7 @@ private fun LayerRow(
     LaunchedEffect(toward) {
         while (toward != 0) {
             kotlinx.coroutines.delay(30)
-            slideBy(toward * view.value.spanMs / 60)
+            slideBy(toward * view.value.spanMs / 150)
             place()
         }
     }
