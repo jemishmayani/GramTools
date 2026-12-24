@@ -645,8 +645,11 @@ class ToursTest {
         finish()
     }
 
-    /** The colour charts: one scene as an ordinary video, and as phones film it in HDR (HLG and PQ, HEVC; HLG in VP9 too). */
-    private val charts = listOf("chart_sdr.mp4", "chart_hlg.mp4", "chart_pq.mp4", "chart_hlg_vp9.mp4")
+    /**
+     * The colour charts: one scene as an ordinary video, and filmed in HDR: HLG in HEVC, then HLG and PQ in
+     * ten bits. The ten-bit ones are AV1, since a virtual phone has no ten-bit HEVC as real ones do.
+     */
+    private val charts = listOf("chart_sdr.mp4", "chart_hlg.mp4", "chart_hlg10.mp4", "chart_pq10.mp4")
     private val patches = listOf(0x303030, 0x808080, 0xC0C0C0, 0xC89880, 0xC81E28, 0x3C8C32, 0x148C96, 0x2850B4)
 
     /** The colour in the middle of each patch of the chart drawn at [box] (left, top, width, height as shares of [b]). */
@@ -668,6 +671,7 @@ class ToursTest {
     @Test
     fun n_hdr() = Phone("hdr").run {
         clear()
+        open()
         val list = android.media.MediaCodecList(android.media.MediaCodecList.REGULAR_CODECS)
         val each = 1_000L
         lateinit var clips: List<com.insula.gramtools.core.model.ImageNode>
@@ -714,6 +718,14 @@ class ToursTest {
                 val b = frame(f, 700L)
                 charts.forEachIndexed { i, n -> compare("$n in a collage", chartIn(b, listOf(0.5f * (i % 2), 0.5f * (i / 2), 0.5f, 0.5f))) }
             }
+        }
+        step("a clip this phone can't read") {
+            val none = design("chart_hevc10.mp4") { a -> CarouselMaker.photosToReel(a, null, now + 12, name = "Unreadable") }
+            val before = container.exporter.state.value
+            container.exporter.exportVideo(none, VideoRequest(listOf(0), options = quick), Destination.SHARE)
+            val end = runBlocking { withTimeout(120_000L) { container.exporter.state.first { it !== before && (it is ExportState.Finished || it is ExportState.Failed) } } }
+            log("Ten-bit HEVC, which this phone can't read: $end")
+            if (list.findDecoderForFormat(android.media.MediaExtractor().run { setDataSource(File(container.storage.assetsDir(none.id), none.assets.values.first().fileName).path); getTrackFormat(0) }) == null && end !is ExportState.Failed) note("It was saved as an empty box")
         }
         step("photo") {
             // A still of each, which the phone's own frame reader makes: said here, not held to it.

@@ -516,6 +516,11 @@ class Exporter(
                 try {
                     ready.prepare(assets, found, first, onFrame = { onFrame(progress(++done, ahead, frameCount)) }, keepGoing = { context.isActive })
                     context.ensureActive()
+                    // A clip nothing on this phone can read would be an empty grey box in the video.
+                    val reader = SyncClipFrames(assets)
+                    if (ready.empty.any { n -> reader.frame(found.assets.getValue(n), first.getValue(n).min(), 64, 64) == null }) {
+                        throw FriendlyException("This phone can't read one of the videos in this design, so it would come out empty. Replace that video, or save it as an ordinary MP4 (H.264) first.")
+                    }
                 } catch (e: Throwable) {
                     ready.close()
                     throw e

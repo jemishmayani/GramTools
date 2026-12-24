@@ -6,6 +6,7 @@ import android.media.MediaCodec
 import android.media.MediaCodecInfo
 import android.media.MediaExtractor
 import android.media.MediaFormat
+import androidx.annotation.RequiresApi
 import java.io.File
 
 /**
@@ -15,6 +16,7 @@ import java.io.File
  * path can't show (10-bit and HDR phone videos, or when the chip's video memory is busy). HDR the
  * phone doesn't convert itself is turned into ordinary colours here ([HdrToSdr]).
  */
+@RequiresApi(29)
 internal class YuvClipReader(file: File) : AutoCloseable {
     private val extractor = MediaExtractor()
     private val codec: MediaCodec
@@ -40,7 +42,7 @@ internal class YuvClipReader(file: File) : AutoCloseable {
         val h = format.getInteger(MediaFormat.KEY_HEIGHT)
         width = if (rotation % 180 != 0) h else w
         height = if (rotation % 180 != 0) w else h
-        codec = MediaCodec.createDecoderByType(requireNotNull(format.getString(MediaFormat.KEY_MIME)))
+        codec = clipDecoder(format)
         format.setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatYUV420Flexible)
         converts = codec.configureForSdr(format, null)
         codec.start()

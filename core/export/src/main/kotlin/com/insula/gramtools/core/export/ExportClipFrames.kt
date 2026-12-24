@@ -141,7 +141,7 @@ internal class ClipDecoder(file: File) : AutoCloseable {
             HardwareBuffer.USAGE_GPU_SAMPLED_IMAGE or HardwareBuffer.USAGE_GPU_COLOR_OUTPUT,
         )
         reader.setOnImageAvailableListener({ arrived.release() }, Handler(thread.looper))
-        codec = MediaCodec.createDecoderByType(requireNotNull(format.getString(MediaFormat.KEY_MIME)))
+        codec = clipDecoder(format)
         // The decoder turns sideways phone videos upright as it draws them.
         filmed = format.number(MediaFormat.KEY_COLOR_TRANSFER)
         converts = codec.configureForSdr(format, reader.surface)

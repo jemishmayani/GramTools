@@ -110,10 +110,17 @@ internal class PreparedClipFrames(private val dir: File, private val backup: Cli
                 if (rest.isNotEmpty() && keepGoing()) {
                     val decoder = runCatching { ClipDecoder(File(assetsDir, name)) }.getOrNull()
                     try {
+                        var misses = 0
                         for (ms in rest) {
                             if (!keepGoing()) return
                             onFrame()
-                            val hw = decoder?.let { d -> runCatching { d.frameAt(ms) }.getOrNull()?.takeIf { !d.pale } } ?: continue
+                            // A decoder that gives nothing takes seconds over each try: after a few, the rest is left to the backup.
+                            val hw = if (decoder == null || misses >= MAX_MISSES) null else runCatching { decoder.frameAt(ms) }.getOrNull()?.takeIf { !decoder.pale }
+                            if (hw == null) {
+                                misses++
+                                continue
+                            }
+                            misses = 0
                             val soft = hw.copy(Bitmap.Config.ARGB_8888, false) ?: continue
                             val (tw, th) = size(soft.width, soft.height)
                             val small = if (tw == soft.width && th == soft.height) soft else Bitmap.createScaledBitmap(soft, tw, th, true).also { soft.recycle() }
@@ -130,6 +137,9 @@ internal class PreparedClipFrames(private val dir: File, private val backup: Cli
             }
         }
     }
+
+    /** The prepared clips not one picture could be made of. */
+    val empty: Set<String> get() = files.filterValues { it.isEmpty() }.keys
 
     override fun frame(asset: Asset, sourceMs: Long, minWidth: Int, minHeight: Int): Bitmap? {
         val name = asset.fileName
@@ -153,5 +163,6 @@ internal class PreparedClipFrames(private val dir: File, private val backup: Cli
 
     private companion object {
         const val JPEG_QUALITY = 95
+        const val MAX_MISSES = 3
     }
 }
