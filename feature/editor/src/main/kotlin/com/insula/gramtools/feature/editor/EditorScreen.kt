@@ -46,6 +46,7 @@ import kotlinx.coroutines.launch
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.runtime.mutableStateOf
@@ -853,6 +854,12 @@ private fun ReadyContent(
             EditorTopBar(
                 title = title,
                 onBack = onBack,
+                history = {
+                    GtIconButton(UiR.drawable.gt_undo, "Undo", vm::undo, enabled = canUndo || cropTarget != null)
+                    GtIconButton(UiR.drawable.gt_redo, "Redo", vm::redo, enabled = canRedo)
+                },
+                // The one action that finishes a design: butter, raised, at the end where it's looked for.
+                export = if (exporter == null) null else ({ vm.pause(); vm.endModes(); exportMoment = vm.playhead.value; exporting = true }),
                 actions = {
                     // The Timeline view, for any design (a still one gets a length there).
                     GtToggleButton(UiR.drawable.gt_timeline, "Timeline", timelineMode, onCheckedChange = { on ->
@@ -861,24 +868,18 @@ private fun ReadyContent(
                         musicPicked = false
                         timelineMode = on
                     })
-                    if (exporter != null) {
-                        // The one action that finishes a design: butter, raised like the option you picked.
-                        com.insula.gramtools.core.ui.PopIconButton(
-                            UiR.drawable.gt_ios_share, "Export",
-                            { vm.pause(); vm.endModes(); exportMoment = vm.playhead.value; exporting = true },
-                            modifier = Modifier.padding(horizontal = 4.dp).popShadow(RoundedCornerShape(14.dp)),
-                            color = com.insula.gramtools.core.ui.Pop.Butter,
-                        )
-                    }
                     GtIconButton(UiR.drawable.gt_layers, "Layers", { vm.endModes(); showLayers = true })
-                    GtIconButton(UiR.drawable.gt_undo, "Undo", vm::undo, enabled = canUndo || cropTarget != null)
-                    GtIconButton(UiR.drawable.gt_redo, "Redo", vm::redo, enabled = canRedo)
                     // Whole-design actions, in a menu so the bar fits narrow phones. They finish typing or
                     // cropping first, so their edits stay separate steps.
                     Box {
                         var more by remember { mutableStateOf(false) }
                         GtIconButton(UiR.drawable.gt_more_vert, "More", { more = true })
                         androidx.compose.material3.DropdownMenu(expanded = more, onDismissRequest = { more = false }) {
+                            // Its name, which has no room in the bar on a phone.
+                            Text(
+                                title, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.widthIn(max = 260.dp).padding(horizontal = 12.dp, vertical = 8.dp),
+                            )
                             // Swipe preview: saved first, so it shows the latest edits.
                             if (onPreview != null && (slideCount > 1 || animated)) {
                                 DesignMenuItem("Preview", UiR.drawable.gt_visibility) { more = false; vm.pause(); vm.endModes(); vm.flushThen(onPreview) }
@@ -1523,24 +1524,33 @@ private fun EditorWorkBanner(vm: EditorViewModel, modifier: Modifier = Modifier)
     com.insula.gramtools.core.ui.WorkBanner(work, modifier, card = true)
 }
 
+/** Back, undo and redo on the left; the whole design's actions on the right, [export] last. The name shows where there's room. */
 @Composable
-private fun EditorTopBar(title: String, onBack: () -> Unit, actions: @Composable RowScope.() -> Unit) {
+private fun EditorTopBar(title: String, onBack: () -> Unit, history: @Composable RowScope.() -> Unit, export: (() -> Unit)?, actions: @Composable RowScope.() -> Unit) {
     Surface(color = MaterialTheme.colorScheme.surface) {
       Column {
-        Row(
-            Modifier.fillMaxWidth().statusBarsPadding().height(60.dp).padding(horizontal = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Spacer(Modifier.width(6.dp))
-            com.insula.gramtools.core.ui.PopIconButton(UiR.drawable.gt_arrow_back, "Back", onBack)
-            Text(
-                title,
-                style = MaterialTheme.typography.titleMedium.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Bold),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f).padding(horizontal = 4.dp),
-            )
-            actions()
+        androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth().statusBarsPadding()) {
+            val wordFits = maxWidth >= 400.dp
+            val nameFits = maxWidth >= 520.dp
+            Row(Modifier.fillMaxWidth().height(60.dp).padding(start = 10.dp, end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                com.insula.gramtools.core.ui.PopIconButton(UiR.drawable.gt_arrow_back, "Back", onBack)
+                history()
+                if (nameFits) Text(
+                    title, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f).padding(horizontal = 8.dp),
+                ) else Spacer(Modifier.weight(1f))
+                actions()
+                if (export != null) {
+                    if (wordFits) com.insula.gramtools.core.ui.PopButton(
+                        export, Modifier.padding(start = 4.dp, end = 3.dp).height(44.dp), color = com.insula.gramtools.core.ui.Pop.Butter, shape = RoundedCornerShape(14.dp),
+                        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 14.dp),
+                    ) { Text("Export", maxLines = 1) }
+                    else com.insula.gramtools.core.ui.PopIconButton(
+                        UiR.drawable.gt_ios_share, "Export", export,
+                        Modifier.padding(start = 4.dp, end = 3.dp).popShadow(RoundedCornerShape(14.dp)), color = com.insula.gramtools.core.ui.Pop.Butter,
+                    )
+                }
+            }
         }
         androidx.compose.material3.HorizontalDivider(thickness = com.insula.gramtools.core.ui.Pop.Outline, color = com.insula.gramtools.core.ui.LocalPop.current.line)
       }
@@ -2126,9 +2136,9 @@ private fun SlideNavigator(
     Surface(
         modifier = modifier,
         shape = androidx.compose.foundation.shape.RoundedCornerShape(50),
-        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.94f),
-        tonalElevation = 6.dp,
-        shadowElevation = 6.dp,
+        // Outlined like everything that's pressed.
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        border = androidx.compose.foundation.BorderStroke(1.5.dp, com.insula.gramtools.core.ui.LocalPop.current.line),
     ) {
         Row(Modifier.padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             // Slide arrows only when there are slides to move between; fit and zoom on every design.

@@ -9,12 +9,12 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
@@ -57,7 +57,6 @@ import com.insula.gramtools.core.render.Thumbnails
 import com.insula.gramtools.core.render.TypefaceSource
 import com.insula.gramtools.core.storage.ProjectStorage
 import com.insula.gramtools.core.ui.Choice
-import com.insula.gramtools.core.ui.MainButton
 import com.insula.gramtools.core.ui.PopIconButton
 import com.insula.gramtools.core.ui.popBorder
 import com.insula.gramtools.core.ui.R as UiR
@@ -144,6 +143,18 @@ fun CarouselTextScreen(storage: ProjectStorage, brand: Brand?, typefaces: Typefa
     }
 
     Scaffold(
+        bottomBar = {
+            val made = shown
+            CreateBar(
+                when (val n = made?.script?.slides?.size ?: 0) {
+                    0 -> "No slides yet"
+                    1 -> "1 slide"
+                    else -> "$n slides"
+                },
+                if (made?.made == null) "Type or paste your script" else style.label, if (working) "Creating\u2026" else "Create",
+                enabled = !working && made?.made != null, onCreate = ::create,
+            )
+        },
         topBar = {
             TopAppBar(
                 title = { Text("Carousel from text") },
@@ -152,7 +163,7 @@ fun CarouselTextScreen(storage: ProjectStorage, brand: Brand?, typefaces: Typefa
         },
     ) { padding ->
         Column(
-            Modifier.fillMaxSize().padding(top = padding.calculateTopPadding()).imePadding().verticalScroll(rememberScrollState()).navigationBarsPadding().padding(horizontal = 20.dp).padding(bottom = 20.dp),
+            Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding).imePadding().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 20.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             OutlinedTextField(
@@ -179,11 +190,11 @@ fun CarouselTextScreen(storage: ProjectStorage, brand: Brand?, typefaces: Typefa
             )
             problem?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error) }
 
-            Text("Style", style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(top = 8.dp))
+            Text("Style", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 8.dp))
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 TextCarouselStyle.entries.forEach { s -> Choice(selected = s == style, onClick = { style = s }, label = { Text(s.label) }) }
             }
-            Text("Slide shape", style = MaterialTheme.typography.labelLarge)
+            Text("Slide shape", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 4.dp))
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 CarouselAspect.entries.forEach { a -> Choice(selected = a == aspect, onClick = { aspect = a }, label = { Text(a.label) }) }
             }
@@ -204,10 +215,7 @@ fun CarouselTextScreen(storage: ProjectStorage, brand: Brand?, typefaces: Typefa
                         }
                     }
                 }
-                Text(slideWords(now), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-            MainButton(onClick = ::create, enabled = !working && now?.made != null, modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) {
-                Text(if (working) "Creating\u2026" else "Create")
+                slideWords(now).takeIf { it.isNotEmpty() }?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
             }
         }
     }
@@ -218,7 +226,7 @@ private fun slideWords(shown: Shown): String {
     val script = shown.script
     val crowded = shown.made?.crowded.orEmpty().map { it + 1 }
     return listOfNotNull(
-        if (script.slides.size == 1) "1 slide so far, and a carousel needs 2, so an empty one is added." else "${script.slides.size} slides.",
+        if (script.slides.size == 1) "1 slide so far, and a carousel needs 2, so an empty one is added." else null,
         if (script.leftOut == 0) null else "A carousel holds 20, so the last ${if (script.leftOut == 1) "part is" else "${script.leftOut} parts are"} left out.",
         when (crowded.size) {
             0 -> null

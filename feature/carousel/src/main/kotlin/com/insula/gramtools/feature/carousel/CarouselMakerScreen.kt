@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
@@ -243,7 +244,55 @@ fun CarouselMakerScreen(
         if (song == null) songUri?.let(Uri::parse)?.let { importSongFrom(com.insula.gramtools.feature.songs.SongChoice(it, songName), choose = false) }
     }
 
+    fun create() {
+        // Two quick taps make one carousel.
+        if (working || created) return
+        hush()
+        working = true
+        problem = null
+        scope.launch { try { tracker.run(if (mode == CarouselMakerMode.REEL) "Making your Reel" else "Making your carousel") {
+            val now = System.currentTimeMillis()
+            val made = when (mode) {
+                CarouselMakerMode.PHOTO_DUMP -> CarouselMaker.photoDump(assets, aspect, perSlide, now, brand.takeIf { useBrand })
+                CarouselMakerMode.PANORAMA -> CarouselMaker.panorama(assets.first(), aspect, slides, now, brand.takeIf { useBrand })
+                CarouselMakerMode.REEL -> CarouselMaker.photosToReel(assets, song, now, part = song?.let { chosenPart(it) })
+            }.let { p -> com.insula.gramtools.core.editing.FilterEdits.byFile(p, items.mapNotNull { i -> i.filter?.let { i.asset.id to it } }.toMap()) }.copy(id = projectId)
+            withContext(Dispatchers.IO) {
+                val saved = storage.save(made)
+                runCatching {
+                    val renderer = DocumentRenderer().apply {
+                        fonts = typefaces
+                        videos = com.insula.gramtools.core.media.SyncClipFrames(storage.assetsDir(projectId))
+                    }
+                    Thumbnails.write(Thumbnails.render(saved, renderer = renderer, images = SyncImageSource(storage.assetsDir(projectId))), storage.thumbnailFile(projectId))
+                }
+            }
+            created = true
+            onCreated(projectId)
+        } } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            // A full phone, most likely. The picked photos stay, so Create can be tapped again.
+            problem = "Couldn't make it. Check the phone has free space and try again."
+            working = false
+        } }
+    }
+
     Scaffold(
+        // What it will make, and the button that makes it: always in reach, however long the choices are.
+        bottomBar = {
+            val reel = if (mode == CarouselMakerMode.REEL && assets.isNotEmpty()) CarouselMaker.reelTimes(assets, song?.let { chosenPart(it).lengthMs }).sum().coerceAtMost(AnimationEdits.MAX_LENGTH_MS) else 0L
+            CreateBar(
+                countWords(assets).ifEmpty { "Nothing picked yet" },
+                when {
+                    assets.isEmpty() -> null
+                    mode == CarouselMakerMode.REEL -> "A %.0f s Reel".format(reel / 1000f) + if (song == null) ", no song yet" else ""
+                    mode == CarouselMakerMode.PHOTO_DUMP -> "${((assets.size + perSlide - 1) / perSlide).coerceIn(2, 20)} slides"
+                    else -> "$slides slides"
+                },
+                if (mode == CarouselMakerMode.REEL) "Create Reel" else "Create", enabled = !working && assets.isNotEmpty(), onCreate = ::create,
+            )
+        },
         topBar = {
             Column {
                 TopAppBar(title = { Text(mode.title) }, navigationIcon = { com.insula.gramtools.core.ui.PopIconButton(UiR.drawable.gt_arrow_back, "Back", onBack, modifier = Modifier.padding(start = 8.dp, end = 4.dp)) })
@@ -252,16 +301,15 @@ fun CarouselMakerScreen(
         },
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding).padding(horizontal = 20.dp).verticalScroll(rememberScrollState())) {
-            Text(
+            if (assets.isEmpty()) Text(
                 when {
-                    working && assets.isEmpty() -> "Adding…"
-                    assets.isEmpty() -> if (mode == CarouselMakerMode.PANORAMA) "Pick one wide photo to spread across slides." else "Pick up to 20 photos and videos."
-                    mode == CarouselMakerMode.PANORAMA -> "1 photo"
-                    else -> countWords(assets)
+                    working -> "Adding\u2026"
+                    mode == CarouselMakerMode.PANORAMA -> "Pick one wide photo to spread across slides."
+                    else -> "Pick up to 20 photos and videos."
                 },
                 style = MaterialTheme.typography.titleMedium,
                 modifier = Modifier.padding(vertical = 12.dp),
-            )
+            ) else Spacer(Modifier.height(8.dp))
             problem?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
             val dir = remember(projectId) { storage.assetsDir(projectId) }
             if (mode == CarouselMakerMode.PANORAMA) {
@@ -298,7 +346,7 @@ fun CarouselMakerScreen(
                 )
             } }
             Spacer(Modifier.height(18.dp))
-            if (mode != CarouselMakerMode.REEL) Text("Slide shape", style = MaterialTheme.typography.labelLarge)
+            if (mode != CarouselMakerMode.REEL) Text("Slide shape", style = MaterialTheme.typography.titleMedium)
             if (mode != CarouselMakerMode.REEL) Row(Modifier.horizontalScroll(rememberScrollState()).padding(vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 CarouselAspect.entries.forEach { a ->
                     Choice(selected = a == aspect, onClick = {
@@ -343,20 +391,18 @@ fun CarouselMakerScreen(
                     )
                 }
             } else if (mode == CarouselMakerMode.PHOTO_DUMP) {
-                Text("On each slide", style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(top = 8.dp))
+                Text("On each slide", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 12.dp))
                 Row(Modifier.horizontalScroll(rememberScrollState()).padding(vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     listOf(1, 2, 3, 4, 6, 9).forEach { n ->
                         Choice(selected = perSlide == n, onClick = { perSlide = n }, label = { Text(if (n == 1) "1 (full slide)" else "$n (collage)") })
                     }
                 }
-                if (assets.isNotEmpty()) {
-                    val count = ((assets.size + perSlide - 1) / perSlide).coerceIn(2, 20)
-                    val videos = assets.any { it.type == AssetType.VIDEO }
-                    Text(
-                        "Makes $count slides." + if (videos) " Export saves the slides with videos as videos and the others as photos, for one post." else "", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
+                if (assets.any { it.type == AssetType.VIDEO }) Text(
+                    "Export saves the slides with videos as videos and the others as photos, for one post.",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             } else {
-                Text("Slides", style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(top = 8.dp))
+                Text("Slides", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 12.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     GtIconButton(UiR.drawable.gt_remove, "Fewer slides", { slides-- }, enabled = slides > 2)
                     Text("$slides slides", style = MaterialTheme.typography.titleMedium, modifier = Modifier.width(96.dp).padding(horizontal = 8.dp))
@@ -372,44 +418,6 @@ fun CarouselMakerScreen(
                 }
             }
             Spacer(Modifier.height(24.dp))
-            com.insula.gramtools.core.ui.PopButton(
-                onClick = {
-                    // Two quick taps make one carousel.
-                    if (working || created) return@PopButton
-                    hush()
-                    working = true
-                    problem = null
-                    scope.launch { try { tracker.run(if (mode == CarouselMakerMode.REEL) "Making your Reel" else "Making your carousel") {
-                        val now = System.currentTimeMillis()
-                        val made = when (mode) {
-                            CarouselMakerMode.PHOTO_DUMP -> CarouselMaker.photoDump(assets, aspect, perSlide, now, brand.takeIf { useBrand })
-                            CarouselMakerMode.PANORAMA -> CarouselMaker.panorama(assets.first(), aspect, slides, now, brand.takeIf { useBrand })
-                            CarouselMakerMode.REEL -> CarouselMaker.photosToReel(assets, song, now, part = song?.let { chosenPart(it) })
-                        }.let { p -> com.insula.gramtools.core.editing.FilterEdits.byFile(p, items.mapNotNull { i -> i.filter?.let { i.asset.id to it } }.toMap()) }.copy(id = projectId)
-                        withContext(Dispatchers.IO) {
-                            val saved = storage.save(made)
-                            runCatching {
-                                val renderer = DocumentRenderer().apply {
-                                    fonts = typefaces
-                                    videos = com.insula.gramtools.core.media.SyncClipFrames(storage.assetsDir(projectId))
-                                }
-                                Thumbnails.write(Thumbnails.render(saved, renderer = renderer, images = SyncImageSource(storage.assetsDir(projectId))), storage.thumbnailFile(projectId))
-                            }
-                        }
-                        created = true
-                        onCreated(projectId)
-                    } } catch (e: kotlinx.coroutines.CancellationException) {
-                        throw e
-                    } catch (e: Exception) {
-                        // A full phone, most likely. The picked photos stay, so Create can be tapped again.
-                        problem = "Couldn't make it. Check the phone has free space and try again."
-                        working = false
-                    } }
-                },
-                enabled = !working && assets.isNotEmpty(),
-                modifier = Modifier.fillMaxWidth(),
-            ) { Text(if (mode == CarouselMakerMode.REEL) "Create Reel" else "Create") }
-            Spacer(Modifier.height(24.dp))
         }
     }
     looking?.let { i ->
@@ -424,6 +432,26 @@ fun CarouselMakerScreen(
                 looking = if (left.isEmpty()) null else i.coerceAtMost(left.lastIndex)
             },
         )
+    }
+}
+
+/** The bar under the choices: [what] is picked and what it [makes], beside the button that makes it. */
+@Composable
+internal fun CreateBar(what: String, makes: String?, button: String, enabled: Boolean, onCreate: () -> Unit) {
+    androidx.compose.material3.Surface(color = MaterialTheme.colorScheme.background) {
+        Column {
+            androidx.compose.material3.HorizontalDivider(thickness = 1.5.dp, color = MaterialTheme.colorScheme.outlineVariant)
+            Row(
+                Modifier.fillMaxWidth().navigationBarsPadding().padding(start = 20.dp, end = 20.dp, top = 10.dp, bottom = 12.dp),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text(what, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                    makes?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                }
+                com.insula.gramtools.core.ui.PopButton(onCreate, enabled = enabled) { Text(button) }
+            }
+        }
     }
 }
 

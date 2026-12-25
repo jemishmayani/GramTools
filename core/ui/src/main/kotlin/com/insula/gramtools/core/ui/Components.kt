@@ -202,7 +202,12 @@ fun GtToggleButton(
             if (LocalToolLabels.current) {
                 ToolTile(icon, label, selected = checked, enabled = enabled, onClick = { onCheckedChange(!checked) })
             } else {
-                androidx.compose.material3.FilledTonalIconToggleButton(checked = checked, onCheckedChange = onCheckedChange, enabled = enabled) {
+                // Plain while off, like the buttons beside it; lilac with an outline while on.
+                androidx.compose.material3.OutlinedIconToggleButton(
+                    checked = checked, onCheckedChange = onCheckedChange, enabled = enabled,
+                    colors = androidx.compose.material3.IconButtonDefaults.outlinedIconToggleButtonColors(checkedContainerColor = Pop.Lilac, checkedContentColor = Pop.Ink),
+                    border = if (checked) androidx.compose.foundation.BorderStroke(1.5.dp, LocalPop.current.line) else null,
+                ) {
                     Icon(painterResource(icon), contentDescription = label)
                 }
             }
