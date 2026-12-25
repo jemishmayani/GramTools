@@ -142,6 +142,7 @@ fun ExportSheet(design: Project, exporter: Exporter, momentMs: Long, onCaption: 
         ExportState.Idle -> false
     }
     val working = state is ExportState.Working
+    val slides = project.slides.size
     val context = LocalContext.current
     val instagram = remember { Sharing.hasInstagram(context) }
     // Files made for Instagram or the share sheet are handed over once, as soon as they're ready
@@ -173,7 +174,6 @@ fun ExportSheet(design: Project, exporter: Exporter, momentMs: Long, onCaption: 
         Column(Modifier.fillMaxWidth().weight(1f, fill = false).verticalScroll(rememberScrollState())) {
             Text("Export", style = MaterialTheme.typography.titleLarge)
             val (pw, ph) = PhotoExport.pixelSize(project)
-            val slides = project.slides.size
             Text(
                 buildString {
                     if (kind == Kind.MIXED) {
