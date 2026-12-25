@@ -20,6 +20,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.DragInteraction
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -62,6 +63,7 @@ import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -125,9 +127,17 @@ fun TimelineEditor(
     modifier.fillMaxWidth(),
     color = MaterialTheme.colorScheme.surfaceContainerLow,
     border = androidx.compose.foundation.BorderStroke(com.insula.gramtools.core.ui.Pop.Outline, com.insula.gramtools.core.ui.LocalPop.current.line),
-) { androidx.compose.foundation.layout.BoxWithConstraints {
+) {
+    // Only a change from tall to short is told on: while a panel glides under it, its height changes on
+    // every frame, and working the tracks out again each time would make that stutter.
+    var short by remember { mutableStateOf(false) }
+    val tall = with(androidx.compose.ui.platform.LocalDensity.current) { 270.dp.roundToPx() }
+    Box(Modifier.layout { m, c ->
+        short = c.maxHeight < tall
+        val p = m.measure(c)
+        layout(p.width, p.height) { p.place(0, 0) }
+    }) {
     // With a panel open under it there's little room, and it goes to the tracks: Play moves up beside the time.
-    val short = maxHeight < 270.dp
     Column(Modifier.padding(horizontal = 8.dp, vertical = 4.dp)) {
     val len = project.timeline.durationMs
     if (len <= 0L) {

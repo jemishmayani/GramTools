@@ -983,20 +983,29 @@ class ToursTest {
     /**
      * How long the app's own work on each frame takes while things glide: a frame that takes over
      * 16 ms can't be on time at 60 a second. The graphics part isn't counted (this phone draws with
-     * its processor), so the numbers compare one version with another rather than tell how a real one feels.
+     * its processor), so the numbers compare one version with another rather than tell how a real one
+     * feels. The design is a full one: ten photos, each with a filter, a shadow and words over it.
      */
     @Test
     fun r_motion() = Phone("motion").run {
         clear()
-        dump()
+        design("photo_1.jpg", "photo_2.jpg", "photo_3.jpg", "photo_4.jpg") { a ->
+            val many = List(10) { i -> a[i % a.size] }
+            val p = CarouselMaker.photoDump(many, CarouselAspect.PORTRAIT, 1, now, name = "Holiday")
+            val words = BuiltInTemplates.all.first { it.build().slides.size > 1 }.build().layers.filterIsInstance<com.insula.gramtools.core.model.TextNode>()
+            p.copy(
+                timeline = p.timeline.copy(durationMs = 10_000L),
+                layers = p.layers.map { n -> (n as? com.insula.gramtools.core.model.ImageNode)?.copy(shadow = com.insula.gramtools.core.model.Shadow(com.insula.gramtools.core.model.Color.fromHex("#FF000000"))) ?: n } +
+                    (0 until 10).flatMap { s -> words.take(3).mapIndexed { i, w -> w.copy(id = com.insula.gramtools.core.model.newId(), transform = com.insula.gramtools.core.model.Transform(com.insula.gramtools.core.model.Animatable(com.insula.gramtools.core.model.Vec2(540f + s * 1080f, 300f + i * 300f)))) } },
+            )
+        }
         open()
-        val times = java.util.Collections.synchronizedList(mutableListOf<Double>())
+        val times = java.util.Collections.synchronizedList(mutableListOf<List<Double>>())
         val listener = android.view.Window.OnFrameMetricsAvailableListener { _, m, _ ->
-            val parts = listOf(
+            times += listOf(
                 android.view.FrameMetrics.INPUT_HANDLING_DURATION, android.view.FrameMetrics.ANIMATION_DURATION,
                 android.view.FrameMetrics.LAYOUT_MEASURE_DURATION, android.view.FrameMetrics.DRAW_DURATION, android.view.FrameMetrics.SYNC_DURATION,
-            )
-            times += parts.sumOf { m.getMetric(it) } / 1_000_000.0
+            ).map { m.getMetric(it) / 1_000_000.0 }
         }
         val worker = android.os.HandlerThread("frames").apply { start() }
         androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().runOnMainSync {
@@ -1004,25 +1013,32 @@ class ToursTest {
                 .getActivitiesInStage(androidx.test.runner.lifecycle.Stage.RESUMED).first().window.addOnFrameMetricsAvailableListener(listener, android.os.Handler(worker.looper))
         }
         fun during(name: String, act: () -> Unit) {
-            Thread.sleep(600)
+            Thread.sleep(700)
             times.clear()
             act()
             Thread.sleep(900)
-            val t = times.toList().sorted()
+            val all = times.toList()
+            val t = all.map { it.sum() }.sorted()
             if (t.isEmpty()) note("Nothing moved during $name")
-            else log("MOTION %-16s %3d frames, half under %5.1f ms, 9 in 10 under %5.1f, longest %5.1f, %d over 16".format(name, t.size, t[t.size / 2], t[t.size * 9 / 10], t.last(), t.count { it > 16 }))
+            else {
+                log("MOTION %-16s %3d frames, half under %5.1f ms, 9 in 10 under %5.1f, longest %5.1f, %d over 16".format(name, t.size, t[t.size / 2], t[t.size * 9 / 10], t.last(), t.count { it > 16 }))
+                // Each frame's composing, placing and drawing, in the order they came.
+                log("FRAMES $name: " + all.take(40).joinToString(" ") { "%.0f/%.0f/%.0f".format(it[1], it[2], it[3]) })
+            }
         }
         step("glide") {
             during("open a design") { home("Holiday") }
             Thread.sleep(2_000)
-            device.click(device.displayWidth * 15 / 100, device.displayHeight * 42 / 100)
+            device.click(device.displayWidth / 2, device.displayHeight * 42 / 100)
             Thread.sleep(800)
-            repeat(3) { i ->
+            repeat(4) { i ->
                 during("open a panel $i") { tool("Adjust") }
                 during("close it $i") { tool("Adjust") }
             }
-            during("timeline in") { tap("Timeline") }
-            during("timeline out") { tap("Timeline") }
+            repeat(3) { i ->
+                during("timeline in $i") { tap("Timeline") }
+                during("timeline out $i") { tap("Timeline") }
+            }
             during("back home") { back(); back() }
         }
         finish()

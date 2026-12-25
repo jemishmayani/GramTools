@@ -11,6 +11,12 @@ adb install -r -g app/build/outputs/apk/androidTest/release/app-release-androidT
 for p in READ_MEDIA_AUDIO READ_EXTERNAL_STORAGE; do adb shell pm revoke $app android.permission.$p 2> /dev/null; done
 for s in window_animation_scale transition_animation_scale; do adb shell settings put global "$s" 0; done
 adb shell svc power stayon true
+# As the phone has it a while after installing: the code the app lists is made ready ahead of time.
+adb shell monkey -p $app -c android.intent.category.LAUNCHER 1 > /dev/null 2>&1; sleep 8
+adb shell am broadcast -a androidx.profileinstaller.action.INSTALL_PROFILE "$app/androidx.profileinstaller.ProfileInstallReceiver" | tail -1
+sleep 2; adb shell am force-stop $app
+adb shell cmd package compile -m speed-profile -f $app
+adb shell dumpsys package dexopt | grep -A4 "\[$app\]" | head -6
 adb logcat -c
 # What the tours write down, as they go (so it's here even if the phone stops).
 adb logcat -v time -s PhoneTest GramTools AndroidRuntime:E &
