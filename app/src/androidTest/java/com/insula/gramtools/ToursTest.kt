@@ -1043,6 +1043,7 @@ class ToursTest {
         }
         // What the app's main thread is doing meanwhile, looked at every other millisecond.
         step("why") {
+            open()
             home("Holiday")
             Thread.sleep(2_500)
             device.click(device.displayWidth / 2, device.displayHeight * 42 / 100)
