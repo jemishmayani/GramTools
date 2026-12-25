@@ -143,11 +143,16 @@ fun SongPicker(settings: AppSettings, storage: ProjectStorage, onPick: (SongChoi
                         PopCard(Modifier.fillMaxWidth().padding(top = 6.dp), color = Pop.Mint) {
                             Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                                 Text(
-                                    if (refused) "To list your songs here, allow music for GramTools in the phone's settings. Browse files works without it."
+                                    if (refused) "To list your songs here, allow music for GramTools under Permissions in the phone's settings. Browse files works without it."
                                     else "Let GramTools see the music on this phone to list, search and play your songs here. They stay on the phone.",
                                     style = MaterialTheme.typography.bodyMedium, color = Pop.Ink,
                                 )
-                                if (!refused) PopButton({ ask.launch(PhoneSongs.PERMISSION) }, color = Pop.Butter) { Text("Show my songs") }
+                                PopButton({
+                                    if (!refused) ask.launch(PhoneSongs.PERMISSION)
+                                    else runCatching {
+                                        context.startActivity(android.content.Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null)))
+                                    }
+                                }, color = Pop.Butter) { Text(if (refused) "Open settings" else "Show my songs") }
                             }
                         }
                     }

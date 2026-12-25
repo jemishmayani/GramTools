@@ -227,6 +227,11 @@ class Phone(private val tour: String) {
         small(name)
     }
 
+    /** The small copy alone: for a question of the phone's own, over the app. */
+    fun showNow(name: String) {
+        runCatching { small(name) }
+    }
+
     /** The small copy alone, [afterMs] from now, while something else goes on (a finger is down, say). */
     fun showLater(name: String, afterMs: Long): Thread = kotlin.concurrent.thread {
         Thread.sleep(afterMs)

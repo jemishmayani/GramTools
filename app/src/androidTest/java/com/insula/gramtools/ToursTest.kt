@@ -175,7 +175,7 @@ class ToursTest {
             tap("Use on every photo and clip")
             saved(holiday.id) { p -> p.layers.all { (it as? com.insula.gramtools.core.model.ImageNode)?.filter?.id == "vivid" } }
             show("photo-vivid-all")
-            listOf("Looks", "Adjust", "Mask", "Animate", "Border", "Shadow", "Position").forEach { tool -> if (tool(tool)) picture("photo-" + tool.lowercase()) }
+            listOf("Looks", "Adjust", "Mask", "Animate", "Border", "Shadow", "Position", "Pin").forEach { tool -> if (tool(tool)) picture("photo-" + tool.lowercase()) }
             if (tool("Crop")) {
                 picture("photo-crop")
                 tap("Cancel")
@@ -937,7 +937,11 @@ class ToursTest {
             expect("Pick a song")
             show("songs-ask")
             tap("Show my songs")
-            tap("Allow")
+            // The phone's own question: nothing else is touched while it's up, since that would close it.
+            val yes = device.wait(androidx.test.uiautomator.Until.findObject(By.res(Pattern.compile(".*permission_allow_button"))), 20_000L)
+            showNow("songs-question")
+            if (yes == null) note("The phone didn't ask about its songs") else yes.click()
+            Thread.sleep(1_000)
             expect("Song with a chorus", 10_000L)
             show("songs")
             tap("Play")
