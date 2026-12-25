@@ -953,19 +953,14 @@ private fun ReadyContent(
                             slideCount = slideCount,
                             viewport = viewportState,
                             vm = vm,
+                            // Any touch on the canvas stops it. The Timeline has its own Play, under its tracks.
+                            playing = if (animated && !timelineMode) playing else null,
                             hasSelection = selection.isNotEmpty(),
                             stripShown = showStrip,
                             onToggleStrip = if (slideCount > 1 || projectState.value.kind == com.insula.gramtools.core.model.ProjectKind.CAROUSEL) ({ showStrip = !showStrip }) else null,
                             modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 12.dp).ownHeight(),
                         )
                     }
-                    // Play the design's animation on the canvas (any touch stops it), where a thumb reaches:
-                    // over the canvas's corner, clear of the slide buttons. The Timeline has its own, under its tracks.
-                    androidx.compose.animation.AnimatedVisibility(
-                        animated && !timelineMode, Modifier.align(Alignment.BottomEnd).padding(end = 14.dp, bottom = if (slideCount > 1) 72.dp else 14.dp).ownHeight(),
-                        enter = fadeIn(com.insula.gramtools.core.ui.Motion.medium()) + androidx.compose.animation.scaleIn(com.insula.gramtools.core.ui.Motion.medium(), 0.7f),
-                        exit = fadeOut(com.insula.gramtools.core.ui.Motion.quick()) + androidx.compose.animation.scaleOut(com.insula.gramtools.core.ui.Motion.quick(), 0.7f),
-                    ) { com.insula.gramtools.core.ui.PlayButton(playing, vm::togglePlay) }
                     if (movingToSlide) {
                         val from = remember { vm.currentSlide() }
                         AlertDialog(
@@ -1171,7 +1166,7 @@ private fun ReadyContent(
                             }
                             com.insula.gramtools.core.ui.PopChip("Whole collage", vm::selectCollage)
                         }
-                    } else if (animated && TIP_ANIMATION !in tipsSeen) {
+                    } else if (animated && !timelineMode && TIP_ANIMATION !in tipsSeen) {
                         // The first animated design: where to watch it and where its timing lives.
                         com.insula.gramtools.core.ui.TipCard(
                             "Tap Play to watch it move \u00b7 Timeline sets when each layer comes and goes",
@@ -2140,6 +2135,8 @@ private fun SlideNavigator(
     slideCount: Int,
     viewport: State<Viewport?>,
     vm: EditorViewModel,
+    /** Null: nothing to play. */
+    playing: Boolean?,
     hasSelection: Boolean,
     stripShown: Boolean = false,
     onToggleStrip: (() -> Unit)? = null,
@@ -2154,7 +2151,9 @@ private fun SlideNavigator(
         color = MaterialTheme.colorScheme.surfaceContainerLow,
         border = androidx.compose.foundation.BorderStroke(1.5.dp, com.insula.gramtools.core.ui.LocalPop.current.line),
     ) {
-        Row(Modifier.padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        // A little closer together than the usual 48 dp, so the row fits a narrow phone with Play at its end.
+        CompositionLocalProvider(androidx.compose.material3.LocalMinimumInteractiveComponentSize provides 42.dp) {
+        Row(Modifier.padding(horizontal = 4.dp, vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
             // Slide arrows only when there are slides to move between; fit and zoom on every design.
             if (slideCount > 1) {
                 GtIconButton(UiR.drawable.gt_chevron_left, "Previous slide", vm::previousSlide, enabled = current > 0)
@@ -2163,10 +2162,14 @@ private fun SlideNavigator(
                 }
                 GtIconButton(UiR.drawable.gt_chevron_right, "Next slide", vm::nextSlide, enabled = current < slideCount - 1)
             }
-            GtIconButton(UiR.drawable.gt_fit_page, "Fit this slide", { vm.fitSlide(current) })
+            // With several slides, a tap on "3 / 4" does this.
+            if (slideCount == 1) GtIconButton(UiR.drawable.gt_fit_page, "Fit this slide", { vm.fitSlide(current) })
             if (slideCount > 1) GtIconButton(UiR.drawable.gt_fit_screen, "Show all slides", vm::fit)
             if (hasSelection) GtIconButton(UiR.drawable.gt_center_focus_strong, "Zoom to selection", vm::zoomToSelection)
             onToggleStrip?.let { GtToggleButton(UiR.drawable.gt_view_carousel, if (stripShown) "Hide slides" else "Show slides", stripShown, onCheckedChange = { _ -> it() }) }
+            // At the end, by the thumb, and never over the design.
+            playing?.let { com.insula.gramtools.core.ui.PlayButton(it, vm::togglePlay, Modifier.padding(start = 4.dp, end = 4.dp), size = 42.dp) }
+        }
         }
     }
 }
