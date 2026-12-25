@@ -157,7 +157,7 @@ class ToursTest {
             home("Holiday")
             Thread.sleep(2_500)
             picture("carousel")
-            device.click(device.displayWidth / 2, device.displayHeight * 4 / 10)
+            device.click(device.displayWidth * 15 / 100, device.displayHeight * 42 / 100)
             Thread.sleep(800)
             show("photo-picked")
             // Always there, wherever the tools have been slid to.
@@ -172,7 +172,7 @@ class ToursTest {
             show("photo-vivid")
             val vivid = saved(holiday.id) { p -> p.layers.any { (it as? com.insula.gramtools.core.model.ImageNode)?.filter?.id == "vivid" } }
             log("${vivid.layers.count { (it as? com.insula.gramtools.core.model.ImageNode)?.filter != null }} photo has the filter")
-            tap("Use on every photo")
+            tap("Use on every photo and clip")
             saved(holiday.id) { p -> p.layers.all { (it as? com.insula.gramtools.core.model.ImageNode)?.filter?.id == "vivid" } }
             show("photo-vivid-all")
             listOf("Looks", "Adjust", "Mask", "Animate", "Border", "Shadow", "Position").forEach { tool -> if (tool(tool)) picture("photo-" + tool.lowercase()) }
@@ -180,6 +180,10 @@ class ToursTest {
                 picture("photo-crop")
                 tap("Cancel")
             }
+            // A clip has its own tools first.
+            device.click(device.displayWidth * 60 / 100, device.displayHeight * 42 / 100)
+            Thread.sleep(800)
+            show("clip-picked")
             tap("Deselect")
             show("nothing-picked")
             tool("Text")
@@ -933,7 +937,7 @@ class ToursTest {
             expect("Pick a song")
             show("songs-ask")
             tap("Show my songs")
-            if (find("Allow", 5_000L) != null) tap("Allow")
+            tap("Allow")
             expect("Song with a chorus", 10_000L)
             show("songs")
             tap("Play")

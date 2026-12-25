@@ -128,7 +128,10 @@ fun SongPicker(settings: AppSettings, storage: ProjectStorage, onPick: (SongChoi
             val words = search.trim().split(' ').filter { it.isNotEmpty() }
             fun List<SongChoice>.found() = if (words.isEmpty()) this else filter { s -> words.all { w -> s.title.orEmpty().contains(w, true) || s.artist.orEmpty().contains(w, true) } }
             val before = remember(used, search) { used.found() }
-            val here = remember(phone, search) { phone?.found() }
+            // One that's under "Used before" isn't listed twice.
+            val here = remember(phone, used, search) {
+                phone?.filter { p -> used.none { it.title == p.title && kotlin.math.abs(it.lengthMs - p.lengthMs) < 1_000L } }?.found()
+            }
             LazyColumn(Modifier.weight(1f).padding(top = 8.dp), contentPadding = PaddingValues(bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 if (before.isNotEmpty()) {
                     item(key = "used") { Heading("Used before") }
@@ -151,7 +154,11 @@ fun SongPicker(settings: AppSettings, storage: ProjectStorage, onPick: (SongChoi
                     here == null -> item(key = "wait") { Row(Modifier.fillMaxWidth().padding(24.dp), horizontalArrangement = Arrangement.Center) { CircularProgressIndicator() } }
                     here.isEmpty() -> item(key = "none") {
                         Text(
-                            if (words.isEmpty()) "No songs are saved on this phone. Browse files can pick one from Drive or another app." else "No song here matches that.",
+                            when {
+                                words.isNotEmpty() -> "No song here matches that."
+                                phone.isNullOrEmpty() -> "No songs are saved on this phone. Browse files can pick one from Drive or another app."
+                                else -> "The songs on this phone are all in the list above."
+                            },
                             style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(vertical = 10.dp),
                         )
                     }

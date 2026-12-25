@@ -67,7 +67,7 @@ import com.insula.gramtools.core.ui.Pop
 import kotlinx.coroutines.launch
 
 /** One toolbar tool: its id (as in [com.insula.gramtools.core.storage.ToolCatalog]) and its button. */
-internal class ToolSpec(val id: String, val content: @Composable () -> Unit)
+internal class ToolSpec(val id: String, /** Its panel is open. */ val open: Boolean = false, val content: @Composable () -> Unit)
 
 /** A toolbar group: its id, the name on its tab, and the tools that apply to the selection. */
 internal class ToolGroupSpec(val id: String, val label: String, val tools: List<ToolSpec>)
@@ -107,6 +107,9 @@ internal fun ToolBar(groups: List<ToolGroupSpec>, corner: List<CornerTool> = emp
     val starts = remember { mutableStateMapOf<String, Int>() }
     var tapped by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(scroll) { scroll.interactionSource.interactions.collect { if (it is DragInteraction.Start) tapped = null } }
+    // The tool in use lights its own tab, wherever it was opened from.
+    val using = shown.firstOrNull { g -> g.tools.any { it.open } }?.id
+    LaunchedEffect(using) { if (using != null) tapped = using }
     val lead = with(LocalDensity.current) { 28.dp.roundToPx() }
     val ids = shown.map { it.id }
     val at by remember(ids) {
@@ -124,7 +127,7 @@ internal fun ToolBar(groups: List<ToolGroupSpec>, corner: List<CornerTool> = emp
             val tabs = rememberScrollState()
             Row(
                 Modifier.weight(1f).horizontalScroll(tabs).padding(horizontal = 4.dp),
-                horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically,
+                verticalAlignment = Alignment.CenterVertically,
             ) {
                 shown.forEachIndexed { i, g ->
                     key(g.id) {
@@ -187,7 +190,7 @@ private fun Tab(label: String, color: Color, on: Boolean, tabs: ScrollState, onC
             label, style = MaterialTheme.typography.labelLarge, color = ink, maxLines = 1,
             modifier = Modifier.clip(shape).background(fill)
                 .border(Pop.Outline, if (on) LocalPop.current.line else Color.Transparent, shape)
-                .padding(horizontal = 12.dp, vertical = 6.dp),
+                .padding(horizontal = 11.dp, vertical = 6.dp),
         )
     }
 }

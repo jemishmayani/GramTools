@@ -636,7 +636,7 @@ private fun ReadyContent(
                         label = "toolbar",
                     ) { shownKind ->
                         // A tool that opens a panel, and one that acts at once.
-                        fun opens(id: String, icon: Int, label: String, p: Panel) = ToolSpec(id) { GtToggleButton(icon, label, panel == p, onCheckedChange = toggle(p)) }
+                        fun opens(id: String, icon: Int, label: String, p: Panel) = ToolSpec(id, panel == p) { GtToggleButton(icon, label, panel == p, onCheckedChange = toggle(p)) }
                         fun acts(id: String, icon: Int, label: String, enabled: Boolean = true, act: () -> Unit) = ToolSpec(id) { GtIconButton(icon, label, act, enabled = enabled) }
                         val selectMultiple = ToolSpec("select_multiple") {
                             GtToggleButton(
@@ -1547,7 +1547,7 @@ private fun TimelineActions(
     val voice = project.voice.firstOrNull { it.id == voicePicked }
     val linePicked by vm.pickedLine.collectAsStateWithLifecycle()
     val line = project.subtitles?.lines?.firstOrNull { it.id == linePicked }
-    fun opens(id: String, icon: Int, label: String, p: Panel) = ToolSpec(id) { GtToggleButton(icon, label, panel == p, onCheckedChange = toggle(p)) }
+    fun opens(id: String, icon: Int, label: String, p: Panel) = ToolSpec(id, panel == p) { GtToggleButton(icon, label, panel == p, onCheckedChange = toggle(p)) }
     fun acts(id: String, icon: Int, label: String, act: () -> Unit) = ToolSpec(id) { GtIconButton(icon, label, act) }
     when {
         line != null -> ToolBar(

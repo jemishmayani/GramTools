@@ -7,6 +7,8 @@ mkdir -p "$out"
 app=com.insula.gramtools
 adb install -r -g app/build/outputs/apk/release/app-release.apk || exit 1
 adb install -r -g app/build/outputs/apk/androidTest/release/app-release-androidTest.apk || exit 1
+# -g allows everything; the phone's songs are left for the tour to be asked about.
+for p in READ_MEDIA_AUDIO READ_EXTERNAL_STORAGE; do adb shell pm revoke $app android.permission.$p 2> /dev/null; done
 for s in window_animation_scale transition_animation_scale; do adb shell settings put global "$s" 0; done
 adb shell svc power stayon true
 adb logcat -c
