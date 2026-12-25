@@ -15,9 +15,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -61,6 +59,8 @@ import com.insula.gramtools.core.model.Motions
 import com.insula.gramtools.core.model.Project
 import com.insula.gramtools.core.model.TextNode
 import com.insula.gramtools.core.model.TextSplit
+import com.insula.gramtools.core.ui.Choice
+import com.insula.gramtools.core.ui.SideButton
 import com.insula.gramtools.core.ui.GtToggleButton
 import com.insula.gramtools.core.ui.SegmentedToggle
 import com.insula.gramtools.core.ui.SliderRow
@@ -187,7 +187,7 @@ private fun <T> ChipRow(label: String, options: List<T>, selected: T, name: (T) 
     Row(verticalAlignment = Alignment.CenterVertically) {
         Text(label, style = MaterialTheme.typography.labelLarge, modifier = Modifier.width(72.dp))
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            options.forEach { o -> FilterChip(selected = o == selected, onClick = { onPick(o) }, label = { Text(name(o)) }) }
+            options.forEach { o -> Choice(selected = o == selected, onClick = { onPick(o) }, label = { Text(name(o)) }) }
         }
     }
 }
@@ -222,7 +222,7 @@ private fun DesignAnimation(project: Project, store: EditorStore, vm: EditorView
     if (len > 0L) {
         val live = LiveEdit(store, "Design length")
         SliderRow("Length", len / 1000f, 1f..60f, { "${it.toInt()} s" }, { v -> live.update(AnimationEdits.setLength((v * 1000f).toLong() / 500L * 500L)) }, live::finish, default = 5f)
-        OutlinedButton(onClick = { vm.pause(); store.dispatch("Remove animation", AnimationEdits.clearAll) }, modifier = Modifier.padding(top = 4.dp)) {
+        SideButton(onClick = { vm.pause(); store.dispatch("Remove animation", AnimationEdits.clearAll) }, modifier = Modifier.padding(top = 4.dp)) {
             Text("Remove all animation")
         }
     } else {

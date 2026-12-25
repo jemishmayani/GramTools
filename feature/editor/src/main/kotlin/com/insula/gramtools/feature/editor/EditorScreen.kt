@@ -1,6 +1,9 @@
 package com.insula.gramtools.feature.editor
 
 import androidx.compose.ui.draw.clip
+import com.insula.gramtools.core.ui.Choice
+import com.insula.gramtools.core.ui.MainButton
+import com.insula.gramtools.core.ui.SideButton
 import com.insula.gramtools.core.ui.SliderRow
 import com.insula.gramtools.core.ui.AngleRow
 import androidx.compose.animation.AnimatedContent
@@ -684,7 +687,7 @@ private fun ReadyContent(
                                         selectMultiple,
                                         opens("guides", UiR.drawable.gt_grid_on, "Grid and guides", Panel.GUIDES),
                                         acts("fit", UiR.drawable.gt_fit_screen, "Fit to screen") { vm.fit() },
-                                        ToolSpec("zoom") { androidx.compose.material3.OutlinedButton(onClick = vm::actualSize) { ZoomLabel(viewportState) } },
+                                        ToolSpec("zoom") { SideButton(onClick = vm::actualSize) { ZoomLabel(viewportState) } },
                                     ),
                                 ),
                                 corner = if (canPaste) listOf(CornerTool(UiR.drawable.gt_content_paste, "Paste") { vm.paste() }) else emptyList(),
@@ -956,7 +959,7 @@ private fun ReadyContent(
                             text = {
                                 Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                     (0 until slideCount).forEach { i ->
-                                        androidx.compose.material3.FilterChip(
+                                        Choice(
                                             selected = i == from, enabled = i != from,
                                             onClick = { movingToSlide = false; vm.moveSelectionToSlide(i) },
                                             label = { Text("${i + 1}") },
@@ -1022,7 +1025,7 @@ private fun ReadyContent(
                                     Text("Category", style = MaterialTheme.typography.labelMedium)
                                     Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                         com.insula.gramtools.core.storage.TemplateCategories.forEach { c ->
-                                            androidx.compose.material3.FilterChip(selected = category == c, onClick = { category = c }, label = { Text(c) })
+                                            Choice(selected = category == c, onClick = { category = c }, label = { Text(c) })
                                         }
                                     }
                                     Text(
@@ -1421,9 +1424,9 @@ private fun RotatePanel(project: Project, id: String, store: EditorStore) {
     PanelSurface {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             NumberField("Angle °", angle, { set(it) }, Modifier.weight(1f), decimals = 1)
-            androidx.compose.material3.OutlinedButton(onClick = { set(angle - 90f) }) { Text("−90°") }
-            androidx.compose.material3.OutlinedButton(onClick = { set(0f) }) { Text("0°") }
-            androidx.compose.material3.OutlinedButton(onClick = { set(angle + 90f) }) { Text("+90°") }
+            SideButton(onClick = { set(angle - 90f) }) { Text("−90°") }
+            SideButton(onClick = { set(0f) }) { Text("0°") }
+            SideButton(onClick = { set(angle + 90f) }) { Text("+90°") }
         }
         AngleRow("Angle", angle, { a -> live.update(Edits.setFrame(id, rotation = a)) }, live::finish, range = -180f..180f)
         NudgeRow(step, listOf(1f, 5f, 15f, 45f), "Step °", { step = it }, horizontalOnly = true, stepRange = 0.5f..90f) { dx, _ ->
@@ -1451,7 +1454,7 @@ private fun NudgeRow(
     ) {
         Text(stepLabel, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         steps.forEach { v ->
-            androidx.compose.material3.FilterChip(
+            Choice(
                 selected = step == v,
                 onClick = { onStep(v) },
                 label = { Text("${v.toInt()}", maxLines = 1, softWrap = false) },
@@ -1713,9 +1716,9 @@ private fun TotalLengthDialog(project: com.insula.gramtools.core.model.Project, 
                     }
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    androidx.compose.material3.OutlinedButton(onClick = { set(t.contentEnd(project)) }) { Text("Fit to content") }
+                    SideButton(onClick = { set(t.contentEnd(project)) }) { Text("Fit to content") }
                     if (project.audio.isNotEmpty()) {
-                        androidx.compose.material3.OutlinedButton(onClick = { set(t.musicEnd(project, project.audio.first())) }) { Text("Fit to music") }
+                        SideButton(onClick = { set(t.musicEnd(project, project.audio.first())) }) { Text("Fit to music") }
                     }
                 }
                 val effects = lengthEffectWords(effect)
@@ -1728,7 +1731,7 @@ private fun TotalLengthDialog(project: com.insula.gramtools.core.model.Project, 
             }
         },
         confirmButton = {
-            androidx.compose.material3.Button(onClick = {
+            MainButton(onClick = {
                 store.dispatch("Total length", t.setTotal(ms))
                 onDismiss()
             }) { Text("Set") }
@@ -1999,7 +2002,7 @@ private fun FailedContent(message: String, onBack: () -> Unit) {
     ) {
         Text(message, textAlign = TextAlign.Center, style = MaterialTheme.typography.bodyLarge)
         Spacer(Modifier.height(16.dp))
-        androidx.compose.material3.OutlinedButton(onClick = onBack) { Text("Back") }
+        SideButton(onClick = onBack) { Text("Back") }
     }
 }
 

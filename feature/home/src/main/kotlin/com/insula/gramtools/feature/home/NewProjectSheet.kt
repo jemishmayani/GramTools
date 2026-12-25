@@ -1,7 +1,5 @@
 package com.insula.gramtools.feature.home
 
-import androidx.annotation.DrawableRes
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.lazy.grid.items
@@ -11,11 +9,13 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.ColumnScope
+import com.insula.gramtools.core.ui.Choice
+import com.insula.gramtools.core.ui.MainButton
+import com.insula.gramtools.core.ui.SideButton
 import com.insula.gramtools.core.ui.keepSheetStill
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.border
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -27,16 +27,13 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.animation.togetherWith
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -45,7 +42,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.insula.gramtools.core.model.CanvasFormat
@@ -53,6 +49,9 @@ import com.insula.gramtools.core.model.CarouselAspect
 import com.insula.gramtools.core.model.NewProjects
 import com.insula.gramtools.core.model.Project
 import com.insula.gramtools.core.ui.GtIconButton
+import com.insula.gramtools.core.ui.Motion
+import com.insula.gramtools.core.ui.Pop
+import com.insula.gramtools.core.ui.popBorder
 import com.insula.gramtools.core.ui.R as UiR
 
 private enum class Mode { FORMATS, CAROUSEL, CUSTOM, TEMPLATES }
@@ -74,24 +73,33 @@ internal fun NewProjectSheet(
     var mode by rememberSaveable { mutableStateOf(Mode.FORMATS) }
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         // The full template list fills the sheet and scrolls inside it; the other pages fit their content.
-        val fill = if (mode == Mode.TEMPLATES) Modifier.fillMaxHeight() else Modifier
-        Column(fill.padding(horizontal = 20.dp).padding(bottom = 24.dp).navigationBarsPadding().imePadding()) {
-            when (mode) {
-                Mode.FORMATS -> {
-                    FormatGrid(
-                        onFormat = { onCreate(NewProjects.format(it, System.currentTimeMillis())) },
-                        onCarousel = { mode = Mode.CAROUSEL },
-                        onCustom = { mode = Mode.CUSTOM },
-                    )
-                    TemplateStrip(templates, onTemplate, onSeeAll = { mode = Mode.TEMPLATES })
-                    if (hasBrandKit) BrandSwitch(useBrand, onUseBrand)
+        androidx.compose.animation.AnimatedContent(
+            mode, label = "page",
+            transitionSpec = {
+                androidx.compose.animation.fadeIn(Motion.medium()) togetherWith androidx.compose.animation.fadeOut(Motion.quick()) using
+                    androidx.compose.animation.SizeTransform(clip = false) { _, _ -> Motion.size() }
+            },
+        ) { page ->
+            val fill = if (page == Mode.TEMPLATES) Modifier.fillMaxHeight() else Modifier
+            Column(fill.padding(horizontal = 20.dp).padding(bottom = 24.dp).navigationBarsPadding().imePadding()) {
+                when (page) {
+                    Mode.FORMATS -> {
+                        Text("New design", style = MaterialTheme.typography.titleLarge)
+                        FormatGrid(
+                            onFormat = { onCreate(NewProjects.format(it, System.currentTimeMillis())) },
+                            onCarousel = { mode = Mode.CAROUSEL },
+                            onCustom = { mode = Mode.CUSTOM },
+                        )
+                        TemplateStrip(templates, onTemplate, onSeeAll = { mode = Mode.TEMPLATES })
+                        if (hasBrandKit) BrandSwitch(useBrand, onUseBrand)
+                    }
+                    Mode.TEMPLATES -> {
+                        TemplateBrowser(templates, onBack = { mode = Mode.FORMATS }, onTemplate, onRenameTemplate, onDeleteTemplate)
+                        if (hasBrandKit) BrandSwitch(useBrand, onUseBrand)
+                    }
+                    Mode.CAROUSEL -> CarouselOptions(onBack = { mode = Mode.FORMATS }, onCreate = onCreate, onMake = onMakeCarousel)
+                    Mode.CUSTOM -> CustomOptions(onBack = { mode = Mode.FORMATS }, onCreate = onCreate)
                 }
-                Mode.TEMPLATES -> {
-                    TemplateBrowser(templates, onBack = { mode = Mode.FORMATS }, onTemplate, onRenameTemplate, onDeleteTemplate)
-                    if (hasBrandKit) BrandSwitch(useBrand, onUseBrand)
-                }
-                Mode.CAROUSEL -> CarouselOptions(onBack = { mode = Mode.FORMATS }, onCreate = onCreate, onMake = onMakeCarousel)
-                Mode.CUSTOM -> CustomOptions(onBack = { mode = Mode.FORMATS }, onCreate = onCreate)
             }
         }
     }
@@ -112,37 +120,15 @@ private fun BrandSwitch(on: Boolean, onChange: (Boolean) -> Unit) {
     }
 }
 
+/** Every size, each in its real shape. */
 @Composable
 private fun FormatGrid(onFormat: (CanvasFormat) -> Unit, onCarousel: () -> Unit, onCustom: () -> Unit) {
-    val tiles: List<Triple<Int, String, () -> Unit>> = listOf(
-        Triple(UiR.drawable.gt_crop_square, "1:1") { onFormat(CanvasFormat.SQUARE) },
-        Triple(UiR.drawable.gt_crop_portrait, "4:5") { onFormat(CanvasFormat.PORTRAIT) },
-        Triple(UiR.drawable.gt_crop_portrait, "3:4") { onFormat(CanvasFormat.PORTRAIT_3_4) },
-        Triple(UiR.drawable.gt_crop_landscape, "1.91:1") { onFormat(CanvasFormat.LANDSCAPE) },
-        Triple(UiR.drawable.gt_smartphone, "Story") { onFormat(CanvasFormat.STORY) },
-        Triple(UiR.drawable.gt_movie, "Reel") { onFormat(CanvasFormat.REEL) },
-        Triple(UiR.drawable.gt_view_carousel, "Carousel", onCarousel),
-        Triple(UiR.drawable.gt_aspect_ratio, "Custom", onCustom),
+    val all = usualSizes(onFormat, onCarousel) + listOf(
+        StartSize("Tall post", "3:4", 3f / 4, Pop.Mint) { onFormat(CanvasFormat.PORTRAIT_3_4) },
+        StartSize("Wide", "1.91:1", 1.91f, Pop.Lilac) { onFormat(CanvasFormat.LANDSCAPE) },
+        StartSize("Custom", "Any size", 1f, MaterialTheme.colorScheme.surfaceVariant, UiR.drawable.gt_aspect_ratio, start = onCustom),
     )
-    tiles.chunked(4).forEach { row ->
-        Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            row.forEach { (icon, label, action) -> FormatTile(icon, label, action, Modifier.weight(1f)) }
-        }
-    }
-}
-
-@Composable
-private fun FormatTile(@DrawableRes icon: Int, label: String, onClick: () -> Unit, modifier: Modifier) {
-    OutlinedCard(onClick = onClick, modifier = modifier, border = BorderStroke(1.dp, MaterialTheme.colorScheme.surfaceVariant)) {
-        Column(
-            Modifier.fillMaxWidth().padding(vertical = 14.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            Icon(painterResource(icon), contentDescription = null, Modifier.size(28.dp))
-            Spacer(Modifier.height(6.dp))
-            Text(label, style = MaterialTheme.typography.labelMedium)
-        }
-    }
+    Column(Modifier.padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) { all.chunked(4).forEach { SizeRow(it) } }
 }
 
 @Composable
@@ -161,7 +147,7 @@ private fun CarouselOptions(onBack: () -> Unit, onCreate: (Project) -> Unit, onM
     SheetHeader("Carousel", onBack)
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         CarouselAspect.entries.forEach { a ->
-            FilterChip(selected = a == aspect, onClick = { aspect = a }, label = { Text(a.label) })
+            Choice(selected = a == aspect, onClick = { aspect = a }, label = { Text(a.label) })
         }
     }
     Spacer(Modifier.height(12.dp))
@@ -171,18 +157,18 @@ private fun CarouselOptions(onBack: () -> Unit, onCreate: (Project) -> Unit, onM
         GtIconButton(UiR.drawable.gt_add, "More slides", { slides++ }, enabled = slides < NewProjects.MAX_SLIDES)
     }
     Spacer(Modifier.height(16.dp))
-    Button(
+    MainButton(
         onClick = { onCreate(NewProjects.carousel(aspect, slides, System.currentTimeMillis())) },
         modifier = Modifier.fillMaxWidth(),
     ) { Text("Create") }
     Spacer(Modifier.height(20.dp))
     Text("Or start from photos", style = MaterialTheme.typography.titleSmall)
     Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        androidx.compose.material3.OutlinedButton(onClick = { onMake("photo_dump") }, modifier = Modifier.weight(1f)) { Text("Photo dump") }
-        androidx.compose.material3.OutlinedButton(onClick = { onMake("panorama") }, modifier = Modifier.weight(1f)) { Text("Panorama") }
+        SideButton(onClick = { onMake("photo_dump") }, modifier = Modifier.weight(1f)) { Text("Photo dump") }
+        SideButton(onClick = { onMake("panorama") }, modifier = Modifier.weight(1f)) { Text("Panorama") }
     }
-    androidx.compose.material3.OutlinedButton(onClick = { onMake("text") }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) { Text("Carousel from text") }
-    androidx.compose.material3.OutlinedButton(onClick = { onMake("reel") }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) { Text("Photos to Reel (with music)") }
+    SideButton(onClick = { onMake("text") }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) { Text("Carousel from text") }
+    SideButton(onClick = { onMake("reel") }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) { Text("Photos to Reel (with music)") }
     Text(
         "Photo dump: one photo per slide, or a collage per slide. Panorama: one wide photo spread across slides.",
         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 6.dp),
@@ -209,7 +195,7 @@ private fun CustomOptions(onBack: () -> Unit, onCreate: (Project) -> Unit) {
         modifier = Modifier.padding(top = 6.dp),
     )
     Spacer(Modifier.height(16.dp))
-    Button(
+    MainButton(
         onClick = { onCreate(NewProjects.custom(w!!, h!!, System.currentTimeMillis())) },
         enabled = valid,
         modifier = Modifier.fillMaxWidth(),
@@ -293,7 +279,7 @@ private fun ColumnScope.TemplateBrowser(
         horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp),
     ) {
         listOf(null, "Post", "Square", "Story", "Carousel").forEach { f ->
-            androidx.compose.material3.FilterChip(selected = format == f, onClick = { format = f }, label = { androidx.compose.material3.Text(f ?: "All formats") })
+            Choice(selected = format == f, onClick = { format = f }, label = { androidx.compose.material3.Text(f ?: "All formats") })
         }
     }
     androidx.compose.foundation.layout.Row(
@@ -301,7 +287,7 @@ private fun ColumnScope.TemplateBrowser(
         horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp),
     ) {
         (listOf<String?>(null, MINE) + com.insula.gramtools.core.storage.TemplateCategories).forEach { c ->
-            androidx.compose.material3.FilterChip(selected = category == c, onClick = { category = c }, label = { androidx.compose.material3.Text(c ?: "All") })
+            Choice(selected = category == c, onClick = { category = c }, label = { androidx.compose.material3.Text(c ?: "All") })
         }
     }
     if (shown.isEmpty()) {
@@ -360,7 +346,7 @@ private fun TemplateCard(t: TemplateItem, modifier: androidx.compose.ui.Modifier
                 .aspectRatio(t.thumbnail?.let { it.width.toFloat() / it.height } ?: (t.info.slideWidth.toFloat() / t.info.slideHeight))
                 .clip(shape)
                 .background(androidx.compose.material3.MaterialTheme.colorScheme.surfaceVariant)
-                .border(1.dp, androidx.compose.material3.MaterialTheme.colorScheme.outlineVariant, shape)
+                .popBorder(shape, 1.5.dp)
                 .combinedClickable(onClick = onClick, onLongClick = onLongClick),
         ) {
             t.thumbnail?.let {

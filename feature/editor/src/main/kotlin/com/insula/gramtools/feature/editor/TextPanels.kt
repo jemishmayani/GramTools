@@ -1,5 +1,8 @@
 package com.insula.gramtools.feature.editor
 
+import com.insula.gramtools.core.ui.Choice
+import com.insula.gramtools.core.ui.MainButton
+import com.insula.gramtools.core.ui.SideButton
 import com.insula.gramtools.core.ui.SliderRow
 import com.insula.gramtools.core.ui.AngleRow
 import com.insula.gramtools.core.ui.FillEditor
@@ -12,7 +15,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -95,7 +97,7 @@ fun TextEditPanel(project: Project, id: String, onType: (String) -> Unit, onDone
             keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
             modifier = Modifier.weight(1f).focusRequester(focus),
         )
-        androidx.compose.material3.OutlinedButton(onClick = onDone, modifier = Modifier.padding(start = 8.dp)) { Text("Done") }
+        SideButton(onClick = onDone, modifier = Modifier.padding(start = 8.dp)) { Text("Done") }
     }
 }
 
@@ -152,7 +154,7 @@ private fun RemoveRow(title: String, present: Boolean, onRemove: () -> Unit) {
             modifier = Modifier.weight(1f),
         )
         if (present) {
-            androidx.compose.material3.OutlinedButton(onClick = onRemove) {
+            SideButton(onClick = onRemove) {
                 Icon(painterResource(UiR.drawable.gt_delete), contentDescription = null, modifier = Modifier.size(18.dp).padding(end = 4.dp))
                 Text("Remove")
             }
@@ -218,11 +220,11 @@ fun TextBackgroundPanel(project: Project, ids: List<String>, store: EditorStore,
         )
     }
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        FilterChip(selected = !eachSide, onClick = {
+        Choice(selected = !eachSide, onClick = {
             eachSide = false
             s.set { it.copy(background = bg.copy(paddingLeft = null, paddingTop = null, paddingRight = null, paddingBottom = null)) }
         }, label = { Text("All sides") })
-        FilterChip(selected = eachSide, onClick = {
+        Choice(selected = eachSide, onClick = {
             eachSide = true
             s.set { it.copy(background = bg.copy(paddingLeft = bg.left, paddingTop = bg.top, paddingRight = bg.right, paddingBottom = bg.bottom)) }
         }, label = { Text("Each side") })
@@ -365,7 +367,7 @@ fun HighlightPanel(project: Project, id: String, store: EditorStore) = PanelSurf
                 style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.weight(1f),
             )
-            androidx.compose.material3.OutlinedButton(onClick = {
+            SideButton(onClick = {
                 store.dispatch("Clear highlights", com.insula.gramtools.core.editing.Command { p ->
                     node.marks.fold(p) { acc, m -> TextEdits.removeMark(id, m.id).apply(acc) }
                 })
@@ -382,10 +384,10 @@ fun HighlightPanel(project: Project, id: String, store: EditorStore) = PanelSurf
     }
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 6.dp)) {
         if (sel != null) {
-            androidx.compose.material3.Button(enabled = targets.isEmpty(), onClick = {
+            MainButton(enabled = targets.isEmpty(), onClick = {
                 store.dispatch("Highlight", TextEdits.addMark(id, com.insula.gramtools.core.model.TextMark(id = newMarkId, start = sel.first, end = sel.second)))
             }) { Text("Highlight selection") }
-            androidx.compose.material3.OutlinedButton(enabled = targets.isNotEmpty(), onClick = {
+            SideButton(enabled = targets.isNotEmpty(), onClick = {
                 // Takes the highlight off just the selected part, keeping it on the rest of those words.
                 store.dispatch("Remove highlight", com.insula.gramtools.core.editing.Command { p ->
                     targets.fold(p) { acc, m ->
@@ -398,7 +400,7 @@ fun HighlightPanel(project: Project, id: String, store: EditorStore) = PanelSurf
                 })
             }) { Text("Remove from selection") }
         } else {
-            androidx.compose.material3.OutlinedButton(onClick = {
+            SideButton(onClick = {
                 store.dispatch("Highlight", TextEdits.addMark(id, com.insula.gramtools.core.model.TextMark(start = 0, end = node.text.length)))
             }) { Text("Highlight whole text") }
         }
@@ -494,7 +496,7 @@ fun FormatPanel(project: Project, id: String, store: EditorStore) = PanelSurface
         }
     }
     // Reset: bold, italic, underline and strike (and their line settings) off for the picked words or the whole text.
-    androidx.compose.material3.OutlinedButton(
+    SideButton(
         enabled = chars.any { formatAt(it)?.isPlain == false },
         onClick = {
             store.dispatch("Clear formatting", TextEdits.restyleFormat(id, ranges) { com.insula.gramtools.core.model.TextFormat(id = "", start = 0, end = 0) })
@@ -540,7 +542,7 @@ private fun LineSettings(
 ) {
     Text(title, style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 10.dp))
     Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-        FilterChip(selected = color == null, onClick = { onColor(null) }, label = { Text("Text color") })
+        Choice(selected = color == null, onClick = { onColor(null) }, label = { Text("Text color") })
         (com.insula.gramtools.core.ui.LocalBrandSwatches.current.mapNotNull { (it.fill as? com.insula.gramtools.core.model.Fill.Solid)?.color } +
             listOf("#FF141418", "#FFFFFFFF", "#FFE11D48", "#FF2F6BFF", "#FFFACC15", "#FF22C55E").map { Color.fromHex(it) }).distinct().forEach { c ->
             androidx.compose.foundation.layout.Box(

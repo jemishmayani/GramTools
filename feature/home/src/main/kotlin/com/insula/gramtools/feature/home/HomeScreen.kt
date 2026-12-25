@@ -5,12 +5,13 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -30,9 +31,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LargeFloatingActionButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
@@ -62,11 +61,11 @@ import com.insula.gramtools.core.storage.HomeOrder
 import com.insula.gramtools.core.storage.HomeSort
 import com.insula.gramtools.core.storage.ProjectStorage
 import com.insula.gramtools.core.ui.GtIconButton
+import com.insula.gramtools.core.ui.MainButton
 import com.insula.gramtools.core.ui.Motion
 import com.insula.gramtools.core.ui.Pop
 import com.insula.gramtools.core.ui.PopButton
 import com.insula.gramtools.core.ui.PopCard
-import com.insula.gramtools.core.ui.PopChip
 import com.insula.gramtools.core.ui.PopIconButton
 import com.insula.gramtools.core.ui.popBorder
 import com.insula.gramtools.core.ui.R as UiR
@@ -138,7 +137,6 @@ fun HomeScreen(
             vm.noticeShown()
         }
     }
-    val tipsSeen by (settings?.tipsSeen ?: kotlinx.coroutines.flow.flowOf(setOf(TIP_LONG_PRESS))).collectAsStateWithLifecycle(initialValue = setOf(TIP_LONG_PRESS))
     // Looking for a design: what's typed (null when the search field is closed), and the order they're in.
     var query by rememberSaveable { mutableStateOf<String?>(null) }
     val sort by (settings?.homeSort ?: kotlinx.coroutines.flow.flowOf(HomeSort.EDITED)).collectAsStateWithLifecycle(initialValue = HomeSort.EDITED)
@@ -231,6 +229,7 @@ fun HomeScreen(
                     val searching = query != null
                     if (!searching) item(key = "hero", span = full) {
                         HomeHero(
+                            first = state.projects.isEmpty(),
                             onNew = { showNewProject = true; folderShown = "" },
                             onFormat = { f -> folderShown = ""; vm.create(com.insula.gramtools.core.model.NewProjects.format(f, System.currentTimeMillis()), onOpenProject) },
                             onCarousel = {
@@ -243,16 +242,6 @@ fun HomeScreen(
                         )
                     }
                     if (!searching) item(key = "makers", span = full) { MakeForMe { folderShown = ""; onMakeCarousel(it) } }
-                    // Once there are designs: where the extra actions are (shown once).
-                    if (!searching && state.projects.isNotEmpty() && TIP_LONG_PRESS !in tipsSeen) {
-                        item(key = "tip", span = full) {
-                            com.insula.gramtools.core.ui.TipCard(
-                                "Long-press a design for Export, Resize, Duplicate and more",
-                                onDismiss = { scope.launch { settings?.markTipSeen(TIP_LONG_PRESS) } },
-                                modifier = Modifier.fillMaxWidth().animateItem(fadeInSpec = Motion.medium(), placementSpec = Motion.long(), fadeOutSpec = Motion.quick()),
-                            )
-                        }
-                    }
                     if (!searching && backupWords != null) {
                         item(key = "backup", span = full) {
                             BackupCard(
@@ -294,7 +283,7 @@ fun HomeScreen(
                         item(key = "none", span = full) {
                             PopCard(Modifier.fillMaxWidth().animateItem(fadeInSpec = Motion.medium(), placementSpec = Motion.long(), fadeOutSpec = Motion.quick())) {
                                 Text(
-                                    "Your designs show up here. Start with New design or pick a size above.",
+                                    "Your designs show up here. Pick a size above to start one.",
                                     style = MaterialTheme.typography.bodyMedium,
                                     modifier = Modifier.padding(18.dp),
                                 )
@@ -464,45 +453,49 @@ fun HomeScreen(
     }
 }
 
-/** The butter card: what to make, New design, and the sizes to start from in one tap. */
+/** The top card: the sizes to start from in one tap, and the way to templates and everything else. */
 @Composable
-private fun HomeHero(onNew: () -> Unit, onFormat: (com.insula.gramtools.core.model.CanvasFormat) -> Unit, onCarousel: () -> Unit) {
-    Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        PopCard(Modifier.fillMaxWidth(), color = Pop.Butter, raised = true) {
-            Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                Text("Make something\nscroll-stopping.", style = MaterialTheme.typography.headlineMedium, color = Pop.Ink)
-                PopButton(onClick = onNew, modifier = Modifier.fillMaxWidth(), color = Pop.Ink, contentColor = androidx.compose.ui.graphics.Color.White, raised = false) {
-                    Icon(painterResource(UiR.drawable.gt_add), contentDescription = null, modifier = Modifier.size(20.dp))
-                    Text("New design")
-                }
-            }
-        }
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text("Pick a size", style = MaterialTheme.typography.titleMedium)
-            // One row that scrolls sideways, room left for each pill's hard edge.
-            Row(
-                Modifier.horizontalScroll(androidx.compose.foundation.rememberScrollState()).padding(bottom = 4.dp, end = 4.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                PopChip("Post 1:1", { onFormat(com.insula.gramtools.core.model.CanvasFormat.SQUARE) }, color = Pop.Lilac)
-                PopChip("Portrait 4:5", { onFormat(com.insula.gramtools.core.model.CanvasFormat.PORTRAIT) }, color = Pop.Mint)
-                PopChip("Story", { onFormat(com.insula.gramtools.core.model.CanvasFormat.STORY) }, color = Pop.Pink)
-                PopChip("Reel", { onFormat(com.insula.gramtools.core.model.CanvasFormat.REEL) }, color = Pop.Sky)
-                PopChip("Carousel", onCarousel)
+private fun HomeHero(first: Boolean, onNew: () -> Unit, onFormat: (com.insula.gramtools.core.model.CanvasFormat) -> Unit, onCarousel: () -> Unit) {
+    PopCard(Modifier.fillMaxWidth(), raised = true) {
+        Column(Modifier.padding(start = 12.dp, end = 12.dp, top = 14.dp, bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(
+                if (first) "Make something\nscroll-stopping." else "Start something new",
+                style = if (first) MaterialTheme.typography.headlineMedium else MaterialTheme.typography.titleLarge,
+                modifier = Modifier.padding(horizontal = 4.dp),
+            )
+            SizeRow(usualSizes(onFormat, onCarousel))
+            PopButton(onClick = onNew, modifier = Modifier.fillMaxWidth(), color = Pop.Butter, raised = false) {
+                Icon(painterResource(UiR.drawable.gt_auto_awesome), contentDescription = null, modifier = Modifier.size(20.dp))
+                Text("Templates and more sizes")
             }
         }
     }
 }
 
-/** Ready-made starts: Photo dump, Panorama and Reel from photos, as outlined rows. */
+/** Ready-made starts, two by two, so your designs are still on the first screen. */
 @Composable
 private fun MakeForMe(onMake: (String) -> Unit) {
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text("Make it for me", style = MaterialTheme.typography.titleMedium)
-        MakerRow("Photo dump", "A carousel from your photos and videos", Pop.Pink, UiR.drawable.gt_add_photo_alternate) { onMake("photo_dump") }
-        MakerRow("Carousel from text", "Paste a script, get a slide for each part", Pop.Lilac, UiR.drawable.gt_title) { onMake("text") }
-        MakerRow("Panorama", "One wide photo across slides", Pop.Sky, UiR.drawable.gt_view_carousel) { onMake("panorama") }
-        MakerRow("Reel from photos", "Photos and videos to music, ready to post", Pop.Mint, UiR.drawable.gt_movie) { onMake("reel") }
+        Row(Modifier.height(IntrinsicSize.Max), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            MakerTile("Reel from photos", "Set to a song", Pop.Mint, UiR.drawable.gt_movie) { onMake("reel") }
+            MakerTile("Photo dump", "Your photos as slides", Pop.Pink, UiR.drawable.gt_add_photo_alternate) { onMake("photo_dump") }
+        }
+        Row(Modifier.height(IntrinsicSize.Max), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            MakerTile("Carousel from text", "Paste your script", Pop.Lilac, UiR.drawable.gt_title) { onMake("text") }
+            MakerTile("Panorama", "One wide photo, sliced", Pop.Sky, UiR.drawable.gt_view_carousel) { onMake("panorama") }
+        }
+    }
+}
+
+@Composable
+private fun RowScope.MakerTile(title: String, line: String, tint: androidx.compose.ui.graphics.Color, icon: Int, onClick: () -> Unit) {
+    PopCard(Modifier.weight(1f).fillMaxHeight(), color = tint, shape = MaterialTheme.shapes.medium, onClick = onClick) {
+        Column(Modifier.fillMaxWidth().padding(12.dp)) {
+            Icon(painterResource(icon), contentDescription = null, modifier = Modifier.size(22.dp))
+            Text(title, style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 8.dp))
+            Text(line, style = MaterialTheme.typography.bodySmall)
+        }
     }
 }
 
@@ -627,25 +620,32 @@ private fun ProjectCard(
                     contentAlignment = Alignment.Center,
                 ) { Text("$n", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onPrimary) }
             }
-            DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                MenuItem("Rename", UiR.drawable.gt_edit) { menu = false; onRename() }
-                MenuItem("Move to folder\u2026", UiR.drawable.gt_folder) { menu = false; onMove() }
-                MenuItem("Duplicate", UiR.drawable.gt_content_copy) { menu = false; onDuplicate() }
-                onExport?.let { export -> MenuItem("Export\u2026", UiR.drawable.gt_ios_share) { menu = false; export() } }
-                MenuItem("Resize\u2026", UiR.drawable.gt_aspect_ratio) { menu = false; onResize() }
-                onSplit?.let { split -> MenuItem("Split into posts", UiR.drawable.gt_view_carousel) { menu = false; split() } }
-                onJoin?.let { join -> MenuItem("Join into a carousel\u2026", UiR.drawable.gt_view_carousel) { menu = false; join() } }
-                MenuItem("Delete", UiR.drawable.gt_delete) { menu = false; onDelete() }
+        }
+        Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f).padding(vertical = 4.dp)) {
+                Text(meta.name, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(
+                    meta.subtitle(),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                )
+            }
+            // Everything else to do with it: here in plain sight, and by holding the card.
+            if (joinable == null) Box {
+                GtIconButton(UiR.drawable.gt_more_vert, "More for this design", { menu = true }, Modifier.size(40.dp))
+                DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                    MenuItem("Rename", UiR.drawable.gt_edit) { menu = false; onRename() }
+                    MenuItem("Move to folder\u2026", UiR.drawable.gt_folder) { menu = false; onMove() }
+                    MenuItem("Duplicate", UiR.drawable.gt_content_copy) { menu = false; onDuplicate() }
+                    onExport?.let { export -> MenuItem("Export\u2026", UiR.drawable.gt_ios_share) { menu = false; export() } }
+                    MenuItem("Resize\u2026", UiR.drawable.gt_aspect_ratio) { menu = false; onResize() }
+                    onSplit?.let { split -> MenuItem("Split into posts", UiR.drawable.gt_view_carousel) { menu = false; split() } }
+                    onJoin?.let { join -> MenuItem("Join into a carousel\u2026", UiR.drawable.gt_view_carousel) { menu = false; join() } }
+                    MenuItem("Delete", UiR.drawable.gt_delete) { menu = false; onDelete() }
+                }
             }
         }
-        Spacer(Modifier.height(6.dp))
-        Text(meta.name, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        Text(
-            meta.subtitle(),
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 1,
-        )
     }
 }
 
@@ -662,7 +662,7 @@ private fun JoinBar(count: Int, onCancel: () -> Unit, onJoin: () -> Unit) {
                 style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f),
             )
             TextButton(onClick = onCancel) { Text("Cancel") }
-            androidx.compose.material3.Button(onClick = onJoin, enabled = count >= 2) { Text("Join") }
+            MainButton(onClick = onJoin, enabled = count >= 2) { Text("Join") }
         }
     }
 }
@@ -702,9 +702,6 @@ private fun RenameDialog(initial: String, onDismiss: () -> Unit, title: String =
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
     )
 }
-
-/** One-time tip ids (see AppSettings.tipsSeen). */
-private const val TIP_LONG_PRESS = "home_long_press"
 
 /** Home's progress banner (its own update scope, so the list doesn't redraw as counts change). */
 @Composable

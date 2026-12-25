@@ -27,11 +27,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
@@ -76,6 +73,11 @@ import com.insula.gramtools.core.export.VideoResolution
 import com.insula.gramtools.core.export.VideoSettings
 import com.insula.gramtools.core.model.CanvasFormat
 import com.insula.gramtools.core.model.Project
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.ui.draw.rotate
+import com.insula.gramtools.core.ui.Choice
+import com.insula.gramtools.core.ui.MainButton
+import com.insula.gramtools.core.ui.SideButton
 import com.insula.gramtools.core.ui.Pop
 import com.insula.gramtools.core.ui.SegmentedToggle
 import com.insula.gramtools.core.ui.R as UiR
@@ -123,6 +125,8 @@ fun ExportSheet(design: Project, exporter: Exporter, momentMs: Long, onCaption: 
     var resolution by rememberSaveable { mutableIntStateOf(0) }
     var fps by rememberSaveable { mutableIntStateOf(0) }
     var quality by rememberSaveable { mutableIntStateOf(0) }
+    // Whether the choices of quality are open.
+    var details by rememberSaveable { mutableStateOf(false) }
     val options = VideoOptions(VideoResolution.entries[resolution], VideoSettings.FRAME_RATES[fps], VideoQuality.entries[quality])
     val previews by produceState<List<Bitmap?>?>(null, project, timeMs) { value = exporter.previews(project, timeMs, PREVIEW_PX) }
     val photoBytes by produceState<Long?>(null, previews, picked, format) {
@@ -164,7 +168,9 @@ fun ExportSheet(design: Project, exporter: Exporter, momentMs: Long, onCaption: 
         },
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
     ) {
-        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).imePadding().navigationBarsPadding().padding(horizontal = 16.dp).padding(bottom = 16.dp)) {
+      // The choices scroll; Save, Instagram and Share stay under the thumb, whatever else is open.
+      Column(Modifier.fillMaxWidth().imePadding().navigationBarsPadding().padding(horizontal = 16.dp).padding(bottom = 16.dp)) {
+        Column(Modifier.fillMaxWidth().weight(1f, fill = false).verticalScroll(rememberScrollState())) {
             Text("Export", style = MaterialTheme.typography.titleLarge)
             val (pw, ph) = PhotoExport.pixelSize(project)
             val slides = project.slides.size
@@ -190,16 +196,6 @@ fun ExportSheet(design: Project, exporter: Exporter, momentMs: Long, onCaption: 
                 style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(top = 2.dp, bottom = 12.dp),
             )
-            // Export as another format (Instagram's sizes), made by the same layout as Resize.
-            val current = Resize.formatOf(design)
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp)) {
-                item {
-                    FilterChip(selected = preset == null, onClick = { preset = null }, label = { Text(current?.let { "${Resize.label(it)} (as designed)" } ?: "As designed") })
-                }
-                items(CanvasFormat.entries.filter { it != current }) { f ->
-                    FilterChip(selected = preset == f.name, onClick = { preset = f.name }, label = { Text(Resize.label(f)) })
-                }
-            }
             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth().height(150.dp)) {
                 items(project.slides.indices.toList()) { i ->
                     SlidePicture(
@@ -211,6 +207,16 @@ fun ExportSheet(design: Project, exporter: Exporter, momentMs: Long, onCaption: 
                         video = kind == Kind.VIDEO || (kind == Kind.MIXED && i in moving),
                         onToggle = { picked = if (i in picked) picked - i else picked + i },
                     )
+                }
+            }
+            // Export as another format (Instagram's sizes), made by the same layout as Resize.
+            val current = Resize.formatOf(design)
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth().padding(top = 12.dp)) {
+                item {
+                    Choice(selected = preset == null, onClick = { preset = null }, label = { Text(current?.let { "${Resize.label(it)} (as designed)" } ?: "As designed") })
+                }
+                items(CanvasFormat.entries.filter { it != current }) { f ->
+                    Choice(selected = preset == f.name, onClick = { preset = f.name }, label = { Text(Resize.label(f)) })
                 }
             }
             Spacer(Modifier.height(12.dp))
@@ -233,18 +239,46 @@ fun ExportSheet(design: Project, exporter: Exporter, momentMs: Long, onCaption: 
                 )
                 Spacer(Modifier.height(8.dp))
             }
-            if (kind != Kind.VIDEO) {
-                SegmentedToggle(listOf("JPEG", "PNG"), selected = format, onSelect = { format = it })
-                Text(
-                    if (format == 0) "JPEG: small files, what Instagram uses." else "PNG: every pixel kept, larger files.",
-                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(top = 4.dp, bottom = 12.dp),
-                )
+            val estimate = if (asVideo) {
+                val (vw, vh) = VideoSettings.size(project.slideSize.width, project.slideSize.height, options.resolution)
+                val clips = if (kind == Kind.MIXED) picked.filter { it in moving }.map { SlideMotion.lengthOf(project, it) } else picked.map { project.timeline.durationMs }
+                clips.sumOf { VideoSettings.estimatedBytes(it, vw, vh, options, sound && hasSound) } +
+                    if (kind == Kind.MIXED) mixedPhotoBytes ?: 0L else 0L
+            } else {
+                photoBytes
+            }
+            // How the files are made is set well already: one line says it, and a tap opens the choices.
+            DetailsRow(
+                listOfNotNull(
+                    if (asVideo) "${options.resolution.label}, ${options.fps} fps, ${options.quality.label}" else null,
+                    if (kind != Kind.VIDEO) PhotoFormat.entries[format].name else null,
+                    estimate?.takeIf { picked.isNotEmpty() }?.let { "about ${sizeText(it)}" },
+                ).joinToString(" \u00b7 "),
+                open = details,
+            ) { details = !details }
+            com.insula.gramtools.core.ui.Unfold(details) {
+                Column(Modifier.padding(top = 8.dp)) {
+                    if (kind != Kind.VIDEO) {
+                        SegmentedToggle(listOf("JPEG", "PNG"), selected = format, onSelect = { format = it })
+                        Text(
+                            if (format == 0) "JPEG: small files, what Instagram uses." else "PNG: every pixel kept, larger files.",
+                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(top = 4.dp, bottom = 12.dp),
+                        )
+                    }
+                    if (asVideo) {
+                        VideoChoice("Resolution", VideoResolution.entries.map { it.label }, resolution) { resolution = it }
+                        VideoChoice("Frame rate", VideoSettings.FRAME_RATES.map { "$it fps" }, fps) { fps = it }
+                        VideoChoice("Quality", VideoQuality.entries.map { it.label }, quality) { quality = it }
+                        Text(
+                            "1080p, 30 fps and High are Instagram's Reel settings. You can use other apps while it's made: a notification shows how far it is.",
+                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(bottom = 12.dp),
+                        )
+                    }
+                }
             }
             if (asVideo) {
-                VideoChoice("Resolution", VideoResolution.entries.map { it.label }, resolution) { resolution = it }
-                VideoChoice("Frame rate", VideoSettings.FRAME_RATES.map { "$it fps" }, fps) { fps = it }
-                VideoChoice("Quality", VideoQuality.entries.map { it.label }, quality) { quality = it }
                 if (hasSound) {
                     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
                         Text("Sound", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
@@ -263,28 +297,10 @@ fun ExportSheet(design: Project, exporter: Exporter, momentMs: Long, onCaption: 
                         androidx.compose.material3.Switch(checked = cover, onCheckedChange = { cover = it })
                     }
                 }
-                Text(
-                    "1080p, 30 fps and High are Instagram's Reel settings. You can use other apps while it's made: a notification shows how far it is.",
-                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(bottom = 12.dp),
-                )
             }
-            val estimate = if (asVideo) {
-                val (vw, vh) = VideoSettings.size(project.slideSize.width, project.slideSize.height, options.resolution)
-                val clips = if (kind == Kind.MIXED) picked.filter { it in moving }.map { SlideMotion.lengthOf(project, it) } else picked.map { project.timeline.durationMs }
-                clips.sumOf { VideoSettings.estimatedBytes(it, vw, vh, options, sound && hasSound) } +
-                    if (kind == Kind.MIXED) mixedPhotoBytes ?: 0L else 0L
-            } else {
-                photoBytes
-            }
-            estimate?.takeIf { picked.isNotEmpty() }?.let { bytes ->
-                Text(
-                    "About ${sizeText(bytes)}",
-                    style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(bottom = 8.dp),
-                )
-            }
+            Spacer(Modifier.height(12.dp))
             if (onCaption != null) CaptionBox(design.caption, onCaption)
+        }
             if (mine) ExportProgress(state, exporter, ::handOver)
             val activity = androidx.activity.compose.LocalActivity.current
             // Whatever they answer, the video is made: without notifications it just doesn't say how far it is.
@@ -308,7 +324,7 @@ fun ExportSheet(design: Project, exporter: Exporter, momentMs: Long, onCaption: 
             val pickFolder = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { folder ->
                 if (folder != null) export(Destination.FOLDER, folder)
             }
-            Button(
+            MainButton(
                 onClick = { if (exporter.canSaveToGallery) export(Destination.GALLERY) else pickFolder.launch(null) },
                 enabled = picked.isNotEmpty() && !working,
                 modifier = Modifier.fillMaxWidth(),
@@ -328,22 +344,40 @@ fun ExportSheet(design: Project, exporter: Exporter, momentMs: Long, onCaption: 
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) {
                 if (instagram) {
-                    OutlinedButton(onClick = { export(Destination.INSTAGRAM) }, enabled = picked.isNotEmpty() && !working, modifier = Modifier.weight(1f)) {
+                    SideButton(onClick = { export(Destination.INSTAGRAM) }, enabled = picked.isNotEmpty() && !working, modifier = Modifier.weight(1f)) {
                         Text("Instagram")
                     }
                 }
-                OutlinedButton(onClick = { export(Destination.SHARE) }, enabled = picked.isNotEmpty() && !working, modifier = Modifier.weight(1f)) {
+                SideButton(onClick = { export(Destination.SHARE) }, enabled = picked.isNotEmpty() && !working, modifier = Modifier.weight(1f)) {
                     Icon(painterResource(UiR.drawable.gt_ios_share), contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(6.dp))
                     Text("Share\u2026")
                 }
                 if (picked.size > 1) {
-                    OutlinedButton(onClick = { export(Destination.ZIP) }, enabled = !working, modifier = Modifier.weight(1f)) {
+                    SideButton(onClick = { export(Destination.ZIP) }, enabled = !working, modifier = Modifier.weight(1f)) {
                         Text("ZIP")
                     }
                 }
             }
+      }
+    }
+}
+
+/** "Quality" with what it's set to; the arrow turns as the choices open. */
+@Composable
+private fun DetailsRow(says: String, open: Boolean, onClick: () -> Unit) {
+    val turn by androidx.compose.animation.core.animateFloatAsState(if (open) 180f else 0f, com.insula.gramtools.core.ui.Motion.medium(), label = "turn")
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
+            .clickable(role = Role.Button, onClickLabel = if (open) "Close" else "Change", onClick = onClick)
+            .heightIn(min = 48.dp).padding(vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text("Quality", style = MaterialTheme.typography.titleSmall)
+            Text(says, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
+        Icon(painterResource(UiR.drawable.gt_expand_more), contentDescription = null, modifier = Modifier.padding(horizontal = 4.dp).rotate(turn))
     }
 }
 
@@ -359,7 +393,7 @@ private fun ExportProgress(current: ExportState, exporter: Exporter, onShare: (E
         transitionSpec = {
             androidx.compose.animation.fadeIn(com.insula.gramtools.core.ui.Motion.medium()) togetherWith
                 androidx.compose.animation.fadeOut(com.insula.gramtools.core.ui.Motion.quick()) using
-                androidx.compose.animation.SizeTransform(clip = false) { _, _ -> com.insula.gramtools.core.ui.Motion.medium() }
+                androidx.compose.animation.SizeTransform(clip = false) { _, _ -> com.insula.gramtools.core.ui.Motion.size() }
         },
         label = "export",
     ) { state -> when (state) {

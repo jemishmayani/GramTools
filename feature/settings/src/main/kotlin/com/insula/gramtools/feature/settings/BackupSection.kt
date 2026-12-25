@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -26,6 +25,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.insula.gramtools.core.storage.AppSettings
 import com.insula.gramtools.core.storage.BackupState
 import com.insula.gramtools.core.storage.Backups
+import com.insula.gramtools.core.ui.SideButton
 import com.insula.gramtools.core.ui.PopButton
 import com.insula.gramtools.core.ui.PopCard
 import com.insula.gramtools.core.ui.PopProgressBar
@@ -79,7 +79,7 @@ internal fun BackupSection(backups: Backups, settings: AppSettings) {
                     "Adds everything in a backup to this phone. Nothing here is replaced or deleted.",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                OutlinedButton(
+                SideButton(
                     // Some file apps don't know a ZIP by its type, so any file can be picked; others are refused politely.
                     onClick = { pick { open.launch(arrayOf("application/zip", "application/octet-stream", "*/*")) } },
                     enabled = working == null, modifier = Modifier.fillMaxWidth(),

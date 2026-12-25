@@ -17,9 +17,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
@@ -126,7 +124,7 @@ fun SongPartSheet(
             onDismissRequest = { leaving = false },
             title = { Text("Use the part you chose?") },
             text = { Text("${minutes(part.fromMs)} to ${minutes(part.toMs)} of the song would play.") },
-            confirmButton = { Button(onClick = { onUse(part) }) { Text("Use it") } },
+            confirmButton = { MainButton(onClick = { onUse(part) }) { Text("Use it") } },
             dismissButton = { TextButton(onClick = onCancel) { Text("Don't use it") } },
         )
         return
@@ -247,7 +245,7 @@ fun SongPartSheet(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                FilledTonalButton(
+                SideButton(
                     onClick = {
                         quiet = playing
                         if (playing) stop() else play()
@@ -258,7 +256,7 @@ fun SongPartSheet(
                     Spacer(Modifier.width(6.dp))
                     Text(if (playing) "Pause" else "Play")
                 }
-                Button(onClick = { stop(); onUse(part) }, modifier = Modifier.weight(1f).height(52.dp)) { Text("Use this part") }
+                MainButton(onClick = { stop(); onUse(part) }, modifier = Modifier.weight(1f).height(52.dp)) { Text("Use this part") }
             }
         }
     }

@@ -18,7 +18,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -48,6 +47,7 @@ import androidx.compose.ui.unit.dp
 import com.insula.gramtools.core.editing.Resize
 import com.insula.gramtools.core.model.CanvasFormat
 import com.insula.gramtools.core.model.ProjectKind
+import com.insula.gramtools.core.ui.MainButton
 import com.insula.gramtools.core.ui.R as UiR
 
 /** Marks a format whose result is worth a look. */
@@ -114,7 +114,7 @@ fun ResizeSheet(
                     enabled = one != null && !(slideCount > 1 && one.kind != ProjectKind.POST),
                 ) { Text("Change this design") }
                 Spacer(Modifier.weight(1f))
-                Button(onClick = { onMakeCopies(picked) }, enabled = picked.isNotEmpty()) {
+                MainButton(onClick = { onMakeCopies(picked) }, enabled = picked.isNotEmpty()) {
                     Text(if (picked.size > 1) "Make ${picked.size} copies" else "Make a copy")
                 }
             }

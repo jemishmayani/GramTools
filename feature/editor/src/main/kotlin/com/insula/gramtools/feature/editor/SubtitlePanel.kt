@@ -15,7 +15,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -50,6 +49,7 @@ import com.insula.gramtools.core.editing.SubtitleLook
 import com.insula.gramtools.core.model.Project
 import com.insula.gramtools.core.model.SubtitleLine
 import com.insula.gramtools.core.model.newId
+import com.insula.gramtools.core.ui.SideButton
 import com.insula.gramtools.core.ui.GtIconButton
 import com.insula.gramtools.core.ui.Pop
 import com.insula.gramtools.core.ui.detectSideDrag
@@ -122,11 +122,11 @@ fun SubtitlePanel(project: Project, store: EditorStore, vm: EditorViewModel) = P
         GtIconButton(UiR.drawable.gt_chevron_right, "Line after", { go(i + 1) }, enabled = i < s.lines.lastIndex)
     }
     Row(Modifier.horizontalScroll(rememberScrollState()).padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        OutlinedButton(onClick = { vm.pause(); editing = line.id }) { Text("Edit") }
-        OutlinedButton(onClick = { vm.pickLine(line.id); vm.playRange(line.startMs, line.endMs) }) { Text("Play") }
-        OutlinedButton(onClick = { vm.pickLine(line.id); store.dispatch("Subtitle time", SubtitleEdits.setStart(line.id, line.startMs - NUDGE_MS)) }) { Text("Earlier") }
-        OutlinedButton(onClick = { vm.pickLine(line.id); store.dispatch("Subtitle time", SubtitleEdits.setStart(line.id, line.startMs + NUDGE_MS)) }) { Text("Later") }
-        OutlinedButton(onClick = {
+        SideButton(onClick = { vm.pause(); editing = line.id }) { Text("Edit") }
+        SideButton(onClick = { vm.pickLine(line.id); vm.playRange(line.startMs, line.endMs) }) { Text("Play") }
+        SideButton(onClick = { vm.pickLine(line.id); store.dispatch("Subtitle time", SubtitleEdits.setStart(line.id, line.startMs - NUDGE_MS)) }) { Text("Earlier") }
+        SideButton(onClick = { vm.pickLine(line.id); store.dispatch("Subtitle time", SubtitleEdits.setStart(line.id, line.startMs + NUDGE_MS)) }) { Text("Later") }
+        SideButton(onClick = {
             val id = newId()
             store.dispatch("Add subtitle", SubtitleEdits.addLine(id, "New line", playhead))
             if (store.project.value.subtitles?.lines?.any { it.id == id } == true) {
@@ -134,14 +134,14 @@ fun SubtitlePanel(project: Project, store: EditorStore, vm: EditorViewModel) = P
                 editing = id
             }
         }, enabled = s.at(playhead) == null && playhead < project.timeline.durationMs) { Text("Add a line here") }
-        OutlinedButton(onClick = { vm.pickLine(null); store.dispatch("Delete subtitle", SubtitleEdits.removeLine(line.id)) }) { Text("Delete") }
+        SideButton(onClick = { vm.pickLine(null); store.dispatch("Delete subtitle", SubtitleEdits.removeLine(line.id)) }) { Text("Delete") }
     }
     Text("Timing", style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(top = 10.dp))
     Row(Modifier.horizontalScroll(rememberScrollState()).padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
         PopButton({ vm.startTapping(0) }, color = Pop.Butter) { Text("Tap along") }
-        if (i > 0) OutlinedButton(onClick = { vm.startTapping(i) }) { Text("Tap from line ${i + 1}") }
-        OutlinedButton(onClick = { store.dispatch("Subtitle times", SubtitleEdits.moveAll(-NUDGE_MS)) }) { Text("All earlier") }
-        OutlinedButton(onClick = { store.dispatch("Subtitle times", SubtitleEdits.moveAll(NUDGE_MS)) }) { Text("All later") }
+        if (i > 0) SideButton(onClick = { vm.startTapping(i) }) { Text("Tap from line ${i + 1}") }
+        SideButton(onClick = { store.dispatch("Subtitle times", SubtitleEdits.moveAll(-NUDGE_MS)) }) { Text("All earlier") }
+        SideButton(onClick = { store.dispatch("Subtitle times", SubtitleEdits.moveAll(NUDGE_MS)) }) { Text("All later") }
     }
     Text("Style", style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(top = 10.dp))
     val look = remember(s, project.palette) { SubtitleEdits.lookOf(project, s) }
@@ -157,8 +157,8 @@ fun SubtitlePanel(project: Project, store: EditorStore, vm: EditorViewModel) = P
         Switch(checked = !s.hidden, onCheckedChange = { on -> store.dispatch(if (on) "Show subtitles" else "Hide subtitles", SubtitleEdits.setHidden(!on)) })
     }
     Row(Modifier.horizontalScroll(rememberScrollState()).padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        OutlinedButton(onClick = { vm.pause(); pasting = true }) { Text("Change the words") }
-        OutlinedButton(onClick = { vm.pause(); vm.pickLine(null); store.dispatch("Remove subtitles", SubtitleEdits.remove) }) { Text("Remove all") }
+        SideButton(onClick = { vm.pause(); pasting = true }) { Text("Change the words") }
+        SideButton(onClick = { vm.pause(); vm.pickLine(null); store.dispatch("Remove subtitles", SubtitleEdits.remove) }) { Text("Remove all") }
     }
 }
 
@@ -174,7 +174,7 @@ private fun TapAlong(lines: List<SubtitleLine>, taps: EditorViewModel.Tapping, v
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Text("${taps.starts.size} of ${lines.size - taps.first} timed", style = MaterialTheme.typography.labelMedium, modifier = Modifier.weight(1f))
         TextButton(onClick = vm::cancelTapping) { Text("Cancel") }
-        OutlinedButton(onClick = vm::pause, enabled = taps.starts.isNotEmpty()) { Text("Stop and keep") }
+        SideButton(onClick = vm::pause, enabled = taps.starts.isNotEmpty()) { Text("Stop and keep") }
     }
 }
 

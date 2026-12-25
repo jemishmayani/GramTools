@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -21,6 +20,7 @@ import com.insula.gramtools.core.model.Project
 import com.insula.gramtools.core.model.Transition
 import com.insula.gramtools.core.model.TransitionKind
 import com.insula.gramtools.core.model.Transitions
+import com.insula.gramtools.core.ui.SideButton
 import com.insula.gramtools.core.ui.GtToggleButton
 import com.insula.gramtools.core.ui.PopChip
 import com.insula.gramtools.core.ui.SliderRow
@@ -87,9 +87,9 @@ fun TransitionPanel(project: Project, ids: List<String>, store: EditorStore, vm:
     }
     val joins = Transitions.joins(project)
     Row(Modifier.horizontalScroll(rememberScrollState()).padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        if (current != null) OutlinedButton(onClick = ::play) { Text("Play") }
+        if (current != null) SideButton(onClick = ::play) { Text("Play") }
         if (joins.size > 1 && joins.any { it.transition != current }) {
-            OutlinedButton(onClick = { store.dispatch("Transitions", TransitionEdits.setAll(current)) }) {
+            SideButton(onClick = { store.dispatch("Transitions", TransitionEdits.setAll(current)) }) {
                 Text(if (current == null) "Remove all ${joins.count { it.transition != null }}" else "Use between all ${joins.size + 1}")
             }
         }

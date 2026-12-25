@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
@@ -35,6 +34,7 @@ import com.insula.gramtools.core.editing.EditorStore
 import com.insula.gramtools.core.editing.VoiceEdits
 import com.insula.gramtools.core.model.AudioTrack
 import com.insula.gramtools.core.model.Project
+import com.insula.gramtools.core.ui.SideButton
 import com.insula.gramtools.core.ui.Pop
 import com.insula.gramtools.core.ui.PopButton
 import com.insula.gramtools.core.ui.PopChip
@@ -83,9 +83,9 @@ fun VoicePanel(project: Project, store: EditorStore, vm: EditorViewModel, onReco
     val live = LiveEdit(store, "Voice volume")
     SliderRow("Volume", v.volume, 0f..1f, { "${(it * 100).toInt()}%" }, { x -> live.update(VoiceEdits.change(v.id) { it.copy(volume = x) }) }, live::finish, default = 1f)
     Row(Modifier.horizontalScroll(rememberScrollState()).padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        OutlinedButton(onClick = { vm.playRange(v.startMs, v.startMs + v.playMs(asset.durationMs)) }) { Text("Play") }
-        OutlinedButton(onClick = { store.dispatch("Move recording", VoiceEdits.moveTo(v.id, vm.playhead.value)) }, enabled = playhead != v.startMs) { Text("Move to the playhead") }
-        OutlinedButton(onClick = { vm.pause(); store.dispatch("Delete recording", VoiceEdits.remove(v.id)); vm.pickVoice(null) }) { Text("Delete") }
+        SideButton(onClick = { vm.playRange(v.startMs, v.startMs + v.playMs(asset.durationMs)) }) { Text("Play") }
+        SideButton(onClick = { store.dispatch("Move recording", VoiceEdits.moveTo(v.id, vm.playhead.value)) }, enabled = playhead != v.startMs) { Text("Move to the playhead") }
+        SideButton(onClick = { vm.pause(); store.dispatch("Delete recording", VoiceEdits.remove(v.id)); vm.pickVoice(null) }) { Text("Delete") }
     }
 }
 

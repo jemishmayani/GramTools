@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -38,6 +37,7 @@ import com.insula.gramtools.core.storage.ToolOrder
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import com.insula.gramtools.core.ui.SideButton
 import com.insula.gramtools.core.ui.GtIconButton
 import com.insula.gramtools.core.ui.R as UiR
 
@@ -82,7 +82,7 @@ internal fun FontsSection(fonts: ImportedFonts, onMessage: (String) -> Unit) {
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 6.dp)) {
-            OutlinedButton(enabled = !busy, onClick = { picker.launch(FONT_TYPES) }) {
+            SideButton(enabled = !busy, onClick = { picker.launch(FONT_TYPES) }) {
                 Icon(painterResource(UiR.drawable.gt_upload_file), contentDescription = null)
                 Text(if (busy) "  Importing…" else "  Import fonts")
             }

@@ -108,7 +108,7 @@ class ToursTest {
         }
         step("new") {
             open()
-            tap("New design")
+            tap("Templates and more sizes")
             picture("new-design")
             scrollDown()
             picture("new-design-scrolled")

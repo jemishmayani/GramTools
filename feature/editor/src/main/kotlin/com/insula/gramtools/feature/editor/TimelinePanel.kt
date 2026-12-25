@@ -85,6 +85,7 @@ import com.insula.gramtools.core.model.ImageNode
 import com.insula.gramtools.core.model.Node
 import com.insula.gramtools.core.model.Project
 import com.insula.gramtools.core.model.VideoClip
+import com.insula.gramtools.core.ui.Choice
 import com.insula.gramtools.core.ui.GtIconButton
 import com.insula.gramtools.core.ui.detectSideDrag
 import com.insula.gramtools.core.ui.R as UiR
@@ -840,7 +841,7 @@ private fun KeyframeBar(pick: PickedKey, n: Node, len: Long, store: EditorStore,
             )
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 EASES.forEach { (e, name) ->
-                    androidx.compose.material3.FilterChip(
+                    Choice(
                         selected = ease == e,
                         onClick = { store.dispatch("Ease", com.insula.gramtools.core.editing.KeyframeEdits.setEasing(n.id, pick.timeMs, e, pick.property)) },
                         label = { Text(name) },

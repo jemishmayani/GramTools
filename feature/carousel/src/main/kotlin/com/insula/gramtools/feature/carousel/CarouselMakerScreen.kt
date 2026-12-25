@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -51,6 +50,7 @@ import com.insula.gramtools.core.render.Thumbnails
 import com.insula.gramtools.core.render.TypefaceSource
 import com.insula.gramtools.core.storage.AssetStore
 import com.insula.gramtools.core.storage.ProjectStorage
+import com.insula.gramtools.core.ui.Choice
 import com.insula.gramtools.core.ui.GtIconButton
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -301,7 +301,7 @@ fun CarouselMakerScreen(
             if (mode != CarouselMakerMode.REEL) Text("Slide shape", style = MaterialTheme.typography.labelLarge)
             if (mode != CarouselMakerMode.REEL) Row(Modifier.horizontalScroll(rememberScrollState()).padding(vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 CarouselAspect.entries.forEach { a ->
-                    FilterChip(selected = a == aspect, onClick = {
+                    Choice(selected = a == aspect, onClick = {
                         aspect = a
                         if (mode == CarouselMakerMode.PANORAMA) assets.firstOrNull()?.let { slides = CarouselMaker.suggestedPanoramaSlides(it, a) }
                     }, label = { Text(a.label) })
@@ -346,7 +346,7 @@ fun CarouselMakerScreen(
                 Text("On each slide", style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(top = 8.dp))
                 Row(Modifier.horizontalScroll(rememberScrollState()).padding(vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     listOf(1, 2, 3, 4, 6, 9).forEach { n ->
-                        FilterChip(selected = perSlide == n, onClick = { perSlide = n }, label = { Text(if (n == 1) "1 (full slide)" else "$n (collage)") })
+                        Choice(selected = perSlide == n, onClick = { perSlide = n }, label = { Text(if (n == 1) "1 (full slide)" else "$n (collage)") })
                     }
                 }
                 if (assets.isNotEmpty()) {

@@ -27,10 +27,8 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
@@ -66,6 +64,8 @@ import com.insula.gramtools.core.model.FontRef
 import com.insula.gramtools.core.storage.BrandColor
 import com.insula.gramtools.core.storage.BrandKit
 import com.insula.gramtools.core.storage.BrandKits
+import com.insula.gramtools.core.ui.Choice
+import com.insula.gramtools.core.ui.SideButton
 import com.insula.gramtools.core.ui.ColorPicker
 import com.insula.gramtools.core.ui.GtIconButton
 import kotlinx.coroutines.Dispatchers
@@ -202,7 +202,7 @@ private fun KitList(
                 modifier = Modifier.padding(vertical = 8.dp),
             )
         }
-        OutlinedButton(onClick = onNew, modifier = Modifier.fillMaxWidth()) { Text("+ New Brand Kit") }
+        SideButton(onClick = onNew, modifier = Modifier.fillMaxWidth()) { Text("+ New Brand Kit") }
     }
     deleting?.let { kit ->
         AlertDialog(
@@ -279,7 +279,7 @@ private fun KitEditor(kit: BrandKit, kits: BrandKits, fonts: FontLibrary, onSave
                 )
             }
         }
-        OutlinedButton(onClick = {
+        SideButton(onClick = {
             val added = BrandColor(name = "Color ${named.size + 1}", paint = com.insula.gramtools.core.model.Fill.Solid(Color.fromHex("#FF8B959C")))
             savePalette(named + added)
             openColor = added.id
@@ -311,7 +311,7 @@ private fun KitEditor(kit: BrandKit, kits: BrandKits, fonts: FontLibrary, onSave
                     }
                 }
             }
-            OutlinedButton(onClick = { pickLogo.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }, enabled = logoWork == null) { Text("+ Add logo") }
+            SideButton(onClick = { pickLogo.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }, enabled = logoWork == null) { Text("+ Add logo") }
         }
         com.insula.gramtools.core.ui.WorkBanner(logoWork, color = com.insula.gramtools.core.ui.Pop.Pink)
         Text(
@@ -373,7 +373,7 @@ private fun FontPicker(label: String, ref: FontRef, fonts: FontLibrary, size: an
     }
     family?.weights?.takeIf { it.size > 1 }?.let { weights ->
         Row(Modifier.padding(start = 72.dp).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            weights.forEach { w -> FilterChip(selected = ref.weight == w, onClick = { onPick(ref.copy(weight = w)) }, label = { Text("$w") }) }
+            weights.forEach { w -> Choice(selected = ref.weight == w, onClick = { onPick(ref.copy(weight = w)) }, label = { Text("$w") }) }
         }
     }
 }
@@ -428,7 +428,7 @@ private fun BrandColorEditor(
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedTextField(color.name, { onCommit(color.copy(name = it.take(24))) }, label = { Text("Name") }, singleLine = true, modifier = Modifier.weight(1f))
             Box {
-                OutlinedButton(onClick = { roleMenu = true }) { Text(color.role?.let { RoleNames.getValue(it) } ?: "No role") }
+                SideButton(onClick = { roleMenu = true }) { Text(color.role?.let { RoleNames.getValue(it) } ?: "No role") }
                 DropdownMenu(expanded = roleMenu, onDismissRequest = { roleMenu = false }) {
                     DropdownMenuItem(text = { Text("No role") }, onClick = { roleMenu = false; onCommit(color.copy(role = null)) })
                     ColorRole.entries.forEach { r ->
@@ -449,7 +449,7 @@ private fun BrandColorEditor(
             onDragEnd = onFinish,
             onSet = { f -> onCommit(color.copy(paint = f)) },
         )
-        androidx.compose.material3.OutlinedButton(onClick = onDelete) { Text("Delete this color") }
+        SideButton(onClick = onDelete) { Text("Delete this color") }
     }
 }
 

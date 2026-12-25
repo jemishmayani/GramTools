@@ -20,7 +20,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -59,6 +58,8 @@ import com.insula.gramtools.core.storage.AppSettings
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import com.insula.gramtools.core.ui.Choice
+import com.insula.gramtools.core.ui.SideButton
 import com.insula.gramtools.core.ui.R as UiR
 
 private enum class FontTab(val label: String) { ALL("All"), FAVORITES("Favorites"), RECENT("Recent"), IMPORTED("Imported"), COLLECTIONS("Collections") }
@@ -194,7 +195,7 @@ fun FontBrowserPanel(
                     Text("Brand", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     brandFonts.forEach { (label, ref) ->
                         val name = fonts.manifest.families.firstOrNull { it.id == ref.family }?.name ?: "Imported font"
-                        FilterChip(
+                        Choice(
                             selected = current.family == ref.family && current.role == ref.role,
                             onClick = { pick(ref) },
                             label = { Text("$label \u00b7 $name") },
@@ -219,7 +220,7 @@ fun FontBrowserPanel(
                     modifier = Modifier.weight(1f),
                 )
                 if (tab == FontTab.IMPORTED || tab == FontTab.ALL) {
-                    androidx.compose.material3.OutlinedButton(onClick = ::startImport, modifier = Modifier.padding(start = 6.dp)) { Text("Import") }
+                    SideButton(onClick = ::startImport, modifier = Modifier.padding(start = 6.dp)) { Text("Import") }
                 }
             }
             Row(
@@ -228,16 +229,16 @@ fun FontBrowserPanel(
             ) {
                 if (tab == FontTab.COLLECTIONS) {
                     collections.forEach { c ->
-                        FilterChip(selected = collection == c.name, onClick = { collection = c.name }, label = { Text("${c.name} (${c.members.size})") })
+                        Choice(selected = collection == c.name, onClick = { collection = c.name }, label = { Text("${c.name} (${c.members.size})") })
                     }
-                    androidx.compose.material3.OutlinedButton(onClick = { newCollection = true }) { Text("+ New") }
+                    SideButton(onClick = { newCollection = true }) { Text("+ New") }
                     collection?.let { name ->
-                        androidx.compose.material3.OutlinedButton(onClick = { scope.launch { settings.deleteCollection(name) }; collection = null }) { Text("Delete collection") }
+                        SideButton(onClick = { scope.launch { settings.deleteCollection(name) }; collection = null }) { Text("Delete collection") }
                     }
                 } else {
-                    FilterChip(selected = category == null, onClick = { category = null }, label = { Text("All") })
+                    Choice(selected = category == null, onClick = { category = null }, label = { Text("All") })
                     FontCategory.entries.forEach { c ->
-                        FilterChip(selected = category == c, onClick = { category = if (category == c) null else c }, label = { Text(c.label) })
+                        Choice(selected = category == c, onClick = { category = if (category == c) null else c }, label = { Text(c.label) })
                     }
                 }
             }
@@ -249,7 +250,7 @@ fun FontBrowserPanel(
                 ) {
                     Text("Weight", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     weights.forEach { w ->
-                        FilterChip(selected = current.weight == w, onClick = { pick(current.copy(weight = w)) }, label = { Text("$w") })
+                        Choice(selected = current.weight == w, onClick = { pick(current.copy(weight = w)) }, label = { Text("$w") })
                     }
                 }
             }

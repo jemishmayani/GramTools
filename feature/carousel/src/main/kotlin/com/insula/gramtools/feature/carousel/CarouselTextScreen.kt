@@ -22,9 +22,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
@@ -58,6 +56,8 @@ import com.insula.gramtools.core.render.TextMeasurer
 import com.insula.gramtools.core.render.Thumbnails
 import com.insula.gramtools.core.render.TypefaceSource
 import com.insula.gramtools.core.storage.ProjectStorage
+import com.insula.gramtools.core.ui.Choice
+import com.insula.gramtools.core.ui.MainButton
 import com.insula.gramtools.core.ui.PopIconButton
 import com.insula.gramtools.core.ui.popBorder
 import com.insula.gramtools.core.ui.R as UiR
@@ -181,11 +181,11 @@ fun CarouselTextScreen(storage: ProjectStorage, brand: Brand?, typefaces: Typefa
 
             Text("Style", style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(top = 8.dp))
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                TextCarouselStyle.entries.forEach { s -> FilterChip(selected = s == style, onClick = { style = s }, label = { Text(s.label) }) }
+                TextCarouselStyle.entries.forEach { s -> Choice(selected = s == style, onClick = { style = s }, label = { Text(s.label) }) }
             }
             Text("Slide shape", style = MaterialTheme.typography.labelLarge)
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                CarouselAspect.entries.forEach { a -> FilterChip(selected = a == aspect, onClick = { aspect = a }, label = { Text(a.label) }) }
+                CarouselAspect.entries.forEach { a -> Choice(selected = a == aspect, onClick = { aspect = a }, label = { Text(a.label) }) }
             }
             if (brand != null) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -206,7 +206,7 @@ fun CarouselTextScreen(storage: ProjectStorage, brand: Brand?, typefaces: Typefa
                 }
                 Text(slideWords(now), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            Button(onClick = ::create, enabled = !working && now?.made != null, modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) {
+            MainButton(onClick = ::create, enabled = !working && now?.made != null, modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) {
                 Text(if (working) "Creating\u2026" else "Create")
             }
         }

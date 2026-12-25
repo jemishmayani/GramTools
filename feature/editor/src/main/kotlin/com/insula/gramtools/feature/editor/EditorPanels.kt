@@ -1,5 +1,8 @@
 package com.insula.gramtools.feature.editor
 
+import com.insula.gramtools.core.ui.Choice
+import com.insula.gramtools.core.ui.MainButton
+import com.insula.gramtools.core.ui.SideButton
 import com.insula.gramtools.core.ui.SliderRow
 import com.insula.gramtools.core.ui.AngleRow
 import com.insula.gramtools.core.ui.FillEditor
@@ -19,7 +22,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
@@ -253,7 +255,7 @@ fun OpacityPanel(project: Project, ids: List<String>, store: EditorStore) = Pane
     )
     Row(Modifier.horizontalScroll(rememberScrollState()).padding(vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         com.insula.gramtools.core.model.BlendMode.entries.forEach { mode ->
-            FilterChip(
+            Choice(
                 selected = first.blend == mode,
                 onClick = { store.dispatch("Blend", Edits.setBlend(ids, mode)) },
                 label = { Text(mode.label()) },
@@ -323,17 +325,17 @@ fun BackgroundPanel(
         }
     }
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-        FilterChip(selected = bg !is Fill.ImageFill, onClick = {
+        Choice(selected = bg !is Fill.ImageFill, onClick = {
             if (bg is Fill.ImageFill) store.dispatch("Background", set(Fill.Solid(Color.White)))
         }, label = { Text("Color") })
-        FilterChip(selected = bg is Fill.ImageFill, onClick = onPickImage, label = { Text("Photo") })
+        Choice(selected = bg is Fill.ImageFill, onClick = onPickImage, label = { Text("Photo") })
     }
     if (bg is Fill.ImageFill) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            FilterChip(selected = bg.fit == com.insula.gramtools.core.model.ImageFit.COVER, onClick = {
+            Choice(selected = bg.fit == com.insula.gramtools.core.model.ImageFit.COVER, onClick = {
                 store.dispatch("Background", set(bg.copy(fit = com.insula.gramtools.core.model.ImageFit.COVER)))
             }, label = { Text("Fill") })
-            FilterChip(selected = bg.fit == com.insula.gramtools.core.model.ImageFit.CONTAIN, onClick = {
+            Choice(selected = bg.fit == com.insula.gramtools.core.model.ImageFit.CONTAIN, onClick = {
                 store.dispatch("Background", set(bg.copy(fit = com.insula.gramtools.core.model.ImageFit.CONTAIN)))
             }, label = { Text("Fit") })
         }
@@ -592,8 +594,8 @@ fun CropPanel(
 ) = PanelSurface {
     // First, so they're always in sight however short the panel is.
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(bottom = 8.dp)) {
-        androidx.compose.material3.OutlinedButton(onClick = onCancel, modifier = Modifier.weight(1f)) { Text("Cancel") }
-        androidx.compose.material3.Button(onClick = onDone, modifier = Modifier.weight(1f)) { Text("Done") }
+        SideButton(onClick = onCancel, modifier = Modifier.weight(1f)) { Text("Cancel") }
+        MainButton(onClick = onDone, modifier = Modifier.weight(1f)) { Text("Done") }
     }
     Text(
         "Drag the corners or edges to crop · drag inside to move the photo · pinch to zoom",
@@ -602,7 +604,7 @@ fun CropPanel(
     )
     Row(Modifier.horizontalScroll(rememberScrollState()).padding(vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         listOf("Original" to null, "1:1" to 1f, "4:5" to 0.8f, "3:4" to 0.75f, "9:16" to 9f / 16f, "16:9" to 16f / 9f).forEach { (label, r) ->
-            FilterChip(selected = false, onClick = { onAspect(r) }, label = { Text(label) })
+            Choice(selected = false, onClick = { onAspect(r) }, label = { Text(label) })
         }
     }
     if (node != null) {
@@ -637,7 +639,7 @@ fun BlurPanel(project: Project, ids: List<String>, store: EditorStore) = PanelSu
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             listOf(BlurType.SOFT to "Soft", BlurType.MOTION to "Motion", BlurType.ZOOM to "Zoom", BlurType.TILT_SHIFT to "Tilt-shift").forEach { (t, label) ->
-                FilterChip(selected = img.blur != null && blur.type == t, onClick = {
+                Choice(selected = img.blur != null && blur.type == t, onClick = {
                     set(blur.copy(type = t, amount = if (blur.amount < 1f) 16f else blur.amount))
                 }, label = { Text(label) })
             }
@@ -765,12 +767,12 @@ fun ArrowPanel(project: Project, ids: List<String>, store: EditorStore, vm: Edit
                 }
             } else {
                 Row(Modifier.horizontalScroll(rememberScrollState()).padding(vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    androidx.compose.material3.FilledTonalButton(onClick = { if (ids.size == 1) vm.startDrawingArrow(ids.single()) }) { Text("Draw new path") }
-                    androidx.compose.material3.OutlinedButton(
+                    SideButton(onClick = { if (ids.size == 1) vm.startDrawingArrow(ids.single()) }) { Text("Draw new path") }
+                    SideButton(
                         onClick = { set { com.insula.gramtools.core.editing.ArrowEdits.morePoints(it) } },
                         enabled = a.points.size * 2 - 1 <= com.insula.gramtools.core.editing.ArrowEdits.MAX_POINTS,
                     ) { Text("More points") }
-                    androidx.compose.material3.OutlinedButton(
+                    SideButton(
                         onClick = { set { com.insula.gramtools.core.editing.ArrowEdits.fewerPoints(it, node.size.width, node.size.height) } },
                         enabled = a.points.size > 2,
                     ) { Text("Fewer points") }
@@ -841,8 +843,8 @@ fun ArrowPanel(project: Project, ids: List<String>, store: EditorStore, vm: Edit
         }
     }
     Row(Modifier.horizontalScroll(rememberScrollState()).padding(vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        androidx.compose.material3.OutlinedButton(onClick = { set { it.copy(start = it.end, end = it.start) } }) { Text("Swap ends") }
-        androidx.compose.material3.OutlinedButton(onClick = {
+        SideButton(onClick = { set { it.copy(start = it.end, end = it.start) } }) { Text("Swap ends") }
+        SideButton(onClick = {
             set { if (editingEnd == 0) it.copy(end = it.start) else it.copy(start = it.end) }
         }) { Text(if (editingEnd == 0) "Copy to end" else "Copy to start") }
     }
@@ -999,7 +1001,7 @@ fun LooksPanel(
     val groupNames = listOf("All") + groups.map { it.name } + if (saved.isNotEmpty()) listOf("Saved") else emptyList()
     if (group !in groupNames) group = "All"
     Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        groupNames.forEach { g -> FilterChip(selected = group == g, onClick = { group = g }, label = { Text(g) }) }
+        groupNames.forEach { g -> Choice(selected = group == g, onClick = { group = g }, label = { Text(g) }) }
     }
     val shown = when (group) {
         "All" -> listOf(none) + groups.flatMap { it.looks } + saved

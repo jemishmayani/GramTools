@@ -1,6 +1,11 @@
 package com.insula.gramtools.feature.settings
 
 import androidx.compose.animation.togetherWith
+import com.insula.gramtools.core.ui.popBorder
+import com.insula.gramtools.core.ui.Pop
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -35,6 +40,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableStateOf
 import com.insula.gramtools.core.storage.PerformanceLog
 import com.insula.gramtools.core.storage.ThemeMode
+import com.insula.gramtools.core.ui.SideButton
 import com.insula.gramtools.core.ui.GtIconButton
 import com.insula.gramtools.core.ui.PopCard
 import androidx.compose.foundation.layout.heightIn
@@ -118,7 +124,7 @@ fun SettingsScreen(
                         GroupLabel("Your designs")
                         PopCard(Modifier.fillMaxWidth()) {
                             Column {
-                                SettingsRow("Back up and restore", lastBackupText(last), onClick = { page = SettingsPage.BACKUP })
+                                SettingsRow("Back up and restore", lastBackupText(last), UiR.drawable.gt_upload_file, Pop.Sky, onClick = { page = SettingsPage.BACKUP })
                                 if (storage != null) {
                                     val context = androidx.compose.ui.platform.LocalContext.current
                                     val space by androidx.compose.runtime.produceState<com.insula.gramtools.core.storage.ProjectStorage.Space?>(null) {
@@ -132,6 +138,7 @@ fun SettingsScreen(
                                             (if (s.designs > 0L) "Your designs take ${size(s.designs)}." else "No designs yet.") +
                                                 if (s.deleted > 0L) " Recently deleted ones take ${size(s.deleted)}; clear them at the end of Home." else ""
                                         } ?: "Working it out\u2026",
+                                        UiR.drawable.gt_folder, Pop.Sky,
                                         onClick = null, chevron = false,
                                     )
                                 }
@@ -159,13 +166,14 @@ fun SettingsScreen(
                     GroupLabel("Your brand")
                     PopCard(Modifier.fillMaxWidth()) {
                         Column {
-                            SettingsRow("Brand kits", "Your colors, fonts and logo for every design", onClick = onOpenBrandKits)
+                            SettingsRow("Brand kits", "Your colors, fonts and logo for every design", UiR.drawable.gt_palette, Pop.Pink, onClick = onOpenBrandKits)
                             if (importedFonts != null) {
                                 val count = remember(page) { importedFonts.list().size }
                                 RowDivider()
                                 SettingsRow(
                                     "Your fonts",
                                     if (count == 0) "Add your own TTF or OTF fonts" else if (count == 1) "1 font added" else "$count fonts added",
+                                    UiR.drawable.gt_title, Pop.Pink,
                                     onClick = { page = SettingsPage.FONTS },
                                 )
                             }
@@ -183,6 +191,7 @@ fun SettingsScreen(
                                     .padding(horizontal = 16.dp, vertical = 12.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
+                                RowIcon(UiR.drawable.gt_undo, Pop.Lilac)
                                 Column(Modifier.weight(1f)) {
                                     Text("Tap with fingers to undo", style = MaterialTheme.typography.titleSmall)
                                     Text(
@@ -194,27 +203,27 @@ fun SettingsScreen(
                                 androidx.compose.material3.Switch(checked = fingerTaps, onCheckedChange = null, modifier = Modifier.padding(start = 12.dp))
                             }
                             RowDivider()
-                            SettingsRow("Toolbar order", "Arrange the editor's tool groups and tools", onClick = { page = SettingsPage.TOOLBAR })
+                            SettingsRow("Toolbar order", "Arrange the editor's tool groups and tools", UiR.drawable.gt_tune, Pop.Lilac, onClick = { page = SettingsPage.TOOLBAR })
                         }
                     }
 
                     GroupLabel("Help and about")
                     PopCard(Modifier.fillMaxWidth()) {
                         Column {
-                            SettingsRow("Show tips again", "Bring back the one-time tips", onClick = {
+                            SettingsRow("Show tips again", "Bring back the one-time tips", UiR.drawable.gt_auto_awesome, Pop.Mint, onClick = {
                                 scope.launch {
                                     settings.resetTips()
                                     snackbar.showSnackbar("Tips will show again on Home and in the editor")
                                 }
                             }, chevron = false)
                             RowDivider()
-                            SettingsRow("Licenses", "Fonts, icons and other parts used by GramTools", onClick = onOpenLicenses)
+                            SettingsRow("Licenses", "Fonts, icons and other parts used by GramTools", UiR.drawable.gt_edit_note, Pop.Mint, onClick = onOpenLicenses)
                             if (performance != null) {
                                 RowDivider()
-                                SettingsRow("Performance", "Speed measurements, for testing", onClick = { page = SettingsPage.PERFORMANCE })
+                                SettingsRow("Performance", "Speed measurements, for testing", UiR.drawable.gt_timer, Pop.Mint, onClick = { page = SettingsPage.PERFORMANCE })
                             }
                             RowDivider()
-                            SettingsRow("Version", versionName, onClick = null, chevron = false)
+                            SettingsRow("Version", versionName, UiR.drawable.gt_smartphone, Pop.Mint, onClick = null, chevron = false)
                         }
                     }
                 }
@@ -248,7 +257,7 @@ private fun GroupLabel(text: String) {
 
 /** One row of a Settings card: its name, a line about it, and an arrow when it opens something. */
 @Composable
-private fun SettingsRow(title: String, subtitle: String?, onClick: (() -> Unit)?, chevron: Boolean = onClick != null) {
+private fun SettingsRow(title: String, subtitle: String?, icon: Int, tint: androidx.compose.ui.graphics.Color, onClick: (() -> Unit)?, chevron: Boolean = onClick != null) {
     Row(
         Modifier
             .fillMaxWidth()
@@ -257,6 +266,7 @@ private fun SettingsRow(title: String, subtitle: String?, onClick: (() -> Unit)?
             .heightIn(min = 40.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        RowIcon(icon, tint)
         Column(Modifier.weight(1f)) {
             Text(title, style = MaterialTheme.typography.titleSmall)
             subtitle?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
@@ -270,8 +280,19 @@ private fun SettingsRow(title: String, subtitle: String?, onClick: (() -> Unit)?
     }
 }
 
+/** The tile that starts a row: rows are found by their picture before their words are read. */
 @Composable
-private fun RowDivider() = HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant, modifier = Modifier.padding(horizontal = 16.dp))
+private fun RowIcon(icon: Int, tint: androidx.compose.ui.graphics.Color) {
+    val shape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp)
+    androidx.compose.foundation.layout.Box(
+        Modifier.padding(end = 12.dp).size(38.dp).clip(shape).background(tint).popBorder(shape, 1.5.dp),
+        contentAlignment = Alignment.Center,
+    ) { androidx.compose.material3.Icon(androidx.compose.ui.res.painterResource(icon), contentDescription = null, tint = Pop.Ink, modifier = Modifier.size(20.dp)) }
+}
+
+// Starts under the words, so the pictures read as one column.
+@Composable
+private fun RowDivider() = HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant, modifier = Modifier.padding(start = 66.dp, end = 16.dp))
 
 /** Phase 0 acceptance readout. Medians of the last 10 samples against the spec's targets. */
 @Composable
@@ -308,10 +329,10 @@ private fun PerformanceSection(performance: PerformanceLog, isDebugBuild: Boolea
                 modifier = Modifier.padding(top = 6.dp),
             )
         }
-        androidx.compose.material3.OutlinedButton(onClick = performance::reset, modifier = Modifier.padding(top = 4.dp)) { Text("Reset measurements") }
+        SideButton(onClick = performance::reset, modifier = Modifier.padding(top = 4.dp)) { Text("Reset measurements") }
         onCreateTestProject?.let { create ->
-            androidx.compose.material3.OutlinedButton(onClick = { create(false) }) { Text("Create 50-shape test project") }
-            androidx.compose.material3.OutlinedButton(onClick = { create(true) }) { Text("Create 20-text test project") }
+            SideButton(onClick = { create(false) }) { Text("Create 50-shape test project") }
+            SideButton(onClick = { create(true) }) { Text("Create 20-text test project") }
         }
     }
 }

@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -35,6 +34,7 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import com.insula.gramtools.core.ui.SideButton
 import com.insula.gramtools.core.ui.GtIconButton
 import com.insula.gramtools.core.ui.Pop
 import com.insula.gramtools.core.ui.PopButton
@@ -71,7 +71,7 @@ internal fun CutoutScreen(state: EditorViewModel.Cutting, vm: EditorViewModel) =
             CutoutPhoto(state, Modifier.weight(1f).fillMaxWidth()) { x, y -> vm.tapCutout(x, y, keep = taking == 0) }
             SegmentedToggle(listOf("Keep", "Take away"), selected = taking, onSelect = { taking = it })
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                OutlinedButton(onClick = vm::cancelCutout, modifier = Modifier.weight(1f)) { Text("Cancel") }
+                SideButton(onClick = vm::cancelCutout, modifier = Modifier.weight(1f)) { Text("Cancel") }
                 PopButton(vm::finishCutout, Modifier.weight(1f), enabled = state.taps > 0 && !state.nothingLeft && !state.working) { Text("Done") }
             }
         }

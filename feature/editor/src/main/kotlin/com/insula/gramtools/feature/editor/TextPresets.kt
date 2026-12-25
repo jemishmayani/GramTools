@@ -1,5 +1,7 @@
 package com.insula.gramtools.feature.editor
 
+import com.insula.gramtools.core.ui.Choice
+import com.insula.gramtools.core.ui.SideButton
 import com.insula.gramtools.core.ui.SliderRow
 import com.insula.gramtools.core.ui.FillEditor
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -187,8 +189,8 @@ fun TextStylesPanel(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text("Editing \u201c$name\u201d", style = MaterialTheme.typography.labelLarge, modifier = Modifier.weight(1f))
-            androidx.compose.material3.OutlinedButton(onClick = { editing = null }) { Text("Cancel") }
-            androidx.compose.material3.OutlinedButton(onClick = {
+            SideButton(onClick = { editing = null }) { Text("Cancel") }
+            SideButton(onClick = {
                 scope.launch { settings.saveTextStyle(SavedTextStyle(name, current, slideWidth)) }
                 editing = null
             }) { Text("Save changes") }
@@ -249,7 +251,7 @@ fun TextStylesPanel(
     }
     Row(verticalAlignment = Alignment.CenterVertically) {
         Text("Your styles", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
-        androidx.compose.material3.OutlinedButton(onClick = { saving = true }) { Text("Save current style") }
+        SideButton(onClick = { saving = true }) { Text("Save current style") }
     }
     if (saved.isEmpty()) {
         Text(
@@ -422,12 +424,12 @@ private fun StyleCustomizer(
         val family = fonts.manifest.families.firstOrNull { it.id == style.font.family }
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(family?.name ?: "Imported font", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
-            androidx.compose.material3.OutlinedButton(onClick = onEditFont) { Text("Font \u203a") }
+            SideButton(onClick = onEditFont) { Text("Font \u203a") }
         }
         family?.weights?.takeIf { it.size > 1 }?.let { weights ->
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 weights.forEach { w ->
-                    androidx.compose.material3.FilterChip(
+                    Choice(
                         selected = style.font.weight == w,
                         onClick = { set { it.copy(font = it.font.copy(weight = w)) } },
                         label = { Text("$w") },
@@ -457,10 +459,10 @@ private fun StyleCustomizer(
         }
         // Add or remove the optional parts.
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            if (box == null) androidx.compose.material3.OutlinedButton(onClick = { set { it.copy(background = TextBackground(Color.fromHex("#FF141418"), padding = 24f, cornerRadius = 24f)) } }) { Text("+ Box") }
-            else androidx.compose.material3.OutlinedButton(onClick = { set { it.copy(background = null) } }) { Text("Remove box") }
-            if (outline == null) androidx.compose.material3.OutlinedButton(onClick = { set { it.copy(stroke = Border(4f, Color.White, BorderPosition.OUTSIDE)) } }) { Text("+ Outline") }
-            else androidx.compose.material3.OutlinedButton(onClick = { set { it.copy(stroke = null) } }) { Text("Remove outline") }
+            if (box == null) SideButton(onClick = { set { it.copy(background = TextBackground(Color.fromHex("#FF141418"), padding = 24f, cornerRadius = 24f)) } }) { Text("+ Box") }
+            else SideButton(onClick = { set { it.copy(background = null) } }) { Text("Remove box") }
+            if (outline == null) SideButton(onClick = { set { it.copy(stroke = Border(4f, Color.White, BorderPosition.OUTSIDE)) } }) { Text("+ Outline") }
+            else SideButton(onClick = { set { it.copy(stroke = null) } }) { Text("Remove outline") }
         }
     }
 }
@@ -480,7 +482,7 @@ private fun ColorRow(
 ) {
     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 4.dp)) {
         Text(label, style = MaterialTheme.typography.labelLarge, modifier = Modifier.weight(1f))
-        more?.let { androidx.compose.material3.OutlinedButton(onClick = it) { Text("Color tool \u203a") } }
+        more?.let { SideButton(onClick = it) { Text("Color tool \u203a") } }
     }
     FillEditor(fill, onDrag = onDrag, onDragEnd = onDragEnd, onSet = onSet)
 }

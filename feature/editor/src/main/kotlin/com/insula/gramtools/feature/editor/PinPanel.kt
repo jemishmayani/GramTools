@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -35,6 +34,7 @@ import com.insula.gramtools.core.model.Pin
 import com.insula.gramtools.core.model.PinEdge
 import com.insula.gramtools.core.model.Project
 import com.insula.gramtools.core.model.Vec2
+import com.insula.gramtools.core.ui.Choice
 
 private val Edges = listOf(PinEdge.START, PinEdge.CENTER, PinEdge.END)
 
@@ -71,18 +71,18 @@ fun PinPanel(project: Project, ids: List<String>, store: EditorStore) = PanelSur
             }
         }
         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            FilterChip(selected = pin == null, onClick = { set(null) }, label = { Text("Auto") })
-            FilterChip(
+            Choice(selected = pin == null, onClick = { set(null) }, label = { Text("Auto") })
+            Choice(
                 selected = pin?.horizontal == PinEdge.STRETCH,
                 onClick = { val p = pin ?: Pin(); set(p.copy(horizontal = if (p.horizontal == PinEdge.STRETCH) PinEdge.CENTER else PinEdge.STRETCH)) },
                 label = { Text("Stretch across") },
             )
-            FilterChip(
+            Choice(
                 selected = pin?.vertical == PinEdge.STRETCH,
                 onClick = { val p = pin ?: Pin(); set(p.copy(vertical = if (p.vertical == PinEdge.STRETCH) PinEdge.CENTER else PinEdge.STRETCH)) },
                 label = { Text("Stretch down") },
             )
-            FilterChip(
+            Choice(
                 selected = pin?.scale ?: true,
                 onClick = { val p = pin ?: Pin(); set(p.copy(scale = !p.scale)) },
                 label = { Text("Grow with the slide") },

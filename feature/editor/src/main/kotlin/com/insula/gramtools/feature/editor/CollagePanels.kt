@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -37,6 +36,8 @@ import com.insula.gramtools.core.model.CollageLayout
 import com.insula.gramtools.core.model.CollageNode
 import com.insula.gramtools.core.model.Fill
 import com.insula.gramtools.core.model.Project
+import com.insula.gramtools.core.ui.Choice
+import com.insula.gramtools.core.ui.SideButton
 import com.insula.gramtools.core.ui.FillEditor
 import com.insula.gramtools.core.ui.SliderRow
 import kotlin.math.roundToInt
@@ -61,7 +62,7 @@ fun CollageLayoutPanel(
     var photos by rememberSaveable { mutableIntStateOf(current?.areas?.size?.coerceIn(2, 9) ?: 4) }
     Text("Photos", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
     Row(Modifier.horizontalScroll(rememberScrollState()).padding(vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        (2..9).forEach { n -> FilterChip(selected = photos == n, onClick = { photos = n }, label = { Text("$n") }) }
+        (2..9).forEach { n -> Choice(selected = photos == n, onClick = { photos = n }, label = { Text("$n") }) }
     }
     Row(Modifier.horizontalScroll(rememberScrollState()).padding(vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         CollageLayouts.forPhotos(photos).forEach { choice ->
@@ -205,8 +206,8 @@ private fun CollageSpacingControls(c: CollageNode, id: String, store: EditorStor
     SliderRow("Corners", c.cornerRadius, 0f..(side / 8f), { "${it.roundToInt()}" }, { live.update(CollageEdits.setSpacing(id, corner = it)) }, live::finish, default = 0f)
     Text("Background (shows in the spacing and margin)", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 6.dp))
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        FilterChip(selected = c.background == null, onClick = { store.dispatch("Collage background", CollageEdits.setBackground(id, null)) }, label = { Text("None") })
-        FilterChip(selected = c.background != null, onClick = {
+        Choice(selected = c.background == null, onClick = { store.dispatch("Collage background", CollageEdits.setBackground(id, null)) }, label = { Text("None") })
+        Choice(selected = c.background != null, onClick = {
             if (c.background == null) store.dispatch("Collage background", CollageEdits.setBackground(id, Fill.Solid(com.insula.gramtools.core.model.Color.White)))
         }, label = { Text("Color") })
     }
@@ -267,13 +268,13 @@ fun CellPhotoPanel(project: Project, id: String, store: EditorStore, onReset: ()
         com.insula.gramtools.core.ui.GtIconButton(com.insula.gramtools.core.ui.R.drawable.gt_chevron_right, "Move right", { nudge(NUDGE, 0f) })
     }
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 8.dp)) {
-        androidx.compose.material3.OutlinedButton(onClick = {
+        SideButton(onClick = {
             store.dispatch("Centre photo", com.insula.gramtools.core.editing.ImageEdits.update(listOf(id)) { n ->
                 val c = n.crop
                 n.copy(crop = com.insula.gramtools.core.model.ImageCrop((1f - c.width) / 2f, (1f - c.height) / 2f, (1f + c.width) / 2f, (1f + c.height) / 2f))
             })
         }) { Text("Centre") }
-        androidx.compose.material3.OutlinedButton(onClick = onReset) { Text("Reset") }
+        SideButton(onClick = onReset) { Text("Reset") }
     }
 }
 

@@ -12,10 +12,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -39,6 +37,8 @@ import com.insula.gramtools.core.editing.geometry.findNode
 import com.insula.gramtools.core.model.ImageNode
 import com.insula.gramtools.core.model.Project
 import com.insula.gramtools.core.model.VideoClip
+import com.insula.gramtools.core.ui.Choice
+import com.insula.gramtools.core.ui.SideButton
 import com.insula.gramtools.core.ui.NumberField
 import com.insula.gramtools.core.ui.popBorder
 import com.insula.gramtools.core.ui.R as UiR
@@ -70,7 +70,7 @@ fun LengthPanel(project: Project, ids: List<String>, store: EditorStore) = Panel
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         QUICK_LENGTHS.filter { it <= max }.forEach { ms ->
-            FilterChip(
+            Choice(
                 selected = length == ms,
                 onClick = { store.dispatch("Length", ClipRuns.setLength(id, ms), id) },
                 label = { Text("${ms / 1000} s") },
@@ -84,10 +84,10 @@ fun LengthPanel(project: Project, ids: List<String>, store: EditorStore) = Panel
             modifier = Modifier.padding(top = 4.dp),
         )
         Row(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedButton(onClick = { store.dispatch("Loop", VideoEdits.change(ids) { it.copy(loop = true) }) }) { Text("Loop it") }
+            SideButton(onClick = { store.dispatch("Loop", VideoEdits.change(ids) { it.copy(loop = true) }) }) { Text("Loop it") }
             val slower = (clip.speed / 2f).coerceAtLeast(VideoClip.MIN_SPEED)
             if (slower < clip.speed) {
-                OutlinedButton(onClick = { store.dispatch("Speed", ClipRuns.retime(id) { it.copy(speed = slower) }) }) { Text("Half speed") }
+                SideButton(onClick = { store.dispatch("Speed", ClipRuns.retime(id) { it.copy(speed = slower) }) }) { Text("Half speed") }
             }
         }
     }

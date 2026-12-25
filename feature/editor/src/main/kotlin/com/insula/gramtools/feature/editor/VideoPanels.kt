@@ -9,9 +9,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -29,6 +27,8 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.insula.gramtools.core.ui.Choice
+import com.insula.gramtools.core.ui.SideButton
 import com.insula.gramtools.core.ui.RangeGrip
 import com.insula.gramtools.core.ui.RangeStrip
 import com.insula.gramtools.core.ui.SliderRow
@@ -81,10 +81,10 @@ fun TrimPanel(project: Project, ids: List<String>, store: EditorStore, vm: Edito
         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
     Row(Modifier.horizontalScroll(rememberScrollState()).padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        OutlinedButton(onClick = { vm.seek(start); vm.play() }) { Text("Play") }
-        OutlinedButton(onClick = vm::splitClip) { Text("Cut at playhead") }
+        SideButton(onClick = { vm.seek(start); vm.play() }) { Text("Play") }
+        SideButton(onClick = vm::splitClip) { Text("Cut at playhead") }
         if (from > 0L || clip.trimEndMs != null) {
-            OutlinedButton(onClick = { store.dispatch("Trim", com.insula.gramtools.core.editing.ClipRuns.trim(node.id, 0L, null)) }) { Text("Whole clip") }
+            SideButton(onClick = { store.dispatch("Trim", com.insula.gramtools.core.editing.ClipRuns.trim(node.id, 0L, null)) }) { Text("Whole clip") }
         }
     }
 }
@@ -99,7 +99,7 @@ fun ClipPanel(project: Project, ids: List<String>, store: EditorStore, vm: Edito
     Row(Modifier.horizontalScroll(rememberScrollState()).padding(vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
         Text("Speed", style = MaterialTheme.typography.labelLarge, modifier = Modifier.width(56.dp))
         listOf(0.25f, 0.5f, 1f, 1.5f, 2f, 4f).forEach { s ->
-            FilterChip(
+            Choice(
                 selected = clip.speed == s,
                 // A clip in a run keeps its place: what follows moves up or along with it.
                 onClick = { store.dispatch("Speed", com.insula.gramtools.core.editing.ClipRuns.retime(node.id) { it.copy(speed = s) }) },
@@ -136,8 +136,8 @@ fun ClipPanel(project: Project, ids: List<String>, store: EditorStore, vm: Edito
         Switch(checked = clip.loop, onCheckedChange = { on -> store.dispatch("Loop", VideoEdits.change(ids) { it.copy(loop = on) }) })
     }
     Row(Modifier.horizontalScroll(rememberScrollState()).padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        OutlinedButton(onClick = vm::setCover) { Text("Use as cover") }
-        OutlinedButton(onClick = onReplace) { Text("Replace clip") }
+        SideButton(onClick = vm::setCover) { Text("Use as cover") }
+        SideButton(onClick = onReplace) { Text("Replace clip") }
     }
 }
 
@@ -187,14 +187,14 @@ fun MusicPanel(project: Project, store: EditorStore, vm: EditorViewModel, used: 
         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 6.dp),
     )
     Row(Modifier.horizontalScroll(rememberScrollState()).padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        if (track.beats.isEmpty()) OutlinedButton(onClick = vm::findBeats) { Text("Find the beat") }
+        if (track.beats.isEmpty()) SideButton(onClick = vm::findBeats) { Text("Find the beat") }
         else {
-            if (cuts.isNotEmpty()) OutlinedButton(onClick = vm::cutToBeats) { Text("Cut on the beat") }
-            OutlinedButton(onClick = { store.dispatch("Remove beat marks", com.insula.gramtools.core.editing.MusicEdits.setBeats(emptyList())) }) { Text("Remove the marks") }
+            if (cuts.isNotEmpty()) SideButton(onClick = vm::cutToBeats) { Text("Cut on the beat") }
+            SideButton(onClick = { store.dispatch("Remove beat marks", com.insula.gramtools.core.editing.MusicEdits.setBeats(emptyList())) }) { Text("Remove the marks") }
         }
     }
     Row(Modifier.horizontalScroll(rememberScrollState()).padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        OutlinedButton(onClick = { vm.pause(); store.dispatch("Remove music", com.insula.gramtools.core.editing.MusicEdits.remove) }) { Text("Remove the music") }
+        SideButton(onClick = { vm.pause(); store.dispatch("Remove music", com.insula.gramtools.core.editing.MusicEdits.remove) }) { Text("Remove the music") }
     }
 }
 
