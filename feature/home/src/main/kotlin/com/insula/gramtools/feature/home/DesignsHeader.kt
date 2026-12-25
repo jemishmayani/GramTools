@@ -91,13 +91,12 @@ internal fun DesignsHeader(query: String?, sort: HomeSort, several: Boolean, onQ
 /** Offers to back up when designs would be lost with the phone. */
 @Composable
 internal fun BackupCard(words: String, onBackUp: () -> Unit, onLater: () -> Unit, modifier: Modifier = Modifier) {
-    PopCard(modifier, color = Pop.Sky) {
-        Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text(words, style = MaterialTheme.typography.bodyMedium)
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                PopButton(onBackUp) { Text("Back up") }
-                TextButton(onClick = onLater) { Text("Later", color = Pop.Ink) }
-            }
+    // One row, so it takes little room from the designs under it.
+    PopCard(modifier, color = Pop.Sky, shape = MaterialTheme.shapes.medium) {
+        Row(Modifier.fillMaxWidth().padding(start = 14.dp, end = 4.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(words, style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f).padding(end = 10.dp))
+            PopButton(onBackUp, raised = false, contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 14.dp)) { Text("Back up") }
+            GtIconButton(UiR.drawable.gt_close, "Later", onLater)
         }
     }
 }

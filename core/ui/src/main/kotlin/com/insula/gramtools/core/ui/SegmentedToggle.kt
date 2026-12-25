@@ -46,7 +46,7 @@ fun SegmentedToggle(
             .height(40.dp)
             .clip(shape)
             .background(colors.surfaceContainerHigh)
-            .border(1.dp, colors.outlineVariant, shape)
+            .border(1.5.dp, LocalPop.current.line, shape)
             .padding(3.dp),
     ) {
         val segment = maxWidth / options.size

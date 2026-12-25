@@ -225,7 +225,7 @@ fun ExportSheet(design: Project, exporter: Exporter, momentMs: Long, onCaption: 
                 SegmentedToggle(
                     kinds.map {
                         when (it) {
-                            Kind.MIXED -> "Photos and videos"
+                            Kind.MIXED -> "Mixed"
                             Kind.VIDEO -> if (canMix) "All videos" else "Video"
                             Kind.PHOTO -> if (canMix) "All photos" else "Photo of this moment"
                         }
