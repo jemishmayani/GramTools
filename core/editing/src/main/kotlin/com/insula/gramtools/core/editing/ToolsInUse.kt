@@ -47,6 +47,7 @@ object ToolsInUse {
                 if (n.flipX || n.flipY) add("Flip")
                 if (n.mask != MaskShape.RECT) add("Mask")
                 if (n.cornerRadius > 0f) add("Corners")
+                if (n.filter != null) add("Filters")
                 if (!n.adjust.isNeutralColor) add("Adjust")
                 if (n.blur != null) add("Blur")
                 if (n.border != null) add("Border")
@@ -72,7 +73,7 @@ object ToolsInUse {
                 if (n.style.highlight != null || n.marks.isNotEmpty()) add("Highlight")
                 if (n.formats.isNotEmpty()) add("Format")
                 n.style.background?.let { box ->
-                    add("Fill & size")
+                    add("Box fill")
                     if (box.border != null) add("Box border")
                     if (box.shadow != null) add("Box shadow")
                 }

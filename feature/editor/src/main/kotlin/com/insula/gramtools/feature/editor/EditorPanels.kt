@@ -461,6 +461,28 @@ fun AdjustPanel(project: Project, ids: List<String>, store: EditorStore) = Panel
     }) { Text("Reset") }
 }
 
+/** Filters on the selected photos and clips, shown on the first of them, and one tap to put the same on all. */
+@Composable
+internal fun FiltersPanel(project: Project, ids: List<String>, store: EditorStore, vm: EditorViewModel) = PanelSurface {
+    val img = project.image(ids) ?: return@PanelSurface
+    val edits = com.insula.gramtools.core.editing.FilterEdits
+    val live = LiveEdit(store, "Filter")
+    val asset = project.assets[img.assetId]
+    val version by vm.clipFrames.version.collectAsState()
+    val picture = remember(version, img.assetId, img.video?.trimStartMs) {
+        asset?.let { a -> if (img.isVideo) vm.clipFrames.frame(a, img.video?.trimStartMs ?: 0L, 240, 240) else vm.clipFrames.photo(a) }
+    }
+    com.insula.gramtools.core.ui.FilterChooser(
+        picture, img.filter,
+        onPick = { f -> store.dispatch(if (f == null) "Remove filter" else "Filter", edits.set(ids, f)) },
+        onStrength = { v -> live.update(edits.strength(ids, v)) }, onStrengthDone = live::finish,
+    )
+    val others = remember(project.layers, ids, img.filter) { edits.others(project, ids, img.filter) }
+    if (others > 0) androidx.compose.material3.TextButton(onClick = { store.dispatch("Filter on all", edits.setAll(img.filter)) }) {
+        Text(if (img.filter == null) "Take it off every photo" else "Use on every photo")
+    }
+}
+
 private fun Project.textBoxOf(ids: List<String>) =
     ids.firstNotNullOfOrNull { (findNode(it) as? com.insula.gramtools.core.model.TextNode)?.style?.background }
 

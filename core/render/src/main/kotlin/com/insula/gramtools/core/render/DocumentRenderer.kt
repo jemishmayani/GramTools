@@ -63,8 +63,8 @@ class DocumentRenderer {
     /** Most recent effect for each base key (any resolution), reused while [interactive]. */
     private val latestEffect = java.util.concurrent.ConcurrentHashMap<String, Blur.Blurred>()
 
-    /** One color filter per distinct adjustment, so several adjusted photos don't rebuild filters every frame. */
-    private val colorFilters = HashMap<Adjustments, ColorMatrixColorFilter>()
+    /** One color filter per distinct filter and adjustment, so several such photos don't rebuild them every frame. */
+    private val colorFilters = HashMap<Pair<com.insula.gramtools.core.model.PhotoFilter?, Adjustments>, ColorMatrixColorFilter>()
 
     /**
      * Cached effect for [key]. On a miss: while interactive, the latest version of [baseKey] at any
@@ -864,7 +864,7 @@ class DocumentRenderer {
             paint.isFilterBitmap = true
             paint.isAntiAlias = true
             paint.alpha = (opacity * 255).roundToInt()
-            paint.colorFilter = filterFor(node.adjust)
+            paint.colorFilter = filterFor(node.filter, node.adjust)
             val plainRect = simple == 0f && node.mask == MaskShape.RECT && !(node.maskSquare && w != h)
             if (simple == null || plainRect) {
                 canvas.drawBitmap(drawn, src, bounds, paint)
@@ -1038,10 +1038,10 @@ class DocumentRenderer {
         canvas.drawBitmap(blurred.bitmap, null, bounds, paint)
     }
 
-    private fun filterFor(a: Adjustments): ColorMatrixColorFilter? {
-        if (a.isNeutralColor) return null
+    private fun filterFor(filter: com.insula.gramtools.core.model.PhotoFilter?, a: Adjustments): ColorMatrixColorFilter? {
+        if (a.isNeutralColor && filter == null) return null
         if (colorFilters.size > 64) colorFilters.clear()
-        return colorFilters.getOrPut(a) { ColorMatrixColorFilter(colorMatrixFor(a)) }
+        return colorFilters.getOrPut(filter to a) { ColorMatrixColorFilter(colorMatrixFor(filter, a)) }
     }
 
     /** A photo filling the artboard: cover (crop to fill), contain (fit inside) or stretch. */

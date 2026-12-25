@@ -76,6 +76,7 @@ fun fullFixtureProject(): Project {
                 flipX = true,
                 mask = MaskShape.ARCH,
                 adjust = Adjustments(brightness = 0.25f, contrast = -0.5f, saturation = 0.5f, warmth = 0.25f),
+                filter = PhotoFilter("film", 0.75f),
                 blur = BlurEffect(amount = 8f),
                 border = Border(6f, Color.White),
                 shadow = Shadow(Color.fromHex("#80000000"), blur = 24f, offset = Vec2(0f, 12f)),

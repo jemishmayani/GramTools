@@ -21,6 +21,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
@@ -47,6 +48,9 @@ val LocalToolLabels = staticCompositionLocalOf { false }
  */
 val LocalToolsInUse = androidx.compose.runtime.compositionLocalOf { emptySet<String>() }
 
+/** How wide a tool with a long name may be, so its name isn't cut off: the editor's toolbar gives more room than a panel. */
+val LocalToolNameWidth = staticCompositionLocalOf { 64.dp }
+
 /** Puts [label] under [button] when tool labels are on. */
 @Composable
 private fun Labeled(label: String, enabled: Boolean, onClick: () -> Unit, button: @Composable () -> Unit) {
@@ -55,7 +59,7 @@ private fun Labeled(label: String, enabled: Boolean, onClick: () -> Unit, button
         return
     }
     Column(
-        Modifier.width(64.dp),
+        Modifier.widthIn(64.dp, LocalToolNameWidth.current),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(5.dp),
     ) {

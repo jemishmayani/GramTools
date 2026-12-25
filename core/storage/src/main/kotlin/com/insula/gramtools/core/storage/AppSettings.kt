@@ -304,7 +304,7 @@ class AppSettings(private val dataStore: DataStore<Preferences>) {
         private val FONT_IMPORT_NOTICE = booleanPreferencesKey("font_import_notice_seen")
         // v2 (Phase 10b): the groups were rearranged, so an order saved for the old groups is set
         // aside once (under its old key) and the new arrangement starts fresh.
-        private val TOOL_ORDER = stringPreferencesKey("tool_order_v2")
+        private val TOOL_ORDER = stringPreferencesKey("tool_order_v3")
         private val SAVED_LOOKS = stringPreferencesKey("saved_looks")
         private val LAST_BACKUP = longPreferencesKey("last_backup")
         private val HOME_SORT = stringPreferencesKey("home_sort")

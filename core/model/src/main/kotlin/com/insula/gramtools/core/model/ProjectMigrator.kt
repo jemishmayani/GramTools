@@ -94,6 +94,8 @@ class ProjectMigrator(
                 22 to Migration { it },
                 // v24: designs can have subtitles and a folder, and songs the moments of their beats. Existing designs have none.
                 23 to Migration { it },
+                // v25: photos and clips can have a filter. Existing designs have none.
+                24 to Migration { it },
             ),
         )
     }

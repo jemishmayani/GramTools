@@ -601,6 +601,7 @@ private fun ReadyContent(
                         Panel.MASK -> MaskPanel(panelProject.value, ids, store)
                         Panel.FLIP -> FlipPanel(ids, store)
                         Panel.BLUR -> BlurPanel(panelProject.value, ids, store)
+                        Panel.FILTERS -> FiltersPanel(panelProject.value, ids, store, vm)
                         Panel.ADJUST -> AdjustPanel(panelProject.value, ids, store)
                         Panel.BORDER -> BorderPanel(panelProject.value, ids, store)
                         Panel.SHADOW -> ShadowPanel(panelProject.value, ids, store)
@@ -634,210 +635,196 @@ private fun ReadyContent(
                                 fadeOut(com.insula.gramtools.core.ui.Motion.quick()) using SizeTransform(clip = false) { _, _ -> com.insula.gramtools.core.ui.Motion.medium() }
                         },
                         label = "toolbar",
-                    ) { shownKind -> ToolStrip { when (shownKind) {
-                        SelectionKind.NONE -> {
-                            // Adds anything: photos, video, collages, text and shapes (the panel groups them).
-                            GtToggleButton(UiR.drawable.gt_add, "Add", panel == Panel.ADD, onCheckedChange = toggle(Panel.ADD))
-                            GtToggleButton(UiR.drawable.gt_wallpaper, "Background", panel == Panel.BACKGROUND, onCheckedChange = toggle(Panel.BACKGROUND))
-                            if (canPaste) GtIconButton(UiR.drawable.gt_content_paste, "Paste", vm::paste)
-                            GtToggleButton(UiR.drawable.gt_animation, "Animate", panel == Panel.ANIMATE, onCheckedChange = toggle(Panel.ANIMATE))
-                            GtToggleButton(UiR.drawable.gt_music_note, "Music", panel == Panel.MUSIC, onCheckedChange = toggle(Panel.MUSIC))
-                            GtToggleButton(UiR.drawable.gt_mic, "Voice", panel == Panel.VOICE, onCheckedChange = toggle(Panel.VOICE))
-                            if (com.insula.gramtools.core.editing.SubtitleEdits.fits(panelProject.value)) GtToggleButton(UiR.drawable.gt_subtitles, "Subtitles", panel == Panel.SUBTITLES, onCheckedChange = toggle(Panel.SUBTITLES))
-                            GtToggleButton(UiR.drawable.gt_grid_on, "Grid and guides", panel == Panel.GUIDES, onCheckedChange = toggle(Panel.GUIDES))
+                    ) { shownKind ->
+                        // A tool that opens a panel, and one that acts at once.
+                        fun opens(id: String, icon: Int, label: String, p: Panel) = ToolSpec(id) { GtToggleButton(icon, label, panel == p, onCheckedChange = toggle(p)) }
+                        fun acts(id: String, icon: Int, label: String, enabled: Boolean = true, act: () -> Unit) = ToolSpec(id) { GtIconButton(icon, label, act, enabled = enabled) }
+                        val selectMultiple = ToolSpec("select_multiple") {
                             GtToggleButton(
                                 if (multiSelect) UiR.drawable.gt_check_box else UiR.drawable.gt_check_box_outline_blank,
                                 "Select multiple", multiSelect, onCheckedChange = vm::setMultiSelect,
                             )
-                            GtIconButton(UiR.drawable.gt_fit_screen, "Fit to screen", vm::fit)
-                            androidx.compose.material3.OutlinedButton(onClick = vm::actualSize) {
-                                ZoomLabel(viewportState)
-                            }
                         }
-                        else -> {
-                            // Labeled groups of related tools. Their order, and the order of the tools in
-                            // each, follow Settings → Toolbar order (most used first by default).
-                            GtIconButton(UiR.drawable.gt_deselect, "Deselect", { store.setSelection(emptySet()) })
-                            ToolDivider()
-                            val groups = buildList {
-                                val isImage = kind == SelectionKind.IMAGE
-                                val isShape = kind == SelectionKind.SHAPE || kind == SelectionKind.SHAPES
-                                if (isImage && selectedIsVideo) {
-                                    // Clip: everything about the clip's time, like a simple video editor.
-                                    val run = clipRun
-                                    add(ToolGroupSpec("clip", "Clip", listOfNotNull(
-                                        ToolSpec("clip_length") { GtToggleButton(UiR.drawable.gt_timer, "Length", panel == Panel.LENGTH, onCheckedChange = toggle(Panel.LENGTH)) },
-                                        ToolSpec("clip_trim") { GtToggleButton(UiR.drawable.gt_trim, "Trim", panel == Panel.TRIM, onCheckedChange = toggle(Panel.TRIM)) },
-                                        if (!inCell) ToolSpec("clip_cut") { GtIconButton(UiR.drawable.gt_content_cut, "Cut at playhead", vm::splitClip) } else null,
-                                        if (run != null) ToolSpec("clip_add_after") {
-                                            GtIconButton(UiR.drawable.gt_add_after, "Add clips after", {
-                                                vm.requestAddAfter()
-                                                pickVideos.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly))
-                                            })
-                                        } else null,
-                                        ToolSpec("clip_edit") { GtToggleButton(UiR.drawable.gt_movie, "Speed & sound", panel == Panel.CLIP, onCheckedChange = toggle(Panel.CLIP)) },
-                                        if (run != null && run.second > 1) ToolSpec("clip_earlier") { GtIconButton(UiR.drawable.gt_chevron_left, "Move clip earlier", { vm.moveClip(-1) }, enabled = run.first > 0) } else null,
-                                        if (run != null && run.second > 1) ToolSpec("clip_later") { GtIconButton(UiR.drawable.gt_chevron_right, "Move clip later", { vm.moveClip(1) }, enabled = run.first < run.second - 1) } else null,
-                                        if (run != null) ToolSpec("clip_delete") { GtIconButton(UiR.drawable.gt_delete, "Delete clip (closes the gap)", vm::deleteClip) } else null,
-                                        ToolSpec("clip_cover") { GtIconButton(UiR.drawable.gt_bookmark_add, "Use as cover", vm::setCover) },
-                                    )))
-                                }
-                                if (kind == SelectionKind.COLLAGE || inCell) {
-                                    add(ToolGroupSpec("collage", "Collage", listOfNotNull(
-                                        ToolSpec("collage_layout") { GtToggleButton(UiR.drawable.gt_collage, "Layout", panel == Panel.COLLAGE_LAYOUT, onCheckedChange = toggle(Panel.COLLAGE_LAYOUT)) },
-                                        ToolSpec("collage_fill") { GtIconButton(UiR.drawable.gt_add_photo_alternate, "Add photos or videos", { vm.requestCollageFill() }) },
-                                        ToolSpec("collage_shuffle") { GtIconButton(UiR.drawable.gt_shuffle, "Shuffle layout", vm::shuffleCollage) },
-                                        ToolSpec("collage_arrange") { GtIconButton(UiR.drawable.gt_auto_awesome, "Best fit", vm::arrangeCollage) },
-                                        ToolSpec("collage_spacing") { GtToggleButton(UiR.drawable.gt_style, "Style", panel == Panel.COLLAGE_SPACING, onCheckedChange = toggle(Panel.COLLAGE_SPACING)) },
-                                        if (inCell) ToolSpec("collage_swap") { GtIconButton(UiR.drawable.gt_swap_vert, "Swap with\u2026", vm::startSwap) } else null,
-                                        if (inCell) ToolSpec("collage_reset") { GtIconButton(UiR.drawable.gt_center_focus_strong, "Reset in its cell", vm::resetCellPhoto) } else null,
-                                        if (inCell) ToolSpec("collage_remove") { GtIconButton(UiR.drawable.gt_delete, "Remove from the cell", vm::deleteSelection) } else null,
-                                        if (inCell) ToolSpec("collage_select") { GtIconButton(UiR.drawable.gt_collage, "Whole collage", vm::selectCollage) } else null,
-                                        if (kind == SelectionKind.COLLAGE) ToolSpec("collage_ungroup") { GtIconButton(UiR.drawable.gt_ad_group_off, "Ungroup into photos", vm::ungroupCollage) } else null,
-                                    )))
-                                }
-                                if (isImage) {
-                                    // Edit: what the picture is and which part of it shows.
-                                    add(ToolGroupSpec("edit", "Edit", listOfNotNull(
-                                        ToolSpec("replace") {
-                                            GtIconButton(UiR.drawable.gt_find_replace, if (selectedIsVideo) "Replace clip" else "Replace", {
-                                                if (selectedIsVideo) pickVideos.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly))
-                                                else replacePhoto.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
-                                            })
-                                        },
-                                        if (ids.size == 1 && !selectedIsVideo) ToolSpec("cutout") { GtIconButton(UiR.drawable.gt_cutout, "Remove background", { panel = Panel.NONE; vm.beginCutout(context) }) } else null,
-                                        if (selectedIsCut) ToolSpec("cutout_back") { GtIconButton(UiR.drawable.gt_undo, "Put background back", vm::putBackgroundBack) } else null,
-                                        // In a collage the frame comes from the layout: the photo is moved, zoomed or reset in it.
-                                        ToolSpec("crop") {
-                                            if (inCell) GtToggleButton(UiR.drawable.gt_crop, "Photo in frame", panel == Panel.CELL_PHOTO, onCheckedChange = toggle(Panel.CELL_PHOTO))
-                                            else GtIconButton(UiR.drawable.gt_crop, "Crop", { panel = Panel.NONE; vm.beginCrop(ids.single()) })
-                                        },
-                                        ToolSpec("flip") { GtToggleButton(UiR.drawable.gt_flip, "Flip", panel == Panel.FLIP, onCheckedChange = toggle(Panel.FLIP)) },
-                                        ToolSpec("mask") { GtToggleButton(UiR.drawable.gt_hexagon, "Mask", panel == Panel.MASK, onCheckedChange = toggle(Panel.MASK)) },
-                                    )))
-                                }
-                                if (kind == SelectionKind.TEXT) {
-                                    add(ToolGroupSpec("text", "Text", listOfNotNull(
-                                        // Typing goes into one text at a time.
-                                        if (ids.size == 1) ToolSpec("edit") { GtIconButton(UiR.drawable.gt_edit, "Edit text", { vm.startTextEdit(ids.first()) }) } else null,
-                                        ToolSpec("styles") { GtToggleButton(UiR.drawable.gt_style, "Styles", panel == Panel.TEXT_STYLES, onCheckedChange = toggle(Panel.TEXT_STYLES)) },
-                                        ToolSpec("font") { GtToggleButton(UiR.drawable.gt_font_download, "Font", panel == Panel.TEXT_FONT, onCheckedChange = toggle(Panel.TEXT_FONT)) },
-                                        ToolSpec("size") { GtToggleButton(UiR.drawable.gt_format_size, "Text size", panel == Panel.TEXT_SIZE, onCheckedChange = toggle(Panel.TEXT_SIZE)) },
-                                        ToolSpec("format") { GtToggleButton(UiR.drawable.gt_format_bold, "Format", panel == Panel.TEXT_FORMAT, onCheckedChange = toggle(Panel.TEXT_FORMAT)) },
-                                    )))
-                                    add(ToolGroupSpec("text_color", "Text color", listOf(
-                                        ToolSpec("color") { GtToggleButton(UiR.drawable.gt_format_color_text, "Color", panel == Panel.TEXT_COLOR, onCheckedChange = toggle(Panel.TEXT_COLOR)) },
-                                        ToolSpec("highlight") { GtToggleButton(UiR.drawable.gt_ink_highlighter, "Highlight", panel == Panel.TEXT_MARKER, onCheckedChange = toggle(Panel.TEXT_MARKER)) },
-                                        ToolSpec("outline") { GtToggleButton(UiR.drawable.gt_border_color, "Outline", panel == Panel.TEXT_OUTLINE, onCheckedChange = toggle(Panel.TEXT_OUTLINE)) },
-                                        ToolSpec("shadow") { GtToggleButton(UiR.drawable.gt_shadow, "Shadow", panel == Panel.TEXT_SHADOW, onCheckedChange = toggle(Panel.TEXT_SHADOW)) },
-                                    )))
-                                    add(ToolGroupSpec("paragraph", "Paragraph", listOf(
-                                        ToolSpec("align") { GtToggleButton(UiR.drawable.gt_format_align_center, "Text align", panel == Panel.TEXT_ALIGN, onCheckedChange = toggle(Panel.TEXT_ALIGN)) },
-                                        ToolSpec("spacing") { GtToggleButton(UiR.drawable.gt_format_line_spacing, "Spacing", panel == Panel.TEXT_SPACING, onCheckedChange = toggle(Panel.TEXT_SPACING)) },
-                                        ToolSpec("curve") { GtToggleButton(UiR.drawable.gt_line_curve, "Curve", panel == Panel.TEXT_CURVE, onCheckedChange = toggle(Panel.TEXT_CURVE)) },
-                                    )))
-                                    // The box behind the text: its own fill, size, shape, border and shadow.
-                                    add(ToolGroupSpec("box", "Box", listOfNotNull(
-                                        ToolSpec("fill") { GtToggleButton(UiR.drawable.gt_format_color_fill, if (selectedHasBox) "Fill & size" else "Add box", panel == Panel.TEXT_BACKGROUND, onCheckedChange = toggle(Panel.TEXT_BACKGROUND)) },
-                                        if (selectedHasBox) ToolSpec("border") { GtToggleButton(UiR.drawable.gt_border_style, "Box border", panel == Panel.TEXT_BOX_BORDER, onCheckedChange = toggle(Panel.TEXT_BOX_BORDER)) } else null,
-                                        if (selectedHasBox) ToolSpec("shadow") { GtToggleButton(UiR.drawable.gt_shadow, "Box shadow", panel == Panel.TEXT_BOX_SHADOW, onCheckedChange = toggle(Panel.TEXT_BOX_SHADOW)) } else null,
-                                    )))
-                                }
-                                if (isShape) {
-                                    add(ToolGroupSpec("shape", if (selectedIsArrow) "Arrow" else "Shape", listOfNotNull(
-                                        if (kind == SelectionKind.SHAPE && selectedIsArrow) ToolSpec("arrow") { GtToggleButton(UiR.drawable.gt_arrow_right_alt, "Arrow", panel == Panel.ARROW, onCheckedChange = toggle(Panel.ARROW)) } else null,
-                                        // Becomes a text box that keeps the shape's look; its box tools open right away.
-                                        if (kind == SelectionKind.SHAPE && !selectedIsArrow) ToolSpec("to_text") { GtIconButton(UiR.drawable.gt_title, "To text box", { vm.shapeToText(); panel = Panel.TEXT_BACKGROUND }) } else null,
-                                    )))
-                                }
-                                if (isImage) {
-                                    // Color: the picture's own colors and focus.
-                                    add(ToolGroupSpec("color", "Color", listOf(
-                                        ToolSpec("adjust") { GtToggleButton(UiR.drawable.gt_tune, "Adjust", panel == Panel.ADJUST, onCheckedChange = toggle(Panel.ADJUST)) },
-                                        ToolSpec("blur") { GtToggleButton(UiR.drawable.gt_blur_circular, "Blur", panel == Panel.BLUR, onCheckedChange = toggle(Panel.BLUR)) },
-                                    )))
-                                }
-                                // Style: how the layer looks from outside (fill, saved looks, border, corners, shadow, see-through).
-                                val looksFit = (isShape || isImage) && !selectedIsArrow
-                                add(ToolGroupSpec("style", "Style", listOfNotNull(
-                                    if (isShape) ToolSpec("fill") { GtToggleButton(UiR.drawable.gt_format_color_fill, if (selectedIsArrow) "Color" else "Fill", panel == Panel.FILL, onCheckedChange = toggle(Panel.FILL)) } else null,
-                                    if (looksFit) ToolSpec("looks") { GtToggleButton(UiR.drawable.gt_auto_awesome, "Looks", panel == Panel.LOOKS, onCheckedChange = toggle(Panel.LOOKS)) } else null,
-                                    if (looksFit) ToolSpec("border") { GtToggleButton(UiR.drawable.gt_border_style, "Border", panel == Panel.BORDER, onCheckedChange = toggle(Panel.BORDER)) } else null,
-                                    if (looksFit && hasRect) ToolSpec("corners") { GtToggleButton(UiR.drawable.gt_rounded_corner, "Corners", panel == Panel.CORNER, onCheckedChange = toggle(Panel.CORNER)) } else null,
-                                    if (looksFit) ToolSpec("shadow") { GtToggleButton(UiR.drawable.gt_shadow, "Shadow", panel == Panel.SHADOW, onCheckedChange = toggle(Panel.SHADOW)) } else null,
-                                    if (!inCell) ToolSpec("opacity") { GtToggleButton(UiR.drawable.gt_opacity, "Opacity", panel == Panel.OPACITY, onCheckedChange = toggle(Panel.OPACITY)) } else null,
-                                )))
-                                add(ToolGroupSpec("motion", "Motion", listOfNotNull(
-                                    ToolSpec("animate") { GtToggleButton(UiR.drawable.gt_animation, "Animate", panel == Panel.ANIMATE, onCheckedChange = toggle(Panel.ANIMATE)) },
-                                    // How it comes in over the photo or clip before it.
-                                    if (follows) ToolSpec("transition") { GtToggleButton(UiR.drawable.gt_transition, "Transition", panel == Panel.TRANSITION, onCheckedChange = toggle(Panel.TRANSITION)) } else null,
-                                    // How long it's on screen (clips have their own, in Clip).
-                                    if (animated && ids.size == 1 && !selectedIsVideo) ToolSpec("length") {
-                                        GtToggleButton(UiR.drawable.gt_timer, "Length", panel == Panel.LENGTH, onCheckedChange = toggle(Panel.LENGTH))
-                                    } else null,
-                                )))
-                                // Arrange: where it sits, how big, which way up, against what, and in front of what.
-                                add(ToolGroupSpec("arrange", "Arrange", listOfNotNull(
-                                    if (ids.size == 1) ToolSpec("position") { GtToggleButton(UiR.drawable.gt_open_with, "Position", panel == Panel.FRAME, onCheckedChange = toggle(Panel.FRAME)) } else null,
-                                    if (ids.size == 1) ToolSpec("size") { GtToggleButton(UiR.drawable.gt_aspect_ratio, "Size", panel == Panel.SIZE, onCheckedChange = toggle(Panel.SIZE)) } else null,
-                                    if (ids.size == 1) ToolSpec("rotate") { GtToggleButton(UiR.drawable.gt_rotate_right, "Rotate", panel == Panel.ROTATE, onCheckedChange = toggle(Panel.ROTATE)) } else null,
-                                    ToolSpec("align") { GtToggleButton(UiR.drawable.gt_align_horizontal_center, "Align", panel == Panel.ALIGN, onCheckedChange = toggle(Panel.ALIGN)) },
-                                    ToolSpec("arrange") { GtToggleButton(UiR.drawable.gt_flip_to_front, "Layer order", panel == Panel.ARRANGE, onCheckedChange = toggle(Panel.ARRANGE)) },
-                                    ToolSpec("pin") { GtToggleButton(UiR.drawable.gt_anchor, "Pin", panel == Panel.PIN, onCheckedChange = toggle(Panel.PIN)) },
-                                )))
-                                add(ToolGroupSpec("object", "Object", listOfNotNull(
-                                    ToolSpec("duplicate") { GtIconButton(UiR.drawable.gt_content_copy, "Duplicate", vm::duplicateSelection) },
-                                    ToolSpec("copy") { GtIconButton(UiR.drawable.gt_content_paste, "Copy (paste on any slide)", vm::copySelection) },
-                                    ToolSpec("delete") { GtIconButton(UiR.drawable.gt_delete, "Delete", vm::deleteSelection) },
-                                    if (ids.size >= 2) ToolSpec("group") { GtIconButton(UiR.drawable.gt_ad_group, "Group", vm::groupSelection) } else null,
-                                    if (kind == SelectionKind.GROUP) ToolSpec("ungroup") { GtIconButton(UiR.drawable.gt_ad_group_off, "Ungroup", vm::ungroupSelection) } else null,
-                                    ToolSpec("select_multiple") {
-                                        GtToggleButton(
-                                            if (multiSelect) UiR.drawable.gt_check_box else UiR.drawable.gt_check_box_outline_blank,
-                                            "Select multiple", multiSelect, onCheckedChange = vm::setMultiSelect,
-                                        )
+                        val pictures = PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                        val clips = PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly)
+                        if (shownKind == SelectionKind.NONE) {
+                            // Nothing selected: what's added most is one tap away; "Shapes & more" has the rest.
+                            ToolBar(
+                                listOf(
+                                    toolGroup(
+                                        "add", "Add",
+                                        acts("add_photos", UiR.drawable.gt_add_photo_alternate, "Photos") { panel = Panel.NONE; pickPhotos.launch(pictures) },
+                                        acts("add_text", UiR.drawable.gt_title, "Text") { panel = Panel.NONE; vm.addText() },
+                                        acts("add_videos", UiR.drawable.gt_movie, "Videos") { panel = Panel.NONE; pickVideos.launch(clips) },
+                                        opens("add_more", UiR.drawable.gt_shapes, "Shapes & more", Panel.ADD),
+                                    ),
+                                    toolGroup(
+                                        "design", "Design",
+                                        opens("background", UiR.drawable.gt_wallpaper, "Background", Panel.BACKGROUND),
+                                        opens("animate", UiR.drawable.gt_animation, "Animate", Panel.ANIMATE),
+                                    ),
+                                    toolGroup(
+                                        "sound", "Sound",
+                                        opens("music", UiR.drawable.gt_music_note, "Music", Panel.MUSIC),
+                                        opens("voice", UiR.drawable.gt_mic, "Voice", Panel.VOICE),
+                                        if (com.insula.gramtools.core.editing.SubtitleEdits.fits(panelProject.value)) opens("subtitles", UiR.drawable.gt_subtitles, "Subtitles", Panel.SUBTITLES) else null,
+                                    ),
+                                    toolGroup(
+                                        "view", "View",
+                                        selectMultiple,
+                                        opens("guides", UiR.drawable.gt_grid_on, "Grid and guides", Panel.GUIDES),
+                                        acts("fit", UiR.drawable.gt_fit_screen, "Fit to screen") { vm.fit() },
+                                        ToolSpec("zoom") { androidx.compose.material3.OutlinedButton(onClick = vm::actualSize) { ZoomLabel(viewportState) } },
+                                    ),
+                                ),
+                                corner = if (canPaste) listOf(CornerTool(UiR.drawable.gt_content_paste, "Paste") { vm.paste() }) else emptyList(),
+                            )
+                        } else {
+                            // Every kind of layer has the same tabs in the same order: what it is, how it
+                            // looks, how it moves, where it goes, and the rest. In each, the most used come
+                            // first. Settings → Toolbar order can change both.
+                            val isImage = kind == SelectionKind.IMAGE
+                            val isShape = kind == SelectionKind.SHAPE || kind == SelectionKind.SHAPES
+                            val isText = kind == SelectionKind.TEXT
+                            val one = ids.size == 1
+                            val run = clipRun
+                            val looksFit = (isShape || isImage) && !selectedIsArrow
+                            val groups = listOf(
+                                // A clip's time, like a simple video editor.
+                                toolGroup("clip", "Clip", *(if (!isImage || !selectedIsVideo) emptyArray() else arrayOf(
+                                    opens("clip_trim", UiR.drawable.gt_trim, "Trim", Panel.TRIM),
+                                    if (!inCell) acts("clip_cut", UiR.drawable.gt_content_cut, "Cut at playhead") { vm.splitClip() } else null,
+                                    opens("clip_edit", UiR.drawable.gt_movie, "Speed & sound", Panel.CLIP),
+                                    opens("clip_length", UiR.drawable.gt_timer, "Length", Panel.LENGTH),
+                                    if (run != null) acts("clip_add_after", UiR.drawable.gt_add_after, "Add clips after") { vm.requestAddAfter(); pickVideos.launch(clips) } else null,
+                                    if (run != null && run.second > 1) acts("clip_earlier", UiR.drawable.gt_chevron_left, "Move clip earlier", run.first > 0) { vm.moveClip(-1) } else null,
+                                    if (run != null && run.second > 1) acts("clip_later", UiR.drawable.gt_chevron_right, "Move clip later", run.first < run.second - 1) { vm.moveClip(1) } else null,
+                                    acts("clip_cover", UiR.drawable.gt_bookmark_add, "Use as cover") { vm.setCover() },
+                                ))),
+                                toolGroup("collage", "Collage", *(if (kind != SelectionKind.COLLAGE && !inCell) emptyArray() else arrayOf(
+                                    opens("collage_layout", UiR.drawable.gt_collage, "Layout", Panel.COLLAGE_LAYOUT),
+                                    opens("collage_spacing", UiR.drawable.gt_style, "Style", Panel.COLLAGE_SPACING),
+                                    acts("collage_fill", UiR.drawable.gt_add_photo_alternate, "Add photos or videos") { vm.requestCollageFill() },
+                                    if (inCell) acts("collage_swap", UiR.drawable.gt_swap_vert, "Swap with\u2026") { vm.startSwap() } else null,
+                                    acts("collage_shuffle", UiR.drawable.gt_shuffle, "Shuffle layout") { vm.shuffleCollage() },
+                                    acts("collage_arrange", UiR.drawable.gt_auto_awesome, "Best fit") { vm.arrangeCollage() },
+                                    if (inCell) acts("collage_reset", UiR.drawable.gt_center_focus_strong, "Reset in its cell") { vm.resetCellPhoto() } else null,
+                                    if (inCell) acts("collage_select", UiR.drawable.gt_select_all, "Whole collage") { vm.selectCollage() } else null,
+                                    if (kind == SelectionKind.COLLAGE) acts("collage_ungroup", UiR.drawable.gt_ad_group_off, "Ungroup into photos") { vm.ungroupCollage() } else null,
+                                ))),
+                                // The picture itself: its colors first, then which part of it shows.
+                                toolGroup("edit", if (selectedIsVideo) "Picture" else "Photo", *(if (!isImage) emptyArray() else arrayOf(
+                                    opens("filters", UiR.drawable.gt_filter, "Filters", Panel.FILTERS),
+                                    opens("adjust", UiR.drawable.gt_tune, "Adjust", Panel.ADJUST),
+                                    // In a collage the frame comes from the layout: the photo is moved, zoomed or reset in it.
+                                    if (inCell) opens("crop", UiR.drawable.gt_crop, "Photo in frame", Panel.CELL_PHOTO)
+                                    else acts("crop", UiR.drawable.gt_crop, "Crop") { panel = Panel.NONE; vm.beginCrop(ids.single()) },
+                                    acts("replace", UiR.drawable.gt_find_replace, if (selectedIsVideo) "Replace clip" else "Replace") {
+                                        if (selectedIsVideo) pickVideos.launch(clips) else replacePhoto.launch(pictures)
                                     },
-                                    if (slideCount > 1) ToolSpec("move_slide") { GtIconButton(UiR.drawable.gt_view_carousel, "Move to slide", { movingToSlide = true }) } else null,
-                                )))
-                                if (kind == SelectionKind.TEXT || isImage) {
-                                    add(ToolGroupSpec("template", "Template", listOfNotNull(
-                                        if (isImage) ToolSpec("use_background") {
-                                            GtToggleButton(UiR.drawable.gt_wallpaper, "Use as background", panel == Panel.PHOTO_BACKGROUND, onCheckedChange = toggle(Panel.PHOTO_BACKGROUND))
-                                        } else null,
-                                        // Placeholder: shown faded/outlined; people replace it when the design is used as a template.
-                                        ToolSpec("placeholder") {
-                                            GtToggleButton(
-                                                if (isImage) UiR.drawable.gt_add_photo_alternate else UiR.drawable.gt_edit_note,
-                                                "Placeholder", selectedIsPlaceholder,
-                                            ) { on ->
-                                                if (isImage) {
-                                                    store.dispatch("Placeholder", com.insula.gramtools.core.editing.ImageEdits.setPlaceholder(ids, on))
-                                                    if (on) scope.launch {
-                                                        snackbar.showSnackbar("Placeholder photo: marked with a dashed outline. When this design is used as a template, people tap it to put in their own photo.")
-                                                    }
-                                                } else {
-                                                    store.dispatch("Placeholder", com.insula.gramtools.core.editing.TextEdits.setPlaceholder(ids, on))
-                                                    if (on) scope.launch {
-                                                        snackbar.showSnackbar("Placeholder text: shown faded with a dashed outline. When this design is used as a template, people type over it.")
-                                                    }
+                                    if (one && !selectedIsVideo) acts("cutout", UiR.drawable.gt_cutout, "Remove background") { panel = Panel.NONE; vm.beginCutout(context) } else null,
+                                    if (selectedIsCut) acts("cutout_back", UiR.drawable.gt_undo, "Put background back") { vm.putBackgroundBack() } else null,
+                                    opens("blur", UiR.drawable.gt_blur_circular, "Blur", Panel.BLUR),
+                                    opens("flip", UiR.drawable.gt_flip, "Flip", Panel.FLIP),
+                                ))),
+                                toolGroup("text", "Text", *(if (!isText) emptyArray() else arrayOf(
+                                    // Typing goes into one text at a time.
+                                    if (one) acts("edit", UiR.drawable.gt_edit, "Edit text") { vm.startTextEdit(ids.first()) } else null,
+                                    opens("styles", UiR.drawable.gt_style, "Styles", Panel.TEXT_STYLES),
+                                    opens("font", UiR.drawable.gt_font_download, "Font", Panel.TEXT_FONT),
+                                    opens("size", UiR.drawable.gt_format_size, "Text size", Panel.TEXT_SIZE),
+                                    opens("color", UiR.drawable.gt_format_color_text, "Color", Panel.TEXT_COLOR),
+                                    opens("format", UiR.drawable.gt_format_bold, "Format", Panel.TEXT_FORMAT),
+                                    opens("align", UiR.drawable.gt_format_align_center, "Text align", Panel.TEXT_ALIGN),
+                                    opens("spacing", UiR.drawable.gt_format_line_spacing, "Spacing", Panel.TEXT_SPACING),
+                                ))),
+                                // What's put on or around the words, and the box behind them.
+                                toolGroup("effects", "Effects", *(if (!isText) emptyArray() else arrayOf(
+                                    opens("outline", UiR.drawable.gt_border_color, "Outline", Panel.TEXT_OUTLINE),
+                                    opens("shadow", UiR.drawable.gt_shadow, "Shadow", Panel.TEXT_SHADOW),
+                                    opens("highlight", UiR.drawable.gt_ink_highlighter, "Highlight", Panel.TEXT_MARKER),
+                                    opens("curve", UiR.drawable.gt_line_curve, "Curve", Panel.TEXT_CURVE),
+                                    opens("opacity", UiR.drawable.gt_opacity, "Opacity", Panel.OPACITY),
+                                    opens("fill", UiR.drawable.gt_format_color_fill, if (selectedHasBox) "Box fill & size" else "Add box", Panel.TEXT_BACKGROUND),
+                                    if (selectedHasBox) opens("border", UiR.drawable.gt_border_style, "Box border", Panel.TEXT_BOX_BORDER) else null,
+                                    if (selectedHasBox) opens("box_shadow", UiR.drawable.gt_shadow, "Box shadow", Panel.TEXT_BOX_SHADOW) else null,
+                                ))),
+                                // How the layer looks from outside.
+                                toolGroup("style", "Style", *(if (isText) emptyArray() else arrayOf(
+                                    if (isShape) opens("fill", UiR.drawable.gt_format_color_fill, if (selectedIsArrow) "Color" else "Fill", Panel.FILL) else null,
+                                    if (kind == SelectionKind.SHAPE && selectedIsArrow) opens("arrow", UiR.drawable.gt_arrow_right_alt, "Arrow", Panel.ARROW) else null,
+                                    if (looksFit) opens("looks", UiR.drawable.gt_auto_awesome, "Looks", Panel.LOOKS) else null,
+                                    if (looksFit) opens("border", UiR.drawable.gt_border_style, "Border", Panel.BORDER) else null,
+                                    if (looksFit && hasRect) opens("corners", UiR.drawable.gt_rounded_corner, "Corners", Panel.CORNER) else null,
+                                    if (looksFit) opens("shadow", UiR.drawable.gt_shadow, "Shadow", Panel.SHADOW) else null,
+                                    if (isImage) opens("mask", UiR.drawable.gt_hexagon, "Mask", Panel.MASK) else null,
+                                    if (!inCell) opens("opacity", UiR.drawable.gt_opacity, "Opacity", Panel.OPACITY) else null,
+                                    // Becomes a text box that keeps the shape's look; its box tools open right away.
+                                    if (kind == SelectionKind.SHAPE && !selectedIsArrow) acts("to_text", UiR.drawable.gt_title, "To text box") { vm.shapeToText(); panel = Panel.TEXT_BACKGROUND } else null,
+                                ))),
+                                toolGroup(
+                                    "motion", "Motion",
+                                    opens("animate", UiR.drawable.gt_animation, "Animate", Panel.ANIMATE),
+                                    // How it comes in over the photo or clip before it.
+                                    if (follows) opens("transition", UiR.drawable.gt_transition, "Transition", Panel.TRANSITION) else null,
+                                    // How long it's on screen (clips have their own, in Clip).
+                                    if (animated && one && !selectedIsVideo) opens("length", UiR.drawable.gt_timer, "Length", Panel.LENGTH) else null,
+                                ),
+                                // Where it sits, in front of what, how big and which way up.
+                                toolGroup("arrange", "Place", *(if (inCell) emptyArray() else arrayOf(
+                                    opens("align", UiR.drawable.gt_align_horizontal_center, "Align", Panel.ALIGN),
+                                    opens("arrange", UiR.drawable.gt_flip_to_front, "Layer order", Panel.ARRANGE),
+                                    if (one) opens("size", UiR.drawable.gt_aspect_ratio, "Size", Panel.SIZE) else null,
+                                    if (one) opens("position", UiR.drawable.gt_open_with, "Position", Panel.FRAME) else null,
+                                    if (one) opens("rotate", UiR.drawable.gt_rotate_right, "Rotate", Panel.ROTATE) else null,
+                                    if (slideCount > 1) acts("move_slide", UiR.drawable.gt_view_carousel, "Move to slide") { movingToSlide = true } else null,
+                                    opens("pin", UiR.drawable.gt_anchor, "Pin", Panel.PIN),
+                                ))),
+                                toolGroup("object", "More", *(if (inCell) emptyArray() else arrayOf(
+                                    selectMultiple,
+                                    if (ids.size >= 2) acts("group", UiR.drawable.gt_ad_group, "Group") { vm.groupSelection() } else null,
+                                    if (kind == SelectionKind.GROUP) acts("ungroup", UiR.drawable.gt_ad_group_off, "Ungroup") { vm.ungroupSelection() } else null,
+                                    acts("copy", UiR.drawable.gt_content_paste, "Copy") { vm.copySelection() },
+                                    if (isImage) opens("use_background", UiR.drawable.gt_wallpaper, "Use as background", Panel.PHOTO_BACKGROUND) else null,
+                                    // Placeholder: shown faded/outlined; people replace it when the design is used as a template.
+                                    if (isText || isImage) ToolSpec("placeholder") {
+                                        GtToggleButton(
+                                            if (isImage) UiR.drawable.gt_add_photo_alternate else UiR.drawable.gt_edit_note,
+                                            "Placeholder", selectedIsPlaceholder,
+                                        ) { on ->
+                                            if (isImage) {
+                                                store.dispatch("Placeholder", com.insula.gramtools.core.editing.ImageEdits.setPlaceholder(ids, on))
+                                                if (on) scope.launch {
+                                                    snackbar.showSnackbar("Placeholder photo: marked with a dashed outline. When this design is used as a template, people tap it to put in their own photo.")
+                                                }
+                                            } else {
+                                                store.dispatch("Placeholder", com.insula.gramtools.core.editing.TextEdits.setPlaceholder(ids, on))
+                                                if (on) scope.launch {
+                                                    snackbar.showSnackbar("Placeholder text: shown faded with a dashed outline. When this design is used as a template, people type over it.")
                                                 }
                                             }
-                                        },
-                                    )))
-                                }
-                            }
-                            // In a collage cell, moving, sizing, arranging and copying belong to the whole collage.
-                            val byId = (if (inCell) groups.filter { it.id in setOf("clip", "collage", "edit", "color", "style", "motion") } else groups).associateBy { it.id }
-                            toolOrder.groupOrder().mapNotNull { byId[it] }.filter { it.tools.isNotEmpty() }.forEachIndexed { i, g ->
-                                if (i > 0) ToolDivider()
-                                ToolGroup(g.label, com.insula.gramtools.core.ui.Pop.pastel(i)) {
-                                    toolOrder.toolOrder(g.id).mapNotNull { id -> g.tools.firstOrNull { it.id == id } }.forEach { t ->
-                                        androidx.compose.runtime.key(g.id, t.id) { t.content() }
-                                    }
-                                }
-                            }
+                                        }
+                                    } else null,
+                                ))),
+                            )
+                            val byId = groups.associateBy { it.id }
+                            ToolBar(
+                                toolOrder.groupOrder().mapNotNull { byId[it] }.map { g ->
+                                    ToolGroupSpec(g.id, g.label, toolOrder.toolOrder(g.id).mapNotNull { id -> g.tools.firstOrNull { it.id == id } })
+                                },
+                                // In a collage cell, copying belongs to the whole collage.
+                                corner = listOfNotNull(
+                                    if (inCell) null else CornerTool(UiR.drawable.gt_content_copy, "Duplicate") { vm.duplicateSelection() },
+                                    when {
+                                        inCell -> CornerTool(UiR.drawable.gt_delete, "Remove from the cell") { vm.deleteSelection() }
+                                        isImage && selectedIsVideo && run != null -> CornerTool(UiR.drawable.gt_delete, "Delete clip (closes the gap)") { vm.deleteClip() }
+                                        else -> CornerTool(UiR.drawable.gt_delete, "Delete") { vm.deleteSelection() }
+                                    },
+                                ),
+                                onClose = { store.setSelection(emptySet()) },
+                            )
                         }
-                    } } }
+                    }
                 }
               }
             }
@@ -1217,17 +1204,17 @@ private fun hasRectangle(project: Project, selection: Set<String>) = selection.a
 
 private fun panelsFor(kind: SelectionKind): Set<Panel> = when (kind) {
     SelectionKind.NONE -> setOf(Panel.NONE, Panel.ANIMATE, Panel.TIMELINE, Panel.MUSIC, Panel.VOICE, Panel.SUBTITLES, Panel.ADD, Panel.COLLAGE_ADD, Panel.BACKGROUND, Panel.GUIDES)
-    SelectionKind.COLLAGE -> setOf(Panel.NONE, Panel.ANIMATE, Panel.TIMELINE, Panel.LENGTH, Panel.COLLAGE_LAYOUT, Panel.COLLAGE_SPACING, Panel.OPACITY, Panel.ARRANGE, Panel.ALIGN, Panel.FRAME, Panel.SIZE, Panel.ROTATE)
-    SelectionKind.SHAPE -> setOf(Panel.NONE, Panel.ANIMATE, Panel.TIMELINE, Panel.LENGTH, Panel.ARROW, Panel.LOOKS, Panel.FILL, Panel.CORNER, Panel.OPACITY, Panel.ARRANGE, Panel.ALIGN, Panel.FRAME, Panel.SIZE, Panel.ROTATE, Panel.BORDER, Panel.SHADOW)
-    SelectionKind.SHAPES -> setOf(Panel.NONE, Panel.ANIMATE, Panel.TIMELINE, Panel.LOOKS, Panel.FILL, Panel.CORNER, Panel.OPACITY, Panel.ARRANGE, Panel.ALIGN, Panel.BORDER, Panel.SHADOW)
-    SelectionKind.IMAGE -> setOf(Panel.NONE, Panel.ANIMATE, Panel.TRANSITION, Panel.TIMELINE, Panel.LENGTH, Panel.CELL_PHOTO, Panel.CLIP, Panel.TRIM, Panel.LOOKS, Panel.COLLAGE_LAYOUT, Panel.COLLAGE_SPACING, Panel.PHOTO_BACKGROUND, Panel.MASK, Panel.FLIP, Panel.ADJUST, Panel.BLUR, Panel.BORDER, Panel.SHADOW, Panel.OPACITY, Panel.ARRANGE, Panel.ALIGN, Panel.FRAME, Panel.SIZE, Panel.ROTATE)
+    SelectionKind.COLLAGE -> setOf(Panel.NONE, Panel.ANIMATE, Panel.TIMELINE, Panel.LENGTH, Panel.COLLAGE_LAYOUT, Panel.COLLAGE_SPACING, Panel.OPACITY, Panel.ARRANGE, Panel.PIN, Panel.ALIGN, Panel.FRAME, Panel.SIZE, Panel.ROTATE)
+    SelectionKind.SHAPE -> setOf(Panel.NONE, Panel.ANIMATE, Panel.TIMELINE, Panel.LENGTH, Panel.ARROW, Panel.LOOKS, Panel.FILL, Panel.CORNER, Panel.OPACITY, Panel.ARRANGE, Panel.PIN, Panel.ALIGN, Panel.FRAME, Panel.SIZE, Panel.ROTATE, Panel.BORDER, Panel.SHADOW)
+    SelectionKind.SHAPES -> setOf(Panel.NONE, Panel.ANIMATE, Panel.TIMELINE, Panel.LOOKS, Panel.FILL, Panel.CORNER, Panel.OPACITY, Panel.ARRANGE, Panel.PIN, Panel.ALIGN, Panel.BORDER, Panel.SHADOW)
+    SelectionKind.IMAGE -> setOf(Panel.NONE, Panel.ANIMATE, Panel.TRANSITION, Panel.TIMELINE, Panel.LENGTH, Panel.CELL_PHOTO, Panel.CLIP, Panel.TRIM, Panel.LOOKS, Panel.COLLAGE_LAYOUT, Panel.COLLAGE_SPACING, Panel.PHOTO_BACKGROUND, Panel.MASK, Panel.FLIP, Panel.FILTERS, Panel.ADJUST, Panel.BLUR, Panel.BORDER, Panel.SHADOW, Panel.OPACITY, Panel.ARRANGE, Panel.PIN, Panel.ALIGN, Panel.FRAME, Panel.SIZE, Panel.ROTATE)
     SelectionKind.TEXT -> setOf(
         Panel.NONE, Panel.ANIMATE, Panel.TIMELINE, Panel.LENGTH, Panel.TEXT_FONT, Panel.TEXT_FORMAT, Panel.TEXT_MARKER, Panel.TEXT_STYLES, Panel.TEXT_SIZE, Panel.TEXT_COLOR, Panel.TEXT_ALIGN, Panel.TEXT_SPACING, Panel.TEXT_OUTLINE,
         Panel.TEXT_SHADOW, Panel.TEXT_BACKGROUND, Panel.TEXT_BOX_BORDER, Panel.TEXT_BOX_SHADOW, Panel.TEXT_CURVE,
-        Panel.OPACITY, Panel.ARRANGE, Panel.ALIGN, Panel.FRAME, Panel.SIZE, Panel.ROTATE,
+        Panel.OPACITY, Panel.ARRANGE, Panel.PIN, Panel.ALIGN, Panel.FRAME, Panel.SIZE, Panel.ROTATE,
     )
-    SelectionKind.GROUP -> setOf(Panel.NONE, Panel.ANIMATE, Panel.TIMELINE, Panel.LENGTH, Panel.OPACITY, Panel.ARRANGE, Panel.ALIGN, Panel.FRAME, Panel.SIZE, Panel.ROTATE)
-    SelectionKind.MIXED -> setOf(Panel.NONE, Panel.ANIMATE, Panel.TIMELINE, Panel.OPACITY, Panel.ARRANGE, Panel.ALIGN)
+    SelectionKind.GROUP -> setOf(Panel.NONE, Panel.ANIMATE, Panel.TIMELINE, Panel.LENGTH, Panel.OPACITY, Panel.ARRANGE, Panel.PIN, Panel.ALIGN, Panel.FRAME, Panel.SIZE, Panel.ROTATE)
+    SelectionKind.MIXED -> setOf(Panel.NONE, Panel.ANIMATE, Panel.TIMELINE, Panel.OPACITY, Panel.ARRANGE, Panel.PIN, Panel.ALIGN)
 }
 
 @Composable
@@ -1278,7 +1265,7 @@ private val RulerSize = 20.dp
 private const val MAX_PICK = 20
 
 private enum class Panel {
-    NONE, ANIMATE, TRANSITION, VOICE, SUBTITLES, TIMELINE, CLIP, TRIM, LENGTH, CELL_PHOTO, MUSIC, ARROW, LOOKS, COLLAGE_ADD, COLLAGE_LAYOUT, COLLAGE_SPACING, SIZE, ROTATE, PHOTO_BACKGROUND, ADD, BACKGROUND, GUIDES, FILL, CORNER, OPACITY, ARRANGE, PIN, ALIGN, FRAME, MASK, FLIP, ADJUST, BLUR, BORDER, SHADOW,
+    NONE, ANIMATE, TRANSITION, VOICE, SUBTITLES, TIMELINE, CLIP, TRIM, LENGTH, CELL_PHOTO, MUSIC, ARROW, LOOKS, COLLAGE_ADD, COLLAGE_LAYOUT, COLLAGE_SPACING, SIZE, ROTATE, PHOTO_BACKGROUND, ADD, BACKGROUND, GUIDES, FILL, CORNER, OPACITY, ARRANGE, PIN, ALIGN, FRAME, MASK, FLIP, FILTERS, ADJUST, BLUR, BORDER, SHADOW,
     TEXT_BOX_BORDER, TEXT_BOX_SHADOW, TEXT_FONT, TEXT_FORMAT, TEXT_MARKER, TEXT_STYLES, TEXT_SIZE, TEXT_COLOR, TEXT_ALIGN, TEXT_SPACING, TEXT_OUTLINE, TEXT_SHADOW, TEXT_BACKGROUND, TEXT_CURVE,
 }
 
@@ -1517,12 +1504,6 @@ private fun EditorTopBar(title: String, onBack: () -> Unit, actions: @Composable
     }
 }
 
-/** One toolbar tool: its id (as in [com.insula.gramtools.core.storage.ToolCatalog]) and its button. */
-private class ToolSpec(val id: String, val content: @Composable () -> Unit)
-
-/** A toolbar group: its id, the label shown above it, and the tools that apply to the selection. */
-private class ToolGroupSpec(val id: String, val label: String, val tools: List<ToolSpec>)
-
 /**
  * The Timeline view's actions, in place of the toolbar: for the selected layer (cut, time, motion,
  * clip), for the music when its track is picked, or for the whole design.
@@ -1550,100 +1531,116 @@ private fun TimelineActions(
     val voice = project.voice.firstOrNull { it.id == voicePicked }
     val linePicked by vm.pickedLine.collectAsStateWithLifecycle()
     val line = project.subtitles?.lines?.firstOrNull { it.id == linePicked }
-    ToolStrip {
-        when {
-            line != null -> {
-                ToolGroup("Subtitles", com.insula.gramtools.core.ui.Pop.pastel(1)) {
-                    GtToggleButton(UiR.drawable.gt_subtitles, "Words & style", panel == Panel.SUBTITLES, onCheckedChange = toggle(Panel.SUBTITLES))
-                    GtIconButton(UiR.drawable.gt_trim_start, "Start here", { store.dispatch("Subtitle time", com.insula.gramtools.core.editing.SubtitleEdits.setStart(line.id, at())) })
-                    GtIconButton(UiR.drawable.gt_delete, "Delete line", {
-                        store.dispatch("Delete subtitle", com.insula.gramtools.core.editing.SubtitleEdits.removeLine(line.id))
-                        vm.pickLine(null)
-                    })
-                }
-            }
-            voice != null -> {
-                ToolGroup("Voice", com.insula.gramtools.core.ui.Pop.pastel(1)) {
-                    GtIconButton(UiR.drawable.gt_move_here, "Move here", { store.dispatch("Move recording", com.insula.gramtools.core.editing.VoiceEdits.moveTo(voice.id, at())) })
-                    GtToggleButton(UiR.drawable.gt_tune, "Volume", panel == Panel.VOICE, onCheckedChange = toggle(Panel.VOICE))
-                    GtIconButton(UiR.drawable.gt_delete, "Delete", {
-                        vm.pause()
-                        store.dispatch("Delete recording", com.insula.gramtools.core.editing.VoiceEdits.remove(voice.id))
-                        vm.pickVoice(null)
-                    })
-                }
-            }
-            musicPicked && project.audio.isNotEmpty() -> {
-                ToolGroup("Music", com.insula.gramtools.core.ui.Pop.pastel(1)) {
-                    GtIconButton(UiR.drawable.gt_trim_start, "Cut before", { store.dispatch("Cut music", t.cutMusicBefore(at())) })
-                    GtIconButton(UiR.drawable.gt_trim_end, "Cut after", { store.dispatch("Cut music", t.cutMusicAfter(at())) })
-                    GtIconButton(UiR.drawable.gt_move_here, "Move here", { store.dispatch("Move music", t.moveMusicTo(at())) })
-                    GtToggleButton(UiR.drawable.gt_tune, "Volume & fades", panel == Panel.MUSIC, onCheckedChange = toggle(Panel.MUSIC))
-                    if (project.audio.first().beats.isEmpty()) GtIconButton(UiR.drawable.gt_beat, "Find the beat", vm::findBeats)
-                    else GtIconButton(UiR.drawable.gt_beat, "Cut on the beat", vm::cutToBeats)
-                    GtIconButton(UiR.drawable.gt_delete, "Remove", {
-                        store.dispatch("Remove music", com.insula.gramtools.core.editing.MusicEdits.remove)
-                        onMusicPicked(false)
-                    })
-                }
-            }
-            id != null && node != null -> {
-                ToolGroup("Cut", com.insula.gramtools.core.ui.Pop.pastel(0)) {
-                    GtIconButton(UiR.drawable.gt_content_cut, "Split", {
-                        val part = com.insula.gramtools.core.model.newId()
-                        store.dispatch("Split", t.split(id, at(), part))
-                    })
-                    GtIconButton(UiR.drawable.gt_trim_start, "Cut before", { store.dispatch("Cut before", t.cutBefore(id, at())) })
-                    GtIconButton(UiR.drawable.gt_trim_end, "Cut after", { store.dispatch("Cut after", t.cutAfter(id, at())) })
-                    GtIconButton(UiR.drawable.gt_move_here, "Move here", { store.dispatch("Move to playhead", t.moveTo(id, at())) })
-                }
-                ToolDivider()
-                ToolGroup("Time", com.insula.gramtools.core.ui.Pop.pastel(2)) {
-                    GtToggleButton(UiR.drawable.gt_timer, "Length", panel == Panel.LENGTH, onCheckedChange = toggle(Panel.LENGTH))
-                    GtIconButton(UiR.drawable.gt_content_copy, "Duplicate", {
+    fun opens(id: String, icon: Int, label: String, p: Panel) = ToolSpec(id) { GtToggleButton(icon, label, panel == p, onCheckedChange = toggle(p)) }
+    fun acts(id: String, icon: Int, label: String, act: () -> Unit) = ToolSpec(id) { GtIconButton(icon, label, act) }
+    when {
+        line != null -> ToolBar(
+            listOf(toolGroup(
+                "line", "Subtitles",
+                opens("words", UiR.drawable.gt_subtitles, "Words & style", Panel.SUBTITLES),
+                acts("start", UiR.drawable.gt_trim_start, "Start here") { store.dispatch("Subtitle time", com.insula.gramtools.core.editing.SubtitleEdits.setStart(line.id, at())) },
+            )),
+            corner = listOf(CornerTool(UiR.drawable.gt_delete, "Delete line") {
+                store.dispatch("Delete subtitle", com.insula.gramtools.core.editing.SubtitleEdits.removeLine(line.id))
+                vm.pickLine(null)
+            }),
+            onClose = { vm.pickLine(null) },
+        )
+        voice != null -> ToolBar(
+            listOf(toolGroup(
+                "voice", "Voice",
+                acts("move", UiR.drawable.gt_move_here, "Move here") { store.dispatch("Move recording", com.insula.gramtools.core.editing.VoiceEdits.moveTo(voice.id, at())) },
+                opens("volume", UiR.drawable.gt_tune, "Volume", Panel.VOICE),
+            )),
+            corner = listOf(CornerTool(UiR.drawable.gt_delete, "Delete") {
+                vm.pause()
+                store.dispatch("Delete recording", com.insula.gramtools.core.editing.VoiceEdits.remove(voice.id))
+                vm.pickVoice(null)
+            }),
+            onClose = { vm.pickVoice(null) },
+        )
+        musicPicked && project.audio.isNotEmpty() -> ToolBar(
+            listOf(
+                toolGroup(
+                    "music", "Music",
+                    opens("volume", UiR.drawable.gt_tune, "Volume & fades", Panel.MUSIC),
+                    if (project.audio.first().beats.isEmpty()) acts("beat", UiR.drawable.gt_beat, "Find the beat") { vm.findBeats() }
+                    else acts("beat", UiR.drawable.gt_beat, "Cut on the beat") { vm.cutToBeats() },
+                ),
+                toolGroup(
+                    "cut", "Cut",
+                    acts("before", UiR.drawable.gt_trim_start, "Cut before") { store.dispatch("Cut music", t.cutMusicBefore(at())) },
+                    acts("after", UiR.drawable.gt_trim_end, "Cut after") { store.dispatch("Cut music", t.cutMusicAfter(at())) },
+                    acts("move", UiR.drawable.gt_move_here, "Move here") { store.dispatch("Move music", t.moveMusicTo(at())) },
+                ),
+            ),
+            corner = listOf(CornerTool(UiR.drawable.gt_delete, "Remove") {
+                store.dispatch("Remove music", com.insula.gramtools.core.editing.MusicEdits.remove)
+                onMusicPicked(false)
+            }),
+            onClose = { onMusicPicked(false) },
+        )
+        id != null && node != null -> {
+            val image = node as? com.insula.gramtools.core.model.ImageNode
+            ToolBar(
+                listOf(
+                    toolGroup(
+                        "cut", "Cut",
+                        acts("split", UiR.drawable.gt_content_cut, "Split") {
+                            val part = com.insula.gramtools.core.model.newId()
+                            store.dispatch("Split", t.split(id, at(), part))
+                        },
+                        acts("before", UiR.drawable.gt_trim_start, "Cut before") { store.dispatch("Cut before", t.cutBefore(id, at())) },
+                        acts("after", UiR.drawable.gt_trim_end, "Cut after") { store.dispatch("Cut after", t.cutAfter(id, at())) },
+                        acts("move", UiR.drawable.gt_move_here, "Move here") { store.dispatch("Move to playhead", t.moveTo(id, at())) },
+                        opens("length", UiR.drawable.gt_timer, "Length", Panel.LENGTH),
+                        if (image?.video != null) opens("clip", UiR.drawable.gt_movie, "Speed & sound", Panel.CLIP) else null,
+                    ),
+                    toolGroup(
+                        "motion", "Motion",
+                        if (com.insula.gramtools.core.model.Transitions.before(project, id) != null) opens("transition", UiR.drawable.gt_transition, "Transition", Panel.TRANSITION) else null,
+                        opens("animate", UiR.drawable.gt_animation, "Animate", Panel.ANIMATE),
+                        acts("keyframe", UiR.drawable.gt_keyframe, "Keyframe") { store.dispatch("Keyframe", com.insula.gramtools.core.editing.KeyframeEdits.add(id, at())) },
+                    ),
+                    toolGroup(
+                        "picture", "Look",
+                        if (image != null) opens("filters", UiR.drawable.gt_filter, "Filters", Panel.FILTERS) else null,
+                        if (image != null) opens("adjust", UiR.drawable.gt_tune, "Adjust", Panel.ADJUST) else null,
+                        acts("canvas", UiR.drawable.gt_edit, "Edit on canvas", onCanvas),
+                    ),
+                ),
+                corner = listOf(
+                    CornerTool(UiR.drawable.gt_content_copy, "Duplicate") {
                         val copy = com.insula.gramtools.core.model.newId()
                         store.dispatch("Duplicate", t.duplicateAfter(id, copy))
                         store.setSelection(setOf(copy))
-                    })
-                    GtIconButton(UiR.drawable.gt_delete, if (ripple) "Delete, close gap" else "Delete", {
+                    },
+                    CornerTool(UiR.drawable.gt_delete, if (ripple) "Delete, close gap" else "Delete") {
                         store.dispatch("Delete", if (ripple) t.deleteRippled(id) else com.insula.gramtools.core.editing.Edits.delete(listOf(id)))
                         store.setSelection(emptySet())
-                    })
-                }
-                ToolDivider()
-                ToolGroup("Motion", com.insula.gramtools.core.ui.Pop.pastel(3)) {
-                    GtToggleButton(UiR.drawable.gt_animation, "Animate", panel == Panel.ANIMATE, onCheckedChange = toggle(Panel.ANIMATE))
-                    if (com.insula.gramtools.core.model.Transitions.before(project, id) != null) {
-                        GtToggleButton(UiR.drawable.gt_transition, "Transition", panel == Panel.TRANSITION, onCheckedChange = toggle(Panel.TRANSITION))
-                    }
-                    GtIconButton(UiR.drawable.gt_keyframe, "Keyframe", { store.dispatch("Keyframe", com.insula.gramtools.core.editing.KeyframeEdits.add(id, at())) })
-                }
-                if ((node as? com.insula.gramtools.core.model.ImageNode)?.video != null) {
-                    ToolDivider()
-                    ToolGroup("Clip", com.insula.gramtools.core.ui.Pop.pastel(4)) {
-                        GtToggleButton(UiR.drawable.gt_tune, "Speed & sound", panel == Panel.CLIP, onCheckedChange = toggle(Panel.CLIP))
-                    }
-                }
-                ToolDivider()
-                GtIconButton(UiR.drawable.gt_edit, "Edit on canvas", onCanvas)
-            }
-            else -> {
-                ToolGroup("Design", com.insula.gramtools.core.ui.Pop.pastel(0)) {
-                    GtIconButton(UiR.drawable.gt_timer, "Total length", onTotal)
-                    GtIconButton(UiR.drawable.gt_fit_page, "Fit to content", { store.dispatch("Total length", t.fitToContent) })
-                    if (project.audio.isNotEmpty()) GtIconButton(UiR.drawable.gt_music_note, "Fit to music", { store.dispatch("Total length", t.fitToMusic) })
-                }
-                ToolDivider()
-                ToolGroup("Add", com.insula.gramtools.core.ui.Pop.pastel(1)) {
-                    GtToggleButton(UiR.drawable.gt_add, "Add", panel == Panel.ADD, onCheckedChange = toggle(Panel.ADD))
-                    GtToggleButton(UiR.drawable.gt_music_note, "Music", panel == Panel.MUSIC, onCheckedChange = toggle(Panel.MUSIC))
-                    GtToggleButton(UiR.drawable.gt_mic, "Voice", panel == Panel.VOICE, onCheckedChange = toggle(Panel.VOICE))
-                    if (com.insula.gramtools.core.editing.SubtitleEdits.fits(project)) GtToggleButton(UiR.drawable.gt_subtitles, "Subtitles", panel == Panel.SUBTITLES, onCheckedChange = toggle(Panel.SUBTITLES))
-                }
-                ToolDivider()
-                GtIconButton(UiR.drawable.gt_edit, "Edit on canvas", onCanvas)
-            }
+                    },
+                ),
+                onClose = { store.setSelection(emptySet()) },
+            )
         }
+        else -> ToolBar(
+            listOf(
+                toolGroup(
+                    "add", "Add",
+                    opens("music", UiR.drawable.gt_music_note, "Music", Panel.MUSIC),
+                    opens("voice", UiR.drawable.gt_mic, "Voice", Panel.VOICE),
+                    if (com.insula.gramtools.core.editing.SubtitleEdits.fits(project)) opens("subtitles", UiR.drawable.gt_subtitles, "Subtitles", Panel.SUBTITLES) else null,
+                    opens("add", UiR.drawable.gt_add, "Photos & more", Panel.ADD),
+                ),
+                toolGroup(
+                    "design", "Length",
+                    acts("total", UiR.drawable.gt_timer, "Total length", onTotal),
+                    acts("fit_content", UiR.drawable.gt_fit_page, "Fit to content") { store.dispatch("Total length", t.fitToContent) },
+                    if (project.audio.isNotEmpty()) acts("fit_music", UiR.drawable.gt_music_note, "Fit to music") { store.dispatch("Total length", t.fitToMusic) } else null,
+                ),
+                toolGroup("canvas", "Canvas", acts("canvas", UiR.drawable.gt_edit, "Edit on canvas", onCanvas)),
+            ),
+        )
     }
 }
 
@@ -1724,107 +1721,6 @@ private fun rememberWideEditor(): Boolean {
 private fun DockContainer(wide: Boolean, content: @Composable () -> Unit) {
     if (wide) Row(Modifier.fillMaxHeight().imePadding()) { content() }
     else Column(Modifier.imePadding()) { content() }
-}
-
-/** The tools for the selection: a row on phones; on a tablet's rail, groups stacked two tiles a row. */
-@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
-@Composable
-private fun ToolStrip(content: @Composable () -> Unit) {
-    if (LocalToolRail.current) {
-        androidx.compose.foundation.layout.FlowRow(
-            Modifier.width(RAIL_WIDTH - 16.dp),
-            maxItemsInEachRow = 2,
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
-            verticalArrangement = Arrangement.spacedBy(2.dp),
-        ) { content() }
-    } else {
-        Row(verticalAlignment = Alignment.CenterVertically) { content() }
-    }
-}
-
-/** True inside the tablet's tool rail. */
-private val LocalToolRail = androidx.compose.runtime.staticCompositionLocalOf { false }
-
-/** How wide the tablet's tool rail is: two tool tiles with their labels. */
-private val RAIL_WIDTH = 184.dp
-
-/** A labeled group of related tools in the toolbar (e.g. "Text", "Box", "Layout"). */
-@Composable
-internal fun ToolGroup(
-    label: String,
-    /** The group's pastel: its label pill and its tiles take it (Pastel Pop). */
-    tint: androidx.compose.ui.graphics.Color? = null,
-    content: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit,
-) {
-    val rail = LocalToolRail.current
-    Column(if (rail) Modifier.fillMaxWidth().padding(bottom = 4.dp) else Modifier) {
-        Text(
-            label,
-            style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold),
-            color = if (tint != null) com.insula.gramtools.core.ui.Pop.Ink else MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 1,
-            modifier = Modifier
-                .padding(start = 6.dp, bottom = 4.dp)
-                .then(
-                    if (tint != null) Modifier.clip(RoundedCornerShape(50)).background(tint).padding(horizontal = 8.dp, vertical = 2.dp)
-                    else Modifier,
-                ),
-        )
-        CompositionLocalProvider(com.insula.gramtools.core.ui.LocalToolTint provides tint) {
-            if (rail) ToolGroupGrid(content)
-            else Row(verticalAlignment = Alignment.CenterVertically, content = content)
-        }
-    }
-}
-
-/** A tool group's tiles on the tablet rail: two a row. */
-@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
-@Composable
-private fun ToolGroupGrid(content: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit) {
-    androidx.compose.foundation.layout.FlowRow(
-        maxItemsInEachRow = 2,
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
-        verticalArrangement = Arrangement.spacedBy(2.dp),
-        content = { content() },
-    )
-}
-
-/** A thin line between groups of related tools in the toolbar. */
-@Composable
-internal fun ToolDivider() = Box(
-    if (LocalToolRail.current) Modifier.padding(vertical = 6.dp).fillMaxWidth().height(2.dp).background(MaterialTheme.colorScheme.outlineVariant)
-    else Modifier.padding(horizontal = 6.dp).width(2.dp).height(40.dp).background(MaterialTheme.colorScheme.outlineVariant),
-)
-
-@Composable
-private fun EditorBottomBar(content: @Composable RowScope.() -> Unit) {
-    SideEffect { PerfProbe.count("Toolbar rebuild") }
-    if (LocalWideEditor.current) {
-        // Tablet: a rail down the right edge, groups stacked, scrolling when they don't fit.
-        Surface(color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.fillMaxHeight()) {
-            Row {
-                androidx.compose.material3.VerticalDivider(thickness = com.insula.gramtools.core.ui.Pop.Outline, color = com.insula.gramtools.core.ui.LocalPop.current.line)
-                Column(
-                    // The screen's padding already keeps it clear of the navigation bar.
-                    Modifier.fillMaxHeight().width(RAIL_WIDTH).verticalScroll(rememberScrollState())
-                        .padding(horizontal = 8.dp, vertical = 10.dp),
-                ) {
-                    CompositionLocalProvider(LocalToolRail provides true) { Row(content = content) }
-                }
-            }
-        }
-        return
-    }
-    Surface(color = MaterialTheme.colorScheme.surfaceContainerLow) {
-        Column {
-            androidx.compose.material3.HorizontalDivider(thickness = com.insula.gramtools.core.ui.Pop.Outline, color = com.insula.gramtools.core.ui.LocalPop.current.line)
-            Row(
-                Modifier.fillMaxWidth().navigationBarsPadding().heightIn(min = 72.dp).horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                content = content,
-            )
-        }
-    }
 }
 
 /**

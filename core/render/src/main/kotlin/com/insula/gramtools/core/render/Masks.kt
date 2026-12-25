@@ -92,6 +92,13 @@ fun colorMatrixFor(a: Adjustments): ColorMatrix {
     return m
 }
 
+/** A [filter]'s colors, then the adjustments [a] on top. */
+fun colorMatrixFor(filter: com.insula.gramtools.core.model.PhotoFilter?, a: Adjustments): ColorMatrix {
+    val m = filter?.matrix?.let(::ColorMatrix) ?: return colorMatrixFor(a)
+    if (!a.isNeutralColor) m.postConcat(colorMatrixFor(a))
+    return m
+}
+
 private fun Path.addPoints(points: List<com.insula.gramtools.core.model.Vec2>) {
     moveTo(points[0].x, points[0].y)
     points.drop(1).forEach { lineTo(it.x, it.y) }

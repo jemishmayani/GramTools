@@ -203,6 +203,8 @@ data class ImageNode(
     val transition: Transition? = null,
     /** v23: with its background removed, the photo it was made from (an asset id), so it can be put back. */
     val cutFrom: String? = null,
+    /** v25: a ready-made color style, under [adjust]; null = none. */
+    val filter: PhotoFilter? = null,
 ) : Node {
     val isVideo: Boolean get() = video != null
     /** In a shape (not a plain rectangle): resizing the frame then shows more or less photo instead of stretching it. */
