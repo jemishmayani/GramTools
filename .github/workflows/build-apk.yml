@@ -36,10 +36,11 @@ jobs:
           AAPT2="$ANDROID_HOME/build-tools/36.0.0/aapt2"
           "$AAPT2" dump permissions app/build/outputs/apk/release/app-release.apk | tee -a build.log
           # Allowed: AndroidX's app-private receiver permission, the microphone (voice recordings), and
-          # what making a video behind another app takes.
+          # what making a video behind another app takes. Music on the phone, to pick a song from.
           if "$AAPT2" dump permissions app/build/outputs/apk/release/app-release.apk \
               | grep "uses-permission" | grep -v -e "DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION" -e "android.permission.RECORD_AUDIO" \
-              -e "android.permission.FOREGROUND_SERVICE" -e "android.permission.POST_NOTIFICATIONS" -e "android.permission.WAKE_LOCK"; then
+              -e "android.permission.FOREGROUND_SERVICE" -e "android.permission.POST_NOTIFICATIONS" -e "android.permission.WAKE_LOCK" \
+              -e "android.permission.READ_MEDIA_AUDIO" -e "android.permission.READ_EXTERNAL_STORAGE"; then
             echo "Unexpected permission found" | tee -a build.log; exit 1
           fi
           echo "Permission check passed" | tee -a build.log

@@ -172,7 +172,8 @@ class ClipFrames(private val assetsDir: File, private val scope: CoroutineScope)
         waves[asset.fileName]?.let { return it }
         if (stripsWanted.add("wave:${asset.fileName}")) {
             scope.launch(Dispatchers.IO) {
-                Waveforms.read(File(assetsDir, asset.fileName))?.let {
+                val file = File(assetsDir, asset.fileName)
+                (if (asset.type == com.insula.gramtools.core.model.AssetType.AUDIO) SongSounds.read(file)?.peaks else Waveforms.read(file))?.let {
                     waves[asset.fileName] = it
                     _version.value++
                 }

@@ -21,6 +21,7 @@ dependencies {
     implementation(project(":core:storage"))
     implementation(project(":core:render"))
     implementation(project(":core:media"))
+    implementation(project(":feature:songs"))
     implementation(libs.androidx.lifecycle.runtime.compose)
     implementation(libs.androidx.activity.compose)
     implementation(libs.kotlinx.coroutines.core)

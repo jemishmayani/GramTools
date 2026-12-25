@@ -138,6 +138,7 @@ fun AppNavigation(container: AppContainer) {
                         else -> com.insula.gramtools.feature.carousel.CarouselMakerMode.PHOTO_DUMP
                     },
                     storage = container.storage,
+                    settings = container.settings,
                     brand = brand,
                     typefaces = typefaces,
                     shared = androidx.compose.runtime.remember { container.shared.take() },

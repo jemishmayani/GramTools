@@ -147,17 +147,18 @@ fun ClipPanel(project: Project, ids: List<String>, store: EditorStore, vm: Edito
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun MusicPanel(project: Project, store: EditorStore, vm: EditorViewModel, onPick: () -> Unit) = PanelSurface {
+fun MusicPanel(project: Project, store: EditorStore, vm: EditorViewModel, used: List<com.insula.gramtools.core.storage.UsedSong>, onPick: () -> Unit) = PanelSurface {
     val track = project.audio.firstOrNull()
     val song = track?.let { project.assets[it.assetId] }
     if (track == null || song == null) {
-        com.insula.gramtools.core.ui.AddSongCard("It plays under the whole design. Pick it from your files (no permission needed).", onPick, Modifier.padding(end = 4.dp, bottom = 6.dp))
+        com.insula.gramtools.core.ui.AddSongCard("It plays under the whole design. Search your songs and hear them first.", onPick, Modifier.padding(end = 4.dp, bottom = 6.dp))
         return@PanelSurface
     }
     val playing by vm.playing.collectAsStateWithLifecycle()
     val context = androidx.compose.ui.platform.LocalContext.current
-    val name by androidx.compose.runtime.produceState<String?>(null, song.fileName) {
-        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { com.insula.gramtools.core.media.songName(context, vm.assetFile(song)) }
+    val name by androidx.compose.runtime.produceState<String?>(null, song.fileName, used) {
+        value = used.firstOrNull { it.fileName == song.fileName }?.title
+            ?: kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { com.insula.gramtools.core.media.songName(context, vm.assetFile(song)) }
     }
     com.insula.gramtools.core.ui.SongCard(
         name ?: "Your song", song.durationMs.coerceAtLeast(1L), track.trimStartMs, track.trimEndMs ?: song.durationMs, vm.clipFrames.waveform(song),

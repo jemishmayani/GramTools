@@ -27,6 +27,10 @@ enum class ThemeMode { SYSTEM, LIGHT, DARK }
 @kotlinx.serialization.Serializable
 data class SavedTextStyle(val name: String, val style: com.insula.gramtools.core.model.TypeStyle, val slideWidth: Int)
 
+/** A song used in a design: the name of its copy ([fileName], in that design's folder) and what it's called. */
+@kotlinx.serialization.Serializable
+data class UsedSong(val fileName: String, val title: String, val artist: String? = null, val lengthMs: Long)
+
 /** A named group of fonts. */
 @kotlinx.serialization.Serializable
 data class FontCollection(val name: String, val members: List<String>)
@@ -189,6 +193,22 @@ class AppSettings(private val dataStore: DataStore<Preferences>) {
         .catch { e -> if (e is IOException) emit(emptyPreferences()) else throw e }
         .map { decodeLooks(it[SAVED_LOOKS]) }
 
+    /** Songs used in designs, the last one first. */
+    val usedSongs: Flow<List<UsedSong>> = dataStore.data
+        .catch { e -> if (e is IOException) emit(emptyPreferences()) else throw e }
+        .map { decodeEach(it[USED_SONGS], collectionsJson, UsedSong.serializer()) }
+
+    suspend fun songUsed(song: UsedSong) {
+        keep { prefs ->
+            val before = decodeEach(prefs[USED_SONGS], collectionsJson, UsedSong.serializer())
+            // Picked again from the list, it keeps the artist it had.
+            val now = song.copy(artist = song.artist ?: before.firstOrNull { it.fileName == song.fileName }?.artist)
+            prefs[USED_SONGS] = collectionsJson.encodeToString(
+                kotlinx.serialization.builtins.ListSerializer(UsedSong.serializer()), (listOf(now) + before.filter { it.fileName != song.fileName }).take(USED_LIMIT),
+            )
+        }
+    }
+
     /** False when it couldn't be saved (a full phone). */
     suspend fun saveLook(look: com.insula.gramtools.core.model.Look): Boolean {
         return keep { prefs ->
@@ -305,6 +325,8 @@ class AppSettings(private val dataStore: DataStore<Preferences>) {
         // v2 (Phase 10b): the groups were rearranged, so an order saved for the old groups is set
         // aside once (under its old key) and the new arrangement starts fresh.
         private val TOOL_ORDER = stringPreferencesKey("tool_order_v3")
+        private val USED_SONGS = stringPreferencesKey("used_songs")
+        const val USED_LIMIT = 12
         private val SAVED_LOOKS = stringPreferencesKey("saved_looks")
         private val LAST_BACKUP = longPreferencesKey("last_backup")
         private val HOME_SORT = stringPreferencesKey("home_sort")

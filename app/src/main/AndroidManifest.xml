@@ -6,6 +6,11 @@
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-feature android:name="android.hardware.microphone" android:required="false" />
 
+    <!-- Listing the phone's songs to pick one from, asked for in that list. Without it, a song is picked
+         with the phone's own file picker. -->
+    <uses-permission android:name="android.permission.READ_MEDIA_AUDIO" />
+    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />
+
     <!-- Making a video while another app is open or the phone is locked (ExportService). Only the
          notifications are asked for, with the first video; without them it works all the same. -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />

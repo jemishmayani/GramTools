@@ -88,7 +88,6 @@ class SongMomentsTest {
         val song = play(pop(0.45, 0.8, 0.5))
         for (part in listOf(7_000L, 15_000L)) {
             val m = SongMoments.find(song.sound, part)
-            println("part $part: $m of ${song.starts}")
             assertEquals(SongMoment.Kind.BEST, m[0].kind)
             assertTrue(song.startsAt(m[0].startMs, "chorus"), "starts as a chorus does: $m")
             assertEquals(3, m[0].times)
@@ -101,8 +100,8 @@ class SongMomentsTest {
     fun aLoudBridgeIsNotTheBestPart() {
         val song = play(pop(0.45, 0.6, 0.75))
         val m = SongMoments.find(song.sound, 15_000L)
-        println("loud bridge: $m of ${song.starts}")
-        assertTrue(song.startsAt(SongAnalysis.highlights(song.sound.peaks, song.sound.songMs, 15_000L)[0], "bridge", 2_000L), "by loudness it was the bridge")
+        val loudest = (0..song.sound.level.size - 30).maxBy { i -> (i until i + 30).sumOf { song.sound.level[it].toDouble() } } * SongSound.STEP_MS
+        assertTrue(song.startsAt(loudest, "bridge", 2_000L), "the bridge is the loudest: $loudest")
         assertTrue(song.startsAt(m[0].startMs, "chorus"), "$m")
         assertTrue(m.any { it.kind == SongMoment.Kind.ENERGY && song.startsAt(it.startMs, "bridge", 2_500L) }, "the bridge is offered as the loudest: $m")
     }
@@ -112,7 +111,6 @@ class SongMomentsTest {
     fun theSameChordsAllThrough() {
         val song = play(pop(0.55, 0.62, 0.5, chorusChords = verse))
         val m = SongMoments.find(song.sound, 15_000L)
-        println("same chords: $m of ${song.starts}")
         assertTrue(song.startsAt(m[0].startMs, "chorus"), "$m")
     }
 
@@ -123,7 +121,6 @@ class SongMomentsTest {
             Section("calm", 8, verse, 0.2, drums = false), Section("drop", 16, chorus, 0.8, bright = true, tune = 1),
         ))
         val m = SongMoments.find(song.sound, 15_000L)
-        println("drop: $m of ${song.starts}")
         assertTrue(song.startsAt(m[0].startMs, "drop"), "$m")
         val build = m.first { it.kind == SongMoment.Kind.BUILD }
         assertTrue(song.startsAt(build.startMs + build.liftMs, "drop"), "$m")

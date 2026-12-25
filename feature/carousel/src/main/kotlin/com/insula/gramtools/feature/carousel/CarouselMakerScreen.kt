@@ -71,6 +71,7 @@ enum class CarouselMakerMode(val title: String) { PHOTO_DUMP("Photo dump"), PANO
 fun CarouselMakerScreen(
     mode: CarouselMakerMode,
     storage: ProjectStorage,
+    settings: com.insula.gramtools.core.storage.AppSettings,
     brand: Brand?,
     typefaces: TypefaceSource?,
     shared: List<Uri> = emptyList(),
@@ -144,7 +145,7 @@ fun CarouselMakerScreen(
     }
     val pickMany = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(MAX_PICKED)) { importPicked(it) }
     val pickOne = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri -> uri?.let { importPicked(listOf(it)) } }
-    // Photos to Reel: an optional song from Files (no permission needed).
+    // Photos to Reel: an optional song.
     var song by remember { mutableStateOf<Asset?>(null) }
     var songUri by rememberSaveable { mutableStateOf<String?>(null) }
     // The part of the song that plays (from, to); chosen on the sheet right after picking.
@@ -152,41 +153,60 @@ fun CarouselMakerScreen(
     var songTo by rememberSaveable { androidx.compose.runtime.mutableLongStateOf(-1L) }
     var songName by rememberSaveable { mutableStateOf<String?>(null) }
     var choosingPart by remember { mutableStateOf(false) }
-    fun importSongFrom(uri: Uri, choose: Boolean = true) {
+    var pickingSong by rememberSaveable { mutableStateOf(false) }
+    var suggest by remember { mutableStateOf(false) }
+    fun importSongFrom(choice: com.insula.gramtools.feature.songs.SongChoice, choose: Boolean = true) {
+        val uri = choice.uri
         songUri = uri.toString()
         working = true
         scope.launch {
             val dir = storage.assetsDir(projectId).apply { mkdirs() }
             song = tracker.run("Reading the song") {
                 withContext(Dispatchers.IO) {
-                    importSong(context, uri, dir)?.also { songName = com.insula.gramtools.core.media.songName(context, File(dir, it.fileName), uri) }
+                    importSong(context, uri, dir)?.also { songName = choice.title ?: com.insula.gramtools.core.media.songName(context, File(dir, it.fileName), uri) }
                 }
             }
-            if (song == null) problem = "That file couldn't be used as music"
-            else if (choose) choosingPart = true
+            val s = song
+            if (s == null) problem = "That file couldn't be used as music"
+            else if (choose) {
+                settings.songUsed(com.insula.gramtools.core.storage.UsedSong(s.fileName, songName ?: "Your song", choice.artist, s.durationMs))
+                suggest = true
+                choosingPart = true
+            }
             working = false
         }
     }
-    val pickSong = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
-        uri?.let {
+    if (pickingSong) com.insula.gramtools.feature.songs.SongPicker(
+        settings, storage,
+        onPick = {
+            pickingSong = false
             songFrom = -1L
             songTo = -1L
             importSongFrom(it)
-        }
-    }
+        },
+        onDismiss = { pickingSong = false },
+    )
     fun pick() {
         if (mode == CarouselMakerMode.PANORAMA) pickOne.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
         else pickMany.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo))
     }
-    // The chosen part of the song, or the first part offered (as long as the photos would take at most).
+    val songFile = song?.let { File(storage.assetsDir(projectId), it.fileName) }
+    var unreadable by remember(songFile) { mutableStateOf(false) }
+    val sound by androidx.compose.runtime.produceState<com.insula.gramtools.core.model.SongSound?>(null, songFile) {
+        value = null
+        value = songFile?.let { f -> withContext(Dispatchers.IO) { com.insula.gramtools.core.media.SongSounds.read(f) } }
+        unreadable = songFile != null && value == null
+    }
+    val peaks = sound?.peaks
+    // About as long as the photos would take at most; from the song's best part, once that's found.
+    val fits = 4_000L * assets.size.coerceAtLeast(1)
+    val best by androidx.compose.runtime.produceState<Long?>(null, sound, fits) {
+        value = sound?.let { s -> withContext(Dispatchers.Default) { com.insula.gramtools.core.model.SongMoments.find(s, com.insula.gramtools.core.model.SongPart.initial(s.songMs, fits).lengthMs) } }?.firstOrNull()?.startMs
+    }
+    // The chosen part of the song, or the part offered.
     fun chosenPart(s: Asset): com.insula.gramtools.core.model.SongPart =
         if (songFrom >= 0L && songTo > songFrom) com.insula.gramtools.core.model.SongPart(songFrom, songTo).within(s.durationMs)
-        else com.insula.gramtools.core.model.SongPart.initial(s.durationMs, 4_000L * assets.size.coerceAtLeast(1))
-    val songFile = song?.let { File(storage.assetsDir(projectId), it.fileName) }
-    val peaks by androidx.compose.runtime.produceState<FloatArray?>(null, songFile) {
-        value = null
-        value = songFile?.let { f -> withContext(Dispatchers.IO) { com.insula.gramtools.core.media.Waveforms.read(f) } }
-    }
+        else com.insula.gramtools.core.model.SongPart.initial(s.durationMs, fits).let { p -> best?.let { com.insula.gramtools.core.model.SongPart(it, it + p.lengthMs).within(s.durationMs) } ?: p }
     // Hearing the chosen part on this screen, without opening the sheet.
     val listen = remember(songFile) { songFile?.let { com.insula.gramtools.core.media.SongPreview(context, it) } }
     var hearing by remember(songFile) { mutableStateOf(false) }
@@ -201,22 +221,25 @@ fun CarouselMakerScreen(
         val preview = remember(file) { com.insula.gramtools.core.media.SongPreview(context, file) }
         androidx.compose.runtime.DisposableEffect(preview) { onDispose { preview.release() } }
         com.insula.gramtools.core.ui.SongPartSheet(
-            songMs = s.durationMs.coerceAtLeast(1L), peaks = peaks, initial = chosenPart(s),
+            songMs = s.durationMs.coerceAtLeast(1L), sound = sound,
+            // As it was when the sheet opened: the sheet itself puts the best part in.
+            initial = remember(s.fileName) { chosenPart(s) },
             // About 4 s a photo fits; the photos are paced to whatever part is picked (1.5 to 8 s each).
-            designMs = 4_000L * assets.size.coerceAtLeast(1),
+            designMs = fits,
             onPlay = preview::play, onStop = preview::stop, position = preview::positionMs,
-            onUse = { part -> songFrom = part.fromMs; songTo = part.toMs; choosingPart = false },
-            onCancel = { choosingPart = false },
+            onUse = { part -> songFrom = part.fromMs; songTo = part.toMs; suggest = false; choosingPart = false },
+            onCancel = { suggest = false; choosingPart = false },
             songName = songName,
             fitLabel = "Fit the photos",
             note = { ms -> reelNote(ms, assets) },
+            suggest = suggest, unreadable = unreadable,
         )
     }
     // Open the picker right away the first time. After the phone is turned (or GramTools was
     // closed in the background), the photos and song already picked are read in again.
     LaunchedEffect(Unit) {
         if (picked.isEmpty()) { if (shared.isNotEmpty()) importPicked(shared) else pick() } else if (assets.isEmpty()) importPicked(picked.map(Uri::parse), again = true)
-        if (song == null) songUri?.let(Uri::parse)?.let { importSongFrom(it, choose = false) }
+        if (song == null) songUri?.let(Uri::parse)?.let { importSongFrom(com.insula.gramtools.feature.songs.SongChoice(it, songName), choose = false) }
     }
 
     Scaffold(
@@ -286,12 +309,12 @@ fun CarouselMakerScreen(
                 Text("Music", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(bottom = 10.dp))
                 // The song and the part of it that plays, with what can be done with them.
                 val s = song
-                if (s == null) com.insula.gramtools.core.ui.AddSongCard("The photos change in time with the part you choose.", { pickSong.launch("audio/*") }, enabled = !working)
+                if (s == null) com.insula.gramtools.core.ui.AddSongCard("The photos change in time with the part you choose.", { pickingSong = true }, enabled = !working)
                 else {
                     val part = chosenPart(s)
                     com.insula.gramtools.core.ui.SongCard(
                         songName ?: "Your song", s.durationMs.coerceAtLeast(1L), part.fromMs, part.toMs, peaks,
-                        onPart = { hush(); choosingPart = true }, onChange = { hush(); pickSong.launch("audio/*") }, enabled = !working,
+                        onPart = { hush(); choosingPart = true }, onChange = { hush(); pickingSong = true }, enabled = !working,
                         playing = hearing, onPlay = { if (hearing) hush() else { listen?.play(part.fromMs, part.toMs); hearing = true } },
                     )
                 }
@@ -400,7 +423,7 @@ private const val MAX_PICKED = 20
 
 /** Copies a picked song into [dir] (named by its content), or null if it has no sound. */
 private fun importSong(context: android.content.Context, uri: Uri, dir: File): Asset? = runCatching {
-    val ext = android.webkit.MimeTypeMap.getSingleton().getExtensionFromMimeType(context.contentResolver.getType(uri)) ?: "m4a"
+    val ext = com.insula.gramtools.feature.songs.songEnding(context, uri)
     val file = context.contentResolver.openInputStream(uri)?.use { AssetStore.importMedia(it, dir, ext) } ?: return null
     val info = com.insula.gramtools.core.media.ClipProbe.probe(file)?.takeIf { it.hasAudio } ?: return null
     Asset(id = file.nameWithoutExtension, type = AssetType.AUDIO, fileName = file.name, sha256 = file.nameWithoutExtension, durationMs = info.durationMs, hasAudio = true)

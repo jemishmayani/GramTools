@@ -354,10 +354,10 @@ private fun ReadyContent(
     LaunchedEffect(vm) {
         vm.videoFill.collect { pickVideos.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly)) }
     }
-    // Music from Files (the system picker: no permission needed).
-    val pickMusic = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
-        if (uri != null) vm.importMusic(uri, context.contentResolver)
-    }
+    var pickingSong by rememberSaveable { mutableStateOf(false) }
+    // What the songs used here are called, for a file that doesn't say.
+    val usedSongsFlow = remember(settings) { settings.usedSongs }
+    val usedSongs by usedSongsFlow.collectAsStateWithLifecycle(emptyList())
     // The microphone is asked for only here, the first time a voice is recorded.
     val askMicrophone = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { allowed ->
         if (allowed) vm.startRecording(context)
@@ -576,7 +576,7 @@ private fun ReadyContent(
                         )
                         Panel.OPACITY -> OpacityPanel(panelProject.value, ids, store)
                         Panel.ANIMATE -> AnimatePanel(panelProject.value, ids, store, vm)
-                        Panel.MUSIC -> MusicPanel(panelProject.value, store, vm, onPick = { pickMusic.launch("audio/*") })
+                        Panel.MUSIC -> MusicPanel(panelProject.value, store, vm, usedSongs, onPick = { vm.pause(); pickingSong = true })
                         Panel.VOICE -> VoicePanel(panelProject.value, store, vm, onRecord = {
                             if (context.checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED) vm.startRecording(context)
                             else askMicrophone.launch(android.Manifest.permission.RECORD_AUDIO)
@@ -1084,19 +1084,31 @@ private fun ReadyContent(
                         val file = remember(pick.song.fileName) { vm.assetFile(pick.song) }
                         val preview = remember(file) { com.insula.gramtools.core.media.SongPreview(context, file) }
                         DisposableEffect(preview) { onDispose { preview.release() } }
-                        val peaks by androidx.compose.runtime.produceState<FloatArray?>(null, file) {
-                            value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { com.insula.gramtools.core.media.Waveforms.read(file) }
+                        var unreadable by remember(file) { mutableStateOf(false) }
+                        val sound by androidx.compose.runtime.produceState<com.insula.gramtools.core.model.SongSound?>(null, file) {
+                            value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { com.insula.gramtools.core.media.SongSounds.read(file) }
+                            unreadable = value == null
                         }
-                        val songName by androidx.compose.runtime.produceState<String?>(null, file) {
-                            value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { com.insula.gramtools.core.media.songName(context, file, pick.picked) }
+                        val songName by androidx.compose.runtime.produceState(pick.name, pick) {
+                            if (value == null) value = usedSongs.firstOrNull { it.fileName == pick.song.fileName }?.title
+                                ?: kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { com.insula.gramtools.core.media.songName(context, file) }
                         }
                         com.insula.gramtools.core.ui.SongPartSheet(
-                            songMs = pick.song.durationMs.coerceAtLeast(1L), peaks = peaks, initial = pick.part,
+                            songMs = pick.song.durationMs.coerceAtLeast(1L), sound = sound, initial = pick.part,
                             designMs = projectState.value.timeline.durationMs,
                             onPlay = preview::play, onStop = preview::stop, position = preview::positionMs,
-                            onUse = vm::useSongPart, onCancel = vm::cancelSongPart, songName = songName,
+                            onUse = { part ->
+                                if (pick.new) scope.launch {
+                                    settings.songUsed(com.insula.gramtools.core.storage.UsedSong(pick.song.fileName, songName ?: "Your song", pick.artist, pick.song.durationMs))
+                                }
+                                vm.useSongPart(part)
+                            },
+                            onCancel = vm::cancelSongPart, songName = songName, suggest = pick.new, unreadable = unreadable,
                         )
                     }
+                    if (pickingSong) com.insula.gramtools.feature.songs.SongPicker(
+                        settings, vm.designs, onPick = { pickingSong = false; vm.importMusic(context, it) }, onDismiss = { pickingSong = false },
+                    )
                     if (resizing) {
                         val previews by vm.resizePreviews.collectAsStateWithLifecycle()
                         ResizeSheet(

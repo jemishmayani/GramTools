@@ -51,6 +51,9 @@ class EditorViewModel(
     /** Bundled (and, from Phase 3 Step 5, imported) fonts for drawing and measuring text. */
     val typefaces: com.insula.gramtools.core.render.TypefaceSource? = null,
 ) : ViewModel() {
+    /** Every design on the phone: songs used in one can be picked for another. */
+    val designs: ProjectStorage get() = storage
+
     private val textMeasurer = com.insula.gramtools.core.render.TextMeasurer(typefaces)
 
     /** Height a text layer needs at its width; every text command re-measures with this. */
@@ -893,14 +896,14 @@ class EditorViewModel(
     }
 
     /** Copies a song picked from Files into the project and puts it under the design. */
-    fun importMusic(uri: android.net.Uri, resolver: android.content.ContentResolver) {
+    fun importMusic(context: android.content.Context, choice: com.insula.gramtools.feature.songs.SongChoice) {
         val st = store ?: return
+        val app = context.applicationContext
         viewModelScope.launch {
             val dir = storage.assetsDir(projectId)
             val asset = busy("Adding the song") { withContext(Dispatchers.IO) {
                 runCatching {
-                    val ext = android.webkit.MimeTypeMap.getSingleton().getExtensionFromMimeType(resolver.getType(uri)) ?: "m4a"
-                    val file = resolver.openInputStream(uri)?.use { com.insula.gramtools.core.storage.AssetStore.importMedia(it, dir, ext) }
+                    val file = app.contentResolver.openInputStream(choice.uri)?.use { com.insula.gramtools.core.storage.AssetStore.importMedia(it, dir, com.insula.gramtools.feature.songs.songEnding(app, choice.uri)) }
                         ?: return@runCatching null
                     val info = com.insula.gramtools.core.media.ClipProbe.probe(file)?.takeIf { it.hasAudio } ?: return@runCatching null
                     val sha = file.nameWithoutExtension
@@ -917,12 +920,16 @@ class EditorViewModel(
             // Next: choose the part that plays (the sheet), before it goes under the design. The
             // design stops so the part can be heard on its own.
             pause()
-            _songPick.value = SongPick(asset, com.insula.gramtools.core.model.SongPart.initial(asset.durationMs, st.project.value.timeline.durationMs), uri)
+            val name = choice.title ?: withContext(Dispatchers.IO) { com.insula.gramtools.core.media.songName(app, assetFile(asset), choice.uri) }
+            _songPick.value = SongPick(asset, com.insula.gramtools.core.model.SongPart.initial(asset.durationMs, st.project.value.timeline.durationMs), name, choice.artist, new = true)
         }
     }
 
-    /** A song whose part is being chosen, the part offered first, and what was [picked] when it's new. */
-    data class SongPick(val song: com.insula.gramtools.core.model.Asset, val part: com.insula.gramtools.core.model.SongPart, val picked: android.net.Uri? = null)
+    /** A song whose part is being chosen, the part offered first, and what it's called. [new]: just picked, not in the design yet. */
+    data class SongPick(
+        val song: com.insula.gramtools.core.model.Asset, val part: com.insula.gramtools.core.model.SongPart,
+        val name: String? = null, val artist: String? = null, val new: Boolean = false,
+    )
 
     private val _songPick = MutableStateFlow<SongPick?>(null)
     val songPick: StateFlow<SongPick?> = _songPick.asStateFlow()
@@ -1464,7 +1471,7 @@ class EditorViewModel(
         val song = st.project.value.assets[track.assetId] ?: return
         pause()
         viewModelScope.launch {
-            val beats = busy("Listening for the beat") { withContext(Dispatchers.IO) { com.insula.gramtools.core.media.BeatReader.read(java.io.File(storage.assetsDir(projectId), song.fileName)) } }
+            val beats = busy("Listening for the beat") { withContext(Dispatchers.IO) { com.insula.gramtools.core.media.SongSounds.read(java.io.File(storage.assetsDir(projectId), song.fileName))?.beats } }
             // Another song may have been picked meanwhile.
             if (st.project.value.audio.firstOrNull()?.assetId != song.id) return@launch
             when {

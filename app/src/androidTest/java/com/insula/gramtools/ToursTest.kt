@@ -150,7 +150,7 @@ class ToursTest {
     @Test
     fun c_editor() = Phone("editor").run {
         clear()
-        dump()
+        val holiday = dump()
         reel()
         open()
         step("carousel") {
@@ -159,12 +159,35 @@ class ToursTest {
             picture("carousel")
             device.click(device.displayWidth / 2, device.displayHeight * 4 / 10)
             Thread.sleep(800)
-            picture("photo-picked")
+            show("photo-picked")
+            // Always there, wherever the tools have been slid to.
+            listOf("Deselect", "Duplicate", "Delete").forEach { expect(it, 1_000L) }
+            tap("Place tools")
+            show("photo-place")
+            if (find("Layer order", 1_500L)?.visibleBounds?.isEmpty != false) note("The Place tab didn't slide to its tools")
+            tap("Photo tools")
+            tool("Filters")
+            show("photo-filters")
+            tap("Vivid")
+            show("photo-vivid")
+            val vivid = saved(holiday.id) { p -> p.layers.any { (it as? com.insula.gramtools.core.model.ImageNode)?.filter?.id == "vivid" } }
+            log("${vivid.layers.count { (it as? com.insula.gramtools.core.model.ImageNode)?.filter != null }} photo has the filter")
+            tap("Use on every photo")
+            saved(holiday.id) { p -> p.layers.all { (it as? com.insula.gramtools.core.model.ImageNode)?.filter?.id == "vivid" } }
+            show("photo-vivid-all")
             listOf("Looks", "Adjust", "Mask", "Animate", "Border", "Shadow", "Position").forEach { tool -> if (tool(tool)) picture("photo-" + tool.lowercase()) }
             if (tool("Crop")) {
                 picture("photo-crop")
                 tap("Cancel")
             }
+            tap("Deselect")
+            show("nothing-picked")
+            tool("Text")
+            Thread.sleep(1_200)
+            back()
+            show("text-picked")
+            tap("Effects tools")
+            show("text-effects")
             back()
             back()
             back()
@@ -175,7 +198,10 @@ class ToursTest {
             Thread.sleep(2_500)
             picture("reel")
             tap("Timeline")
-            picture("timeline")
+            show("timeline")
+            device.click(device.displayWidth / 2, device.displayHeight * 25 / 100)
+            Thread.sleep(800)
+            show("timeline-picked")
         }
         finish()
     }
@@ -685,10 +711,8 @@ class ToursTest {
             tool("Music")
             tap("Choose the part")
             expect("Choose the part that plays")
-            // The loudest parts are worked out from the song.
-            val star = findStarting("\u2605 ", 40_000L)
-            log("The first highlight is ${star?.text}")
-            if (star == null) note("No highlight was found")
+            // The best parts are worked out from the song.
+            if (findStarting("\u2605 Best part", 40_000L) == null) note("No best part was found")
             findStarting("Long test song", 2_000L) ?: note("The song's name isn't shown")
             picture("sheet")
             val close = findStarting("Song, up close")?.visibleBounds ?: error("No song to slide")
@@ -892,10 +916,38 @@ class ToursTest {
             show("big")
             tap("Move earlier")
             expect("3 of 4")
+            // One filter on all, and another on just this one.
+            tap("Mono")
+            show("big-mono")
             tap("Close")
             tap("Remove photo 1")
             expect("3 photos")
-            picture("removed")
+            scrollDown()
+            show("mixed-filters")
+            tap("Warm")
+            Thread.sleep(800)
+            show("all-warm")
+            // A song from the phone's own, heard first; its chorus is the part suggested.
+            songOnPhone("song_chorus.m4a")
+            tap("Add a song")
+            expect("Pick a song")
+            show("songs-ask")
+            tap("Show my songs")
+            if (find("Allow", 5_000L) != null) tap("Allow")
+            expect("Song with a chorus", 10_000L)
+            show("songs")
+            tap("Play")
+            Thread.sleep(1_500)
+            if (find("Pause", 3_000L) == null) note("The song isn't heard in the list")
+            show("songs-playing")
+            tap("Song with a chorus")
+            expect("Choose the part that plays", 15_000L)
+            if (findStarting("\u2605 Best part", 40_000L) == null) note("No best part was found")
+            Thread.sleep(1_500)
+            show("suggested")
+            log("Suggested: ${state("Song, up close")}")
+            tap("Use this part")
+            show("with-song")
             tap("Create Reel")
             Thread.sleep(4_000)
             show("reel")
@@ -904,6 +956,18 @@ class ToursTest {
             val order = made.layers.filterIsInstance<com.insula.gramtools.core.model.ImageNode>().map { files.indexOf(it.assetId) + 1 }
             log("The Reel plays photos $order")
             if (order != listOf(3, 4, 1)) note("The Reel plays photos $order, not 3, 4, 1")
+            val filters = made.layers.filterIsInstance<com.insula.gramtools.core.model.ImageNode>().map { it.filter?.id }
+            if (filters != listOf("warm", "warm", "warm")) note("The photos have the filters $filters, not Warm")
+            // The chorus comes in at 16 s and again at 48 s.
+            val from = made.audio.firstOrNull()?.trimStartMs ?: -1L
+            log("The song plays from $from ms")
+            if (kotlin.math.abs(from - 16_000L) > 400L && kotlin.math.abs(from - 48_000L) > 400L) note("The song starts at $from ms, not with its chorus")
+            // Another design can use it again without looking for it.
+            tool("Music")
+            tap("Change song")
+            expect("Used before")
+            show("songs-used")
+            tap("Close")
         }
         finish()
     }
@@ -1039,6 +1103,16 @@ class ToursTest {
         end as ExportState.Finished
         end.warning?.let { note("$name: $it") }
         return end.files.map { f -> f.copyTo(File(pictures, "export-$name-${f.name.replace(' ', '_')}"), overwrite = true) }
+    }
+
+    /** Puts one of the test's songs among the phone's own, as a download would. */
+    private fun Phone.songOnPhone(name: String) {
+        val uri = requireNotNull(context.contentResolver.insert(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, ContentValues().apply {
+            put(MediaStore.MediaColumns.DISPLAY_NAME, "phone-test-$now-$name")
+            put(MediaStore.MediaColumns.MIME_TYPE, "audio/mp4")
+        }))
+        requireNotNull(context.contentResolver.openOutputStream(uri)).use { it.write(ownFile(name)) }
+        Thread.sleep(2_000)
     }
 
     private fun Phone.inGallery(name: String, mime: String): Uri {

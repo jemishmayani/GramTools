@@ -3,13 +3,17 @@ package com.insula.gramtools.core.ui
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
@@ -26,25 +30,35 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.insula.gramtools.core.model.SongAnalysis
+import com.insula.gramtools.core.model.SongMoment
+import com.insula.gramtools.core.model.SongMoments
 import com.insula.gramtools.core.model.SongPart
+import com.insula.gramtools.core.model.SongSound
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /**
  * Choose the part of a song that plays.
  *
  * Up close ([SongScroller]) the part sits in a fixed window and the song slides under it; below, the
- * whole song ([SongOverview]), where a touch puts the part. The likely highlights (the loudest
- * stretches, where a chorus or drop comes in) are one tap away. Whatever is chosen plays straight
- * away, unless the song was paused here; while the song is being slid it's quiet. The start and the
+ * whole song ([SongOverview]), where a touch puts the part. The parts worth using ([SongMoments]:
+ * the part the song comes back to, a build-up, the loudest, the calmest) are one tap away, each
+ * saying what it is; with [suggest] (a song just picked) the best one is chosen as soon as it's
+ * found, unless something was chosen first. Whatever is chosen plays straight away, unless the
+ * song was paused here; while the song is being slid it's quiet. The start and the
  * length have a stepper each, and the usual lengths are one tap (one that fits the design first,
  * named by [fitLabel]). [note] says what the part means for the design (e.g. how long each photo
  * shows); by default, how it fits [designMs]. [onPlay] loops the part, until [onStop], with
@@ -57,7 +71,7 @@ import com.insula.gramtools.core.model.SongPart
 @Composable
 fun SongPartSheet(
     songMs: Long,
-    peaks: FloatArray?,
+    sound: SongSound?,
     initial: SongPart,
     designMs: Long,
     onPlay: (fromMs: Long, toMs: Long) -> Unit,
@@ -68,13 +82,19 @@ fun SongPartSheet(
     songName: String? = null,
     fitLabel: String = "Fit the design",
     note: ((partMs: Long) -> String?)? = null,
+    suggest: Boolean = false,
+    /** Its sound couldn't be read: there's nothing to wait for. */
+    unreadable: Boolean = false,
 ) {
+    val peaks = sound?.peaks
     val first = remember(initial, songMs) { initial.within(songMs) }
     var part by remember(first) { mutableStateOf(first) }
     var playing by remember { mutableStateOf(false) }
     // Paused with the button: choices stay quiet until Play is tapped.
     var quiet by remember { mutableStateOf(false) }
     var leaving by remember { mutableStateOf(false) }
+    // Something was chosen by hand: nothing changes it any more.
+    var touched by remember { mutableStateOf(false) }
     var mark by remember { mutableStateOf<Long?>(null) }
     // The moving line follows playback, a display frame at a time.
     LaunchedEffect(playing) {
@@ -93,12 +113,13 @@ fun SongPartSheet(
         playing = true
     }
     fun choose(p: SongPart) {
+        touched = true
         part = p.within(songMs)
         if (!quiet) play()
     }
     fun leave() {
         stop()
-        if (part == first) onCancel() else leaving = true
+        if (part == first || !touched) onCancel() else leaving = true
     }
     if (leaving) {
         AlertDialog(
@@ -112,8 +133,15 @@ fun SongPartSheet(
     }
     val drawn = remember(peaks) { peaks?.let(SongAnalysis::drawn) }
     // Found for the length that fits the design, so they stay put while the length is changed.
-    val highlights = remember(peaks, first.lengthMs, songMs) {
-        peaks?.let { SongAnalysis.highlights(it, songMs, first.lengthMs) }.orEmpty()
+    val moments by produceState<List<SongMoment>?>(null, sound, first.lengthMs) {
+        value = sound?.let { s -> withContext(Dispatchers.Default) { SongMoments.find(s, first.lengthMs) } }
+    }
+    LaunchedEffect(moments) {
+        val best = moments?.firstOrNull() ?: return@LaunchedEffect
+        if (suggest && !touched) {
+            part = SongPart(best.startMs, best.startMs + part.lengthMs).within(songMs)
+            if (!quiet) play()
+        }
     }
     ModalBottomSheet(
         onDismissRequest = ::leave,
@@ -136,34 +164,35 @@ fun SongPartSheet(
                 }
                 PopIconButton(R.drawable.gt_close, "Close", ::leave)
             }
-            // Places to start from: where the song gets loudest for the part's length.
+            // The parts worth using, each a tap away.
             if (part.lengthMs < songMs) {
-                Text("Start from", style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(top = 14.dp, bottom = 6.dp))
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    PopChip("Beginning", { choose(SongPart(0L, part.lengthMs)) }, selected = part.fromMs == 0L)
-                    highlights.forEachIndexed { i, t ->
-                        val p = SongPart(t, t + part.lengthMs).within(songMs)
-                        PopChip((if (i == 0) "\u2605 " else "") + minutes(t), { choose(p) }, color = Pop.Butter, selected = part.fromMs == p.fromMs)
-                    }
-                }
                 Text(
                     when {
-                        peaks == null -> "Finding the loudest parts\u2026"
-                        highlights.isEmpty() -> "No part of this song stands out."
-                        else -> "The yellow ones are the loudest parts, the star first."
+                        unreadable -> "Slide the song to the part you want."
+                        moments == null -> "Listening for the best parts\u2026"
+                        else -> "Suggested parts"
                     },
-                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(top = 6.dp),
+                    style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(top = 14.dp, bottom = 8.dp),
                 )
+                Row(
+                    Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).height(IntrinsicSize.Max),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    moments.orEmpty().forEach { m ->
+                        val p = SongPart(m.startMs, m.startMs + part.lengthMs).within(songMs)
+                        PartCard(momentName(m.kind), minutes(p.fromMs), momentWhy(m), if (m.kind == SongMoment.Kind.BEST) Pop.Butter else Pop.Mint, part.fromMs == p.fromMs) { choose(p) }
+                    }
+                    PartCard("Beginning", "0:00", "From the first second", MaterialTheme.colorScheme.surfaceContainerLow, part.fromMs == 0L) { choose(SongPart(0L, part.lengthMs)) }
+                }
             }
             Spacer(Modifier.height(12.dp))
             SongScroller(
                 songMs = songMs, loudness = drawn, part = part, markMs = mark,
-                onStart = ::stop, onMoved = { part = it }, onDone = { if (!quiet) play() },
+                onStart = ::stop, onMoved = { touched = true; part = it }, onDone = { if (!quiet) play() },
             )
             // The waveform takes a moment to work out for a long song: a sweeping bar until it's there.
             androidx.compose.animation.AnimatedVisibility(
-                peaks == null,
+                peaks == null && !unreadable,
                 enter = androidx.compose.animation.fadeIn(Motion.quick()),
                 exit = androidx.compose.animation.fadeOut(Motion.medium()) + androidx.compose.animation.shrinkVertically(Motion.medium()),
             ) {
@@ -177,7 +206,7 @@ fun SongPartSheet(
             Text("Whole song", style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(top = 10.dp, bottom = 6.dp))
             SongOverview(
                 songMs = songMs, loudness = drawn, part = part, markMs = mark,
-                onStart = ::stop, onMoved = { part = it }, onDone = { if (!quiet) play() },
+                onStart = ::stop, onMoved = { touched = true; part = it }, onDone = { if (!quiet) play() },
             )
             // Where it starts, to the half second, and how long it plays, to the second.
             Row(Modifier.fillMaxWidth().padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -233,6 +262,36 @@ fun SongPartSheet(
             }
         }
     }
+}
+
+/** A part worth using: its [name], where it starts and [why] it's suggested. */
+@Composable
+private fun PartCard(name: String, at: String, why: String, color: androidx.compose.ui.graphics.Color, on: Boolean, onClick: () -> Unit) {
+    val ink = if (color == MaterialTheme.colorScheme.surfaceContainerLow) MaterialTheme.colorScheme.onSurface else Pop.Ink
+    PopCard(Modifier.width(148.dp).fillMaxHeight().semantics { selected = on }, color = color, shape = MaterialTheme.shapes.medium, onClick = onClick) {
+        Column(Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(name, style = MaterialTheme.typography.titleSmall, color = ink, maxLines = 1, modifier = Modifier.weight(1f))
+                if (on) Icon(painterResource(R.drawable.gt_check), null, Modifier.size(18.dp), tint = ink)
+            }
+            Text(at, style = MaterialTheme.typography.labelLarge, color = ink)
+            Text(why, style = MaterialTheme.typography.bodySmall, color = ink, modifier = Modifier.padding(top = 2.dp))
+        }
+    }
+}
+
+private fun momentName(kind: SongMoment.Kind): String = when (kind) {
+    SongMoment.Kind.BEST -> "\u2605 Best part"
+    SongMoment.Kind.BUILD -> "Build-up"
+    SongMoment.Kind.ENERGY -> "Full energy"
+    SongMoment.Kind.CALM -> "Calm"
+}
+
+private fun momentWhy(m: SongMoment): String = when (m.kind) {
+    SongMoment.Kind.BEST -> if (m.times > 1) "The song plays it ${if (m.times == 2) "twice" else "${m.times} times"}" else "It stands out most"
+    SongMoment.Kind.BUILD -> "It lifts after ${((m.liftMs + 500L) / 1000L).coerceAtLeast(1L)} s"
+    SongMoment.Kind.ENERGY -> "The loudest part"
+    SongMoment.Kind.CALM -> "The gentlest part"
 }
 
 /** A value with its name over it, and a button on either side to make it smaller or bigger. */

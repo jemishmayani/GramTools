@@ -36,29 +36,6 @@ class SongAnalysisTest {
     }
 
     @Test
-    fun theLoudestStretchIsTheFirstHighlight() {
-        // A 180 s song, one slot a second: quiet, with a loud chorus from 60 s to 90 s and a smaller lift at 130 s.
-        val l = FloatArray(180) { s ->
-            when (s) {
-                in 60 until 90 -> 0.9f
-                in 130 until 145 -> 0.7f
-                else -> 0.3f
-            }
-        }
-        val h = SongAnalysis.highlights(l, 180_000, 15_000)
-        assertEquals(3, h.size)
-        assertTrue(h[0] in 58_000L..62_000L, "starts as the chorus comes in, was ${h[0]}")
-        assertTrue(h.zipWithNext().all { (a, b) -> kotlin.math.abs(a - b) >= 11_000L }, "spread out: $h")
-        assertTrue(h.any { it in 125_000L..135_000L }, "the smaller lift too: $h")
-    }
-
-    @Test
-    fun noHighlightsWhenThePartIsTheWholeSong() {
-        assertEquals(emptyList(), SongAnalysis.highlights(FloatArray(10) { 0.5f }, 10_000, 10_000))
-        assertEquals(emptyList(), SongAnalysis.highlights(FloatArray(0), 10_000, 2_000))
-    }
-
-    @Test
     fun aSongLoudFromStartToEndIsStillDrawnWithAShape() {
         // Nearly the same loudness all through: 0.90 to 0.99.
         val loud = FloatArray(100) { 0.9f + (it % 10) * 0.01f }

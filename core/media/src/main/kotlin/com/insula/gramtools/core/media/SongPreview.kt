@@ -13,7 +13,9 @@ import java.io.File
  * Plays one part of a song, over and over, while a part is being picked. Use it from the main
  * thread and [release] it when done.
  */
-class SongPreview(context: Context, private val file: File) {
+class SongPreview(context: Context, private val song: Uri) {
+    constructor(context: Context, file: File) : this(context, Uri.fromFile(file))
+
     private val player = ExoPlayer.Builder(context.applicationContext).build().apply { repeatMode = Player.REPEAT_MODE_ONE }
     private var fromMs = 0L
     private var toMs = 0L
@@ -24,7 +26,7 @@ class SongPreview(context: Context, private val file: File) {
         this.fromMs = fromMs
         this.toMs = toMs
         val item = MediaItem.Builder()
-            .setUri(Uri.fromFile(file))
+            .setUri(song)
             .setClippingConfiguration(MediaItem.ClippingConfiguration.Builder().setStartPositionMs(fromMs).setEndPositionMs(toMs).build())
             .build()
         player.setMediaItem(item)
