@@ -332,9 +332,12 @@ private fun ReadyContent(
     var savingTemplate by remember { mutableStateOf(false) }
     var pickLogo by remember { mutableStateOf(false) }
     // How tall tool panels may grow (dragged with each panel's grabber), shared by every panel.
-    val panelHeight = rememberSaveable(saver = androidx.compose.runtime.saveable.Saver<androidx.compose.runtime.MutableFloatState, Float>(
+    // Lower while the Timeline is open, so the design and the tracks both keep their room.
+    val heightSaver = androidx.compose.runtime.saveable.Saver<androidx.compose.runtime.MutableFloatState, Float>(
         save = { it.floatValue }, restore = { androidx.compose.runtime.mutableFloatStateOf(it) },
-    )) { androidx.compose.runtime.mutableFloatStateOf(0.42f) }
+    )
+    val panelHeight = rememberSaveable(saver = heightSaver) { androidx.compose.runtime.mutableFloatStateOf(0.42f) }
+    val timelinePanelHeight = rememberSaveable(saver = heightSaver) { androidx.compose.runtime.mutableFloatStateOf(0.28f) }
     val context = LocalContext.current
     // Survive the activity being recreated while the camera app is open.
     var cameraFile by rememberSaveable { mutableStateOf<String?>(null) }
@@ -459,7 +462,7 @@ private fun ReadyContent(
               CompositionLocalProvider(
                   LocalToolLabels provides true,
                   com.insula.gramtools.core.ui.LocalToolsInUse provides toolsInUse,
-                  LocalPanelHeight provides panelHeight,
+                  LocalPanelHeight provides if (timelineMode) timelinePanelHeight else panelHeight,
                   LocalWideEditor provides wide,
                   com.insula.gramtools.core.ui.LocalBrandSwatches provides brandSwatches,
                   com.insula.gramtools.core.ui.LocalColorSuggestions provides suggestions,
@@ -934,7 +937,8 @@ private fun ReadyContent(
                             )
                         }
                     }
-                    run {
+                    // Beside the Timeline a single slide needs no buttons over it: it always fits.
+                    if (!timelineMode || slideCount > 1) {
                         SlideNavigator(
                             slideCount = slideCount,
                             viewport = viewportState,
@@ -1141,7 +1145,7 @@ private fun ReadyContent(
                             onDismiss = { resizing = false; vm.cancelResize() },
                         )
                     }
-                    if (!hintSeen) {
+                    if (!hintSeen && !timelineMode) {
                         FirstUseHint(Modifier.align(Alignment.TopCenter).padding(12.dp)) {
                             scope.launch { settings.markEditorHintSeen() }
                         }
