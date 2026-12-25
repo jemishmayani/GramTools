@@ -71,6 +71,7 @@ import com.insula.gramtools.core.ui.GtIconButton
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import com.insula.gramtools.core.ui.popBorder
 import com.insula.gramtools.core.ui.R as UiR
 
 private val RoleNames = mapOf(
@@ -156,7 +157,7 @@ private fun KitList(
         )
         Row(
             Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp))
-                .border(if (activeId == null) 2.dp else 1.dp, if (activeId == null) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(16.dp))
+                .popBorder(RoundedCornerShape(16.dp), if (activeId == null) 3.dp else 1.5.dp)
                 .clickable { onActivate(null) }.padding(12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -172,7 +173,7 @@ private fun KitList(
             Box {
                 Row(
                     Modifier.fillMaxWidth().clip(shape)
-                        .border(if (kit.id == activeId) 2.dp else 1.dp, if (kit.id == activeId) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.outlineVariant, shape)
+                        .popBorder(shape, if (kit.id == activeId) 3.dp else 1.5.dp)
                         .clickable { onEdit(kit) }.padding(12.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -260,7 +261,7 @@ private fun KitEditor(kit: BrandKit, kits: BrandKits, fonts: FontLibrary, onSave
         BrandWarnings(draft)
         named.forEach { bc ->
             BrandColorRow(bc, open = openColor == bc.id, onToggle = { openColor = if (openColor == bc.id) null else bc.id })
-            if (openColor == bc.id) {
+            com.insula.gramtools.core.ui.Unfold(openColor == bc.id) {
                 BrandColorEditor(
                     color = bc,
                     onDraft = { updated -> draft = draft.copy(palette = named.map { if (it.id == bc.id) updated else it }) },

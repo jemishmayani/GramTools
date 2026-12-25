@@ -34,6 +34,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
@@ -49,6 +50,7 @@ import com.insula.gramtools.core.model.Project
 import com.insula.gramtools.core.model.ShapeNode
 import com.insula.gramtools.core.model.ShapeType
 import com.insula.gramtools.core.ui.GtIconButton
+import com.insula.gramtools.core.ui.Motion
 import com.insula.gramtools.core.ui.GtToggleButton
 import kotlin.math.roundToInt
 import com.insula.gramtools.core.ui.R as UiR
@@ -82,13 +84,15 @@ fun LayersSheet(
     var collapsed by rememberSaveable { mutableStateOf(setOf<String>()) }
     var checkboxes by rememberSaveable { mutableStateOf(false) }
     var renaming by remember { mutableStateOf<Node?>(null) }
+    // The layer dragged last.
+    var dropped by remember { mutableStateOf<String?>(null) }
     val rows = layerRows(project, collapsed)
     val rowHeight = 52.dp
     val rowPx = with(LocalDensity.current) { rowHeight.toPx() }
 
     ModalBottomSheet(onDismissRequest = onDismiss) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text("Layers", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f).padding(start = 8.dp))
+            Text("Layers", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f).padding(start = 8.dp))
             GtToggleButton(UiR.drawable.gt_check_box, "Select multiple", checkboxes) { checkboxes = it }
             GtIconButton(UiR.drawable.gt_ad_group, "Group", vm::groupSelection, enabled = selection.size >= 2)
             GtIconButton(
@@ -107,6 +111,8 @@ fun LayersSheet(
         LazyColumn(Modifier.fillMaxWidth().heightIn(max = 420.dp).navigationBarsPadding()) {
             items(rows, key = { it.node.id }) { row ->
                 LayerRowItem(
+                    // The rest glide to their new places; the one that was dragged is there already.
+                    modifier = if (row.node.id == dropped) Modifier else Modifier.animateItem(fadeInSpec = Motion.medium(), placementSpec = Motion.glide(androidx.compose.ui.unit.IntOffset(1, 1)), fadeOutSpec = Motion.quick()),
                     row = row,
                     selected = row.node.id in selection,
                     checkboxes = checkboxes,
@@ -118,10 +124,11 @@ fun LayersSheet(
                         vm.select(if (checkboxes) (if (id in selection) selection - id else selection + id) else setOf(id))
                     },
                     onRename = { renaming = row.node },
-                    onToggleCollapsed = { collapsed = if (row.node.id in collapsed) collapsed - row.node.id else collapsed + row.node.id },
+                    onToggleCollapsed = { dropped = null; collapsed = if (row.node.id in collapsed) collapsed - row.node.id else collapsed + row.node.id },
                     onHidden = { store.dispatch("Hide", Edits.setHidden(listOf(row.node.id), it)) },
                     onLocked = { store.dispatch("Lock", Edits.setLocked(listOf(row.node.id), it)) },
                     onMove = { steps ->
+                        dropped = row.node.id
                         // Rows are front-most first, so moving down the list moves backward.
                         val target = (row.index - steps).coerceIn(0, row.siblingCount - 1)
                         if (target != row.index) store.dispatch("Reorder", Edits.moveToIndex(row.node.id, target))
@@ -151,6 +158,7 @@ fun LayersSheet(
 
 @Composable
 private fun LayerRowItem(
+    modifier: Modifier,
     row: LayerRow,
     selected: Boolean,
     checkboxes: Boolean,
@@ -169,24 +177,26 @@ private fun LayerRowItem(
     val icon = when {
         node is GroupNode -> UiR.drawable.gt_ad_group
         node is com.insula.gramtools.core.model.CollageNode -> UiR.drawable.gt_collage
-        node is com.insula.gramtools.core.model.ImageNode -> UiR.drawable.gt_wallpaper
+        node is com.insula.gramtools.core.model.ImageNode -> if (node.video != null) UiR.drawable.gt_movie else UiR.drawable.gt_photo_library
+        node is com.insula.gramtools.core.model.TextNode -> UiR.drawable.gt_title
         node is ShapeNode && node.shape == ShapeType.ELLIPSE -> UiR.drawable.gt_circle
         else -> UiR.drawable.gt_rectangle
     }
     Row(
-        Modifier
+        modifier
             .fillMaxWidth()
             .height(rowHeight)
             .zIndex(if (dragY != 0f) 1f else 0f)
             .graphicsLayer { translationY = dragY }
-            .background(if (selected) MaterialTheme.colorScheme.secondary.copy(alpha = 0.14f) else MaterialTheme.colorScheme.surfaceContainerLow)
+            .background(MaterialTheme.colorScheme.surfaceContainerLow)
+            .background(if (selected) MaterialTheme.colorScheme.secondary.copy(alpha = 0.18f) else Color.Transparent)
             .combinedClickable(onClick = onSelect, onLongClick = onRename)
             .padding(start = (12 + row.depth * 20).dp, end = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (checkboxes) Checkbox(checked = selected, onCheckedChange = { onSelect() })
         if (node is GroupNode) {
-            GtIconButton(if (collapsed) UiR.drawable.gt_arrow_downward else UiR.drawable.gt_arrow_upward, if (collapsed) "Expand" else "Collapse", onToggleCollapsed)
+            GtIconButton(if (collapsed) UiR.drawable.gt_chevron_right else UiR.drawable.gt_expand_more, if (collapsed) "Expand" else "Collapse", onToggleCollapsed)
         }
         Icon(painterResource(icon), contentDescription = null, Modifier.size(20.dp))
         Text(
