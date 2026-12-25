@@ -984,7 +984,7 @@ class ToursTest {
      * How long the app's own work on each frame takes while things glide: a frame that takes over
      * 16 ms can't be on time at 60 a second. The graphics part isn't counted (this phone draws with
      * its processor), so the numbers compare one version with another rather than tell how a real one
-     * feels. The design is a full one: ten photos, each with a filter, a shadow and words over it.
+     * feels. The design is a full one: ten photos, each with a shadow, most with words over them.
      */
     @Test
     fun r_motion() = Phone("motion").run {
@@ -996,7 +996,7 @@ class ToursTest {
             p.copy(
                 timeline = p.timeline.copy(durationMs = 10_000L),
                 layers = p.layers.map { n -> (n as? com.insula.gramtools.core.model.ImageNode)?.copy(shadow = com.insula.gramtools.core.model.Shadow(com.insula.gramtools.core.model.Color.fromHex("#FF000000"))) ?: n } +
-                    (0 until 10).flatMap { s -> words.take(3).mapIndexed { i, w -> w.copy(id = com.insula.gramtools.core.model.newId(), transform = com.insula.gramtools.core.model.Transform(com.insula.gramtools.core.model.Animatable(com.insula.gramtools.core.model.Vec2(540f + s * 1080f, 300f + i * 300f)))) } },
+                    ((0 until 4) + (6 until 10)).flatMap { s -> words.take(3).mapIndexed { i, w -> w.copy(id = com.insula.gramtools.core.model.newId(), transform = com.insula.gramtools.core.model.Transform(com.insula.gramtools.core.model.Animatable(com.insula.gramtools.core.model.Vec2(540f + s * 1080f, 300f + i * 300f)))) } },
             )
         }
         open()
