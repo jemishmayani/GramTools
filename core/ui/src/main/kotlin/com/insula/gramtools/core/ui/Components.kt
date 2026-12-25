@@ -12,6 +12,7 @@ import androidx.compose.material3.TooltipDefaults
 import androidx.compose.material3.rememberTooltipState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.size
@@ -50,6 +51,10 @@ val LocalToolsInUse = androidx.compose.runtime.compositionLocalOf { emptySet<Str
 
 /** How wide a tool with a long name may be, so its name isn't cut off: the editor's toolbar gives more room than a panel. */
 val LocalToolNameWidth = staticCompositionLocalOf { 64.dp }
+
+/** Names are shown, with room for the longest. In a panel a long one can be cut off, and holding it tells it. */
+@Composable
+private fun nameInFull() = LocalToolLabels.current && LocalToolNameWidth.current >= 100.dp
 
 /** Puts [label] under [button] when tool labels are on. */
 @Composable
@@ -160,6 +165,12 @@ fun GtIconButton(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
 ) {
+    // In the toolbar its whole name is under it already, so there's nothing for a long press to add
+    // (and a row of these is put together faster without).
+    if (nameInFull()) {
+        Labeled(label, enabled, onClick) { Box(modifier) { ToolTile(icon, label, selected = false, enabled = enabled, onClick = onClick) } }
+        return
+    }
     Labeled(label, enabled, onClick) {
         TooltipBox(
             positionProvider = TooltipDefaults.rememberTooltipPositionProvider(TooltipAnchorPosition.Above),
@@ -192,6 +203,12 @@ fun GtToggleButton(
     // A tool that turns on (also from elsewhere, like after "To text box") scrolls into view in its toolbar.
     val bring = androidx.compose.runtime.remember { androidx.compose.foundation.relocation.BringIntoViewRequester() }
     androidx.compose.runtime.LaunchedEffect(checked) { if (checked) bring.bringIntoView() }
+    if (nameInFull()) {
+        Labeled(label, enabled, { onCheckedChange(!checked) }) {
+            Box(modifier.bringIntoViewRequester(bring)) { ToolTile(icon, label, selected = checked, enabled = enabled, onClick = { onCheckedChange(!checked) }) }
+        }
+        return
+    }
     Labeled(label, enabled, { onCheckedChange(!checked) }) {
         TooltipBox(
             positionProvider = TooltipDefaults.rememberTooltipPositionProvider(TooltipAnchorPosition.Above),
