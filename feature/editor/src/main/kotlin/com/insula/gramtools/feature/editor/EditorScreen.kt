@@ -599,7 +599,6 @@ private fun ReadyContent(
                         Panel.SIZE -> if (ids.size == 1) SizePanel(panelProject.value, ids.single(), store, vm.measure)
                         Panel.ROTATE -> if (ids.size == 1) RotatePanel(panelProject.value, ids.single(), store)
                         Panel.MASK -> MaskPanel(panelProject.value, ids, store)
-                        Panel.FLIP -> FlipPanel(ids, store)
                         Panel.BLUR -> BlurPanel(panelProject.value, ids, store)
                         Panel.FILTERS -> FiltersPanel(panelProject.value, ids, store, vm)
                         Panel.ADJUST -> AdjustPanel(panelProject.value, ids, store)
@@ -725,7 +724,12 @@ private fun ReadyContent(
                                     if (one && !selectedIsVideo) acts("cutout", UiR.drawable.gt_cutout, "Remove background") { panel = Panel.NONE; vm.beginCutout(context) } else null,
                                     if (selectedIsCut) acts("cutout_back", UiR.drawable.gt_undo, "Put background back") { vm.putBackgroundBack() } else null,
                                     opens("blur", UiR.drawable.gt_blur_circular, "Blur", Panel.BLUR),
-                                    opens("flip", UiR.drawable.gt_flip, "Flip", Panel.FLIP),
+                                    acts("flip", UiR.drawable.gt_flip_h, "Flip") {
+                                        store.dispatch("Flip", com.insula.gramtools.core.editing.ImageEdits.update(ids) { it.copy(flipX = !it.flipX) })
+                                    },
+                                    acts("flip_v", UiR.drawable.gt_flip_v, "Flip vertically") {
+                                        store.dispatch("Flip", com.insula.gramtools.core.editing.ImageEdits.update(ids) { it.copy(flipY = !it.flipY) })
+                                    },
                                 ))),
                                 toolGroup("text", "Text", *(if (!isText) emptyArray() else arrayOf(
                                     // Typing goes into one text at a time.
@@ -1219,7 +1223,7 @@ private fun panelsFor(kind: SelectionKind): Set<Panel> = when (kind) {
     SelectionKind.COLLAGE -> setOf(Panel.NONE, Panel.ANIMATE, Panel.TIMELINE, Panel.LENGTH, Panel.COLLAGE_LAYOUT, Panel.COLLAGE_SPACING, Panel.OPACITY, Panel.ARRANGE, Panel.PIN, Panel.ALIGN, Panel.FRAME, Panel.SIZE, Panel.ROTATE)
     SelectionKind.SHAPE -> setOf(Panel.NONE, Panel.ANIMATE, Panel.TIMELINE, Panel.LENGTH, Panel.ARROW, Panel.LOOKS, Panel.FILL, Panel.CORNER, Panel.OPACITY, Panel.ARRANGE, Panel.PIN, Panel.ALIGN, Panel.FRAME, Panel.SIZE, Panel.ROTATE, Panel.BORDER, Panel.SHADOW)
     SelectionKind.SHAPES -> setOf(Panel.NONE, Panel.ANIMATE, Panel.TIMELINE, Panel.LOOKS, Panel.FILL, Panel.CORNER, Panel.OPACITY, Panel.ARRANGE, Panel.PIN, Panel.ALIGN, Panel.BORDER, Panel.SHADOW)
-    SelectionKind.IMAGE -> setOf(Panel.NONE, Panel.ANIMATE, Panel.TRANSITION, Panel.TIMELINE, Panel.LENGTH, Panel.CELL_PHOTO, Panel.CLIP, Panel.TRIM, Panel.LOOKS, Panel.COLLAGE_LAYOUT, Panel.COLLAGE_SPACING, Panel.PHOTO_BACKGROUND, Panel.MASK, Panel.FLIP, Panel.FILTERS, Panel.ADJUST, Panel.BLUR, Panel.BORDER, Panel.SHADOW, Panel.OPACITY, Panel.ARRANGE, Panel.PIN, Panel.ALIGN, Panel.FRAME, Panel.SIZE, Panel.ROTATE)
+    SelectionKind.IMAGE -> setOf(Panel.NONE, Panel.ANIMATE, Panel.TRANSITION, Panel.TIMELINE, Panel.LENGTH, Panel.CELL_PHOTO, Panel.CLIP, Panel.TRIM, Panel.LOOKS, Panel.COLLAGE_LAYOUT, Panel.COLLAGE_SPACING, Panel.PHOTO_BACKGROUND, Panel.MASK, Panel.FILTERS, Panel.ADJUST, Panel.BLUR, Panel.BORDER, Panel.SHADOW, Panel.OPACITY, Panel.ARRANGE, Panel.PIN, Panel.ALIGN, Panel.FRAME, Panel.SIZE, Panel.ROTATE)
     SelectionKind.TEXT -> setOf(
         Panel.NONE, Panel.ANIMATE, Panel.TIMELINE, Panel.LENGTH, Panel.TEXT_FONT, Panel.TEXT_FORMAT, Panel.TEXT_MARKER, Panel.TEXT_STYLES, Panel.TEXT_SIZE, Panel.TEXT_COLOR, Panel.TEXT_ALIGN, Panel.TEXT_SPACING, Panel.TEXT_OUTLINE,
         Panel.TEXT_SHADOW, Panel.TEXT_BACKGROUND, Panel.TEXT_BOX_BORDER, Panel.TEXT_BOX_SHADOW, Panel.TEXT_CURVE,
@@ -1277,7 +1281,7 @@ private val RulerSize = 20.dp
 private const val MAX_PICK = 20
 
 private enum class Panel {
-    NONE, ANIMATE, TRANSITION, VOICE, SUBTITLES, TIMELINE, CLIP, TRIM, LENGTH, CELL_PHOTO, MUSIC, ARROW, LOOKS, COLLAGE_ADD, COLLAGE_LAYOUT, COLLAGE_SPACING, SIZE, ROTATE, PHOTO_BACKGROUND, ADD, BACKGROUND, GUIDES, FILL, CORNER, OPACITY, ARRANGE, PIN, ALIGN, FRAME, MASK, FLIP, FILTERS, ADJUST, BLUR, BORDER, SHADOW,
+    NONE, ANIMATE, TRANSITION, VOICE, SUBTITLES, TIMELINE, CLIP, TRIM, LENGTH, CELL_PHOTO, MUSIC, ARROW, LOOKS, COLLAGE_ADD, COLLAGE_LAYOUT, COLLAGE_SPACING, SIZE, ROTATE, PHOTO_BACKGROUND, ADD, BACKGROUND, GUIDES, FILL, CORNER, OPACITY, ARRANGE, PIN, ALIGN, FRAME, MASK, FILTERS, ADJUST, BLUR, BORDER, SHADOW,
     TEXT_BOX_BORDER, TEXT_BOX_SHADOW, TEXT_FONT, TEXT_FORMAT, TEXT_MARKER, TEXT_STYLES, TEXT_SIZE, TEXT_COLOR, TEXT_ALIGN, TEXT_SPACING, TEXT_OUTLINE, TEXT_SHADOW, TEXT_BACKGROUND, TEXT_CURVE,
 }
 
@@ -1372,7 +1376,7 @@ private fun SizePanel(project: Project, id: String, store: EditorStore, measure:
         SliderRow(if (isText) "Width" else "W", w, 1f..maxW, { "${it.roundToInt()}" }, { v -> live.update(sizeCommand(v, null)) }, live::finish)
         if (isText) {
             Text(
-                "The height follows the text. Change the text size with Size in the text tools.",
+                "The height follows the text. Change the text size with Text size.",
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )

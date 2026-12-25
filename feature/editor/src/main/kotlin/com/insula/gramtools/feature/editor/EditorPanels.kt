@@ -433,18 +433,6 @@ fun MaskPanel(project: Project, ids: List<String>, store: EditorStore) = PanelSu
 }
 
 @Composable
-fun FlipPanel(ids: List<String>, store: EditorStore) = PanelSurface {
-    IconRow {
-        GtIconButton(UiR.drawable.gt_flip_h, "Flip horizontally", {
-            store.dispatch("Flip", com.insula.gramtools.core.editing.ImageEdits.update(ids) { it.copy(flipX = !it.flipX) })
-        })
-        GtIconButton(UiR.drawable.gt_flip_v, "Flip vertically", {
-            store.dispatch("Flip", com.insula.gramtools.core.editing.ImageEdits.update(ids) { it.copy(flipY = !it.flipY) })
-        })
-    }
-}
-
-@Composable
 fun AdjustPanel(project: Project, ids: List<String>, store: EditorStore) = PanelSurface {
     val img = project.image(ids) ?: return@PanelSurface
     val a = img.adjust

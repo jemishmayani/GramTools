@@ -23,7 +23,7 @@ object ToolCatalog {
         )),
         Group("edit", "Photo", listOf(
             Tool("filters", "Filters"), Tool("adjust", "Adjust"), Tool("crop", "Crop"), Tool("replace", "Replace"),
-            Tool("cutout", "Remove background"), Tool("cutout_back", "Put background back"), Tool("blur", "Blur"), Tool("flip", "Flip"),
+            Tool("cutout", "Remove background"), Tool("cutout_back", "Put background back"), Tool("blur", "Blur"), Tool("flip", "Flip"), Tool("flip_v", "Flip vertically"),
         )),
         Group("text", "Text", listOf(
             Tool("edit", "Edit text"), Tool("styles", "Styles"), Tool("font", "Font"), Tool("size", "Size"), Tool("color", "Color"),

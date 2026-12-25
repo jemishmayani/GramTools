@@ -98,7 +98,7 @@ fun LayersSheet(
         }
         if (rows.isEmpty()) {
             Text(
-                "No layers yet. Add text, photos or shapes with + in the toolbar.",
+                "No layers yet. Add photos, text or shapes from the toolbar.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(24.dp),

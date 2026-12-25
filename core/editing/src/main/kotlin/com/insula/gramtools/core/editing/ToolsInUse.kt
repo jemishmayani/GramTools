@@ -44,7 +44,8 @@ object ToolsInUse {
             is ImageNode -> {
                 // In a collage the crop comes from the layout.
                 if (n.crop != ImageCrop.Full && p.layers.any { it.id == n.id }) add("Crop")
-                if (n.flipX || n.flipY) add("Flip")
+                if (n.flipX) add("Flip")
+                if (n.flipY) add("Flip vertically")
                 if (n.mask != MaskShape.RECT) add("Mask")
                 if (n.cornerRadius > 0f) add("Corners")
                 if (n.filter != null) add("Filters")
