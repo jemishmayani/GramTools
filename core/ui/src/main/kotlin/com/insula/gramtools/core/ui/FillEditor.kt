@@ -91,7 +91,7 @@ fun FillEditor(fill: Fill, onDrag: (Fill) -> Unit, onDragEnd: () -> Unit, onSet:
     var expanded by rememberSaveable { mutableStateOf(startExpanded) }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         QuickColorRow(fill, expanded, onToggle = { expanded = !expanded }, onSet = onSet)
-        androidx.compose.animation.AnimatedVisibility(expanded) {
+        Unfold(expanded) {
             FullFillEditor(fill, onDrag, onDragEnd, onSet)
         }
     }
@@ -117,7 +117,7 @@ private fun QuickColorRow(fill: Fill, expanded: Boolean, onToggle: () -> Unit, o
     val brand = LocalBrandSwatches.current
     val design = LocalColorSuggestions.current
     val common = listOf(0xFFFFFFFF, 0xFF141418, 0xFF6B7280).map { it.toInt() }
-    val turn by androidx.compose.animation.core.animateFloatAsState(if (expanded) 180f else 0f, label = "arrow")
+    val turn by androidx.compose.animation.core.animateFloatAsState(if (expanded) 180f else 0f, Motion.medium(), label = "arrow")
     Row(verticalAlignment = Alignment.CenterVertically) {
         Box(
             Modifier.size(width = 40.dp, height = 32.dp).clip(RoundedCornerShape(8.dp)).background(brandBrush(fill))

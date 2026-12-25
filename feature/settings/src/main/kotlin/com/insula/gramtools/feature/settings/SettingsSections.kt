@@ -2,7 +2,6 @@ package com.insula.gramtools.feature.settings
 
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -94,7 +93,7 @@ internal fun FontsSection(fonts: ImportedFonts, onMessage: (String) -> Unit) {
             }
         }
         com.insula.gramtools.core.ui.WorkBanner(work, color = com.insula.gramtools.core.ui.Pop.Lilac, delayMs = 0L)
-        AnimatedVisibility(expanded && list.isNotEmpty()) {
+        com.insula.gramtools.core.ui.Unfold(expanded && list.isNotEmpty()) {
             Column {
                 list.forEach { f ->
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -147,7 +146,7 @@ internal fun ToolbarOrderSection(settings: AppSettings) {
                 Text(group.label, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f).padding(start = 8.dp))
                 MoveButtons(gi > 0, gi < groups.lastIndex, group.label, { save(order.moveGroup(gid, -1)) }, { save(order.moveGroup(gid, 1)) })
             }
-            AnimatedVisibility(open == gid) {
+            com.insula.gramtools.core.ui.Unfold(open == gid) {
                 Column(Modifier.padding(start = 40.dp)) {
                     val tools = order.toolOrder(gid)
                     tools.forEachIndexed { ti, tid ->
