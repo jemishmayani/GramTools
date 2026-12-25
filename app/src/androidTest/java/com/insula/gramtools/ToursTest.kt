@@ -1041,6 +1041,42 @@ class ToursTest {
             }
             during("back home") { back(); back() }
         }
+        // What the app's main thread is doing meanwhile, looked at every other millisecond.
+        step("why") {
+            home("Holiday")
+            Thread.sleep(2_500)
+            device.click(device.displayWidth / 2, device.displayHeight * 42 / 100)
+            Thread.sleep(800)
+            tool("Adjust")
+            tool("Adjust")
+            val main = android.os.Looper.getMainLooper().thread
+            fun watch(name: String, act: () -> Unit) {
+                val seen = HashMap<String, Int>()
+                val inside = HashMap<String, Int>()
+                var on = true
+                var busy = 0
+                val watcher = Thread {
+                    while (on) {
+                        val st = main.stackTrace
+                        if (st.isNotEmpty() && st[0].methodName != "nativePollOnce") {
+                            busy++
+                            fun name(e: StackTraceElement) = e.className.substringAfterLast('.') + "." + e.methodName + ":" + e.lineNumber
+                            st.filter { it.className.startsWith("com.insula") }.take(2).joinToString(" < ") { name(it) }.ifEmpty { "-" }.let { seen[it] = (seen[it] ?: 0) + 1 }
+                            st.map { it.className.substringAfterLast('.').substringBefore('$') + "." + it.methodName }.distinct().forEach { inside[it] = (inside[it] ?: 0) + 1 }
+                        }
+                        Thread.sleep(2)
+                    }
+                }.apply { start() }
+                repeat(4) { act(); Thread.sleep(700) }
+                on = false
+                watcher.join()
+                log("WHY $name: $busy looks")
+                seen.entries.sortedByDescending { it.value }.take(22).forEach { log("WHY   ${it.value} ${it.key}") }
+                inside.entries.sortedByDescending { it.value }.take(70).chunked(7).forEach { c -> log("WHY   in: " + c.joinToString(" ") { "${it.key}=${it.value}" }) }
+            }
+            watch("panel") { tool("Adjust") }
+            watch("timeline") { tap("Timeline") }
+        }
         finish()
     }
 

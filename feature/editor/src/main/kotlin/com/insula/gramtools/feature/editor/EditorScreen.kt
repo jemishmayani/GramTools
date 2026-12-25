@@ -3,6 +3,7 @@ package com.insula.gramtools.feature.editor
 import androidx.compose.ui.draw.clip
 import com.insula.gramtools.core.ui.Choice
 import com.insula.gramtools.core.ui.MainButton
+import com.insula.gramtools.core.ui.ownHeight
 import com.insula.gramtools.core.ui.SideButton
 import com.insula.gramtools.core.ui.SliderRow
 import com.insula.gramtools.core.ui.AngleRow
@@ -632,6 +633,8 @@ private fun ReadyContent(
                 if (cropTarget != null) cropped = cropTarget
                 AnimatedContent(
                     targetState = if (cropTarget != null) Dock.CROP else if (timelineMode) Dock.TIMELINE else Dock.TOOLS,
+                    // Under a panel that glides open, the toolbar only moves.
+                    modifier = if (wide) Modifier else Modifier.ownHeight(),
                     transitionSpec = {
                         fadeIn(com.insula.gramtools.core.ui.Motion.medium()) togetherWith fadeOut(com.insula.gramtools.core.ui.Motion.quick()) using
                             SizeTransform(clip = false) { _, _ -> com.insula.gramtools.core.ui.Motion.size() }
@@ -953,13 +956,13 @@ private fun ReadyContent(
                             hasSelection = selection.isNotEmpty(),
                             stripShown = showStrip,
                             onToggleStrip = if (slideCount > 1 || projectState.value.kind == com.insula.gramtools.core.model.ProjectKind.CAROUSEL) ({ showStrip = !showStrip }) else null,
-                            modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 12.dp),
+                            modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 12.dp).ownHeight(),
                         )
                     }
                     // Play the design's animation on the canvas (any touch stops it), where a thumb reaches:
                     // over the canvas's corner, clear of the slide buttons. The Timeline has its own, under its tracks.
                     androidx.compose.animation.AnimatedVisibility(
-                        animated && !timelineMode, Modifier.align(Alignment.BottomEnd).padding(end = 14.dp, bottom = if (slideCount > 1) 72.dp else 14.dp),
+                        animated && !timelineMode, Modifier.align(Alignment.BottomEnd).padding(end = 14.dp, bottom = if (slideCount > 1) 72.dp else 14.dp).ownHeight(),
                         enter = fadeIn(com.insula.gramtools.core.ui.Motion.medium()) + androidx.compose.animation.scaleIn(com.insula.gramtools.core.ui.Motion.medium(), 0.7f),
                         exit = fadeOut(com.insula.gramtools.core.ui.Motion.quick()) + androidx.compose.animation.scaleOut(com.insula.gramtools.core.ui.Motion.quick(), 0.7f),
                     ) { com.insula.gramtools.core.ui.PlayButton(playing, vm::togglePlay) }
@@ -1183,7 +1186,7 @@ private fun ReadyContent(
                 val thumbs by vm.slideThumbs.collectAsStateWithLifecycle()
                 val currentSlide by remember { derivedStateOf { vm.slideAtCenter(viewportState.value) } }
                 val aspect by remember { derivedStateOf { projectState.value.slideSize.let { it.width.toFloat() / it.height } } }
-                SlideStrip(
+                Box(Modifier.ownHeight()) { SlideStrip(
                     thumbs = thumbs,
                     slideCount = slideCount,
                     current = currentSlide,
@@ -1207,7 +1210,7 @@ private fun ReadyContent(
                         background = { i -> backgroundSlide = i; store.setSelection(emptySet()); panel = Panel.BACKGROUND },
                         fromTemplate = { at -> pickTemplateAt = at },
                     ),
-                )
+                ) }
             }
             // The Timeline view: the tracks under the canvas (the canvas stays live above them).
             com.insula.gramtools.core.ui.Unfold(timelineMode) {

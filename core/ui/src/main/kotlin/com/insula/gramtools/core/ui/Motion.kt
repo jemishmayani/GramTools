@@ -20,6 +20,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
@@ -84,3 +86,13 @@ fun Unfold(visible: Boolean, modifier: Modifier = Modifier, content: @Composable
     enter = expandVertically(Motion.size(), expandFrom = Alignment.Top) + fadeIn(Motion.medium()),
     exit = shrinkVertically(Motion.size(), shrinkTowards = Alignment.Top) + fadeOut(Motion.quick()),
 ) { content() }
+
+/**
+ * As tall as it likes, whatever room is left. A part next to something that glides is offered
+ * different room on every frame, and would be laid out again each time though nothing in it changes;
+ * with this it's offered the same, so it only moves. Not for what scrolls up and down or fills the height.
+ */
+fun Modifier.ownHeight(): Modifier = layout { measurable, room ->
+    val p = measurable.measure(room.copy(minHeight = 0, maxHeight = Constraints.Infinity))
+    layout(p.width, p.height) { p.place(0, 0) }
+}
