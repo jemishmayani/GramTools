@@ -467,7 +467,7 @@ internal fun FiltersPanel(project: Project, ids: List<String>, store: EditorStor
     )
     val others = remember(project.layers, ids, img.filter) { edits.others(project, ids, img.filter) }
     if (others > 0) androidx.compose.material3.TextButton(onClick = { store.dispatch("Filter on all", edits.setAll(img.filter)) }) {
-        val all = if (project.assets.values.any { it.isVideo }) "every photo and clip" else "every photo"
+        val all = if (project.assets.values.any { it.type == com.insula.gramtools.core.model.AssetType.VIDEO }) "every photo and clip" else "every photo"
         Text(if (img.filter == null) "Take filters off $all" else "Use on $all")
     }
 }
