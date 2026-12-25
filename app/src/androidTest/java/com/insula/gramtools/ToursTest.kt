@@ -980,6 +980,54 @@ class ToursTest {
         finish()
     }
 
+    /**
+     * How long the app's own work on each frame takes while things glide: a frame that takes over
+     * 16 ms can't be on time at 60 a second. The graphics part isn't counted (this phone draws with
+     * its processor), so the numbers compare one version with another rather than tell how a real one feels.
+     */
+    @Test
+    fun r_motion() = Phone("motion").run {
+        clear()
+        dump()
+        open()
+        val times = java.util.Collections.synchronizedList(mutableListOf<Double>())
+        val listener = android.view.Window.OnFrameMetricsAvailableListener { _, m, _ ->
+            val parts = listOf(
+                android.view.FrameMetrics.INPUT_HANDLING_DURATION, android.view.FrameMetrics.ANIMATION_DURATION,
+                android.view.FrameMetrics.LAYOUT_MEASURE_DURATION, android.view.FrameMetrics.DRAW_DURATION, android.view.FrameMetrics.SYNC_DURATION,
+            )
+            times += parts.sumOf { m.getMetric(it) } / 1_000_000.0
+        }
+        val worker = android.os.HandlerThread("frames").apply { start() }
+        androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().runOnMainSync {
+            androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry.getInstance()
+                .getActivitiesInStage(androidx.test.runner.lifecycle.Stage.RESUMED).first().window.addOnFrameMetricsAvailableListener(listener, android.os.Handler(worker.looper))
+        }
+        fun during(name: String, act: () -> Unit) {
+            Thread.sleep(600)
+            times.clear()
+            act()
+            Thread.sleep(900)
+            val t = times.toList().sorted()
+            if (t.isEmpty()) note("Nothing moved during $name")
+            else log("MOTION %-16s %3d frames, half under %5.1f ms, 9 in 10 under %5.1f, longest %5.1f, %d over 16".format(name, t.size, t[t.size / 2], t[t.size * 9 / 10], t.last(), t.count { it > 16 }))
+        }
+        step("glide") {
+            during("open a design") { home("Holiday") }
+            Thread.sleep(2_000)
+            device.click(device.displayWidth * 15 / 100, device.displayHeight * 42 / 100)
+            Thread.sleep(800)
+            repeat(3) { i ->
+                during("open a panel $i") { tool("Adjust") }
+                during("close it $i") { tool("Adjust") }
+            }
+            during("timeline in") { tap("Timeline") }
+            during("timeline out") { tap("Timeline") }
+            during("back home") { back(); back() }
+        }
+        finish()
+    }
+
     @Test
     fun n_hdr() = Phone("hdr").run {
         clear()
