@@ -917,8 +917,8 @@ class ToursTest {
             tap("Move earlier")
             expect("3 of 4")
             // One filter on all, and another on just this one.
-            tap("Mono")
-            show("big-mono")
+            tap("Bright")
+            show("big-bright")
             tap("Close")
             tap("Remove photo 1")
             expect("3 photos")
