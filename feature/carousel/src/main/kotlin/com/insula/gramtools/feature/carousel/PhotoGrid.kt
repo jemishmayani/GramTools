@@ -22,8 +22,10 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -60,12 +62,15 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import com.insula.gramtools.core.model.Asset
 import com.insula.gramtools.core.model.AssetType
+import com.insula.gramtools.core.model.PhotoFilter
 import com.insula.gramtools.core.render.ImageDecoding
+import com.insula.gramtools.core.ui.FilterChooser
 import com.insula.gramtools.core.ui.GtIconButton
 import com.insula.gramtools.core.ui.Pop
 import com.insula.gramtools.core.ui.PopButton
 import com.insula.gramtools.core.ui.PopCard
 import com.insula.gramtools.core.ui.PopIconButton
+import com.insula.gramtools.core.ui.asColorFilter
 import com.insula.gramtools.core.ui.popBorder
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -75,13 +80,15 @@ import java.io.File
 import com.insula.gramtools.core.ui.R as UiR
 
 /** A photo or video picked for a carousel: where it came from and the copy of it. [key] tells two of the same picture apart. */
-internal class PickedItem(val key: String, val uri: String, val asset: Asset) {
+internal class PickedItem(val key: String, val uri: String, val asset: Asset, /** Its colors in what's made. */ val filter: PhotoFilter? = null) {
     val video: Boolean get() = asset.type == AssetType.VIDEO
+
+    fun with(filter: PhotoFilter?) = PickedItem(key, uri, asset, filter)
 }
 
 /** A small picture of [asset] (a video's first moment), or null until it's read. */
 @Composable
-private fun picture(dir: File, asset: Asset, side: Int): State<Bitmap?> = produceState<Bitmap?>(null, asset.fileName, side) {
+internal fun picture(dir: File, asset: Asset, side: Int): State<Bitmap?> = produceState<Bitmap?>(null, asset.fileName, side) {
     value = withContext(Dispatchers.IO) {
         if (asset.type == AssetType.VIDEO) com.insula.gramtools.core.media.SyncClipFrames(dir).frame(asset, 0L, side, side)
         else runCatching { ImageDecoding.decode(File(dir, asset.fileName), ImageDecoding.sampleSize(asset.width, asset.height, side, side)) }.getOrNull()
@@ -191,7 +198,7 @@ internal fun PhotoGrid(
                             },
                     ) {
                         picture(dir, item.asset, 240).value?.let { b ->
-                            Image(remember(b) { b.asImageBitmap() }, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                            Image(remember(b) { b.asImageBitmap() }, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop, colorFilter = remember(item.filter) { item.filter.asColorFilter() })
                         }
                         Badge(Modifier.align(Alignment.BottomStart)) {
                             Text("${i + 1}", style = MaterialTheme.typography.labelMedium, color = Pop.Ink)
@@ -228,30 +235,35 @@ private fun Badge(modifier: Modifier, content: @Composable () -> Unit) = Row(
 
 /** The wide photo a panorama is made of. */
 @Composable
-internal fun WidePicture(file: File, asset: Asset) {
+internal fun WidePicture(file: File, asset: Asset, filter: PhotoFilter?) {
     val b by picture(requireNotNull(file.parentFile), asset, 720)
     val shape = RoundedCornerShape(12.dp)
     Box(
         Modifier.fillMaxWidth().padding(bottom = 10.dp).aspectRatio((asset.width.toFloat() / asset.height.coerceAtLeast(1)).coerceIn(1f, 5f))
             .clip(shape).background(MaterialTheme.colorScheme.surfaceContainerHigh).popBorder(shape),
-    ) { b?.let { Image(remember(it) { it.asImageBitmap() }, "Your photo", Modifier.fillMaxSize(), contentScale = ContentScale.Crop) } }
+    ) { b?.let { Image(remember(it) { it.asImageBitmap() }, "Your photo", Modifier.fillMaxSize(), contentScale = ContentScale.Crop, colorFilter = filter.asColorFilter()) } }
 }
 
-/** One picked photo or video, big: go through them, move it earlier or later, or leave it out. */
+/** One picked photo or video, big: go through them, give it a filter of its own ([onFilter]), move it earlier or later, or leave it out. */
 @Composable
-internal fun BigPicture(items: List<PickedItem>, index: Int, dir: File, onLook: (Int) -> Unit, onMove: (Int) -> Unit, onRemove: () -> Unit, onClose: () -> Unit) {
+internal fun BigPicture(
+    items: List<PickedItem>, index: Int, dir: File, onLook: (Int) -> Unit, onFilter: (PhotoFilter?) -> Unit, onMove: (Int) -> Unit, onRemove: () -> Unit, onClose: () -> Unit,
+) {
     val item = items.getOrNull(index) ?: return
     androidx.compose.ui.window.Dialog(onClose, androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) {
         PopCard(Modifier.fillMaxWidth().padding(16.dp), color = MaterialTheme.colorScheme.surface) {
-            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(Modifier.verticalScroll(rememberScrollState()).padding(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text("${index + 1} of ${items.size}", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
                     PopIconButton(UiR.drawable.gt_close, "Close", onClose)
                 }
                 val b by picture(dir, item.asset, 900)
-                Box(Modifier.fillMaxWidth().height(380.dp).clip(RoundedCornerShape(12.dp)).background(Pop.Ink)) {
-                    b?.let { Image(remember(it) { it.asImageBitmap() }, if (item.video) "The video's first picture" else "The photo", Modifier.fillMaxSize(), contentScale = ContentScale.Fit) }
+                Box(Modifier.fillMaxWidth().height(320.dp).clip(RoundedCornerShape(12.dp)).background(Pop.Ink)) {
+                    b?.let { Image(remember(it) { it.asImageBitmap() }, if (item.video) "The video's first picture" else "The photo", Modifier.fillMaxSize(), contentScale = ContentScale.Fit, colorFilter = remember(item.filter) { item.filter.asColorFilter() }) }
                 }
+                // Tapping a filter shows it on the big picture at once.
+                val small by picture(dir, item.asset, 240)
+                key(item.key) { FilterChooser(small, item.filter, onFilter, { v -> onFilter(item.filter?.copy(strength = v)) }, {}) }
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     GtIconButton(UiR.drawable.gt_chevron_left, "Previous picture", { onLook(index - 1) }, enabled = index > 0)
                     Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {

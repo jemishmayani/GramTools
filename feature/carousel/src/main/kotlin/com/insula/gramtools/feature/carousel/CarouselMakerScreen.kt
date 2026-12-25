@@ -94,10 +94,13 @@ fun CarouselMakerScreen(
     val projectId = rememberSaveable { newId() }
     var items by remember { mutableStateOf<List<PickedItem>>(emptyList()) }
     val assets = remember(items) { items.map { it.asset } }
+    // Each one's filter ("warm 0.8"), in the same order as [picked].
+    var filters by rememberSaveable { mutableStateOf<List<String>>(emptyList()) }
     /** The photos as they are now, in this order; turning the phone brings back the same. */
     fun keep(now: List<PickedItem>) {
         items = now
         picked = now.map { it.uri }
+        filters = now.map { i -> i.filter?.let { "${it.id} ${it.strength}" }.orEmpty() }
     }
     // The one being looked at, big.
     var looking by remember { mutableStateOf<Int?>(null) }
@@ -115,6 +118,9 @@ fun CarouselMakerScreen(
     fun importPicked(uris: List<Uri>, again: Boolean = false) {
         if (uris.isEmpty()) return
         val before = if (again || mode == CarouselMakerMode.PANORAMA) emptyList() else items
+        // Read in anew, each keeps its filter; ones added later get the filter the others share.
+        val had = if (again) filters.map(::filterFrom) else null
+        val same = before.map { it.filter }.distinct().singleOrNull()
         picked = before.map { it.uri } + uris.map { it.toString() }
         problem = null
         working = true
@@ -122,10 +128,10 @@ fun CarouselMakerScreen(
             val dir = storage.assetsDir(projectId).apply { mkdirs() }
             val imported = tracker.run(if (mode != CarouselMakerMode.PANORAMA) "Adding photos and videos" else "Adding the photo", if (uris.size > 1) uris.size else 0) {
                 withContext(Dispatchers.IO) {
-                    uris.mapNotNull { uri ->
+                    uris.mapIndexedNotNull { i, uri ->
                         val asset = if (isVideo(context, uri)) importVideo(context, uri, dir) else importPhoto(context, uri, dir)
                         step()
-                        asset?.let { PickedItem(newId(), uri.toString(), it) }
+                        asset?.let { PickedItem(newId(), uri.toString(), it, if (had != null) had.getOrNull(i) else same) }
                     }
                 }
             }
@@ -235,7 +241,7 @@ fun CarouselMakerScreen(
             problem?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
             val dir = remember(projectId) { storage.assetsDir(projectId) }
             if (mode == CarouselMakerMode.PANORAMA) {
-                items.firstOrNull()?.let { WidePicture(File(dir, it.asset.fileName), it.asset) }
+                items.firstOrNull()?.let { WidePicture(File(dir, it.asset.fileName), it.asset, it.filter) }
                 com.insula.gramtools.core.ui.PopButton({ pick() }, enabled = !working, color = com.insula.gramtools.core.ui.Pop.Butter) {
                     androidx.compose.material3.Icon(androidx.compose.ui.res.painterResource(UiR.drawable.gt_add_photo_alternate), null)
                     Text(if (assets.isEmpty()) "Pick a photo" else "Pick another photo")
@@ -252,7 +258,21 @@ fun CarouselMakerScreen(
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp),
                 )
             }
-            Spacer(Modifier.height(16.dp))
+            // One tap puts a filter on all of them; one picture's own is in its big view.
+            items.firstOrNull()?.let { first ->
+                Text("Filter", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 18.dp, bottom = 10.dp))
+                val small by picture(dir, first.asset, 240)
+                val used = items.map { it.filter }.distinct()
+                fun all(f: com.insula.gramtools.core.model.PhotoFilter?) = keep(items.map { it.with(f) })
+                com.insula.gramtools.core.ui.FilterChooser(
+                    small, first.filter, ::all, { v -> all(first.filter?.copy(strength = v)) }, {}, mixed = used.size > 1, enabled = !working,
+                )
+                if (items.size > 1) Text(
+                    if (used.size > 1) "Your pictures have different filters. A tap here puts one on all of them." else "It goes on all of them. Tap a picture to give it its own.",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 4.dp),
+                )
+            }
+            Spacer(Modifier.height(18.dp))
             if (mode != CarouselMakerMode.REEL) Text("Slide shape", style = MaterialTheme.typography.labelLarge)
             if (mode != CarouselMakerMode.REEL) Row(Modifier.horizontalScroll(rememberScrollState()).padding(vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 CarouselAspect.entries.forEach { a ->
@@ -333,7 +353,7 @@ fun CarouselMakerScreen(
                             CarouselMakerMode.PHOTO_DUMP -> CarouselMaker.photoDump(assets, aspect, perSlide, now, brand.takeIf { useBrand })
                             CarouselMakerMode.PANORAMA -> CarouselMaker.panorama(assets.first(), aspect, slides, now, brand.takeIf { useBrand })
                             CarouselMakerMode.REEL -> CarouselMaker.photosToReel(assets, song, now, part = song?.let { chosenPart(it) })
-                        }.copy(id = projectId)
+                        }.let { p -> com.insula.gramtools.core.editing.FilterEdits.byFile(p, items.mapNotNull { i -> i.filter?.let { i.asset.id to it } }.toMap()) }.copy(id = projectId)
                         withContext(Dispatchers.IO) {
                             val saved = storage.save(made)
                             runCatching {
@@ -363,6 +383,8 @@ fun CarouselMakerScreen(
     looking?.let { i ->
         BigPicture(
             items, i, storage.assetsDir(projectId), onLook = { looking = it }, onClose = { looking = null },
+            // The same picture picked twice is one file, so both take it.
+            onFilter = { f -> keep(items.map { if (it.asset.id == items[i].asset.id) it.with(f) else it }) },
             onMove = { to -> keep(items.toMutableList().apply { add(to, removeAt(i)) }); looking = to },
             onRemove = {
                 val left = items.toMutableList().apply { removeAt(i) }
@@ -404,6 +426,10 @@ private fun importVideo(context: android.content.Context, uri: Uri, dir: File): 
         width = info.width, height = info.height, durationMs = info.durationMs, hasAudio = info.hasAudio,
     )
 }.getOrNull()
+
+/** A filter as it's kept while the phone is turned ("warm 0.8"), or null for none. */
+private fun filterFrom(words: String): com.insula.gramtools.core.model.PhotoFilter? =
+    words.split(' ').takeIf { it.size == 2 }?.let { (id, s) -> com.insula.gramtools.core.model.PhotoFilter(id, (s.toFloatOrNull() ?: 1f).coerceIn(0f, 1f)) }
 
 /** "3 photos and 1 video". */
 private fun countWords(items: List<Asset>): String {
