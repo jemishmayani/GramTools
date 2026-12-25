@@ -22,6 +22,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
+import androidx.compose.animation.togetherWith
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -282,7 +283,8 @@ fun CarouselMakerScreen(
                 )
             }
             // One tap puts a filter on all of them; one picture's own is in its big view.
-            items.firstOrNull()?.let { first ->
+            com.insula.gramtools.core.ui.Unfold(items.isNotEmpty()) { Column {
+                val first = items.firstOrNull() ?: return@Column
                 Text("Filter", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 18.dp, bottom = 10.dp))
                 val small by picture(dir, first.asset, 240)
                 val used = items.map { it.filter }.distinct()
@@ -294,7 +296,7 @@ fun CarouselMakerScreen(
                     if (used.size > 1) "Your pictures have different filters. A tap here puts one on all of them." else "It goes on all of them. Tap a picture to give it its own.",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 4.dp),
                 )
-            }
+            } }
             Spacer(Modifier.height(18.dp))
             if (mode != CarouselMakerMode.REEL) Text("Slide shape", style = MaterialTheme.typography.labelLarge)
             if (mode != CarouselMakerMode.REEL) Row(Modifier.horizontalScroll(rememberScrollState()).padding(vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -308,7 +310,13 @@ fun CarouselMakerScreen(
             if (mode == CarouselMakerMode.REEL) {
                 Text("Music", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(bottom = 10.dp))
                 // The song and the part of it that plays, with what can be done with them.
-                val s = song
+                androidx.compose.animation.AnimatedContent(
+                    song, contentKey = { it?.id }, label = "song",
+                    transitionSpec = {
+                        androidx.compose.animation.fadeIn(com.insula.gramtools.core.ui.Motion.medium()) togetherWith androidx.compose.animation.fadeOut(com.insula.gramtools.core.ui.Motion.quick()) using
+                            androidx.compose.animation.SizeTransform(clip = false) { _, _ -> com.insula.gramtools.core.ui.Motion.size() }
+                    },
+                ) { s ->
                 if (s == null) com.insula.gramtools.core.ui.AddSongCard("The photos change in time with the part you choose.", { pickingSong = true }, enabled = !working)
                 else {
                     val part = chosenPart(s)
@@ -317,6 +325,7 @@ fun CarouselMakerScreen(
                         onPart = { hush(); choosingPart = true }, onChange = { hush(); pickingSong = true }, enabled = !working,
                         playing = hearing, onPlay = { if (hearing) hush() else { listen?.play(part.fromMs, part.toMs); hearing = true } },
                     )
+                }
                 }
                 Spacer(Modifier.height(12.dp))
                 if (assets.isNotEmpty()) {

@@ -148,7 +148,7 @@ internal fun ToolBar(groups: List<ToolGroupSpec>, corner: List<CornerTool> = emp
                 key(g.id) {
                     Row(Modifier.onPlaced { starts[g.id] = it.positionInParent().x.toInt() }, verticalAlignment = Alignment.Top) {
                         if (i > 0) ToolDivider()
-                        CompositionLocalProvider(LocalToolTint provides Pop.pastel(i), LocalToolNameWidth provides 112.dp) {
+                        CompositionLocalProvider(LocalToolTint provides Pop.pastel(i), LocalToolNameWidth provides 128.dp) {
                             Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) { Tools(g) }
                         }
                     }

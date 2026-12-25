@@ -22,6 +22,8 @@ if [ -n "$only" ]; then
   for t in $only; do list="$list,$app.ToursTest#$t"; done
   set -- -e class "${list#,}"
 fi
+# A commit that says "[pictures]" gets a small copy of every picture in the log.
+case "${COMMIT_MESSAGE:-}" in *"[pictures]"*) set -- "$@" -e pictures log ;; esac
 adb shell am instrument -w -r "$@" "$app.test/androidx.test.runner.AndroidJUnitRunner" | tee "$out/instrument.txt"
 kill "$live"
 adb logcat -d -v time > "$out/log.txt"

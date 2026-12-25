@@ -33,6 +33,7 @@ class Phone(private val tour: String) {
     val pictures = File(context.getExternalFilesDir(null), "phone-test").apply { mkdirs() }
     private val problems = mutableListOf<String>()
     private var shots = 0
+    private val allInLog = InstrumentationRegistry.getArguments().getString("pictures") == "log"
 
     init {
         // A playing design never goes idle, so steps wait for what they need instead.
@@ -212,18 +213,19 @@ class Phone(private val tour: String) {
     // --- Pictures and checks ---
 
     /** A picture of the screen, with a check that it's still GramTools and nothing overlaps. */
-    fun picture(name: String, overlaps: Boolean = true) {
+    fun picture(name: String, overlaps: Boolean = true, shown: Boolean = false) {
         Thread.sleep(500)
         val file = "%s-%02d-%s".format(tour, ++shots, name)
         device.takeScreenshot(File(pictures, "$file.png"), 0.5f, 80)
         runCatching { device.dumpWindowHierarchy(File(pictures, "$file.xml")) }
         if (device.findObject(By.res("android", "aerr_close")) != null) note("GramTools stopped at $name")
         if (overlaps) overlapping().forEach { note("$name: $it") }
+        if (allInLog && !shown) showNow(name)
     }
 
     /** [picture], and a small copy of it in the log too, in pieces: for where only the log can be read. */
     fun show(name: String) {
-        picture(name)
+        picture(name, shown = true)
         small(name)
     }
 

@@ -2,6 +2,7 @@ package com.insula.gramtools
 
 import android.content.Intent
 import android.graphics.Color
+import android.os.Build
 import android.os.Bundle
 import android.os.Process
 import android.os.SystemClock
@@ -34,6 +35,7 @@ class MainActivity : ComponentActivity() {
             container.performance?.let { measureColdStart(it::recordColdStart) }
         }
         container.isColdStart = false
+        smoothestScreen()
         // Not again when the phone is only turned: what was shared then has been dealt with.
         if (savedInstanceState == null) container.shared.receive(intent)
 
@@ -63,6 +65,19 @@ class MainActivity : ComponentActivity() {
                 AppNavigation(container)
             }
         }
+    }
+
+    /**
+     * Some phones run apps they don't know at 60 pictures a second on a 90 or 120 screen: this asks
+     * for the most the screen has at the size it's set to. A screen that sets its own pace (Android
+     * 15 and later) is left to do that.
+     */
+    private fun smoothestScreen() {
+        val screen = androidx.core.content.ContextCompat.getDisplayOrDefault(this)
+        if (Build.VERSION.SDK_INT >= 36 && screen.hasArrSupport()) return
+        val now = screen.mode
+        val best = screen.supportedModes.filter { it.physicalWidth == now.physicalWidth && it.physicalHeight == now.physicalHeight }.maxByOrNull { it.refreshRate } ?: return
+        if (best.refreshRate > now.refreshRate + 1f) window.attributes = window.attributes.apply { preferredDisplayModeId = best.modeId }
     }
 
     override fun onStart() {

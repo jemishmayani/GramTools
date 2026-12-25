@@ -1681,6 +1681,7 @@ class EditorViewModel(
         viewH = height
         fitMargin = margin
         val v = _viewport.value
+        if (oldW > 0f && (oldW != width || oldH != height)) resized()
         when {
             v == null || fitted -> fit(animate = false)
             oldW > 0f -> {
@@ -1688,6 +1689,28 @@ class EditorViewModel(
                 val center = v.toArtboard(Vec2(oldW / 2f, oldH / 2f))
                 setViewport(v.copy(panX = width / 2f - center.x * v.zoom, panY = height / 2f - center.y * v.zoom), fitted = false)
             }
+        }
+    }
+
+    /**
+     * True while the canvas is changing size (a panel, the slides or the Timeline gliding in or
+     * out). It then slides and scales a still picture of the design, as in a pinch, instead of
+     * drawing the whole design again at a new size on every frame, and draws it sharp at the end.
+     */
+    private val _resizing = MutableStateFlow(false)
+    val resizing: StateFlow<Boolean> = _resizing.asStateFlow()
+    private var resizeEnds: kotlinx.coroutines.Job? = null
+
+    private fun resized() {
+        // While it plays, the design keeps moving instead.
+        if (_playing.value || _interacting.value && !_resizing.value) return
+        beginViewGesture()
+        _resizing.value = true
+        resizeEnds?.cancel()
+        resizeEnds = viewModelScope.launch {
+            kotlinx.coroutines.delay(RESIZE_ENDS_MS)
+            _resizing.value = false
+            if (!_interacting.value) _viewGesture.value = 0
         }
     }
 
@@ -2160,6 +2183,11 @@ class EditorViewModel(
     private companion object {
         /** A photo being cut out is shown at about this size, never over [CUT_PREVIEW_PIXELS]. */
         const val CUT_PREVIEW = 900
+
+        /** The canvas has settled this long after it last changed size. */
+        const val RESIZE_ENDS_MS = 120L
+
+        /** See [CUT_PREVIEW]. */
         const val CUT_PREVIEW_PIXELS = 3_000_000L
 
         /** A recording shorter than this is a slip of the finger. */

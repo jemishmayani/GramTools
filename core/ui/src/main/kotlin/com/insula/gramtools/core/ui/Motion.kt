@@ -1,19 +1,27 @@
 package com.insula.gramtools.core.ui
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.FiniteAnimationSpec
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.TweenSpec
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.VisibilityThreshold
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.interaction.InteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 
 /** One set of timings, so the whole app moves the same way. */
@@ -37,6 +45,16 @@ object Motion {
     fun <T> medium(): TweenSpec<T> = tween(MEDIUM, easing = Settle)
     fun <T> long(): TweenSpec<T> = tween(LONG, easing = Settle)
 
+    /**
+     * Things that change place or size (panels, the Timeline, a new row): a spring that never
+     * overshoots. Changed halfway, it carries on from where it is at the speed it has, so quick
+     * taps don't make it jerk as a fixed time does.
+     */
+    fun <T> glide(threshold: T? = null): FiniteAnimationSpec<T> = spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = 520f, visibilityThreshold = threshold)
+
+    /** [glide] for sizes, done once it's within a pixel. */
+    fun size(): FiniteAnimationSpec<IntSize> = glide(IntSize.VisibilityThreshold)
+
     /** A press: quick, with a small bounce on release. */
     fun <T> press(): FiniteAnimationSpec<T> = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMediumLow * 2f)
 }
@@ -58,3 +76,11 @@ fun Modifier.popPress(interaction: InteractionSource, sink: Dp = 0.dp, scale: Fl
         translationY = d
     }
 }
+
+/** [content] that unfolds into place, pushing what's around it aside smoothly, and folds away again. */
+@Composable
+fun Unfold(visible: Boolean, modifier: Modifier = Modifier, content: @Composable () -> Unit) = AnimatedVisibility(
+    visible, modifier,
+    enter = expandVertically(Motion.size(), expandFrom = Alignment.Top) + fadeIn(Motion.medium()),
+    exit = shrinkVertically(Motion.size(), shrinkTowards = Alignment.Top) + fadeOut(Motion.quick()),
+) { content() }

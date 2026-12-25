@@ -25,7 +25,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -100,7 +103,10 @@ fun FilterChooser(
 ) = Column(modifier.fillMaxWidth()) {
     // Another filter starts as strong as the last one was.
     FilterStrip(picture, if (mixed) "" else filter?.id, { id -> onPick(id?.let { PhotoFilter(it, filter?.strength ?: 1f) }) }, enabled = enabled)
-    if (filter != null && !mixed) SliderRow(
-        "Strength", filter.strength, 0f..1f, { "${(it * 100).toInt()}%" }, onStrength, onStrengthDone, default = 1f,
-    )
+    // The last one's strength stays while its row folds away.
+    var last by remember { mutableStateOf(1f) }
+    if (filter != null) last = filter.strength
+    Unfold(filter != null && !mixed) {
+        SliderRow("Strength", last, 0f..1f, { "${(it * 100).toInt()}%" }, onStrength, onStrengthDone, default = 1f)
+    }
 }

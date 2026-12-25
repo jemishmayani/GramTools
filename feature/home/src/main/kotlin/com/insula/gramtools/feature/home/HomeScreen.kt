@@ -200,7 +200,11 @@ fun HomeScreen(
         },
         snackbarHost = { androidx.compose.material3.SnackbarHost(snackbar) },
         bottomBar = {
-            joining?.let { picked ->
+            // The posts picked last, while the bar folds away.
+            var last by remember { mutableStateOf(emptyList<String>()) }
+            joining?.let { last = it }
+            com.insula.gramtools.core.ui.Unfold(joining != null) {
+                val picked = last
                 JoinBar(
                     count = picked.size,
                     onCancel = { joining = null },
@@ -567,9 +571,10 @@ private fun ProjectCard(
                     .background(if (carousel && thumbnail != null) androidx.compose.ui.graphics.Color.Transparent else tint)
                     .then(if (carousel && thumbnail != null) Modifier else Modifier.popBorder(shape)),
             ) {
-                thumbnail?.let {
+                // Fades in when it has been read, and from the old one to the new after an edit.
+                androidx.compose.animation.Crossfade(thumbnail, Modifier.fillMaxSize(), Motion.medium(), label = "thumbnail") { picture ->
                     // Older carousel thumbnails (wider, from before the stack) fit inside instead of being cut.
-                    Image(it, contentDescription = null, Modifier.fillMaxSize(), contentScale = if (carousel) ContentScale.Fit else ContentScale.Crop)
+                    if (picture != null) Image(picture, contentDescription = null, Modifier.fillMaxSize(), contentScale = if (carousel) ContentScale.Fit else ContentScale.Crop)
                 }
                 if (carousel) androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize()) {
                     // Overlays sit on the cover page only.

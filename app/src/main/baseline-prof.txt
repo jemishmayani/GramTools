@@ -1,0 +1,4 @@
+# All of GramTools' own code is turned into machine code ahead of time (the libraries bring their own
+# lists), so the first time a screen or a panel opens it's as smooth as the tenth.
+HSPLcom/insula/gramtools/**->**(**)**
+Lcom/insula/gramtools/**;

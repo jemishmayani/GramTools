@@ -1,5 +1,6 @@
 package com.insula.gramtools
 
+import com.insula.gramtools.core.ui.Motion
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -36,23 +37,17 @@ fun AppNavigation(container: AppContainer) {
     // turning the phone doesn't lose it and coming back to Home doesn't offer it again.
     val shared by container.shared.waiting.collectAsState()
     var crashNote by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(container.crashNotes.take()) }
-    // Quick, gentle screen changes: the new screen slides in a little while fading in (the default
-    // was a slow 0.7 s fade that felt laggy).
-    val ease = androidx.compose.animation.core.CubicBezierEasing(0.2f, 0f, 0f, 1f)
-    val enterSpec = androidx.compose.animation.core.tween<Float>(280, easing = ease)
-    val slideSpec = androidx.compose.animation.core.tween<androidx.compose.ui.unit.IntOffset>(280, easing = ease)
+    // Going in, a screen comes from the right as the one before moves aside to the left; Back is the
+    // same the other way. Both move by the same small step, so they read as one movement. The
+    // screens are pictures while they move: nothing in them is laid out again.
+    val move = Motion.glide(androidx.compose.ui.unit.IntOffset(1, 1))
     NavHost(
         navController = nav,
         startDestination = HomeRoute,
-        enterTransition = {
-            androidx.compose.animation.fadeIn(enterSpec) + androidx.compose.animation.slideInHorizontally(slideSpec) { it / 8 }
-        },
-        exitTransition = { androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(180)) },
-        popEnterTransition = { androidx.compose.animation.fadeIn(enterSpec) },
-        popExitTransition = {
-            androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(200)) +
-                androidx.compose.animation.slideOutHorizontally(slideSpec) { it / 8 }
-        },
+        enterTransition = { androidx.compose.animation.fadeIn(Motion.medium()) + androidx.compose.animation.slideInHorizontally(move) { it / STEP } },
+        exitTransition = { androidx.compose.animation.fadeOut(Motion.quick()) + androidx.compose.animation.slideOutHorizontally(move) { -it / STEP } },
+        popEnterTransition = { androidx.compose.animation.fadeIn(Motion.medium()) + androidx.compose.animation.slideInHorizontally(move) { -it / STEP } },
+        popExitTransition = { androidx.compose.animation.fadeOut(Motion.quick()) + androidx.compose.animation.slideOutHorizontally(move) { it / STEP } },
     ) {
         composable<HomeRoute> { entry ->
             OnlyWhenActive(entry) {
@@ -208,3 +203,6 @@ private fun OnlyWhenActive(entry: androidx.navigation.NavBackStackEntry, content
         }
     }
 }
+
+/** How far screens move as one takes over from another: this part of the width. */
+private const val STEP = 10

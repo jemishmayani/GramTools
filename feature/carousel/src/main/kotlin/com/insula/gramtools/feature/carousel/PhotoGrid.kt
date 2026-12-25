@@ -1,10 +1,10 @@
 package com.insula.gramtools.feature.carousel
 
 import android.graphics.Bitmap
-import androidx.compose.animation.core.Spring
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.animateIntOffsetAsState
-import androidx.compose.animation.core.spring
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -66,6 +66,7 @@ import com.insula.gramtools.core.model.PhotoFilter
 import com.insula.gramtools.core.render.ImageDecoding
 import com.insula.gramtools.core.ui.FilterChooser
 import com.insula.gramtools.core.ui.GtIconButton
+import com.insula.gramtools.core.ui.Motion
 import com.insula.gramtools.core.ui.Pop
 import com.insula.gramtools.core.ui.PopButton
 import com.insula.gramtools.core.ui.PopCard
@@ -92,6 +93,17 @@ internal fun picture(dir: File, asset: Asset, side: Int): State<Bitmap?> = produ
     value = withContext(Dispatchers.IO) {
         if (asset.type == AssetType.VIDEO) com.insula.gramtools.core.media.SyncClipFrames(dir).frame(asset, 0L, side, side)
         else runCatching { ImageDecoding.decode(File(dir, asset.fileName), ImageDecoding.sampleSize(asset.width, asset.height, side, side)) }.getOrNull()
+    }
+}
+
+/** [picture], fading in when it has been read, and over the one before it rather than after a gap. */
+@Composable
+private fun FadingPicture(picture: Bitmap?, says: String?, scale: ContentScale, filter: PhotoFilter?) {
+    var shown by remember { mutableStateOf(picture) }
+    if (picture != null) shown = picture
+    val colors = remember(filter) { filter.asColorFilter() }
+    Crossfade(shown, animationSpec = Motion.medium(), label = "picture") { b ->
+        if (b != null) Image(remember(b) { b.asImageBitmap() }, says, Modifier.fillMaxSize(), contentScale = scale, colorFilter = colors)
     }
 }
 
@@ -137,8 +149,10 @@ internal fun PhotoGrid(
         val spots = items.size + if (canAdd) 1 else 0
         val rows = (spots + columns - 1) / columns
         fun spot(i: Int) = IntOffset(((i % columns) * stepX).toInt(), ((i / columns) * stepY).toInt())
+        // A new row makes room for itself smoothly.
+        val tall by animateDpAsState(tileH * rows + gap * (rows - 1), Motion.glide(), label = "rows")
         Box(
-            Modifier.fillMaxWidth().height(tileH * rows + gap * (rows - 1)).pointerInput(columns, stepX, enabled) {
+            Modifier.fillMaxWidth().height(tall).pointerInput(columns, stepX, enabled) {
                 fun slot(o: Offset) = (o.y / stepY).toInt().coerceAtLeast(0) * columns + (o.x / stepX).toInt().coerceIn(0, columns - 1)
                 fun drop(keep: Boolean) {
                     val k = held ?: return
@@ -177,8 +191,8 @@ internal fun PhotoGrid(
             shown.forEachIndexed { i, item ->
                 key(item.key) {
                     val up = held == item.key
-                    val at by animateIntOffsetAsState(spot(i), spring(stiffness = Spring.StiffnessMediumLow), label = "place")
-                    val lift by animateFloatAsState(if (up) 1.08f else 1f, label = "lift")
+                    val at by animateIntOffsetAsState(spot(i), Motion.glide(), label = "place")
+                    val lift by animateFloatAsState(if (up) 1.08f else 1f, Motion.press(), label = "lift")
                     val kind = if (item.video) "Video" else "Photo"
                     Box(
                         Modifier.zIndex(if (up) 1f else 0f)
@@ -197,9 +211,7 @@ internal fun PhotoGrid(
                                 )
                             },
                     ) {
-                        picture(dir, item.asset, 240).value?.let { b ->
-                            Image(remember(b) { b.asImageBitmap() }, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop, colorFilter = remember(item.filter) { item.filter.asColorFilter() })
-                        }
+                        FadingPicture(picture(dir, item.asset, 240).value, null, ContentScale.Crop, item.filter)
                         Badge(Modifier.align(Alignment.BottomStart)) {
                             Text("${i + 1}", style = MaterialTheme.typography.labelMedium, color = Pop.Ink)
                             if (item.video) Icon(painterResource(UiR.drawable.gt_movie), null, Modifier.size(14.dp), tint = Pop.Ink)
@@ -259,7 +271,7 @@ internal fun BigPicture(
                 }
                 val b by picture(dir, item.asset, 900)
                 Box(Modifier.fillMaxWidth().height(320.dp).clip(RoundedCornerShape(12.dp)).background(Pop.Ink)) {
-                    b?.let { Image(remember(it) { it.asImageBitmap() }, if (item.video) "The video's first picture" else "The photo", Modifier.fillMaxSize(), contentScale = ContentScale.Fit, colorFilter = remember(item.filter) { item.filter.asColorFilter() }) }
+                    FadingPicture(b, if (item.video) "The video's first picture" else "The photo", ContentScale.Fit, item.filter)
                 }
                 // Tapping a filter shows it on the big picture at once.
                 val small by picture(dir, item.asset, 240)

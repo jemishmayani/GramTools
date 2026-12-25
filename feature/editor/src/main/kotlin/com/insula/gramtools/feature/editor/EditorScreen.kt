@@ -5,7 +5,6 @@ import com.insula.gramtools.core.ui.SliderRow
 import com.insula.gramtools.core.ui.AngleRow
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.SizeTransform
-import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
@@ -74,6 +73,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.lifecycle.createSavedStateHandle
@@ -469,8 +469,8 @@ private fun ReadyContent(
                         targetState = panel,
                         // Opening a tool slides its panel up; switching tools crossfades; height changes glide.
                         transitionSpec = {
-                            (fadeIn(tween(200)) + slideInVertically(tween(240)) { it / 5 }) togetherWith
-                                fadeOut(tween(120)) using SizeTransform(clip = false) { _, _ -> tween(240) }
+                            (fadeIn(com.insula.gramtools.core.ui.Motion.medium()) + slideInVertically(com.insula.gramtools.core.ui.Motion.glide(androidx.compose.ui.unit.IntOffset(1, 1))) { it / 4 }) togetherWith
+                                fadeOut(com.insula.gramtools.core.ui.Motion.quick()) using SizeTransform(clip = false) { _, _ -> com.insula.gramtools.core.ui.Motion.size() }
                         },
                         label = "panel",
                     ) { target -> when (target) {
@@ -613,25 +613,36 @@ private fun ReadyContent(
                 cropTarget?.let { id ->
                     if (panelProject.value.findNode(id) == null) LaunchedEffect(id) { vm.finishCrop(false) }
                 }
-                if (cropTarget != null) {
-                    CropPanel(
-                        node = panelProject.value.findNode(cropTarget!!) as? com.insula.gramtools.core.model.ImageNode,
+                // The one just cropped, while its panel fades out.
+                var cropped by remember { mutableStateOf(cropTarget) }
+                if (cropTarget != null) cropped = cropTarget
+                AnimatedContent(
+                    targetState = if (cropTarget != null) Dock.CROP else if (timelineMode) Dock.TIMELINE else Dock.TOOLS,
+                    transitionSpec = {
+                        fadeIn(com.insula.gramtools.core.ui.Motion.medium()) togetherWith fadeOut(com.insula.gramtools.core.ui.Motion.quick()) using
+                            SizeTransform(clip = false) { _, _ -> com.insula.gramtools.core.ui.Motion.size() }
+                    },
+                    label = "dock",
+                ) { dock -> when (dock) {
+                    Dock.CROP -> CropPanel(
+                        node = cropped?.let { panelProject.value.findNode(it) } as? com.insula.gramtools.core.model.ImageNode,
                         onTrim = vm::cropTrim,
                         onAspect = vm::cropAspect,
                         onCancel = { vm.finishCrop(false) },
                         onDone = { vm.finishCrop(true) },
                     )
-                } else if (timelineMode) TimelineActions(
+                    Dock.TIMELINE -> TimelineActions(
                     panelProject.value, ids, store, vm, ripple, musicPicked, { musicPicked = it },
                     panel, { panel = it }, onTotal = { totalOpen = true }, onCanvas = { timelineMode = false; musicPicked = false },
-                ) else EditorBottomBar {
+                    )
+                    Dock.TOOLS -> EditorBottomBar {
                     SideEffect { PerfProbe.count("Toolbar contents rebuild") }
                     AnimatedContent(
                         targetState = kind,
                         // A new selection brings its own tools: they rise in as the old ones fade.
                         transitionSpec = {
                             (fadeIn(com.insula.gramtools.core.ui.Motion.medium()) + slideInVertically(com.insula.gramtools.core.ui.Motion.medium()) { it / 3 }) togetherWith
-                                fadeOut(com.insula.gramtools.core.ui.Motion.quick()) using SizeTransform(clip = false) { _, _ -> com.insula.gramtools.core.ui.Motion.medium() }
+                                fadeOut(com.insula.gramtools.core.ui.Motion.quick()) using SizeTransform(clip = false) { _, _ -> com.insula.gramtools.core.ui.Motion.size() }
                         },
                         label = "toolbar",
                     ) { shownKind ->
@@ -830,6 +841,7 @@ private fun ReadyContent(
                         }
                     }
                 }
+                } }
               }
             }
     }
@@ -931,10 +943,11 @@ private fun ReadyContent(
                     }
                     // Play the design's animation on the canvas (any touch stops it), where a thumb reaches:
                     // over the canvas's corner, clear of the slide buttons. The Timeline has its own, under its tracks.
-                    if (animated && !timelineMode) com.insula.gramtools.core.ui.PlayButton(
-                        playing, vm::togglePlay,
-                        Modifier.align(Alignment.BottomEnd).padding(end = 14.dp, bottom = if (slideCount > 1) 72.dp else 14.dp),
-                    )
+                    androidx.compose.animation.AnimatedVisibility(
+                        animated && !timelineMode, Modifier.align(Alignment.BottomEnd).padding(end = 14.dp, bottom = if (slideCount > 1) 72.dp else 14.dp),
+                        enter = fadeIn(com.insula.gramtools.core.ui.Motion.medium()) + androidx.compose.animation.scaleIn(com.insula.gramtools.core.ui.Motion.medium(), 0.7f),
+                        exit = fadeOut(com.insula.gramtools.core.ui.Motion.quick()) + androidx.compose.animation.scaleOut(com.insula.gramtools.core.ui.Motion.quick(), 0.7f),
+                    ) { com.insula.gramtools.core.ui.PlayButton(playing, vm::togglePlay) }
                     if (movingToSlide) {
                         val from = remember { vm.currentSlide() }
                         AlertDialog(
@@ -1151,7 +1164,7 @@ private fun ReadyContent(
                 }
             }
             // Carousel Studio: the slide strip (carousels only; folds away from the slide navigator).
-            if (showStrip && (slideCount > 1 || projectState.value.kind == com.insula.gramtools.core.model.ProjectKind.CAROUSEL)) {
+            com.insula.gramtools.core.ui.Unfold(showStrip && (slideCount > 1 || projectState.value.kind == com.insula.gramtools.core.model.ProjectKind.CAROUSEL)) {
                 val thumbs by vm.slideThumbs.collectAsStateWithLifecycle()
                 val currentSlide by remember { derivedStateOf { vm.slideAtCenter(viewportState.value) } }
                 val aspect by remember { derivedStateOf { projectState.value.slideSize.let { it.width.toFloat() / it.height } } }
@@ -1182,11 +1195,16 @@ private fun ReadyContent(
                 )
             }
             // The Timeline view: the tracks under the canvas (the canvas stays live above them).
-            if (timelineMode) {
+            com.insula.gramtools.core.ui.Unfold(timelineMode) {
                 TimelineEditor(
                     panelProject.value, ids, store, vm, ripple, { ripple = it }, musicPicked, { musicPicked = it },
                     onTotal = { totalOpen = true },
-                    modifier = Modifier.weight(1.3f),
+                    // A little more than half of the room there is, the canvas the rest.
+                    modifier = Modifier.layout { m, c ->
+                        val h = (c.maxHeight * TIMELINE_SHARE).roundToInt()
+                        val p = m.measure(c.copy(minHeight = h, maxHeight = h))
+                        layout(p.width, h) { p.place(0, 0) }
+                    },
                     onTipSeen = { scope.launch { settings.markTipSeen(TIP_TIMELINE) }; Unit }.takeIf { TIP_TIMELINE !in tipsSeen },
                 )
             }
@@ -1197,6 +1215,9 @@ private fun ReadyContent(
         }
     }
 }
+
+/** What's under the canvas: the tools, the Timeline's, or cropping. */
+private enum class Dock { TOOLS, TIMELINE, CROP }
 
 private enum class SelectionKind { NONE, SHAPE, SHAPES, IMAGE, TEXT, GROUP, COLLAGE, MIXED }
 
@@ -1279,6 +1300,9 @@ private const val SLOW_OPEN_MS = 300L
 
 private val RulerSize = 20.dp
 private const val MAX_PICK = 20
+
+/** How much of the room above the toolbar the Timeline takes. */
+private const val TIMELINE_SHARE = 0.565f
 
 private enum class Panel {
     NONE, ANIMATE, TRANSITION, VOICE, SUBTITLES, TIMELINE, CLIP, TRIM, LENGTH, CELL_PHOTO, MUSIC, ARROW, LOOKS, COLLAGE_ADD, COLLAGE_LAYOUT, COLLAGE_SPACING, SIZE, ROTATE, PHOTO_BACKGROUND, ADD, BACKGROUND, GUIDES, FILL, CORNER, OPACITY, ARRANGE, PIN, ALIGN, FRAME, MASK, FILTERS, ADJUST, BLUR, BORDER, SHADOW,
@@ -1772,6 +1796,7 @@ private fun EditorCanvas(
     val visualsState = vm.visuals.collectAsStateWithLifecycle()
     val dropTargetState = vm.cellDropTarget.collectAsStateWithLifecycle()
     val interactingState = vm.interacting.collectAsStateWithLifecycle()
+    val resizingState = vm.resizing.collectAsStateWithLifecycle()
     val viewGestureState = vm.viewGesture.collectAsStateWithLifecycle()
     val playingState = vm.playing.collectAsStateWithLifecycle()
     val playheadState = vm.playhead.collectAsStateWithLifecycle()
@@ -1848,7 +1873,7 @@ private fun EditorCanvas(
             // actually read changes, so stepping aside before these reads would leave it blank later.
             val project = slice.value ?: return@Canvas
             val v = viewportState.value ?: return@Canvas
-            val gesture = interactingState.value
+            val gesture = interactingState.value || resizingState.value
             val viewGesture = viewGestureState.value
             // Reading these redraws when a photo finishes decoding or an effect is ready.
             if (imagesVersion.value < 0 || clipVersion.value < 0 || effectsVersion.intValue < 0) return@Canvas
@@ -1867,7 +1892,7 @@ private fun EditorCanvas(
                 PerfProbe.time("Render") {
                     renderer.render(
                         native, project, region, timeMs = playheadState.value, pixelScale = v.zoom,
-                        interactive = interactingState.value || playing, animate = playing || moment,
+                        interactive = gesture || playing, animate = playing || moment,
                     )
                 }
                 native.restoreToCount(count)
@@ -1884,7 +1909,7 @@ private fun EditorCanvas(
         Canvas(Modifier.fillMaxSize()) {
             val v = viewportState.value ?: return@Canvas
             val viewGesture = viewGestureState.value
-            if (!interactingState.value || viewGesture == 0) {
+            if ((!interactingState.value && !resizingState.value) || viewGesture == 0) {
                 snapshot.reset()
                 return@Canvas
             }
@@ -2093,7 +2118,8 @@ private fun SlideNavigator(
     onToggleStrip: (() -> Unit)? = null,
     modifier: Modifier,
 ) {
-    val current = vm.slideAtCenter(viewport.value)
+    // Worked out as the view moves, but only a new slide updates these buttons.
+    val current by remember(slideCount) { derivedStateOf { vm.slideAtCenter(viewport.value) } }
     Surface(
         modifier = modifier,
         shape = androidx.compose.foundation.shape.RoundedCornerShape(50),

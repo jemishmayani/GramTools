@@ -96,7 +96,7 @@ fun PanelSurface(content: @Composable () -> Unit) {
         ) {
             Column(
                 Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)
-                    .animateContentSize(androidx.compose.animation.core.spring(stiffness = androidx.compose.animation.core.Spring.StiffnessMediumLow)),
+                    .animateContentSize(com.insula.gramtools.core.ui.Motion.size()),
             ) { content() }
         }
         return
@@ -112,7 +112,7 @@ fun PanelSurface(content: @Composable () -> Unit) {
         border = androidx.compose.foundation.BorderStroke(com.insula.gramtools.core.ui.Pop.Outline, com.insula.gramtools.core.ui.LocalPop.current.line),
     ) {
         // Sections that appear or disappear (e.g. a choice revealing more settings) glide instead of jumping.
-        Column(Modifier.fillMaxWidth().animateContentSize(androidx.compose.animation.core.spring(stiffness = androidx.compose.animation.core.Spring.StiffnessMediumLow))) {
+        Column(Modifier.fillMaxWidth().animateContentSize(com.insula.gramtools.core.ui.Motion.size())) {
             PanelGrabber(windowPx)
             Column(
                 Modifier
