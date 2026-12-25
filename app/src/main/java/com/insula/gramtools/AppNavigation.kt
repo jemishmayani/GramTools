@@ -82,6 +82,7 @@ fun AppNavigation(container: AppContainer) {
             }
         }
         composable<EditorRoute> { entry ->
+            val still = transition.currentState == transition.targetState
             OnlyWhenActive(entry) {
             var incoming by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(container.shared.take()) }
             EditorScreen(
@@ -100,6 +101,7 @@ fun AppNavigation(container: AppContainer) {
                 openResize = entry.toRoute<EditorRoute>().resize,
                 shared = incoming,
                 onSharedTaken = { incoming = emptyList() },
+                still = still,
                 onBack = { nav.popBackStack() },
             )
             }

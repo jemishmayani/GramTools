@@ -149,6 +149,8 @@ fun EditorScreen(
     shared: List<android.net.Uri> = emptyList(),
     /** [shared] has been taken in. */
     onSharedTaken: () -> Unit = {},
+    /** The screen has arrived: nothing is gliding any more. */
+    still: Boolean = true,
     onBack: () -> Unit,
 ) {
     val vm: EditorViewModel = viewModel(key = projectId) {
@@ -182,9 +184,14 @@ fun EditorScreen(
         }
     }
 
+    // Building the editor takes longer than a frame. Done while the screen glides in, that would make
+    // it stop halfway, so it's done once the screen is there. Coming back to an open design, at once.
+    var arrived by remember { mutableStateOf(vm.state.value is EditorState.Ready) }
+    LaunchedEffect(still) { if (still) arrived = true }
+
     // The design fades in when it's ready, rather than appearing all at once.
     AnimatedContent(
-        targetState = state,
+        targetState = if (arrived || state is EditorState.Failed) state else EditorState.Loading,
         contentKey = { it::class },
         transitionSpec = { fadeIn(com.insula.gramtools.core.ui.Motion.medium()) togetherWith fadeOut(com.insula.gramtools.core.ui.Motion.quick()) },
         label = "editorState",
