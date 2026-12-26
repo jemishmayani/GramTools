@@ -36,7 +36,8 @@
         android:icon="@mipmap/ic_launcher"
         android:label="@string/app_name"
         android:supportsRtl="true"
-        android:theme="@style/Theme.GramTools.Starting">
+        android:theme="@style/Theme.GramTools.Starting"
+        tools:targetApi="33">
 
         <!-- Video work has its own kind from Android 15; before that it counts as working on files. -->
         <service
