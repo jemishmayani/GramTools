@@ -180,7 +180,7 @@ fun SongPartSheet(
                         val p = SongPart(m.startMs, m.startMs + part.lengthMs).within(songMs)
                         PartCard(momentName(m.kind), minutes(p.fromMs), momentWhy(m), if (m.kind == SongMoment.Kind.BEST) Pop.Butter else Pop.Mint, part.fromMs == p.fromMs) { choose(p) }
                     }
-                    PartCard("Beginning", "0:00", "From the first second", MaterialTheme.colorScheme.surfaceContainerLow, part.fromMs == 0L) { choose(SongPart(0L, part.lengthMs)) }
+                    PartCard("Beginning", "0:00", "From the first second", MaterialTheme.colorScheme.surfaceContainer, part.fromMs == 0L) { choose(SongPart(0L, part.lengthMs)) }
                 }
             }
             Spacer(Modifier.height(12.dp))
@@ -265,7 +265,7 @@ fun SongPartSheet(
 /** A part worth using: its [name], where it starts and [why] it's suggested. */
 @Composable
 private fun PartCard(name: String, at: String, why: String, color: androidx.compose.ui.graphics.Color, on: Boolean, onClick: () -> Unit) {
-    val ink = if (color == MaterialTheme.colorScheme.surfaceContainerLow) MaterialTheme.colorScheme.onSurface else Pop.Ink
+    val ink = if (color == MaterialTheme.colorScheme.surfaceContainer) MaterialTheme.colorScheme.onSurface else Pop.Ink
     PopCard(Modifier.width(148.dp).fillMaxHeight().semantics { selected = on }, color = color, shape = MaterialTheme.shapes.medium, onClick = onClick) {
         Column(Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -299,7 +299,7 @@ private fun Stepper(
     lessLabel: String, canLess: Boolean, onLess: () -> Unit,
     moreLabel: String, canMore: Boolean, onMore: () -> Unit,
 ) {
-    PopCard(modifier) {
+    PopCard(modifier, color = MaterialTheme.colorScheme.surfaceContainer) {
         Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             GtIconButton(R.drawable.gt_remove, lessLabel, onLess, enabled = canLess)
             Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {

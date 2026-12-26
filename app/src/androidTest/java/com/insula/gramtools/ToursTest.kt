@@ -129,6 +129,8 @@ class ToursTest {
         listOf("Back up and restore", "Fonts", "Toolbar order", "Performance").forEach { page ->
             step(page) {
                 repeat(4) { device.swipe(device.displayWidth / 2, device.displayHeight * 3 / 10, device.displayWidth / 2, device.displayHeight * 8 / 10, 15) }
+                // A tap on a page that's still rolling only stops it.
+                Thread.sleep(1_200)
                 val row = findStarting(page, 1_500L) ?: run { scrollDown(); findStarting(page, 1_500L) } ?: run { scrollDown(); findStarting(page, 1_500L) }
                 if (row == null) note("No $page in Settings") else {
                     row.click()
