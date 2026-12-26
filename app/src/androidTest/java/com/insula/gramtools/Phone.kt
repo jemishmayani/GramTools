@@ -126,13 +126,13 @@ class Phone(private val tour: String) {
             device.swipe(device.displayWidth * from / 10, y, device.displayWidth * to / 10, y, 50)
             Thread.sleep(700)
         }
-        repeat(12) { i ->
+        repeat(18) { i ->
             if (find(words, 400L) != null && press { find(words, 1_000L) }) {
                 Thread.sleep(900)
                 return true
             }
             // From wherever it is back to the start first, then along.
-            if (i < 4) along(2, 9) else along(8, 3)
+            if (i < 7) along(2, 9) else along(8, 3)
         }
         android.util.Log.w(TAG, "  at the bottom, ${device.displayWidth} by ${device.displayHeight}:")
         bottom().lines().forEach { android.util.Log.w(TAG, it) }

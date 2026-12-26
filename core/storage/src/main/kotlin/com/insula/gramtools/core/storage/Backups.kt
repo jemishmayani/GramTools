@@ -73,6 +73,8 @@ class Backups(
         tidied.join()
         try {
             val size = withContext(Dispatchers.IO) { sizeOf(from) }
+            // Room that's free now is what counts: other apps' caches aren't cleared for it.
+            //noinspection UsableSpace
             if (size != null && size > context.filesDir.usableSpace) throw NoRoomException()
             val count = withContext(Dispatchers.IO) {
                 val input = context.contentResolver.openInputStream(from) ?: throw IOException("No file")

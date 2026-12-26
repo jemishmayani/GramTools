@@ -264,7 +264,7 @@ class DocumentRenderer {
         // The font too: one still being read when the line first showed has other measures afterwards.
         val key = listOf(line.text, s.style, s.place, slide, typeface)
         lineLayer?.let { if (lineKey == key) return it }
-        return s.layer(line, slide) { textLayouts.get(it, typeface, bold = null).height.toFloat().coerceAtLeast(1f) }.also {
+        return s.layer(line, slide) { textLayouts.get(it, typeface, bold = null).height.coerceAtLeast(1f) }.also {
             lineKey = key
             lineLayer = it
         }

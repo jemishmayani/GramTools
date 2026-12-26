@@ -107,6 +107,7 @@ fun CarouselTextScreen(storage: ProjectStorage, brand: Brand?, typefaces: Typefa
                 ensureActive()
                 val r = made.project.slideRect(i)
                 val k = PREVIEW_WIDTH / r.width
+                //noinspection UseKtx
                 Bitmap.createBitmap(PREVIEW_WIDTH, (r.height * k).toInt().coerceAtLeast(1), Bitmap.Config.ARGB_8888).also { bmp ->
                     val canvas = android.graphics.Canvas(bmp)
                     canvas.scale(k, k)

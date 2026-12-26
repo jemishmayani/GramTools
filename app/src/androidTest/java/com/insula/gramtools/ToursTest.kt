@@ -76,7 +76,7 @@ class ToursTest {
         picture("designs-scrolled")
         step("search") {
             open()
-            scrollDown()
+            if (find("Search designs", 1_500L) == null) scrollDown()
             tap("Search designs")
             device.findObject(androidx.test.uiautomator.By.clazz("android.widget.EditText"))?.let { it.text = "reel" } ?: note("No search field")
             Thread.sleep(700)

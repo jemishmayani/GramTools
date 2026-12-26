@@ -551,6 +551,8 @@ class Exporter(
     /** Stops before starting when the phone surely hasn't room for the clips' pictures ([least] to likely) and the video. */
     private fun checkSpace(file: java.io.File, pictures: Pair<Long, Long>, video: Long) {
         val (least, likely) = pictures
+        // Room that's free now is what counts: other apps' caches aren't cleared for it.
+        //noinspection UsableSpace
         val free = file.parentFile?.usableSpace ?: return
         if (free < least + video) {
             throw FriendlyException("Not enough space on the phone: this video needs about ${ExportNames.size(likely + video)} free while it's made. Free some up and try again.")

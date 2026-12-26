@@ -1,7 +1,6 @@
 package com.insula.gramtools.feature.editor
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -70,7 +69,7 @@ fun PinPanel(project: Project, ids: List<String>, store: EditorStore) = PanelSur
                 }
             }
         }
-        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Choice(selected = pin == null, onClick = { set(null) }, label = { Text("Auto") })
             Choice(
                 selected = pin?.horizontal == PinEdge.STRETCH,
@@ -97,7 +96,6 @@ private fun AnchorSpot(on: Boolean, description: String, onClick: () -> Unit) {
     Box(
         Modifier.size(34.dp).clip(RoundedCornerShape(8.dp))
             .background(if (on) colors.primaryContainer else colors.surfaceContainerHigh)
-            .border(1.dp, if (on) colors.primary else colors.outlineVariant, RoundedCornerShape(8.dp))
             .clickable(role = Role.RadioButton, onClick = onClick)
             .semantics { selected = on; contentDescription = description },
         contentAlignment = Alignment.Center,
