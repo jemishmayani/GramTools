@@ -31,32 +31,16 @@ val InterFamily = FontFamily(
 )
 
 /**
- * Bricolage Grotesque (SIL OFL 1.1): the interface font, one variable font cut down to Latin
- * letters. Text weights use its small optical size; the heavy weights, used for headings, a
- * larger one, so they look as drawn for big type.
- */
-val BricolageFamily = FontFamily(
-    listOf(400 to 14f, 500 to 14f, 600 to 16f, 700 to 24f, 800 to 36f).map { (w, opsz) ->
-        Font(
-            resId = R.font.bricolage_variable,
-            weight = FontWeight(w),
-            variationSettings = FontVariation.Settings(FontVariation.weight(w), FontVariation.Setting("opsz", opsz)),
-        )
-    },
-)
-
-/**
- * Pastel Pop: cream paper, five pastels, ink outlines and a hard offset shadow on what you press.
- * Text on a pastel is always ink, in light and dark.
+ * The app's own colours: five pastels that mark kinds of things, on quiet surfaces. Nothing is
+ * outlined: what can be pressed has a tone of its own. Text on a pastel is always ink, in light and dark.
  */
 object Pop {
-    val Ink = Color(0xFF141414)
-    val Cream = Color(0xFFFFFBEF)
-    val Lilac = Color(0xFFC8B6FF)
-    val Mint = Color(0xFFB8F0D8)
-    val Butter = Color(0xFFFFE58F)
-    val Pink = Color(0xFFFFC6DE)
-    val Sky = Color(0xFFBFE0FF)
+    val Ink = Color(0xFF1D1A26)
+    val Lilac = Color(0xFFD6C9FF)
+    val Mint = Color(0xFFBDF0DA)
+    val Butter = Color(0xFFFFE79A)
+    val Pink = Color(0xFFFFCFE2)
+    val Sky = Color(0xFFC6E3FF)
 
     /** The pastels in the order groups of tools take them. */
     val pastels = listOf(Lilac, Mint, Butter, Pink, Sky)
@@ -64,48 +48,45 @@ object Pop {
     /** A pastel for the [index]th group, round and round. */
     fun pastel(index: Int): Color = pastels[((index % pastels.size) + pastels.size) % pastels.size]
 
-    /** Outline width of pressable things and cards. */
+    /** The frame around a picked part of a song or a strip. */
     val Outline = 2.dp
-
-    /** How far the hard shadow sits under a button or card. */
-    val Shadow = 3.dp
 }
 
-/** The outline and shadow colors of the current theme (ink on light, cream on dark). */
+/** The colour of lines drawn on a timeline (the playhead, a picked bar): near black on light, near white on dark. */
 @Immutable
-data class PopColors(val line: Color, val shadow: Color, val dark: Boolean)
+data class PopColors(val line: Color, val dark: Boolean)
 
-val LocalPop = staticCompositionLocalOf { PopColors(Pop.Ink, Pop.Ink, dark = false) }
+val LocalPop = staticCompositionLocalOf { PopColors(Pop.Ink, dark = false) }
 
 private val LightColors = lightColorScheme(
-    primary = Pop.Ink,
+    primary = Color(0xFF5A3FD6),
     onPrimary = Color.White,
-    primaryContainer = Pop.Lilac,
-    onPrimaryContainer = Pop.Ink,
+    primaryContainer = Color(0xFFE4DBFF),
+    onPrimaryContainer = Color(0xFF1F0F5C),
     secondary = Color(0xFF5A3FD6),
     onSecondary = Color.White,
-    secondaryContainer = Pop.Butter,
-    onSecondaryContainer = Pop.Ink,
+    secondaryContainer = Color(0xFFE4DBFF),
+    onSecondaryContainer = Color(0xFF1F0F5C),
     tertiary = Color(0xFF0E6B4A),
     onTertiary = Color.White,
     tertiaryContainer = Pop.Mint,
     onTertiaryContainer = Pop.Ink,
-    background = Pop.Cream,
+    background = Color(0xFFF6F4FA),
     onBackground = Pop.Ink,
-    surface = Pop.Cream,
+    surface = Color(0xFFF6F4FA),
     onSurface = Pop.Ink,
-    surfaceVariant = Color(0xFFF4EEDD),
-    onSurfaceVariant = Color(0xFF4A4740),
+    surfaceVariant = Color(0xFFEAE6F2),
+    onSurfaceVariant = Color(0xFF4B4758),
     surfaceContainerLowest = Color.White,
     surfaceContainerLow = Color.White,
-    surfaceContainer = Color(0xFFF4EEDD),
-    surfaceContainerHigh = Color(0xFFFFFFFF),
-    surfaceContainerHighest = Color(0xFFEFE8D4),
-    outline = Pop.Ink,
-    outlineVariant = Color(0xFFD9D0B8),
-    inverseSurface = Pop.Ink,
-    inverseOnSurface = Pop.Cream,
-    inversePrimary = Pop.Butter,
+    surfaceContainer = Color(0xFFEFECF5),
+    surfaceContainerHigh = Color(0xFFEDE9F4),
+    surfaceContainerHighest = Color(0xFFE5E0EE),
+    outline = Color(0xFF7A7488),
+    outlineVariant = Color(0xFFD5CFE0),
+    inverseSurface = Color(0xFF322F3B),
+    inverseOnSurface = Color(0xFFF5F0FB),
+    inversePrimary = Color(0xFFCBBFFF),
     error = Color(0xFFB3261E),
     onError = Color.White,
     errorContainer = Pop.Pink,
@@ -113,34 +94,34 @@ private val LightColors = lightColorScheme(
 )
 
 private val DarkColors = darkColorScheme(
-    primary = Pop.Cream,
-    onPrimary = Pop.Ink,
-    primaryContainer = Pop.Lilac,
-    onPrimaryContainer = Pop.Ink,
-    secondary = Pop.Lilac,
-    onSecondary = Pop.Ink,
-    secondaryContainer = Pop.Butter,
-    onSecondaryContainer = Pop.Ink,
+    primary = Color(0xFFCBBFFF),
+    onPrimary = Color(0xFF2C1980),
+    primaryContainer = Color(0xFF443397),
+    onPrimaryContainer = Color(0xFFE8DFFF),
+    secondary = Color(0xFFCBBFFF),
+    onSecondary = Color(0xFF2C1980),
+    secondaryContainer = Color(0xFF443397),
+    onSecondaryContainer = Color(0xFFE8DFFF),
     tertiary = Pop.Mint,
     onTertiary = Pop.Ink,
     tertiaryContainer = Pop.Mint,
     onTertiaryContainer = Pop.Ink,
-    background = Color(0xFF16141C),
-    onBackground = Pop.Cream,
-    surface = Color(0xFF16141C),
-    onSurface = Pop.Cream,
-    surfaceVariant = Color(0xFF2C2838),
-    onSurfaceVariant = Color(0xFFD6CFBF),
-    surfaceContainerLowest = Color(0xFF110F16),
-    surfaceContainerLow = Color(0xFF221F2B),
-    surfaceContainer = Color(0xFF1C1924),
-    surfaceContainerHigh = Color(0xFF221F2B),
-    surfaceContainerHighest = Color(0xFF2C2838),
-    outline = Pop.Cream,
-    outlineVariant = Color(0xFF47414F),
-    inverseSurface = Pop.Cream,
-    inverseOnSurface = Pop.Ink,
-    inversePrimary = Pop.Ink,
+    background = Color(0xFF131218),
+    onBackground = Color(0xFFE8E3F0),
+    surface = Color(0xFF131218),
+    onSurface = Color(0xFFE8E3F0),
+    surfaceVariant = Color(0xFF34313D),
+    onSurfaceVariant = Color(0xFFCAC4D6),
+    surfaceContainerLowest = Color(0xFF0E0D12),
+    surfaceContainerLow = Color(0xFF211F28),
+    surfaceContainer = Color(0xFF1B1921),
+    surfaceContainerHigh = Color(0xFF2C2A34),
+    surfaceContainerHighest = Color(0xFF37343F),
+    outline = Color(0xFF958FA3),
+    outlineVariant = Color(0xFF494554),
+    inverseSurface = Color(0xFFE8E3F0),
+    inverseOnSurface = Color(0xFF322F3B),
+    inversePrimary = Color(0xFF5A3FD6),
     error = Color(0xFFFFB4AB),
     onError = Color(0xFF690005),
     errorContainer = Pop.Pink,
@@ -157,40 +138,41 @@ internal fun textPairs(dark: Boolean): Map<String, Pair<Color, Color>> {
         "secondary text on cards" to (c.onSurfaceVariant to c.surfaceContainerLow),
         "main button" to (c.onPrimary to c.primary),
         "secondary button" to (c.onSecondary to c.secondary),
+        "tonal button" to (c.onPrimaryContainer to c.primaryContainer),
+        "text on a chip" to (c.onSurface to c.surfaceContainerHigh),
+        "secondary text on a chip" to (c.onSurfaceVariant to c.surfaceContainerHighest),
+        "link on cards" to (c.primary to c.surfaceContainerLow),
         "error" to (c.onError to c.error),
     )
     Pop.pastels.forEachIndexed { i, p -> pairs["ink on pastel $i"] = Pop.Ink to p }
     return pairs
 }
 
-private fun Typography.pop(f: FontFamily): Typography {
-    fun TextStyle.f(weight: FontWeight? = null, spacing: Float? = null) =
-        copy(fontFamily = f, fontWeight = weight ?: fontWeight, letterSpacing = spacing?.sp ?: letterSpacing)
-    return Typography(
-        displayLarge = displayLarge.f(FontWeight.ExtraBold, -1.5f), displayMedium = displayMedium.f(FontWeight.ExtraBold, -1f),
-        displaySmall = displaySmall.f(FontWeight.ExtraBold, -0.8f),
-        headlineLarge = headlineLarge.f(FontWeight.ExtraBold, -0.8f), headlineMedium = headlineMedium.f(FontWeight.ExtraBold, -0.6f),
-        headlineSmall = headlineSmall.f(FontWeight.ExtraBold, -0.4f),
-        titleLarge = titleLarge.f(FontWeight.ExtraBold, -0.3f), titleMedium = titleMedium.f(FontWeight.Bold), titleSmall = titleSmall.f(FontWeight.Bold),
-        bodyLarge = bodyLarge.f(), bodyMedium = bodyMedium.f(), bodySmall = bodySmall.f(),
-        labelLarge = labelLarge.f(FontWeight.Bold), labelMedium = labelMedium.f(FontWeight.SemiBold), labelSmall = labelSmall.f(FontWeight.SemiBold),
+/**
+ * The phone's own font, as the rest of its apps have it, set a little tighter than the default so
+ * names of tools fit under them.
+ */
+private val AppTypography = Typography().run {
+    fun TextStyle.set(spacing: Float, weight: FontWeight? = null) = copy(letterSpacing = spacing.sp, fontWeight = weight ?: fontWeight)
+    copy(
+        titleLarge = titleLarge.set(0f, FontWeight.Medium), titleMedium = titleMedium.set(0.05f), titleSmall = titleSmall.set(0.05f),
+        bodyLarge = bodyLarge.set(0.1f), bodyMedium = bodyMedium.set(0.1f), bodySmall = bodySmall.set(0.15f),
+        labelLarge = labelLarge.set(0.05f), labelMedium = labelMedium.set(0.1f), labelSmall = labelSmall.set(0.1f),
     )
 }
 
-private val AppTypography = Typography().pop(BricolageFamily)
-
-/** Rounded and friendly: buttons and cards 16 dp, sheets and big cards 24 dp. */
+/** Fields and small tiles 12 dp, cards 20 dp, sheets 28 dp. */
 private val AppShapes = Shapes(
-    extraSmall = RoundedCornerShape(10.dp),
+    extraSmall = RoundedCornerShape(12.dp),
     small = RoundedCornerShape(14.dp),
-    medium = RoundedCornerShape(16.dp),
+    medium = RoundedCornerShape(20.dp),
     large = RoundedCornerShape(24.dp),
     extraLarge = RoundedCornerShape(28.dp),
 )
 
 @Composable
 fun GramToolsTheme(darkTheme: Boolean, content: @Composable () -> Unit) {
-    val pop = if (darkTheme) PopColors(Pop.Cream, Pop.Cream.copy(alpha = 0.85f), dark = true) else PopColors(Pop.Ink, Pop.Ink, dark = false)
+    val pop = if (darkTheme) PopColors(DarkColors.onSurface, dark = true) else PopColors(Pop.Ink, dark = false)
     CompositionLocalProvider(LocalPop provides pop) {
         MaterialTheme(
             colorScheme = if (darkTheme) DarkColors else LightColors,

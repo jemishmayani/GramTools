@@ -181,7 +181,7 @@ fun FontBrowserPanel(
         // On a tablet it fills the side column; on a phone it takes the adjustable panel height.
         Column(if (wide) Modifier.fillMaxWidth() else Modifier.fillMaxWidth().height(panelHeight)) {
             if (!wide) PanelGrabber(windowHeightPx.toFloat())
-            com.insula.gramtools.core.ui.WorkBanner(importWork, color = com.insula.gramtools.core.ui.Pop.Lilac)
+            com.insula.gramtools.core.ui.WorkBanner(importWork)
             PrimaryScrollableTabRow(selectedTabIndex = tab.ordinal, edgePadding = 8.dp) {
                 FontTab.entries.forEach { t -> Tab(selected = tab == t, onClick = { tab = t }, text = { Text(t.label) }) }
             }

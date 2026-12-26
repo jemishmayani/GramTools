@@ -72,17 +72,14 @@ fun PlayButton(playing: Boolean, onClick: () -> Unit, modifier: Modifier = Modif
     val press = remember { MutableInteractionSource() }
     Box(
         modifier.size(size)
-            .popShadow(CircleShape)
-            .popPress(press, sink = Pop.Shadow, scale = 1f)
-            .clip(CircleShape)
-            .background(Pop.Butter)
-            .popBorder(CircleShape)
+            .clip(pressShape(press, rest = size / 2, pressed = size / 3.4f))
+            .background(MaterialTheme.colorScheme.primaryContainer)
             .clickable(interactionSource = press, indication = androidx.compose.foundation.LocalIndication.current, role = Role.Button, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
         Icon(
             painterResource(if (playing) R.drawable.gt_pause else R.drawable.gt_play_arrow), if (playing) "Pause" else "Play",
-            Modifier.size(size * 0.55f), tint = Pop.Ink,
+            Modifier.size(size * 0.55f), tint = MaterialTheme.colorScheme.onPrimaryContainer,
         )
     }
 }

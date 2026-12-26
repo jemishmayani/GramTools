@@ -158,7 +158,7 @@ fun CarouselTextScreen(storage: ProjectStorage, brand: Brand?, typefaces: Typefa
         topBar = {
             TopAppBar(
                 title = { Text("Carousel from text") },
-                navigationIcon = { PopIconButton(UiR.drawable.gt_arrow_back, "Back", onBack, modifier = Modifier.padding(start = 8.dp, end = 4.dp)) },
+                navigationIcon = { PopIconButton(UiR.drawable.gt_arrow_back, "Back", onBack) },
             )
         },
     ) { padding ->

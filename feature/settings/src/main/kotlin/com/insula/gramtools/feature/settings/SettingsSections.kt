@@ -92,7 +92,7 @@ internal fun FontsSection(fonts: ImportedFonts, onMessage: (String) -> Unit) {
                 }
             }
         }
-        com.insula.gramtools.core.ui.WorkBanner(work, color = com.insula.gramtools.core.ui.Pop.Lilac, delayMs = 0L)
+        com.insula.gramtools.core.ui.WorkBanner(work, delayMs = 0L)
         com.insula.gramtools.core.ui.Unfold(expanded && list.isNotEmpty()) {
             Column {
                 list.forEach { f ->

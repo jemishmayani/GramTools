@@ -1,7 +1,6 @@
 package com.insula.gramtools.feature.settings
 
 import androidx.compose.animation.togetherWith
-import com.insula.gramtools.core.ui.popBorder
 import com.insula.gramtools.core.ui.Pop
 import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.size
@@ -17,7 +16,6 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
@@ -30,6 +28,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
@@ -85,18 +84,22 @@ fun SettingsScreen(
     var page by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(if (openBackup) SettingsPage.BACKUP else SettingsPage.MAIN) }
     fun leavePage() { if (page == SettingsPage.MAIN || openBackup) onBack() else page = SettingsPage.MAIN }
     androidx.activity.compose.BackHandler(enabled = page != SettingsPage.MAIN) { leavePage() }
+    // A big title that folds into the bar as the page is scrolled, as in the phone's own settings.
+    val topBar = androidx.compose.material3.TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
+    androidx.compose.runtime.LaunchedEffect(page) { topBar.state.heightOffset = 0f }
     Scaffold(
+        modifier = Modifier.nestedScroll(topBar.nestedScrollConnection),
         snackbarHost = { androidx.compose.material3.SnackbarHost(snackbar) },
         topBar = {
-            TopAppBar(
+            androidx.compose.material3.LargeTopAppBar(
                 navigationIcon = {
                     com.insula.gramtools.core.ui.PopIconButton(
                         UiR.drawable.gt_arrow_back, "Back",
                         ::leavePage,
-                        modifier = Modifier.padding(start = 8.dp, end = 4.dp),
                     )
                 },
                 title = { Text(page.title) },
+                scrollBehavior = topBar,
             )
         },
     ) { padding ->
@@ -122,8 +125,8 @@ fun SettingsScreen(
                     if (backups != null) {
                         val last by settings.lastBackup.collectAsStateWithLifecycle(initialValue = null)
                         GroupLabel("Your designs")
-                        PopCard(Modifier.fillMaxWidth()) {
-                            Column {
+                        SettingsGroup {
+                            Column(verticalArrangement = GAPS) {
                                 SettingsRow("Back up and restore", lastBackupText(last), UiR.drawable.gt_upload_file, Pop.Sky, onClick = { page = SettingsPage.BACKUP })
                                 if (storage != null) {
                                     val context = androidx.compose.ui.platform.LocalContext.current
@@ -131,7 +134,6 @@ fun SettingsScreen(
                                         value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { storage.space() }
                                     }
                                     fun size(bytes: Long) = android.text.format.Formatter.formatShortFileSize(context, bytes)
-                                    RowDivider()
                                     SettingsRow(
                                         "Space used",
                                         space?.let { s ->
@@ -147,29 +149,22 @@ fun SettingsScreen(
                     }
 
                     GroupLabel("Look")
-                    PopCard(Modifier.fillMaxWidth()) {
-                        Column(Modifier.padding(16.dp), verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(10.dp)) {
-                            Text("Theme", style = MaterialTheme.typography.titleSmall)
-                            Row(horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp)) {
-                                ThemeMode.entries.forEachIndexed { i, mode ->
-                                    com.insula.gramtools.core.ui.PopChip(
-                                        mode.label(), { scope.launch { settings.setThemeMode(mode) } },
-                                        modifier = Modifier.semantics { selected = mode == theme },
-                                        color = com.insula.gramtools.core.ui.Pop.pastel(i),
-                                        selected = mode == theme,
-                                    )
-                                }
-                            }
+                    SettingsGroup {
+                        Column(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainerLow).padding(16.dp), verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(12.dp)) {
+                            Text("Theme", style = MaterialTheme.typography.bodyLarge)
+                            com.insula.gramtools.core.ui.SegmentedToggle(
+                                ThemeMode.entries.map { it.label() }, ThemeMode.entries.indexOf(theme),
+                                { i -> scope.launch { settings.setThemeMode(ThemeMode.entries[i]) } },
+                            )
                         }
                     }
 
                     GroupLabel("Your brand")
-                    PopCard(Modifier.fillMaxWidth()) {
-                        Column {
+                    SettingsGroup {
+                        Column(verticalArrangement = GAPS) {
                             SettingsRow("Brand kits", "Your colors, fonts and logo for every design", UiR.drawable.gt_palette, Pop.Pink, onClick = onOpenBrandKits)
                             if (importedFonts != null) {
                                 val count = remember(page) { importedFonts.list().size }
-                                RowDivider()
                                 SettingsRow(
                                     "Your fonts",
                                     if (count == 0) "Add your own TTF or OTF fonts" else if (count == 1) "1 font added" else "$count fonts added",
@@ -181,48 +176,45 @@ fun SettingsScreen(
                     }
 
                     GroupLabel("Editor")
-                    PopCard(Modifier.fillMaxWidth()) {
-                        Column {
+                    SettingsGroup {
+                        Column(verticalArrangement = GAPS) {
                             val fingerTaps by settings.fingerTaps.collectAsStateWithLifecycle(initialValue = false)
                             Row(
                                 Modifier
                                     .fillMaxWidth()
+                                    .background(MaterialTheme.colorScheme.surfaceContainerLow)
                                     .toggleable(value = fingerTaps, role = Role.Switch) { on -> scope.launch { settings.setFingerTaps(on) } }
-                                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                                    .padding(horizontal = 16.dp, vertical = 14.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 RowIcon(UiR.drawable.gt_undo, Pop.Lilac)
                                 Column(Modifier.weight(1f)) {
-                                    Text("Tap with fingers to undo", style = MaterialTheme.typography.titleSmall)
+                                    Text("Tap with fingers to undo", style = MaterialTheme.typography.bodyLarge)
                                     Text(
                                         "Tap the design with two fingers to undo, three to redo",
-                                        style = MaterialTheme.typography.bodySmall,
+                                        style = MaterialTheme.typography.bodyMedium,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
                                 }
                                 androidx.compose.material3.Switch(checked = fingerTaps, onCheckedChange = null, modifier = Modifier.padding(start = 12.dp))
                             }
-                            RowDivider()
                             SettingsRow("Toolbar order", "Arrange the editor's tool groups and tools", UiR.drawable.gt_tune, Pop.Lilac, onClick = { page = SettingsPage.TOOLBAR })
                         }
                     }
 
                     GroupLabel("Help and about")
-                    PopCard(Modifier.fillMaxWidth()) {
-                        Column {
+                    SettingsGroup {
+                        Column(verticalArrangement = GAPS) {
                             SettingsRow("Show tips again", "Bring back the one-time tips", UiR.drawable.gt_auto_awesome, Pop.Mint, onClick = {
                                 scope.launch {
                                     settings.resetTips()
                                     snackbar.showSnackbar("Tips will show again on Home and in the editor")
                                 }
                             }, chevron = false)
-                            RowDivider()
                             SettingsRow("Licenses", "Fonts, icons and other parts used by GramTools", UiR.drawable.gt_edit_note, Pop.Mint, onClick = onOpenLicenses)
                             if (performance != null) {
-                                RowDivider()
                                 SettingsRow("Performance", "Speed measurements, for testing", UiR.drawable.gt_timer, Pop.Mint, onClick = { page = SettingsPage.PERFORMANCE })
                             }
-                            RowDivider()
                             SettingsRow("Version", versionName, UiR.drawable.gt_smartphone, Pop.Mint, onClick = null, chevron = false)
                         }
                     }
@@ -250,49 +242,53 @@ fun SettingsScreen(
 private fun GroupLabel(text: String) {
     Text(
         text,
-        style = MaterialTheme.typography.titleMedium,
-        modifier = Modifier.padding(start = 4.dp, top = 12.dp, bottom = 2.dp).semantics { heading() },
+        style = MaterialTheme.typography.titleSmall,
+        color = MaterialTheme.colorScheme.primary,
+        modifier = Modifier.padding(start = 16.dp, top = 14.dp, bottom = 2.dp).semantics { heading() },
     )
 }
 
-/** One row of a Settings card: its name, a line about it, and an arrow when it opens something. */
+/** The rows that belong together: each on a tile of its own, a sliver apart, rounded as one. */
+@Composable
+private fun SettingsGroup(rows: @Composable () -> Unit) =
+    androidx.compose.foundation.layout.Box(Modifier.fillMaxWidth().clip(MaterialTheme.shapes.large)) { rows() }
+
+private val GAPS = androidx.compose.foundation.layout.Arrangement.spacedBy(2.dp)
+
+/** One row of a Settings group: its name, a line about it, and an arrow when it opens something. */
 @Composable
 private fun SettingsRow(title: String, subtitle: String?, icon: Int, tint: androidx.compose.ui.graphics.Color, onClick: (() -> Unit)?, chevron: Boolean = onClick != null) {
     Row(
         Modifier
             .fillMaxWidth()
+            .background(MaterialTheme.colorScheme.surfaceContainerLow)
             .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
-            .padding(horizontal = 16.dp, vertical = 12.dp)
+            .padding(horizontal = 16.dp, vertical = 14.dp)
             .heightIn(min = 40.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         RowIcon(icon, tint)
         Column(Modifier.weight(1f)) {
-            Text(title, style = MaterialTheme.typography.titleSmall)
-            subtitle?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+            Text(title, style = MaterialTheme.typography.bodyLarge)
+            subtitle?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
         }
         if (chevron) {
             androidx.compose.material3.Icon(
                 androidx.compose.ui.res.painterResource(UiR.drawable.gt_chevron_right), contentDescription = null,
-                modifier = Modifier.padding(start = 8.dp),
+                tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 8.dp),
             )
         }
     }
 }
 
-/** The tile that starts a row: rows are found by their picture before their words are read. */
+/** The disc that starts a row: rows are found by their picture before their words are read. */
 @Composable
 private fun RowIcon(icon: Int, tint: androidx.compose.ui.graphics.Color) {
-    val shape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp)
     androidx.compose.foundation.layout.Box(
-        Modifier.padding(end = 12.dp).size(38.dp).clip(shape).background(tint).popBorder(shape, 1.5.dp),
+        Modifier.padding(end = 16.dp).size(40.dp).clip(androidx.compose.foundation.shape.CircleShape).background(tint),
         contentAlignment = Alignment.Center,
     ) { androidx.compose.material3.Icon(androidx.compose.ui.res.painterResource(icon), contentDescription = null, tint = Pop.Ink, modifier = Modifier.size(20.dp)) }
 }
-
-// Starts under the words, so the pictures read as one column.
-@Composable
-private fun RowDivider() = HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant, modifier = Modifier.padding(start = 66.dp, end = 16.dp))
 
 /** Phase 0 acceptance readout. Medians of the last 10 samples against the spec's targets. */
 @Composable
@@ -370,22 +366,16 @@ fun LicensesScreen(fonts: FontLibrary, onBack: () -> Unit) {
     val interLicense = remember(resources) {
         resources.openRawResource(UiR.raw.inter_ofl).bufferedReader().use { it.readText() }
     }
-    val bricolageLicense = remember(resources) {
-        resources.openRawResource(UiR.raw.bricolage_ofl).bufferedReader().use { it.readText() }
-    }
     var expanded by remember { mutableStateOf<String?>(null) }
     Scaffold(
         topBar = {
             TopAppBar(
-                navigationIcon = { com.insula.gramtools.core.ui.PopIconButton(UiR.drawable.gt_arrow_back, "Back", onBack, modifier = Modifier.padding(start = 8.dp, end = 4.dp)) },
+                navigationIcon = { com.insula.gramtools.core.ui.PopIconButton(UiR.drawable.gt_arrow_back, "Back", onBack) },
                 title = { Text("Licenses") },
             )
         },
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(24.dp)) {
-            Text("Bricolage Grotesque (app interface)", style = MaterialTheme.typography.titleMedium)
-            Text("SIL Open Font License 1.1", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Text(bricolageLicense, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 8.dp, bottom = 24.dp))
             Text("Inter (the default font for designs)", style = MaterialTheme.typography.titleMedium)
             Text("SIL Open Font License 1.1", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Text(interLicense, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 8.dp, bottom = 24.dp))

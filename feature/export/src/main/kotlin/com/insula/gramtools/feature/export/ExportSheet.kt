@@ -405,11 +405,10 @@ private fun ExportProgress(current: ExportState, exporter: Exporter, onShare: (E
                 else -> "Saving ${state.done + 1} of ${state.total}…"
             }
             Text(words, style = MaterialTheme.typography.bodyMedium)
-            // Glides between frames rather than jumping; stripes drift while a slow step runs.
+            // Glides between frames rather than jumping; the wave rolls on while a slow step runs.
             com.insula.gramtools.core.ui.PopProgressBar(
                 state.done / state.total.coerceAtLeast(1).toFloat(),
                 Modifier.padding(vertical = 10.dp),
-                color = com.insula.gramtools.core.ui.Pop.Butter,
             )
             TextButton(onClick = exporter::cancel) { Text("Cancel") }
         }
@@ -460,8 +459,8 @@ private fun SlidePicture(image: Bitmap?, number: Int, aspect: Float, tickable: B
         }
         if (tickable && video) {
             Icon(
-                painterResource(UiR.drawable.gt_movie), contentDescription = null, tint = Pop.Ink,
-                modifier = Modifier.align(Alignment.BottomEnd).padding(6.dp).size(24.dp).clip(RoundedCornerShape(6.dp)).background(Pop.Butter).padding(4.dp),
+                painterResource(UiR.drawable.gt_movie), contentDescription = null, tint = androidx.compose.ui.graphics.Color.White,
+                modifier = Modifier.align(Alignment.BottomEnd).padding(6.dp).size(24.dp).clip(CircleShape).background(androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.55f)).padding(4.dp),
             )
         }
         if (tickable) {

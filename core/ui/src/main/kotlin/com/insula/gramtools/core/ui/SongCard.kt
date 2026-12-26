@@ -33,9 +33,9 @@ import androidx.compose.ui.unit.dp
 /** No song yet: one big button to pick one, saying what the song does ([why]). */
 @Composable
 fun AddSongCard(why: String, onPick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true) {
-    PopCard(modifier.fillMaxWidth(), color = Pop.Mint, raised = enabled, onClick = onPick.takeIf { enabled }) {
+    PopCard(modifier.fillMaxWidth(), color = Pop.Mint, onClick = onPick.takeIf { enabled }) {
         Row(Modifier.padding(14.dp), horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
-            NoteTile()
+            NoteTile(androidx.compose.ui.graphics.Color.White.copy(alpha = 0.6f))
             Column(Modifier.weight(1f)) {
                 Text("Add a song", style = MaterialTheme.typography.titleMedium)
                 Text(why, style = MaterialTheme.typography.bodySmall)
@@ -46,8 +46,8 @@ fun AddSongCard(why: String, onPick: () -> Unit, modifier: Modifier = Modifier, 
 }
 
 @Composable
-private fun NoteTile() = Box(
-    Modifier.size(48.dp).clip(RoundedCornerShape(14.dp)).background(Pop.Butter).popBorder(RoundedCornerShape(14.dp)),
+private fun NoteTile(color: androidx.compose.ui.graphics.Color) = Box(
+    Modifier.size(48.dp).clip(androidx.compose.foundation.shape.CircleShape).background(color),
     contentAlignment = Alignment.Center,
 ) { Icon(painterResource(R.drawable.gt_music_note), null, tint = Pop.Ink) }
 
@@ -74,7 +74,7 @@ fun SongCard(
     PopCard(modifier.fillMaxWidth()) {
         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                if (onPlay == null) NoteTile() else PlayButton(playing, onPlay, size = 48.dp)
+                if (onPlay == null) NoteTile(Pop.Mint) else PlayButton(playing, onPlay, size = 48.dp)
                 Column(Modifier.weight(1f)) {
                     Text(name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text("Plays ${at(fromMs)} to ${at(toMs)}", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -100,16 +100,16 @@ fun SongCard(
                 }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                SongButton(R.drawable.gt_trim, "Choose the part", Pop.Butter, enabled, onPart, Modifier.weight(1f))
-                SongButton(R.drawable.gt_find_replace, "Change song", Pop.Sky, enabled, onChange, Modifier.weight(1f))
+                SongButton(R.drawable.gt_trim, "Choose the part", enabled, onPart, Modifier.weight(1f))
+                SongButton(R.drawable.gt_find_replace, "Change song", enabled, onChange, Modifier.weight(1f))
             }
         }
     }
 }
 
 @Composable
-private fun SongButton(@androidx.annotation.DrawableRes icon: Int, label: String, color: androidx.compose.ui.graphics.Color, enabled: Boolean, onClick: () -> Unit, modifier: Modifier) =
-    PopButton(onClick, modifier, color = color, enabled = enabled, contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp)) {
+private fun SongButton(@androidx.annotation.DrawableRes icon: Int, label: String, enabled: Boolean, onClick: () -> Unit, modifier: Modifier) =
+    PopButton(onClick, modifier, color = MaterialTheme.colorScheme.primaryContainer, enabled = enabled, contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp)) {
         Icon(painterResource(icon), null, Modifier.size(20.dp))
         Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }

@@ -17,7 +17,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 
 /**
- * A one-time tip: a short line in a dark card with a close button. Closing it is for good (the
+ * A one-time tip: a short line in a tinted card with a close button. Closing it is for good (the
  * caller remembers that). Read out by TalkBack when it appears.
  */
 @Composable
@@ -25,18 +25,17 @@ fun TipCard(text: String, onDismiss: () -> Unit, modifier: Modifier = Modifier) 
     Surface(
         modifier.semantics { liveRegion = LiveRegionMode.Polite },
         shape = MaterialTheme.shapes.medium,
-        color = MaterialTheme.colorScheme.inverseSurface,
-        tonalElevation = 4.dp,
+        color = MaterialTheme.colorScheme.secondaryContainer,
     ) {
         Row(Modifier.padding(start = 16.dp, end = 4.dp, top = 4.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(
                 text,
                 style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.inverseOnSurface,
+                color = MaterialTheme.colorScheme.onSecondaryContainer,
                 modifier = Modifier.weight(1f, fill = false),
             )
             IconButton(onClick = onDismiss) {
-                Icon(painterResource(R.drawable.gt_close), contentDescription = "Dismiss tip", tint = MaterialTheme.colorScheme.inverseOnSurface)
+                Icon(painterResource(R.drawable.gt_close), contentDescription = "Dismiss tip", tint = MaterialTheme.colorScheme.onSecondaryContainer)
             }
         }
     }

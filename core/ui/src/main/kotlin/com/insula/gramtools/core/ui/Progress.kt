@@ -18,7 +18,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -28,74 +27,73 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import kotlin.math.PI
+import kotlin.math.sin
 import kotlinx.coroutines.delay
 
 /**
- * Pastel Pop progress bar: an outlined pill with a pastel fill.
+ * A progress bar as Android draws them: a wave for what's done, a plain line for what's left.
  *
- * With a [progress] (0..1) the fill glides to each new value and soft stripes drift inside it, so it
- * looks alive even while one step takes a while. With null (amount not known) a pastel segment
- * sweeps across, speeding up and slowing down.
+ * With a [progress] (0..1) the wave glides to each new value and keeps rolling, so it looks alive
+ * even while one step takes a while. With null (amount not known) a piece of wave sweeps across.
  */
 @Composable
-fun PopProgressBar(
-    progress: Float?,
-    modifier: Modifier = Modifier,
-    color: Color = Pop.Mint,
-    height: Dp = 12.dp,
-) {
-    val shape = RoundedCornerShape(50)
-    val track = MaterialTheme.colorScheme.surfaceContainerLow
-    val line = LocalPop.current.line
+fun PopProgressBar(progress: Float?, modifier: Modifier = Modifier) {
+    val accent = MaterialTheme.colorScheme.primary
+    val rest = MaterialTheme.colorScheme.secondaryContainer
     val loop = rememberInfiniteTransition(label = "progress")
-    val stripes = loop.animateFloat(0f, 1f, infiniteRepeatable(tween(STRIPE_MS, easing = LinearEasing)), label = "stripes")
+    val roll = loop.animateFloat(0f, 1f, infiniteRepeatable(tween(ROLL_MS, easing = LinearEasing)), label = "roll")
     val sweep = loop.animateFloat(0f, 1f, infiniteRepeatable(tween(SWEEP_MS, easing = Motion.Standard)), label = "sweep")
     val fill = animateFloatAsState(progress?.coerceIn(0f, 1f) ?: 0f, Motion.long(), label = "fill")
     val known = progress != null
+    val wave = remember { Path() }
     Spacer(
         modifier
             .fillMaxWidth()
-            .height(height)
-            .clip(shape)
-            .background(track)
+            .height(12.dp)
             .drawBehind {
-                val w = size.width
-                val h = size.height
+                val thick = 4.dp.toPx()
+                val end = thick / 2f
+                val y = size.height / 2f
+                // The room the line's round ends can move in.
+                val w = size.width - thick
+                val gap = thick * 2f
                 val (from, to) = if (known) 0f to w * fill.value else {
-                    val seg = w * SEGMENT
-                    val x = -seg + (w + seg) * sweep.value
-                    x to x + seg
+                    val x = w * ((1f + SEGMENT) * sweep.value - SEGMENT)
+                    x.coerceAtLeast(0f) to (x + w * SEGMENT).coerceAtMost(w)
                 }
-                val left = from.coerceAtLeast(0f)
-                val right = to.coerceAtMost(w)
-                if (right <= left) return@drawBehind
-                clipRect(left, 0f, right, h) {
-                    drawRect(color)
-                    // Diagonal stripes, drifting right.
-                    val gap = h * 1.6f
-                    var x = -h - gap + stripes.value * gap
-                    while (x < right) {
-                        drawLine(STRIPE, Offset(x, h), Offset(x + h, 0f), strokeWidth = gap * 0.35f)
-                        x += gap
-                    }
+                fun line(a: Float, b: Float) {
+                    if (b > a) drawLine(rest, Offset(end + a, y), Offset(end + b, y), strokeWidth = thick, cap = StrokeCap.Round)
                 }
-                // An ink edge where the fill ends, as the sticker look does.
-                val edge = 1.5.dp.toPx()
-                if (known && right < w - edge) drawLine(line, Offset(right, 0f), Offset(right, h), strokeWidth = edge)
+                if (from > gap) line(0f, from - gap)
+                line(to + gap, w)
+                if (to <= from) return@drawBehind
+                val length = 32.dp.toPx()
+                // Flat at the very start and end, so it doesn't stick out of the line.
+                val tall = 3.dp.toPx() * if (known) (minOf(fill.value, 1f - fill.value) * 12f).coerceIn(0f, 1f) else 1f
+                wave.rewind()
+                var x = from
+                while (true) {
+                    val at = y + tall * sin((x / length - roll.value) * 2f * PI.toFloat())
+                    if (x == from) wave.moveTo(end + x, at) else wave.lineTo(end + x, at)
+                    if (x >= to) break
+                    x = (x + 2.dp.toPx()).coerceAtMost(to)
+                }
+                drawPath(wave, accent, style = Stroke(thick, cap = StrokeCap.Round, join = StrokeJoin.Round))
             }
-            .popBorder(shape)
             .semantics {
                 progressBarRangeInfo = if (progress == null) ProgressBarRangeInfo.Indeterminate
                 else ProgressBarRangeInfo(progress.coerceIn(0f, 1f), 0f..1f)
@@ -106,13 +104,12 @@ fun PopProgressBar(
 /**
  * What a screen is busy with, as a label over a [PopProgressBar]. Slides in when [work] has run for
  * [delayMs] (quick jobs don't flash), and when it ends the bar fills to the end before it slides away.
- * With [card] it floats as an outlined card (over a canvas); otherwise it sits flat in a column.
+ * With [card] it floats as a card (over a canvas); otherwise it sits flat in a column.
  */
 @Composable
 fun WorkBanner(
     work: Work?,
     modifier: Modifier = Modifier,
-    color: Color = Pop.Mint,
     card: Boolean = false,
     delayMs: Long = SHOW_AFTER_MS,
 ) {
@@ -143,8 +140,8 @@ fun WorkBanner(
         val w = work ?: last.value ?: return@AnimatedVisibility
         val shape = MaterialTheme.shapes.medium
         val look = if (card) {
-            Modifier.widthIn(max = 420.dp).popShadow(shape).clip(shape)
-                .background(MaterialTheme.colorScheme.surfaceContainerLow).popBorder(shape).padding(horizontal = 14.dp, vertical = 10.dp)
+            Modifier.padding(4.dp).widthIn(max = 420.dp).shadow(3.dp, shape)
+                .background(MaterialTheme.colorScheme.surfaceContainerLow, shape).padding(horizontal = 14.dp, vertical = 10.dp)
         } else Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
         Column(Modifier.fillMaxWidth().then(look)) {
             Text(
@@ -153,7 +150,7 @@ fun WorkBanner(
                 color = MaterialTheme.colorScheme.onSurface,
                 modifier = Modifier.padding(bottom = 6.dp).semantics { liveRegion = LiveRegionMode.Polite },
             )
-            PopProgressBar(if (finishing) 1f else if (w.known) w.fraction else null, color = color)
+            PopProgressBar(if (finishing) 1f else if (w.known) w.fraction else null)
         }
     }
 }
@@ -167,7 +164,6 @@ fun LoadingBar(
     label: String,
     modifier: Modifier = Modifier,
     progress: Float? = null,
-    color: Color = Pop.Lilac,
     delayMs: Long = SHOW_AFTER_MS,
 ) {
     var visible by remember { mutableStateOf(delayMs <= 0L) }
@@ -179,7 +175,7 @@ fun LoadingBar(
         AnimatedVisibility(visible, enter = fadeIn(Motion.medium()), exit = fadeOut(Motion.quick())) {
             Column(horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally) {
                 Text(label, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.padding(bottom = 14.dp))
-                PopProgressBar(progress, Modifier.widthIn(max = 220.dp), color = color)
+                PopProgressBar(progress, Modifier.widthIn(max = 220.dp))
             }
         }
     }
@@ -190,9 +186,8 @@ private class LastWork {
     var value: Work? = null
 }
 
-private const val STRIPE_MS = 900
+private const val ROLL_MS = 1100
 private const val SWEEP_MS = 1400
 private const val SEGMENT = 0.35f
 private const val SHOW_AFTER_MS = 300L
 private const val FINISH_HOLD_MS = 150L
-private val STRIPE = Color.White.copy(alpha = 0.35f)

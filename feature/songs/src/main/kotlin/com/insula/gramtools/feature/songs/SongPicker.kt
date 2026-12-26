@@ -113,7 +113,7 @@ fun SongPicker(settings: AppSettings, storage: ProjectStorage, onPick: (SongChoi
         Column(Modifier.fillMaxWidth().fillMaxHeight(0.92f).navigationBarsPadding().padding(horizontal = 16.dp).padding(top = 16.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("Pick a song", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
-                PopButton({ hush(); browse.launch("audio/*") }, color = Pop.Sky, raised = false, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 9.dp)) {
+                PopButton({ hush(); browse.launch("audio/*") }, color = MaterialTheme.colorScheme.primaryContainer, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 9.dp)) {
                     Icon(painterResource(UiR.drawable.gt_folder), null)
                     Text("Browse files", maxLines = 1)
                 }
@@ -152,7 +152,7 @@ fun SongPicker(settings: AppSettings, storage: ProjectStorage, onPick: (SongChoi
                                     else runCatching {
                                         context.startActivity(android.content.Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null)))
                                     }
-                                }, color = Pop.Butter) { Text(if (refused) "Open settings" else "Show my songs") }
+                                }) { Text(if (refused) "Open settings" else "Show my songs") }
                             }
                         }
                     }

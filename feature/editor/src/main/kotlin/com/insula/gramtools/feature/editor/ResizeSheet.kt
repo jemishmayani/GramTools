@@ -147,7 +147,7 @@ private fun FormatCard(
         Box(Modifier.fillMaxWidth().height(110.dp), contentAlignment = Alignment.Center) {
             when {
                 isCurrent -> Text("Current", style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
-                preview == null -> com.insula.gramtools.core.ui.PopProgressBar(null, Modifier.padding(horizontal = 16.dp), height = 8.dp)
+                preview == null -> com.insula.gramtools.core.ui.PopProgressBar(null, Modifier.padding(horizontal = 16.dp))
                 preview.image == null -> Text("No preview", style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
                 else -> {
                     // The preview fades in when it's ready.

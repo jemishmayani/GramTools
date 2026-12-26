@@ -1,5 +1,6 @@
 package com.insula.gramtools.feature.editor
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.waitForUpOrCancellation
@@ -40,7 +41,6 @@ import com.insula.gramtools.core.model.VideoClip
 import com.insula.gramtools.core.ui.Choice
 import com.insula.gramtools.core.ui.SideButton
 import com.insula.gramtools.core.ui.NumberField
-import com.insula.gramtools.core.ui.popBorder
 import com.insula.gramtools.core.ui.R as UiR
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
@@ -139,7 +139,7 @@ private fun TimeStepper(
 
 private const val STEP_MS = 100L
 
-/** A Pastel Pop tile that steps once when tapped and keeps stepping while held. */
+/** A tile that steps once when tapped and keeps stepping while held. */
 @Composable
 private fun RepeatButton(@androidx.annotation.DrawableRes icon: Int, label: String, enabled: Boolean, onStep: () -> Unit, onDone: () -> Unit) {
     val scope = rememberCoroutineScope()
@@ -148,7 +148,7 @@ private fun RepeatButton(@androidx.annotation.DrawableRes icon: Int, label: Stri
     val on by rememberUpdatedState(enabled)
     val shape = RoundedCornerShape(14.dp)
     Box(
-        Modifier.size(48.dp).clip(shape).popBorder(shape)
+        Modifier.size(48.dp).clip(shape).background(androidx.compose.material3.MaterialTheme.colorScheme.surfaceContainerHigh)
             .semantics {
                 role = Role.Button
                 contentDescription = label

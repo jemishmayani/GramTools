@@ -108,7 +108,7 @@ class ToursTest {
         }
         step("new") {
             open()
-            tap("Templates and more sizes")
+            tap("New design")
             picture("new-design")
             scrollDown()
             picture("new-design-scrolled")
@@ -137,6 +137,16 @@ class ToursTest {
                     back()
                 }
             }
+        }
+        step("dark") {
+            open()
+            tap("Settings")
+            tap("Dark")
+            picture("dark")
+            open()
+            picture("dark-home")
+            tap("Settings")
+            tap("Light")
         }
         step("brand kits") {
             open()

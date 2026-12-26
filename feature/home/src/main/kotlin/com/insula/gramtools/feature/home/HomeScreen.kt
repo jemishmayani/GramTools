@@ -46,6 +46,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
@@ -64,7 +65,6 @@ import com.insula.gramtools.core.ui.GtIconButton
 import com.insula.gramtools.core.ui.MainButton
 import com.insula.gramtools.core.ui.Motion
 import com.insula.gramtools.core.ui.Pop
-import com.insula.gramtools.core.ui.PopButton
 import com.insula.gramtools.core.ui.PopCard
 import com.insula.gramtools.core.ui.PopIconButton
 import com.insula.gramtools.core.ui.popBorder
@@ -170,27 +170,38 @@ fun HomeScreen(
         onPauseOrDispose { }
     }
 
+    // The top bar takes a tone of its own once the designs slide under it.
+    val topBar = androidx.compose.material3.TopAppBarDefaults.pinnedScrollBehavior()
+    val grid = androidx.compose.foundation.lazy.grid.rememberLazyGridState()
+    // The button says what it does until the designs are looked through, then makes way.
+    val atTop by remember { androidx.compose.runtime.derivedStateOf { grid.firstVisibleItemIndex == 0 } }
     Scaffold(
+        modifier = Modifier.nestedScroll(topBar.nestedScrollConnection),
+        floatingActionButton = {
+            androidx.compose.animation.AnimatedVisibility(
+                joining == null && query == null && !state.loading,
+                enter = androidx.compose.animation.scaleIn(Motion.medium()) + androidx.compose.animation.fadeIn(Motion.medium()),
+                exit = androidx.compose.animation.scaleOut(Motion.medium()) + androidx.compose.animation.fadeOut(Motion.quick()),
+            ) {
+                androidx.compose.material3.ExtendedFloatingActionButton(
+                    text = { Text("New design") },
+                    icon = { Icon(painterResource(UiR.drawable.gt_add), contentDescription = if (atTop) null else "New design") },
+                    onClick = { showNewProject = true; folderShown = "" },
+                    expanded = atTop,
+                    containerColor = MaterialTheme.colorScheme.primary,
+                    contentColor = MaterialTheme.colorScheme.onPrimary,
+                )
+            }
+        },
         topBar = {
           Column {
             TopAppBar(
-                title = {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        // The app's mark: a lilac tile with a G, outlined like everything you press.
-                        Box(
-                            Modifier.size(36.dp).clip(RoundedCornerShape(11.dp)).background(Pop.Lilac).popBorder(RoundedCornerShape(11.dp)),
-                            contentAlignment = Alignment.Center,
-                        ) { Text("G", style = MaterialTheme.typography.titleLarge, color = Pop.Ink) }
-                        Spacer(Modifier.width(10.dp))
-                        Text("GramTools", style = MaterialTheme.typography.titleLarge)
-                    }
-                },
+                title = { Text("GramTools") },
                 actions = {
                     PopIconButton(UiR.drawable.gt_palette, "Brand Kits", onOpenBrandKits)
-                    Spacer(Modifier.width(8.dp))
                     PopIconButton(UiR.drawable.gt_settings, "Settings", onOpenSettings)
-                    Spacer(Modifier.width(8.dp))
                 },
+                scrollBehavior = topBar,
             )
             // Duplicating, splitting, joining: a bar under the top bar while it runs.
             HomeWorkBanner(vm)
@@ -218,7 +229,9 @@ fun HomeScreen(
             if (state.loading) com.insula.gramtools.core.ui.LoadingBar("Getting your designs\u2026", Modifier.fillMaxSize())
             if (!state.loading) LazyVerticalGrid(
                 columns = GridCells.Adaptive(150.dp),
-                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 24.dp),
+                state = grid,
+                // Room at the end for the last design to come out from under the New design button.
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 96.dp),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
@@ -228,9 +241,7 @@ fun HomeScreen(
                     // While searching only the designs show, so the search box stays above the keyboard.
                     val searching = query != null
                     if (!searching) item(key = "hero", span = full) {
-                        HomeHero(
-                            first = state.projects.isEmpty(),
-                            onNew = { showNewProject = true; folderShown = "" },
+                        QuickStart(
                             onFormat = { f -> folderShown = ""; vm.create(com.insula.gramtools.core.model.NewProjects.format(f, System.currentTimeMillis()), onOpenProject) },
                             onCarousel = {
                                 folderShown = ""
@@ -281,11 +292,19 @@ fun HomeScreen(
                     }
                     if (state.projects.isEmpty()) {
                         item(key = "none", span = full) {
-                            PopCard(Modifier.fillMaxWidth().animateItem(fadeInSpec = Motion.medium(), placementSpec = Motion.long(), fadeOutSpec = Motion.quick())) {
+                            Column(
+                                Modifier.fillMaxWidth().padding(vertical = 28.dp)
+                                    .animateItem(fadeInSpec = Motion.medium(), placementSpec = Motion.long(), fadeOutSpec = Motion.quick()),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                            ) {
+                                Icon(
+                                    painterResource(UiR.drawable.gt_photo_library), contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(32.dp),
+                                )
+                                Text("No designs yet", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 12.dp))
                                 Text(
-                                    "Your designs show up here. Pick a size above to start one.",
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    modifier = Modifier.padding(18.dp),
+                                    "Pick a size above to start one.",
+                                    style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 2.dp),
                                 )
                             }
                         }
@@ -453,30 +472,17 @@ fun HomeScreen(
     }
 }
 
-/** The top card: the sizes to start from in one tap, and the way to templates and everything else. */
+/** The sizes to start from in one tap. Templates and everything else are behind New design. */
 @Composable
-private fun HomeHero(first: Boolean, onNew: () -> Unit, onFormat: (com.insula.gramtools.core.model.CanvasFormat) -> Unit, onCarousel: () -> Unit) {
-    PopCard(Modifier.fillMaxWidth(), raised = true) {
-        Column(Modifier.padding(start = 12.dp, end = 12.dp, top = 14.dp, bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(
-                if (first) "Make something\nscroll-stopping." else "Start something new",
-                style = if (first) MaterialTheme.typography.headlineMedium else MaterialTheme.typography.titleLarge,
-                modifier = Modifier.padding(horizontal = 4.dp),
-            )
-            SizeRow(usualSizes(onFormat, onCarousel))
-            PopButton(onClick = onNew, modifier = Modifier.fillMaxWidth(), color = Pop.Butter, raised = false) {
-                Icon(painterResource(UiR.drawable.gt_auto_awesome), contentDescription = null, modifier = Modifier.size(20.dp))
-                Text("Templates and more sizes")
-            }
-        }
-    }
+private fun QuickStart(onFormat: (com.insula.gramtools.core.model.CanvasFormat) -> Unit, onCarousel: () -> Unit) {
+    PopCard(Modifier.fillMaxWidth()) { SizeRow(usualSizes(onFormat, onCarousel), Modifier.padding(horizontal = 8.dp, vertical = 10.dp)) }
 }
 
 /** Ready-made starts, two by two, so your designs are still on the first screen. */
 @Composable
 private fun MakeForMe(onMake: (String) -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Text("Make it for me", style = MaterialTheme.typography.titleMedium)
+        Text("Make it for me", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(start = 4.dp))
         Row(Modifier.height(IntrinsicSize.Max), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             MakerTile("Reel from photos", "Set to a song", Pop.Mint, UiR.drawable.gt_movie) { onMake("reel") }
             MakerTile("Photo dump", "Your photos as slides", Pop.Pink, UiR.drawable.gt_add_photo_alternate) { onMake("photo_dump") }
@@ -491,9 +497,9 @@ private fun MakeForMe(onMake: (String) -> Unit) {
 @Composable
 private fun RowScope.MakerTile(title: String, line: String, tint: androidx.compose.ui.graphics.Color, icon: Int, onClick: () -> Unit) {
     PopCard(Modifier.weight(1f).fillMaxHeight(), color = tint, shape = MaterialTheme.shapes.medium, onClick = onClick) {
-        Column(Modifier.fillMaxWidth().padding(12.dp)) {
-            Icon(painterResource(icon), contentDescription = null, modifier = Modifier.size(22.dp))
-            Text(title, style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 8.dp))
+        Column(Modifier.fillMaxWidth().padding(14.dp)) {
+            Icon(painterResource(icon), contentDescription = null, modifier = Modifier.size(24.dp))
+            Text(title, style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 10.dp))
             Text(line, style = MaterialTheme.typography.bodySmall)
         }
     }
@@ -501,14 +507,15 @@ private fun RowScope.MakerTile(title: String, line: String, tint: androidx.compo
 
 @Composable
 internal fun MakerRow(title: String, line: String, tint: androidx.compose.ui.graphics.Color, icon: Int, onClick: () -> Unit) {
-    PopCard(Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.medium, onClick = onClick) {
-        Row(Modifier.padding(horizontal = 10.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+    // In sheets, which are white themselves.
+    PopCard(Modifier.fillMaxWidth(), color = MaterialTheme.colorScheme.surfaceContainer, shape = MaterialTheme.shapes.medium, onClick = onClick) {
+        Row(Modifier.padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(
-                Modifier.size(40.dp).clip(RoundedCornerShape(12.dp)).background(tint).popBorder(RoundedCornerShape(12.dp)),
+                Modifier.size(40.dp).clip(androidx.compose.foundation.shape.CircleShape).background(tint),
                 contentAlignment = Alignment.Center,
             ) { Icon(painterResource(icon), contentDescription = null, tint = Pop.Ink, modifier = Modifier.size(20.dp)) }
             Column(Modifier.weight(1f).padding(start = 12.dp)) {
-                Text(title, style = MaterialTheme.typography.titleSmall)
+                Text(title, style = MaterialTheme.typography.titleMedium)
                 Text(line, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             Icon(painterResource(UiR.drawable.gt_chevron_right), contentDescription = null, modifier = Modifier.size(20.dp))
@@ -707,5 +714,5 @@ private fun RenameDialog(initial: String, onDismiss: () -> Unit, title: String =
 @Composable
 private fun HomeWorkBanner(vm: HomeViewModel) {
     val work by vm.work.collectAsStateWithLifecycle()
-    com.insula.gramtools.core.ui.WorkBanner(work, color = Pop.Butter)
+    com.insula.gramtools.core.ui.WorkBanner(work)
 }

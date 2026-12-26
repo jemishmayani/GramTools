@@ -5,6 +5,7 @@ import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.FiniteAnimationSpec
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.TweenSpec
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.VisibilityThreshold
 import androidx.compose.animation.core.spring
@@ -15,6 +16,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.interaction.InteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
@@ -61,22 +63,24 @@ object Motion {
     fun <T> press(): FiniteAnimationSpec<T> = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMediumLow * 2f)
 }
 
-/**
- * Pastel Pop press: while [interaction] is pressed the element sinks by [sink] (down and right, into
- * its hard shadow) and shrinks to [scale], then springs back on release.
- */
+/** While [interaction] is pressed the element shrinks a little, to [scale], and springs back on release. */
 @Composable
-fun Modifier.popPress(interaction: InteractionSource, sink: Dp = 0.dp, scale: Float = 0.94f): Modifier {
+fun Modifier.popPress(interaction: InteractionSource, scale: Float = 0.97f): Modifier {
     val pressed by interaction.collectIsPressedAsState()
     val t by animateFloatAsState(if (pressed) 1f else 0f, Motion.press(), label = "press")
     return graphicsLayer {
         val s = 1f - (1f - scale) * t
         scaleX = s
         scaleY = s
-        val d = sink.toPx() * t
-        translationX = d
-        translationY = d
     }
+}
+
+/** A button's corners, as Android's own buttons have them: [rest], and squarer under the finger. */
+@Composable
+fun pressShape(interaction: InteractionSource, rest: Dp, pressed: Dp = 10.dp): RoundedCornerShape {
+    val down by interaction.collectIsPressedAsState()
+    val corner by animateDpAsState(if (down) pressed else rest, Motion.press(), label = "corner")
+    return RoundedCornerShape(corner.coerceAtLeast(0.dp))
 }
 
 /** [content] that unfolds into place, pushing what's around it aside smoothly, and folds away again. */

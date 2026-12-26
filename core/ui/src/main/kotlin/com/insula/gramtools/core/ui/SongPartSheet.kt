@@ -194,7 +194,7 @@ fun SongPartSheet(
                 enter = androidx.compose.animation.fadeIn(Motion.quick()),
                 exit = androidx.compose.animation.fadeOut(Motion.medium()) + androidx.compose.animation.shrinkVertically(Motion.medium()),
             ) {
-                PopProgressBar(null, Modifier.padding(top = 8.dp), color = Pop.Sky, height = 8.dp)
+                PopProgressBar(null, Modifier.padding(top = 8.dp))
             }
             Text(
                 "Slide the song left or right. The yellow window plays.",

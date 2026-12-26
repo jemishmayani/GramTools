@@ -68,16 +68,16 @@ fun FilterStrip(picture: Bitmap?, selected: String?, onPick: (String?) -> Unit, 
             ) {
                 Box(
                     Modifier.size(72.dp).clip(shape).background(MaterialTheme.colorScheme.surfaceContainerHighest)
-                        .border(if (on) 3.dp else Pop.Outline, if (on) MaterialTheme.colorScheme.primary else LocalPop.current.line, shape),
+                        .then(if (on) Modifier.border(3.dp, MaterialTheme.colorScheme.primary, shape) else Modifier),
                 ) {
                     if (image != null) Image(
                         image, contentDescription = null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop,
                         colorFilter = remember(f) { f?.let { PhotoFilter(it.id).asColorFilter() } },
                     )
                     if (on) Box(
-                        Modifier.align(Alignment.BottomEnd).padding(5.dp).size(20.dp).background(Pop.Mint, CircleShape).border(1.5.dp, Pop.Ink, CircleShape),
+                        Modifier.align(Alignment.BottomEnd).padding(5.dp).size(20.dp).background(MaterialTheme.colorScheme.primary, CircleShape),
                         contentAlignment = Alignment.Center,
-                    ) { Icon(painterResource(R.drawable.gt_check), null, Modifier.size(13.dp), tint = Pop.Ink) }
+                    ) { Icon(painterResource(R.drawable.gt_check), null, Modifier.size(13.dp), tint = MaterialTheme.colorScheme.onPrimary) }
                 }
                 Text(
                     f?.name ?: "None", style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis,

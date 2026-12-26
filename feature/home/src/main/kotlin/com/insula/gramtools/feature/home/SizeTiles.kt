@@ -2,6 +2,7 @@ package com.insula.gramtools.feature.home
 
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -32,7 +33,6 @@ import androidx.compose.ui.unit.dp
 import com.insula.gramtools.core.model.CanvasFormat
 import com.insula.gramtools.core.ui.Pop
 import com.insula.gramtools.core.ui.R as UiR
-import com.insula.gramtools.core.ui.popBorder
 import com.insula.gramtools.core.ui.popPress
 
 /** Something to start from: its name, its shape as width over height, and the shape as people say it. */
@@ -68,7 +68,7 @@ private fun SizeTile(size: StartSize, modifier: Modifier) {
             val h = if (size.shape >= 1f) WIDE / size.shape else minOf(TALL, WIDE / size.shape)
             val w = h * size.shape
             // The pages behind show it's several slides.
-            for (page in size.pages - 1 downTo 0) Shape(w, h - 5.dp * page, size.tint, Modifier.offset(x = 6.dp * page - 3.dp * (size.pages - 1)))
+            for (page in size.pages - 1 downTo 0) Shape(w, h - 5.dp * page, size.tint, size.pages > 1, Modifier.offset(x = 6.dp * page - 3.dp * (size.pages - 1)))
             size.icon?.let { Icon(painterResource(it), contentDescription = null, tint = Pop.Ink, modifier = Modifier.size(18.dp)) }
         }
         Text(size.name, style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp))
@@ -77,9 +77,11 @@ private fun SizeTile(size: StartSize, modifier: Modifier) {
 }
 
 @Composable
-private fun Shape(w: Dp, h: Dp, tint: Color, modifier: Modifier) {
-    val shape = RoundedCornerShape(8.dp)
-    Box(modifier.size(w, h).clip(shape).background(tint).popBorder(shape))
+private fun Shape(w: Dp, h: Dp, tint: Color, stacked: Boolean, modifier: Modifier) {
+    val shape = RoundedCornerShape(9.dp)
+    // Pages that lie on each other are told apart by a sliver of the card between them.
+    val edge = if (stacked) Modifier.border(1.5.dp, MaterialTheme.colorScheme.surfaceContainerLow, shape) else Modifier
+    Box(modifier.size(w, h).clip(shape).background(tint).then(edge))
 }
 
 private val TALL = 52.dp

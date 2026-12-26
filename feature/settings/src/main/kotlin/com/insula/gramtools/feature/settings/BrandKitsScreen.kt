@@ -71,7 +71,6 @@ import com.insula.gramtools.core.ui.GtIconButton
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import com.insula.gramtools.core.ui.popBorder
 import com.insula.gramtools.core.ui.R as UiR
 
 private val RoleNames = mapOf(
@@ -108,7 +107,7 @@ fun BrandKitsScreen(kits: BrandKits, fonts: FontLibrary, onBack: () -> Unit) {
         topBar = {
             TopAppBar(
                 title = { Text(if (editing != null) "Edit Brand Kit" else "Brand Kits") },
-                navigationIcon = { com.insula.gramtools.core.ui.PopIconButton(UiR.drawable.gt_arrow_back, "Back", { if (editing != null) editingId = null else onBack() }, modifier = Modifier.padding(start = 8.dp, end = 4.dp)) },
+                navigationIcon = { com.insula.gramtools.core.ui.PopIconButton(UiR.drawable.gt_arrow_back, "Back", { if (editing != null) editingId = null else onBack() }) },
             )
         },
     ) { padding ->
@@ -156,8 +155,8 @@ private fun KitList(
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         Row(
-            Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp))
-                .popBorder(RoundedCornerShape(16.dp), if (activeId == null) 3.dp else 1.5.dp)
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp))
+                .background(if (activeId == null) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerLow)
                 .clickable { onActivate(null) }.padding(12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -169,11 +168,11 @@ private fun KitList(
         }
         all.forEach { kit ->
             var menu by remember { mutableStateOf(false) }
-            val shape = RoundedCornerShape(16.dp)
+            val shape = RoundedCornerShape(20.dp)
             Box {
                 Row(
                     Modifier.fillMaxWidth().clip(shape)
-                        .popBorder(shape, if (kit.id == activeId) 3.dp else 1.5.dp)
+                        .background(if (kit.id == activeId) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerLow)
                         .clickable { onEdit(kit) }.padding(12.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -203,7 +202,7 @@ private fun KitList(
                 modifier = Modifier.padding(vertical = 8.dp),
             )
         }
-        SideButton(onClick = onNew, modifier = Modifier.fillMaxWidth()) { Text("+ New Brand Kit") }
+        SideButton(onClick = onNew, modifier = Modifier.fillMaxWidth()) { androidx.compose.material3.Icon(androidx.compose.ui.res.painterResource(UiR.drawable.gt_add), null); Text("New Brand Kit") }
     }
     deleting?.let { kit ->
         AlertDialog(
@@ -314,7 +313,7 @@ private fun KitEditor(kit: BrandKit, kits: BrandKits, fonts: FontLibrary, onSave
             }
             SideButton(onClick = { pickLogo.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }, enabled = logoWork == null) { Text("+ Add logo") }
         }
-        com.insula.gramtools.core.ui.WorkBanner(logoWork, color = com.insula.gramtools.core.ui.Pop.Pink)
+        com.insula.gramtools.core.ui.WorkBanner(logoWork)
         Text(
             "PNG logos keep their transparency. Brand text styles are built from these fonts and colors, and appear first in the editor's Styles.",
             style = MaterialTheme.typography.labelSmall,

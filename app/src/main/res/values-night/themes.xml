@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="gt_window_background">#FF111114</color>
+    <color name="gt_window_background">#FF131218</color>
     <color name="gt_splash_icon_background">#FF26262C</color>
 
     <style name="Theme.GramTools" parent="android:Theme.Material.NoActionBar">

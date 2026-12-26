@@ -138,7 +138,7 @@ fun SubtitlePanel(project: Project, store: EditorStore, vm: EditorViewModel) = P
     }
     Text("Timing", style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(top = 10.dp))
     Row(Modifier.horizontalScroll(rememberScrollState()).padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-        PopButton({ vm.startTapping(0) }, color = Pop.Butter) { Text("Tap along") }
+        PopButton({ vm.startTapping(0) }, color = MaterialTheme.colorScheme.primaryContainer) { Text("Tap along") }
         if (i > 0) SideButton(onClick = { vm.startTapping(i) }) { Text("Tap from line ${i + 1}") }
         SideButton(onClick = { store.dispatch("Subtitle times", SubtitleEdits.moveAll(-NUDGE_MS)) }) { Text("All earlier") }
         SideButton(onClick = { store.dispatch("Subtitle times", SubtitleEdits.moveAll(NUDGE_MS)) }) { Text("All later") }

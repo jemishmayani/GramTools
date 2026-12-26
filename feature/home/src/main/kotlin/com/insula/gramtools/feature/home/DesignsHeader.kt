@@ -35,8 +35,6 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import com.insula.gramtools.core.storage.HomeSort
 import com.insula.gramtools.core.ui.GtIconButton
-import com.insula.gramtools.core.ui.Pop
-import com.insula.gramtools.core.ui.PopButton
 import com.insula.gramtools.core.ui.PopCard
 import com.insula.gramtools.core.ui.PopChip
 import com.insula.gramtools.core.ui.R as UiR
@@ -49,7 +47,7 @@ internal fun DesignsHeader(query: String?, sort: HomeSort, several: Boolean, onQ
     var opened by remember { mutableStateOf(false) }
     Column(modifier.fillMaxWidth()) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("Your designs", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+            Text("Your designs", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary, modifier = Modifier.weight(1f).padding(start = 4.dp))
             if (several || query != null) {
                 if (query == null) GtIconButton(UiR.drawable.gt_search, "Search designs", { opened = true; onQuery("") })
                 Box {
@@ -92,10 +90,10 @@ internal fun DesignsHeader(query: String?, sort: HomeSort, several: Boolean, onQ
 @Composable
 internal fun BackupCard(words: String, onBackUp: () -> Unit, onLater: () -> Unit, modifier: Modifier = Modifier) {
     // One row, so it takes little room from the designs under it.
-    PopCard(modifier, color = Pop.Sky, shape = MaterialTheme.shapes.medium) {
+    PopCard(modifier, color = MaterialTheme.colorScheme.primaryContainer, shape = MaterialTheme.shapes.medium) {
         Row(Modifier.fillMaxWidth().padding(start = 14.dp, end = 4.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(words, style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f).padding(end = 10.dp))
-            PopButton(onBackUp, raised = false, contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 14.dp)) { Text("Back up") }
+            TextButton(onClick = onBackUp) { Text("Back up") }
             GtIconButton(UiR.drawable.gt_close, "Later", onLater)
         }
     }
@@ -107,7 +105,7 @@ internal fun FolderRow(folders: List<Pair<String, Int>>, all: Int, shown: String
     Column(modifier.fillMaxWidth()) {
         Row(Modifier.horizontalScroll(androidx.compose.foundation.rememberScrollState()).padding(bottom = 4.dp, end = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             PopChip("All ($all)", { onPick("") }, selected = shown.isEmpty())
-            folders.forEachIndexed { i, (name, count) -> PopChip("$name ($count)", { onPick(name) }, color = Pop.pastel(i), selected = name == shown) }
+            folders.forEach { (name, count) -> PopChip("$name ($count)", { onPick(name) }, selected = name == shown) }
         }
         if (shown.isNotEmpty()) Row {
             TextButton(onClick = onRename) { Text("Rename folder") }
@@ -127,7 +125,7 @@ internal fun FolderDialog(now: String, folders: List<String>, onDismiss: () -> U
             Column(Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 if (folders.isNotEmpty()) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (now.isNotEmpty()) PopChip("No folder", { onPick("") })
-                    folders.forEachIndexed { i, f -> PopChip(f, { onPick(f) }, color = Pop.pastel(i), selected = f == now) }
+                    folders.forEach { f -> PopChip(f, { onPick(f) }, selected = f == now) }
                 }
                 OutlinedTextField(
                     typed, { typed = it.take(com.insula.gramtools.core.storage.HomeOrder.FOLDER_NAME) }, singleLine = true,

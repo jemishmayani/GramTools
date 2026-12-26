@@ -18,7 +18,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
@@ -71,7 +70,7 @@ private fun Labeled(label: String, enabled: Boolean, onClick: () -> Unit, button
         button()
         Text(
             label,
-            style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp, lineHeight = 13.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold),
+            style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp, lineHeight = 13.sp),
             color = MaterialTheme.colorScheme.onSurface.copy(alpha = if (enabled) 1f else 0.38f),
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
@@ -86,8 +85,8 @@ private fun Labeled(label: String, enabled: Boolean, onClick: () -> Unit, button
 }
 
 /**
- * A toolbar tile (Pastel Pop): its group's pastel ([LocalToolTint]) with an ink outline; filled ink
- * with a light icon when active. Used when tool labels are on (the editor's toolbar and panels).
+ * A toolbar tile: its icon on a breath of its group's pastel ([LocalToolTint]); filled with the
+ * accent when active. Used when tool labels are on (the editor's toolbar and panels).
  */
 @Composable
 private fun ToolTile(
@@ -100,19 +99,20 @@ private fun ToolTile(
     val colors = MaterialTheme.colorScheme
     val tint = LocalToolTint.current
     val shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp)
+    val dark = LocalPop.current.dark
     // A tool turning on or off fades between its colours rather than snapping.
     val fill by androidx.compose.animation.animateColorAsState(
         when {
             selected -> colors.primary
-            tint != null -> tint
-            else -> colors.surfaceContainerLow
-        }.let { it.copy(alpha = if (enabled) 1f else 0.5f) },
+            tint != null -> tint.copy(alpha = if (dark) 0.16f else 0.55f)
+            else -> colors.surfaceContainerHigh
+        }.let { if (enabled) it else it.copy(alpha = it.alpha * 0.5f) },
         Motion.quick(), label = "tool",
     )
     val ink by androidx.compose.animation.animateColorAsState(
         when {
             selected -> colors.onPrimary
-            tint != null -> Pop.Ink
+            tint != null && dark -> tint
             else -> colors.onSurface
         },
         Motion.quick(), label = "toolInk",
@@ -124,10 +124,9 @@ private fun ToolTile(
         Modifier
             .size(48.dp)
             .then(if (inUse) Modifier.semantics { stateDescription = "In use" } else Modifier)
-            .popPress(press, scale = 0.9f)
+            .popPress(press, scale = 0.94f)
             .clip(shape)
             .background(fill)
-            .popBorder(shape, if (enabled) Pop.Outline else 1.dp)
             .clickable(
                 interactionSource = press, indication = androidx.compose.foundation.LocalIndication.current,
                 enabled = enabled, role = androidx.compose.ui.semantics.Role.Button, onClickLabel = label, onClick = onClick,
@@ -144,12 +143,12 @@ private fun ToolTile(
     if (inUse) {
         // Over the tile's corner, outside its own clipping.
         androidx.compose.foundation.layout.Box(
-            Modifier.align(Alignment.TopEnd).offset(x = 5.dp, y = (-5).dp).size(18.dp)
-                .clip(androidx.compose.foundation.shape.CircleShape).background(Pop.Mint)
-                .border(1.5.dp, Pop.Ink, androidx.compose.foundation.shape.CircleShape),
+            Modifier.align(Alignment.TopEnd).offset(x = 4.dp, y = (-4).dp).size(18.dp)
+                .background(colors.surfaceContainerLow, androidx.compose.foundation.shape.CircleShape).padding(1.5.dp)
+                .background(colors.primary, androidx.compose.foundation.shape.CircleShape),
             contentAlignment = Alignment.Center,
         ) {
-            Icon(painterResource(R.drawable.gt_check), contentDescription = null, tint = Pop.Ink, modifier = Modifier.size(12.dp))
+            Icon(painterResource(R.drawable.gt_check), contentDescription = null, tint = colors.onPrimary, modifier = Modifier.size(11.dp))
         }
     }
     }
@@ -219,11 +218,11 @@ fun GtToggleButton(
             if (LocalToolLabels.current) {
                 ToolTile(icon, label, selected = checked, enabled = enabled, onClick = { onCheckedChange(!checked) })
             } else {
-                // Plain while off, like the buttons beside it; lilac with an outline while on.
+                // Plain while off, like the buttons beside it; on a disc of the accent's light tone while on.
                 androidx.compose.material3.OutlinedIconToggleButton(
                     checked = checked, onCheckedChange = onCheckedChange, enabled = enabled,
-                    colors = androidx.compose.material3.IconButtonDefaults.outlinedIconToggleButtonColors(checkedContainerColor = Pop.Lilac, checkedContentColor = Pop.Ink),
-                    border = if (checked) androidx.compose.foundation.BorderStroke(1.5.dp, LocalPop.current.line) else null,
+                    colors = androidx.compose.material3.IconButtonDefaults.outlinedIconToggleButtonColors(checkedContainerColor = MaterialTheme.colorScheme.secondaryContainer, checkedContentColor = MaterialTheme.colorScheme.onSecondaryContainer),
+                    border = null,
                 ) {
                     Icon(painterResource(icon), contentDescription = label)
                 }

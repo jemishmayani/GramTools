@@ -119,7 +119,7 @@ internal fun PhotoGrid(
 ) {
     // Nothing picked yet: one wide button.
     if (items.isEmpty()) {
-        PopCard(Modifier.fillMaxWidth(), color = Pop.Sky, raised = enabled, onClick = onAdd.takeIf { enabled }) {
+        PopCard(Modifier.fillMaxWidth(), color = Pop.Sky, onClick = onAdd.takeIf { enabled }) {
             Row(Modifier.padding(14.dp), horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
                 Icon(painterResource(UiR.drawable.gt_add_photo_alternate), null, Modifier.size(32.dp))
                 Text("Pick photos and videos", style = MaterialTheme.typography.titleMedium)
@@ -220,7 +220,7 @@ internal fun PhotoGrid(
                             Modifier.align(Alignment.TopEnd).size(36.dp).clickable(role = Role.Button) { onRemove(i) },
                             contentAlignment = Alignment.Center,
                         ) {
-                            Box(Modifier.size(22.dp).background(Pop.Ink, CircleShape), contentAlignment = Alignment.Center) {
+                            Box(Modifier.size(22.dp).background(Color.Black.copy(alpha = 0.55f), CircleShape), contentAlignment = Alignment.Center) {
                                 Icon(painterResource(UiR.drawable.gt_close), "Remove ${kind.lowercase()} ${i + 1}", Modifier.size(14.dp), tint = Color.White)
                             }
                         }
@@ -228,7 +228,7 @@ internal fun PhotoGrid(
                 }
             }
             if (canAdd) Column(
-                Modifier.offset { spot(items.size) }.size(tileW, tileH).clip(RoundedCornerShape(12.dp)).background(Pop.Sky).popBorder(RoundedCornerShape(12.dp))
+                Modifier.offset { spot(items.size) }.size(tileW, tileH).clip(RoundedCornerShape(12.dp)).background(Pop.Sky)
                     .clickable(enabled = enabled, role = Role.Button, onClick = onAdd),
                 verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally,
             ) {
@@ -241,7 +241,7 @@ internal fun PhotoGrid(
 
 @Composable
 private fun Badge(modifier: Modifier, content: @Composable () -> Unit) = Row(
-    modifier.padding(5.dp).background(Pop.Butter, RoundedCornerShape(50)).padding(horizontal = 7.dp, vertical = 1.dp),
+    modifier.padding(5.dp).background(Color.White.copy(alpha = 0.9f), RoundedCornerShape(50)).padding(horizontal = 7.dp, vertical = 1.dp),
     horizontalArrangement = Arrangement.spacedBy(3.dp), verticalAlignment = Alignment.CenterVertically,
 ) { content() }
 
@@ -279,7 +279,7 @@ internal fun BigPicture(
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     GtIconButton(UiR.drawable.gt_chevron_left, "Previous picture", { onLook(index - 1) }, enabled = index > 0)
                     Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
-                        PopButton(onRemove, color = Pop.Pink, raised = false, contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp)) {
+                        PopButton(onRemove, color = Pop.Pink, contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp)) {
                             Icon(painterResource(UiR.drawable.gt_delete), null, Modifier.size(20.dp))
                             Text("Leave out")
                         }
@@ -287,8 +287,8 @@ internal fun BigPicture(
                     GtIconButton(UiR.drawable.gt_chevron_right, "Next picture", { onLook(index + 1) }, enabled = index < items.lastIndex)
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    PopButton({ onMove(index - 1) }, Modifier.weight(1f), color = Pop.Butter, enabled = index > 0, contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp)) { Text("Move earlier", maxLines = 1) }
-                    PopButton({ onMove(index + 1) }, Modifier.weight(1f), color = Pop.Butter, enabled = index < items.lastIndex, contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp)) { Text("Move later", maxLines = 1) }
+                    PopButton({ onMove(index - 1) }, Modifier.weight(1f), color = MaterialTheme.colorScheme.primaryContainer, enabled = index > 0, contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp)) { Text("Move earlier", maxLines = 1) }
+                    PopButton({ onMove(index + 1) }, Modifier.weight(1f), color = MaterialTheme.colorScheme.primaryContainer, enabled = index < items.lastIndex, contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp)) { Text("Move later", maxLines = 1) }
                 }
             }
         }

@@ -94,7 +94,6 @@ fun PanelSurface(content: @Composable () -> Unit) {
         Surface(
             modifier = Modifier.width(SIDE_PANEL_WIDTH).fillMaxHeight(),
             color = MaterialTheme.colorScheme.surfaceContainerLow,
-            border = androidx.compose.foundation.BorderStroke(com.insula.gramtools.core.ui.Pop.Outline, com.insula.gramtools.core.ui.LocalPop.current.line),
         ) {
             Column(
                 Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)
@@ -106,12 +105,11 @@ fun PanelSurface(content: @Composable () -> Unit) {
     val windowPx = androidx.compose.ui.platform.LocalWindowInfo.current.containerSize.height.toFloat()
     val fraction = LocalPanelHeight.current
     val maxHeight = with(androidx.compose.ui.platform.LocalDensity.current) { (windowPx * fraction.floatValue).toDp() }
-    // Pastel Pop: a white (raised, on dark) panel with the ink outline.
+    // The toolbar's own tone, so the two read as one sheet over the design.
     val panelShape = androidx.compose.foundation.shape.RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
     Surface(
         color = MaterialTheme.colorScheme.surfaceContainerLow,
         shape = panelShape,
-        border = androidx.compose.foundation.BorderStroke(com.insula.gramtools.core.ui.Pop.Outline, com.insula.gramtools.core.ui.LocalPop.current.line),
     ) {
         // Sections that appear or disappear (e.g. a choice revealing more settings) glide instead of jumping.
         Column(Modifier.fillMaxWidth().animateContentSize(com.insula.gramtools.core.ui.Motion.size())) {
@@ -894,7 +892,6 @@ private fun ArrowHeadTile(
                 .size(width = 56.dp, height = 44.dp)
                 .clip(tileShape)
                 .background(if (selected) colors.primary else colors.surfaceContainerHigh)
-                .then(if (selected) Modifier else Modifier.border(1.dp, colors.outlineVariant, tileShape))
                 .clickable(role = androidx.compose.ui.semantics.Role.RadioButton, onClickLabel = label, onClick = onClick)
                 .semantics { contentDescription = label },
         ) {

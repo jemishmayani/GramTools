@@ -295,8 +295,8 @@ fun CarouselMakerScreen(
         },
         topBar = {
             Column {
-                TopAppBar(title = { Text(mode.title) }, navigationIcon = { com.insula.gramtools.core.ui.PopIconButton(UiR.drawable.gt_arrow_back, "Back", onBack, modifier = Modifier.padding(start = 8.dp, end = 4.dp)) })
-                com.insula.gramtools.core.ui.WorkBanner(work, color = com.insula.gramtools.core.ui.Pop.Pink)
+                TopAppBar(title = { Text(mode.title) }, navigationIcon = { com.insula.gramtools.core.ui.PopIconButton(UiR.drawable.gt_arrow_back, "Back", onBack) })
+                com.insula.gramtools.core.ui.WorkBanner(work)
             }
         },
     ) { padding ->
@@ -314,7 +314,7 @@ fun CarouselMakerScreen(
             val dir = remember(projectId) { storage.assetsDir(projectId) }
             if (mode == CarouselMakerMode.PANORAMA) {
                 items.firstOrNull()?.let { WidePicture(File(dir, it.asset.fileName), it.asset, it.filter) }
-                com.insula.gramtools.core.ui.PopButton({ pick() }, enabled = !working, color = com.insula.gramtools.core.ui.Pop.Butter) {
+                com.insula.gramtools.core.ui.PopButton({ pick() }, enabled = !working, color = MaterialTheme.colorScheme.primaryContainer) {
                     androidx.compose.material3.Icon(androidx.compose.ui.res.painterResource(UiR.drawable.gt_add_photo_alternate), null)
                     Text(if (assets.isEmpty()) "Pick a photo" else "Pick another photo")
                 }
@@ -438,9 +438,8 @@ fun CarouselMakerScreen(
 /** The bar under the choices: [what] is picked and what it [makes], beside the button that makes it. */
 @Composable
 internal fun CreateBar(what: String, makes: String?, button: String, enabled: Boolean, onCreate: () -> Unit) {
-    androidx.compose.material3.Surface(color = MaterialTheme.colorScheme.background) {
+    androidx.compose.material3.Surface(color = MaterialTheme.colorScheme.surfaceContainer) {
         Column {
-            androidx.compose.material3.HorizontalDivider(thickness = 1.5.dp, color = MaterialTheme.colorScheme.outlineVariant)
             Row(
                 Modifier.fillMaxWidth().navigationBarsPadding().padding(start = 20.dp, end = 20.dp, top = 10.dp, bottom = 12.dp),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),

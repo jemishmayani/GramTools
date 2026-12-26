@@ -126,7 +126,6 @@ fun TimelineEditor(
 ) = androidx.compose.material3.Surface(
     modifier.fillMaxWidth(),
     color = MaterialTheme.colorScheme.surfaceContainerLow,
-    border = androidx.compose.foundation.BorderStroke(com.insula.gramtools.core.ui.Pop.Outline, com.insula.gramtools.core.ui.LocalPop.current.line),
 ) {
     // Only a change from tall to short is told on: while a panel glides under it, its height changes on
     // every frame, and working the tracks out again each time would make that stutter.
@@ -258,7 +257,7 @@ fun TimelineEditor(
         if (short) com.insula.gramtools.core.ui.PlayButton(playing, vm::togglePlay, Modifier.padding(start = 2.dp, end = 8.dp), size = 38.dp)
         PlayheadTime(playhead, playing)
         // The design's total length: tap to set it.
-        com.insula.gramtools.core.ui.PopChip("${com.insula.gramtools.core.ui.clockTime(len)} total", onTotal, color = com.insula.gramtools.core.ui.Pop.Butter)
+        com.insula.gramtools.core.ui.PopChip("${com.insula.gramtools.core.ui.clockTime(len)} total", onTotal)
         Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
             com.insula.gramtools.core.ui.GtToggleButton(UiR.drawable.gt_magnet, "Snap", snap, onCheckedChange = { snap = it })
             com.insula.gramtools.core.ui.GtToggleButton(UiR.drawable.gt_ripple, "Ripple", ripple, onCheckedChange = onRipple)
@@ -501,7 +500,6 @@ internal fun RowMark(
         androidx.compose.foundation.layout.Box(
             Modifier.width(36.dp).height(36.dp).clip(shape)
                 .background(if (selected) colors.primary else color.copy(alpha = if (faint) 0.35f else 1f))
-                .then(if (selected) Modifier else Modifier.border(1.5.dp, com.insula.gramtools.core.ui.LocalPop.current.line.copy(alpha = if (faint) 0.35f else 1f), shape))
                 .combinedClickable(onClickLabel = "Select", onLongClickLabel = onLongClickLabel, onLongClick = onLongClick, onClick = onClick)
                 .semantics { contentDescription = name },
             contentAlignment = Alignment.Center,
@@ -511,7 +509,7 @@ internal fun RowMark(
         }
         if (count > 1) androidx.compose.foundation.layout.Box(
             Modifier.align(Alignment.TopEnd).padding(end = 2.dp).background(com.insula.gramtools.core.ui.Pop.Ink, RoundedCornerShape(50)).padding(horizontal = 5.dp),
-        ) { Text("$count", style = MaterialTheme.typography.labelSmall, color = com.insula.gramtools.core.ui.Pop.Cream) }
+        ) { Text("$count", style = MaterialTheme.typography.labelSmall, color = androidx.compose.ui.graphics.Color.White) }
     }
 }
 
@@ -820,7 +818,7 @@ private fun KeyframeBar(pick: PickedKey, n: Node, len: Long, store: EditorStore,
         onPick(pick.copy(timeMs = t))
     }
     val ease = com.insula.gramtools.core.editing.KeyframeEdits.easingAt(n, pick.timeMs, pick.property)
-    com.insula.gramtools.core.ui.PopCard(Modifier.fillMaxWidth().padding(top = 8.dp)) {
+    com.insula.gramtools.core.ui.PopCard(Modifier.fillMaxWidth().padding(top = 8.dp), color = MaterialTheme.colorScheme.surfaceContainer) {
         Column(Modifier.padding(horizontal = 10.dp, vertical = 8.dp)) {
             Text(
                 "Keyframe ${i + 1} of ${times.size}" + (pick.property?.let { " \u00b7 ${it.label}" } ?: " \u00b7 all properties"),

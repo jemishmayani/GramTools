@@ -346,7 +346,7 @@ private fun TemplateCard(t: TemplateItem, modifier: androidx.compose.ui.Modifier
                 .aspectRatio(t.thumbnail?.let { it.width.toFloat() / it.height } ?: (t.info.slideWidth.toFloat() / t.info.slideHeight))
                 .clip(shape)
                 .background(androidx.compose.material3.MaterialTheme.colorScheme.surfaceVariant)
-                .popBorder(shape, 1.5.dp)
+                .popBorder(shape)
                 .combinedClickable(onClick = onClick, onLongClick = onLongClick),
         ) {
             t.thumbnail?.let {

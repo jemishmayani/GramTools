@@ -3,7 +3,6 @@ package com.insula.gramtools.core.ui
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
@@ -28,7 +27,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 
 /**
- * A sliding switch between a few choices (e.g. Solid | Gradient): the dark thumb glides to the
+ * A sliding switch between a few choices (e.g. Solid | Gradient): the thumb glides to the
  * chosen option. Used wherever one of 2–4 mutually exclusive modes is picked.
  */
 @Composable
@@ -38,16 +37,15 @@ fun SegmentedToggle(
     onSelect: (Int) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val shape = RoundedCornerShape(12.dp)
+    val shape = RoundedCornerShape(50)
     val colors = MaterialTheme.colorScheme
     BoxWithConstraints(
         modifier
             .fillMaxWidth()
-            .height(40.dp)
+            .height(44.dp)
             .clip(shape)
             .background(colors.surfaceContainerHigh)
-            .border(1.5.dp, LocalPop.current.line, shape)
-            .padding(3.dp),
+            .padding(4.dp),
     ) {
         val segment = maxWidth / options.size
         val offset by animateDpAsState(segment * selected.coerceAtLeast(0), spring(dampingRatio = 0.8f, stiffness = 500f), label = "thumb")
@@ -57,7 +55,7 @@ fun SegmentedToggle(
                     .offset { androidx.compose.ui.unit.IntOffset(offset.roundToPx(), 0) }
                     .width(segment)
                     .fillMaxHeight()
-                    .clip(RoundedCornerShape(9.dp))
+                    .clip(shape)
                     .background(colors.primary),
             )
         }
@@ -72,7 +70,7 @@ fun SegmentedToggle(
                 ) {
                     Text(
                         label,
-                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = if (i == selected) FontWeight.SemiBold else FontWeight.Medium),
+                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Medium),
                         color = if (i == selected) colors.onPrimary else colors.onSurfaceVariant,
                         maxLines = 1,
                         softWrap = false,

@@ -260,6 +260,8 @@ class Phone(private val tour: String) {
         for (i in words.indices) for (j in i + 1 until words.size) {
             val (a, ra) = words[i]
             val (b, rb) = words[j]
+            // Home's button floats over the designs on purpose.
+            if (a == "New design" || b == "New design") continue
             val both = Rect()
             if (!both.setIntersect(ra, rb)) continue
             // A row's own words lie inside it: only ones that cross each other's edges, or cover the same place.

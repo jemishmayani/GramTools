@@ -4,7 +4,6 @@ import androidx.annotation.DrawableRes
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.DragInteraction
@@ -25,11 +24,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -54,11 +51,8 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.insula.gramtools.core.ui.GtIconButton
-import com.insula.gramtools.core.ui.LocalPop
 import com.insula.gramtools.core.ui.LocalToolLabels
 import com.insula.gramtools.core.ui.LocalToolNameWidth
 import com.insula.gramtools.core.ui.LocalToolTint
@@ -189,7 +183,6 @@ private fun Tab(label: String, color: Color, on: Boolean, tabs: ScrollState, onC
         Text(
             label, style = MaterialTheme.typography.labelLarge, color = ink, maxLines = 1,
             modifier = Modifier.clip(shape).background(fill)
-                .border(Pop.Outline, if (on) LocalPop.current.line else Color.Transparent, shape)
                 .padding(horizontal = 11.dp, vertical = 6.dp),
         )
     }
@@ -203,7 +196,6 @@ internal fun EditorBottomBar(content: @Composable () -> Unit) {
         // Tablet: a rail down the right edge, groups stacked, scrolling when they don't fit.
         Surface(color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.fillMaxHeight()) {
             Row {
-                VerticalDivider(thickness = Pop.Outline, color = LocalPop.current.line)
                 Column(
                     // The screen's padding already keeps it clear of the navigation bar.
                     Modifier.fillMaxHeight().width(RAIL_WIDTH).verticalScroll(rememberScrollState())
@@ -217,7 +209,6 @@ internal fun EditorBottomBar(content: @Composable () -> Unit) {
     }
     Surface(color = MaterialTheme.colorScheme.surfaceContainerLow) {
         Column(Modifier.navigationBarsPadding()) {
-            HorizontalDivider(thickness = Pop.Outline, color = LocalPop.current.line)
             content()
         }
     }
@@ -233,7 +224,7 @@ private val RAIL_WIDTH = 184.dp
 @Composable
 internal fun ToolGroup(
     label: String,
-    /** The group's pastel: its label pill and its tiles take it (Pastel Pop). */
+    /** The group's pastel: its tiles take it. */
     tint: Color? = null,
     content: @Composable RowScope.() -> Unit,
 ) {
@@ -241,15 +232,10 @@ internal fun ToolGroup(
     Column(if (rail) Modifier.fillMaxWidth().padding(bottom = 4.dp) else Modifier) {
         Text(
             label,
-            style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp, fontWeight = FontWeight.Bold),
-            color = if (tint != null) Pop.Ink else MaterialTheme.colorScheme.onSurfaceVariant,
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
             maxLines = 1,
-            modifier = Modifier
-                .padding(start = 6.dp, bottom = 4.dp)
-                .then(
-                    if (tint != null) Modifier.clip(RoundedCornerShape(50)).background(tint).padding(horizontal = 8.dp, vertical = 2.dp)
-                    else Modifier,
-                ),
+            modifier = Modifier.padding(start = 6.dp, top = 2.dp, bottom = 6.dp),
         )
         CompositionLocalProvider(LocalToolTint provides tint) {
             if (rail) ToolGroupGrid(content)
@@ -271,6 +257,6 @@ private fun ToolGroupGrid(content: @Composable RowScope.() -> Unit) = FlowRow(
 /** A thin line between groups of related tools. */
 @Composable
 internal fun ToolDivider() = Box(
-    if (LocalToolRail.current) Modifier.padding(vertical = 6.dp).fillMaxWidth().height(2.dp).background(MaterialTheme.colorScheme.outlineVariant)
-    else Modifier.padding(horizontal = 6.dp).padding(top = 4.dp).width(2.dp).height(40.dp).background(MaterialTheme.colorScheme.outlineVariant),
+    if (LocalToolRail.current) Modifier.padding(vertical = 6.dp).fillMaxWidth().height(1.dp).background(MaterialTheme.colorScheme.outlineVariant)
+    else Modifier.padding(horizontal = 6.dp).padding(top = 4.dp).width(1.dp).height(40.dp).background(MaterialTheme.colorScheme.outlineVariant),
 )
