@@ -365,7 +365,8 @@ internal fun newLookName(taken: List<String>): String =
 /** Says under the name field that a saved style or look of the same name would be replaced, or null. */
 internal fun replaces(name: String, taken: List<String>): (@Composable () -> Unit)? {
     val old = taken.firstOrNull { it.equals(name.trim().take(40), ignoreCase = true) } ?: return null
-    return @Composable { Text("This replaces your saved \u201c$old\u201d.") }
+    val said: @Composable () -> Unit = { Text("This replaces your saved \u201c$old\u201d.") }
+    return said
 }
 
 /** A small card showing a style's name in its own font, color and box. */
