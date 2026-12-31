@@ -1093,6 +1093,74 @@ class ToursTest {
         finish()
     }
 
+    /** Back closes what's open before it leaves, hidden clips are silent, a still design's layer copies from Timeline, and a long row of clips plays. */
+    @Test
+    fun s_steady() = Phone("steady").run {
+        clear()
+        val holiday = dump()
+        fun editor(after: String) {
+            if (find("Timeline", 3_000L) == null) error("Back left the design with $after open")
+        }
+        step("back") {
+            open()
+            home("Holiday")
+            Thread.sleep(2_500)
+            device.click(device.displayWidth * 15 / 100, device.displayHeight * 42 / 100)
+            Thread.sleep(800)
+            tool("Adjust")
+            expect("Brightness")
+            back()
+            editor("Adjust")
+            if (find("Brightness", 500L) != null) note("Back didn't close Adjust")
+            show("back-panel")
+            tool("Crop")
+            back()
+            editor("Crop")
+            if (find("Cancel", 500L) != null) note("Back didn't leave Crop")
+            tap("Timeline")
+            back()
+            editor("Timeline")
+            show("back-timeline")
+            back()
+            if (find("New design", 6_000L) == null) note("Back doesn't leave the design once nothing is open")
+        }
+        step("copy in Timeline") {
+            open()
+            home("Holiday")
+            Thread.sleep(2_500)
+            device.click(device.displayWidth * 15 / 100, device.displayHeight * 42 / 100)
+            Thread.sleep(800)
+            tap("Timeline")
+            tap("Duplicate")
+            saved(holiday.id) { it.layers.size == holiday.layers.size + 1 }
+            show("copied")
+        }
+        step("hidden clips") {
+            val hidden = reel("clip_a.mp4", "photo_1.jpg", "clip_b.mp4").let { r ->
+                r.copy(layers = r.layers.map { n -> (n as? com.insula.gramtools.core.model.ImageNode)?.takeIf { it.video != null }?.copy(hidden = true) ?: n })
+            }
+            made("hidden", hidden) { container.exporter.exportVideo(hidden, VideoRequest(listOf(0), options = quick), Destination.SHARE) }.forEach { f ->
+                val loud = loudness(f)
+                log("Loudness with its clips hidden: $loud")
+                if (loud > 5) note("Hidden clips are heard in the video")
+            }
+        }
+        step("many clips") {
+            val many = reel(*Array(16) { if (it % 2 == 0) "clip_a.mp4" else "clip_b.mp4" }).let { container.storage.save(it.copy(name = "Many clips")) }
+            log("${many.layers.size} clips, ${many.timeline.durationMs} ms")
+            open()
+            home("Many clips")
+            Thread.sleep(2_500)
+            tap("Play")
+            repeat(4) { i ->
+                Thread.sleep(4_000)
+                showNow("many-$i")
+            }
+            picture("many-playing")
+        }
+        finish()
+    }
+
     @Test
     fun n_hdr() = Phone("hdr").run {
         clear()

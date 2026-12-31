@@ -489,6 +489,12 @@ private fun ReadyContent(
                   derivedStateOf { if (panel == Panel.NONE) emptyList() else vm.smartColors(panelProject.value, ids, purpose) }
               }
               val suggestions = remember(smart, designColors) { (smart + designColors).distinct() }
+              val gradientOf by vm.gradientTarget.collectAsStateWithLifecycle()
+              val fillAspect by remember {
+                  derivedStateOf {
+                      gradientOf?.let { GradientHandles.areaOf(panelProject.value, it) }?.takeIf { it.w > 0f && it.h > 0f }?.let { it.w / it.h } ?: 1f
+                  }
+              }
               CompositionLocalProvider(
                   LocalToolLabels provides true,
                   com.insula.gramtools.core.ui.LocalToolsInUse provides toolsInUse,
@@ -496,6 +502,7 @@ private fun ReadyContent(
                   LocalWideEditor provides wide,
                   com.insula.gramtools.core.ui.LocalBrandSwatches provides brandSwatches,
                   com.insula.gramtools.core.ui.LocalColorSuggestions provides suggestions,
+                  com.insula.gramtools.core.ui.LocalFillAspect provides fillAspect,
               ) {
                 // Own update scope: a slider drag redraws only the open panel, not the whole toolbar.
                 PanelHost {

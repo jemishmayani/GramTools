@@ -63,7 +63,10 @@ fun ColorPicker(
     onPick: (Int) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val hsv = remember(argb) { FloatArray(3).also { android.graphics.Color.colorToHSV(argb, it) } }
+    // Black, white and grey have no hue of their own: the one that was there stays, so a finger that
+    // passes through them comes back to the same color.
+    val memory = remember { HueMemory() }
+    val hsv = remember(argb) { memory.next(FloatArray(3).also { android.graphics.Color.colorToHSV(argb, it) }) }
     val alpha = argb ushr 24
     fun compose(h: Float, s: Float, v: Float) = android.graphics.Color.HSVToColor(alpha, floatArrayOf(h, s, v))
 
@@ -100,7 +103,7 @@ fun ColorPicker(
         Canvas(
             Modifier.fillMaxWidth().height(120.dp).clip(MaterialTheme.shapes.small)
                 .dragInput(onChangeFinished) { p, w, h ->
-                    onChange(compose(hsv[0], (p.x / w).coerceIn(0f, 1f), 1f - (p.y / h).coerceIn(0f, 1f)))
+                    memory.picked(hsv[0], (p.x / w).coerceIn(0f, 1f), 1f - (p.y / h).coerceIn(0f, 1f)).let { onChange(compose(it[0], it[1], it[2])) }
                 },
         ) {
             drawRect(Brush.horizontalGradient(listOf(Color.White, Color.hsv(hsv[0], 1f, 1f))))
@@ -113,7 +116,7 @@ fun ColorPicker(
             Canvas(
                 Modifier.weight(1f).height(28.dp).clip(MaterialTheme.shapes.small)
                     .dragInput(onChangeFinished) { p, w, _ ->
-                        onChange(compose((p.x / w).coerceIn(0f, 1f) * 360f, hsv[1].coerceAtLeast(0.05f), hsv[2].coerceAtLeast(0.05f)))
+                        memory.picked((p.x / w).coerceIn(0f, 1f) * 360f, hsv[1].coerceAtLeast(0.05f), hsv[2].coerceAtLeast(0.05f)).let { onChange(compose(it[0], it[1], it[2])) }
                     },
             ) {
                 drawRect(Brush.horizontalGradient((0..6).map { Color.hsv(it * 60f % 360f, 1f, 1f) }))
@@ -158,13 +161,43 @@ fun ColorPicker(
     }
 }
 
+/**
+ * Keeps the hue and strength of a color while it's too dark, too light or too grey to say what they
+ * are. [picked] notes what the finger chose; [next] gives each new color with what's missing filled in.
+ */
+internal class HueMemory {
+    private var hue = 0f
+    private var saturation = 0f
+
+    fun picked(h: Float, s: Float, v: Float): FloatArray {
+        hue = h
+        saturation = s
+        return floatArrayOf(h, s, v)
+    }
+
+    fun next(hsv: FloatArray): FloatArray {
+        val (h, s, v) = hsv
+        // Dark or pale colors only say their hue roughly: one that's as good as the same stays as it is.
+        val apart = kotlin.math.abs(h - hue).let { minOf(it, 360f - it) }
+        val near = apart * s * v * 255f / 60f < 2f
+        if (v == 0f) return floatArrayOf(hue, saturation, 0f)
+        if (!near) hue = h
+        if (kotlin.math.abs(s - saturation) * v * 255f >= 2f) saturation = s
+        return floatArrayOf(hue, saturation, v)
+    }
+}
+
 @Composable
 private fun HexField(argb: Int, onPick: (Int) -> Unit, modifier: Modifier) {
     fun hex(c: Int) = "%06X".format(c and 0xFFFFFF)
     var text by remember(argb) { mutableStateOf(hex(argb)) }
     OutlinedTextField(
         value = text,
-        onValueChange = { t -> text = t.uppercase().filter { it in "0123456789ABCDEF" }.take(6) },
+        onValueChange = { t ->
+            text = t.uppercase().filter { it in "0123456789ABCDEF" }.take(6)
+            // A whole color is used straight away: closing the keyboard another way than Done would lose it.
+            if (text.length == 6 && text != hex(argb)) onPick((argb and 0xFF000000.toInt()) or text.toInt(16))
+        },
         prefix = { Text("#") },
         singleLine = true,
         textStyle = MaterialTheme.typography.bodyMedium,

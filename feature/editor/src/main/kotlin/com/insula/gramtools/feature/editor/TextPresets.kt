@@ -221,9 +221,11 @@ fun TextStylesPanel(
                         text = { Text("Edit a copy as my style") },
                         onClick = {
                             menuFor = null
-                            scope.launch { settings.saveTextStyle(SavedTextStyle("My $name", style, 1080)) }
+                            // A copy made before, and changed since, stays: this one gets a name of its own.
+                            val mine = freeName("My $name", saved.map { it.name })
+                            scope.launch { settings.saveTextStyle(SavedTextStyle(mine, style, 1080)) }
                             apply(name, scaled)
-                            editing = "My $name"
+                            editing = mine
                         },
                     )
                 }
@@ -306,7 +308,12 @@ fun TextStylesPanel(
         AlertDialog(
             onDismissRequest = { saving = false },
             title = { Text("Save text style") },
-            text = { OutlinedTextField(name, { name = it }, singleLine = true, placeholder = { Text("e.g. Brand headline") }) },
+            text = {
+                OutlinedTextField(
+                    name, { name = it }, singleLine = true, placeholder = { Text("e.g. Brand headline") },
+                    supportingText = replaces(name, saved.map { it.name }),
+                )
+            },
             confirmButton = {
                 TextButton(enabled = name.isNotBlank(), onClick = {
                     scope.launch { settings.saveTextStyle(SavedTextStyle(name.trim().take(40), current, slideWidth)) }
@@ -321,7 +328,7 @@ fun TextStylesPanel(
         AlertDialog(
             onDismissRequest = { renaming = null },
             title = { Text("Rename style") },
-            text = { OutlinedTextField(name, { name = it }, singleLine = true) },
+            text = { OutlinedTextField(name, { name = it }, singleLine = true, supportingText = replaces(name, saved.map { it.name } - s.name)) },
             confirmButton = {
                 TextButton(enabled = name.isNotBlank(), onClick = {
                     val newName = name.trim().take(40)
@@ -344,6 +351,21 @@ fun TextStylesPanel(
             dismissButton = { TextButton(onClick = { deleting = null }) { Text("Cancel") } },
         )
     }
+}
+
+/** [wanted], or with a number after it when a style is called that already. */
+internal fun freeName(wanted: String, taken: List<String>): String =
+    if (taken.none { it.equals(wanted, ignoreCase = true) }) wanted
+    else generateSequence(2) { it + 1 }.map { "$wanted $it" }.first { n -> taken.none { it.equals(n, ignoreCase = true) } }
+
+/** The first "My look 1", "My look 2"… not in use: counting the ones there are would reuse a name after one is deleted, and replace that look. */
+internal fun newLookName(taken: List<String>): String =
+    generateSequence(1) { it + 1 }.map { "My look $it" }.first { n -> taken.none { it.equals(n, ignoreCase = true) } }
+
+/** Says under the name field that a saved style or look of the same name would be replaced, or null. */
+internal fun replaces(name: String, taken: List<String>): (@Composable () -> Unit)? {
+    val old = taken.firstOrNull { it.equals(name.trim().take(40), ignoreCase = true) } ?: return null
+    return @Composable { Text("This replaces your saved \u201c$old\u201d.") }
 }
 
 /** A small card showing a style's name in its own font, color and box. */

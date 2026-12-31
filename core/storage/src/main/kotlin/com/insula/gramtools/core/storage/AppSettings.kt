@@ -331,8 +331,9 @@ class AppSettings(private val dataStore: DataStore<Preferences>) {
         private val LAST_BACKUP = longPreferencesKey("last_backup")
         private val HOME_SORT = stringPreferencesKey("home_sort")
         private val BACKUP_PUT_OFF = longPreferencesKey("backup_put_off")
-        const val LOOK_LIMIT = 30
-        const val STYLE_LIMIT = 50
+        // Far more than anyone saves: past these, the oldest one goes.
+        const val LOOK_LIMIT = 200
+        const val STYLE_LIMIT = 200
         const val RECENT_LIMIT = 12
 
         fun create(context: Context) = AppSettings(

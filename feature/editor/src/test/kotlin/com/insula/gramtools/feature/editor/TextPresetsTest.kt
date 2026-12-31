@@ -41,4 +41,13 @@ class TextPresetsTest {
         assertEquals(20f, half.background!!.paddingLeft)
         assertSame(style, style.scaledFor(1080, 1080)) // same width: untouched
     }
+
+    @Test
+    fun aCopyOfAPresetNeverTakesTheNameOfOneYouHave() {
+        assertEquals("My Heading", freeName("My Heading", listOf("Title")))
+        // The first look was deleted: the second keeps its name.
+        assertEquals("My look 1", newLookName(listOf("My look 2")))
+        assertEquals("My look 3", newLookName(listOf("My look 2", "My look 1")))
+        assertEquals("My Heading 3", freeName("My Heading", listOf("my heading", "My Heading 2")))
+    }
 }

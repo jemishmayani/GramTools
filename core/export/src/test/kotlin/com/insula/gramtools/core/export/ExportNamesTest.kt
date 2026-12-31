@@ -12,6 +12,8 @@ class ExportNamesTest {
         assertEquals("Tea time", ExportNames.safe("  Tea \n  time.. "))
         assertEquals("GramTools", ExportNames.safe("???"))
         assertEquals(60, ExportNames.safe("x".repeat(200)).length)
+        // Cut between emoji, never through one.
+        assertEquals("x".repeat(59), ExportNames.safe("x".repeat(59) + "\uD83C\uDF89 party"))
     }
 
     @Test

@@ -37,6 +37,18 @@ class GradientHandlesTest {
     }
 
     @Test
+    fun theAngleIsTheOneSeenOnATallBoxToo() {
+        // Dragged on a 100 × 200 box, then turned with the slider: 45° is halfway between across and down there.
+        val g = GradientHandles.dragged(Fill.LinearGradient(stops, 0f), GradientHandleKind.END, Vec2(60f, 100f), 100f, 200f) as Fill.LinearGradient
+        val turned = GradientHandles.rotated(g, 45f, 100f, 200f)
+        val (a, b) = GradientHandles.linearEnds(turned, 100f, 200f)
+        assertEquals(b.x - a.x, b.y - a.y, 0.01f)
+        assertEquals(60f, kotlin.math.hypot(b.x - a.x, b.y - a.y), 0.01f)
+        // Turned to the angle it has, nothing moves.
+        assertEquals(g.end!!.x, GradientHandles.rotated(g, g.angleDegrees, 100f, 200f).end!!.x, 0.001f)
+    }
+
+    @Test
     fun radialCenterAndSizeFollowTheHandles() {
         val moved = GradientHandles.dragged(Fill.RadialGradient(stops), GradientHandleKind.CENTER, Vec2(50f, 25f), 200f, 100f) as Fill.RadialGradient
         assertEquals(Vec2(0.25f, 0.25f), moved.center)

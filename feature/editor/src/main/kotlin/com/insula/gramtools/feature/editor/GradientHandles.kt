@@ -186,6 +186,6 @@ object GradientHandles {
         return start to Vec2(c.x + dx * half, c.y + dy * half)
     }
 
-    /** Turns a linear gradient to [degrees] around the middle of its current ends, keeping its length. */
-    fun rotated(fill: Fill.LinearGradient, degrees: Float): Fill.LinearGradient = fill.rotatedTo(degrees)
+    /** Turns a linear gradient on a w × h box to [degrees] around the middle of its current ends, keeping its length. */
+    fun rotated(fill: Fill.LinearGradient, degrees: Float, w: Float = 1f, h: Float = 1f): Fill.LinearGradient = fill.rotatedTo(degrees, w / h)
 }

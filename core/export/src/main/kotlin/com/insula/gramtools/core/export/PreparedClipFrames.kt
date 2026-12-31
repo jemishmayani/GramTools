@@ -79,7 +79,9 @@ internal class PreparedClipFrames(private val dir: File, private val backup: Cli
             val clip = index
             fun save(ms: Long, picture: Bitmap) {
                 val f = File(dir, "c${clip}_$ms.jpg")
-                f.outputStream().buffered().use { picture.compress(Bitmap.CompressFormat.JPEG, JPEG_QUALITY, it) }
+                val whole = f.outputStream().buffered().use { picture.compress(Bitmap.CompressFormat.JPEG, JPEG_QUALITY, it) }
+                // Half a picture (the phone filled up meanwhile) would show half a frame in the video.
+                if (!whole) throw java.io.IOException("No space for the clips' pictures")
                 made[ms] = f
             }
             fun size(w: Int, h: Int): Pair<Int, Int> {

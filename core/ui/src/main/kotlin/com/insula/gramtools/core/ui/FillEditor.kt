@@ -169,6 +169,7 @@ private fun QuickColorRow(fill: Fill, expanded: Boolean, onToggle: () -> Unit, o
 private fun FullFillEditor(fill: Fill, onDrag: (Fill) -> Unit, onDragEnd: () -> Unit, onSet: (Fill) -> Unit) {
     val kind = fill.kind()
     val stops = fill.stops()
+    val aspect = LocalFillAspect.current
     var selected by rememberSaveable { mutableIntStateOf(0) }
     if (kind == FillKind.SOLID) selected = 0
     selected = selected.coerceIn(0, stops.lastIndex)
@@ -262,7 +263,7 @@ private fun FullFillEditor(fill: Fill, onDrag: (Fill) -> Unit, onDragEnd: () -> 
                 // Kept between its neighbours (and within 0..1): out-of-order stops are not a valid gradient.
                 { v -> onDrag(fill.withStops(stops.toMutableList().also { it[selected] = it[selected].copy(offset = v.coerceIn(lo, hi).coerceIn(0f, 1f)) })) }, onDragEnd)
             when (fill) {
-                is Fill.LinearGradient -> AngleRow("Angle", fill.angleDegrees, { a -> onDrag(fill.rotatedTo(a)) }, onDragEnd, default = 90f)
+                is Fill.LinearGradient -> AngleRow("Angle", fill.angleDegrees, { a -> onDrag(fill.rotatedTo(a, aspect)) }, onDragEnd, default = 90f)
                 is Fill.SweepGradient -> AngleRow("Rotate", fill.angleDegrees, { a -> onDrag(fill.copy(angleDegrees = a)) }, onDragEnd)
                 is Fill.RadialGradient -> SliderRow("Size", fill.radius, 0.1f..1.5f, { "${(it * 100).roundToInt()}%" }, { r -> onDrag(fill.copy(radius = r)) }, onDragEnd)
                 else -> Unit
@@ -314,16 +315,22 @@ val GradientPresets: List<Pair<String, List<String>>> = listOf(
     "Fade out" to listOf("#00000000", "#CC000000"),
 )
 
-/** Turns a linear gradient to [degrees] around the middle of its ends, keeping its length. */
-fun Fill.LinearGradient.rotatedTo(degrees: Float): Fill.LinearGradient {
+/** The width of what's being filled over its height: its gradient's ends are kept as shares of each. */
+val LocalFillAspect = androidx.compose.runtime.compositionLocalOf { 1f }
+
+/**
+ * Turns a linear gradient to [degrees] around the middle of its ends, keeping its length, as seen
+ * on something [aspect] times as wide as it's high.
+ */
+fun Fill.LinearGradient.rotatedTo(degrees: Float, aspect: Float = 1f): Fill.LinearGradient {
     val st = start
     val en = end
     if (st == null || en == null) return copy(angleDegrees = degrees)
     val mx = (st.x + en.x) / 2f
     val my = (st.y + en.y) / 2f
-    val half = kotlin.math.hypot(en.x - st.x, en.y - st.y) / 2f
+    val half = kotlin.math.hypot((en.x - st.x) * aspect, en.y - st.y) / 2f
     val r = Math.toRadians(degrees.toDouble())
-    val dx = (kotlin.math.cos(r) * half).toFloat()
+    val dx = (kotlin.math.cos(r) * half / aspect).toFloat()
     val dy = (kotlin.math.sin(r) * half).toFloat()
     return copy(angleDegrees = degrees, start = Vec2(mx - dx, my - dy), end = Vec2(mx + dx, my + dy))
 }

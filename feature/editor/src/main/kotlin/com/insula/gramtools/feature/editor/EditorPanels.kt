@@ -1117,15 +1117,15 @@ fun LooksPanel(
     }
 
     if (naming) {
-        var name by remember { androidx.compose.runtime.mutableStateOf("My look ${saved.size + 1}") }
+        var name by remember { androidx.compose.runtime.mutableStateOf(newLookName(saved.map { it.name })) }
         androidx.compose.material3.AlertDialog(
             onDismissRequest = { naming = false },
             title = { Text("Save look") },
-            text = { androidx.compose.material3.OutlinedTextField(name, { name = it }, singleLine = true) },
+            text = { androidx.compose.material3.OutlinedTextField(name, { name = it }, singleLine = true, supportingText = replaces(name, saved.map { it.name })) },
             confirmButton = {
-                androidx.compose.material3.TextButton(onClick = {
+                androidx.compose.material3.TextButton(enabled = name.isNotBlank(), onClick = {
                     naming = false
-                    looks.capture(project, first, name, com.insula.gramtools.core.model.newId())?.let(onSave)
+                    looks.capture(project, first, name.trim().take(40), com.insula.gramtools.core.model.newId())?.let(onSave)
                 }) { Text("Save") }
             },
             dismissButton = { androidx.compose.material3.TextButton(onClick = { naming = false }) { Text("Cancel") } },

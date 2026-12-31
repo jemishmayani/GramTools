@@ -15,7 +15,9 @@ object ExportNames {
 
     /** [name] made safe as a file name: no characters file systems refuse, one space at a time, not too long. */
     fun safe(name: String): String =
-        name.replace(forbidden, " ").replace(spaces, " ").trim().trim('.').take(MAX_NAME).trim().ifEmpty { FALLBACK }
+        name.replace(forbidden, " ").replace(spaces, " ").trim().trim('.').take(MAX_NAME)
+            // Not half an emoji at the end: the phone wouldn't take the name.
+            .let { if (it.lastOrNull()?.isHighSurrogate() == true) it.dropLast(1) else it }.trim().ifEmpty { FALLBACK }
 
     /**
      * Names for the photos of [slides] (indices into a design of [slideCount] slides): "Name.jpg"
