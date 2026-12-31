@@ -128,4 +128,13 @@ class SlideEditsTest {
         assertNotEquals("c", added.id)
         assertEquals(3500f, added.transform.position.value.x)
     }
+
+    @Test
+    fun aTemplatesSlideBringsEveryFileItNeeds() {
+        fun photo(id: String) = com.insula.gramtools.core.model.Asset(id, com.insula.gramtools.core.model.AssetType.IMAGE, "$id.jpg", id, 10, 10)
+        val cut = com.insula.gramtools.core.model.ImageNode(id = "i", size = com.insula.gramtools.core.model.Size(10f, 10f), assetId = "cut", transform = com.insula.gramtools.core.model.Transform(position = com.insula.gramtools.core.model.Animatable(com.insula.gramtools.core.model.Vec2(5f, 5f))), cutFrom = "whole")
+        val design = project(listOf(cut)).copy(assets = listOf("cut", "whole", "behind", "other").associateWith(::photo))
+        val slide = com.insula.gramtools.core.model.Slide("new", background = com.insula.gramtools.core.model.Fill.ImageFill("behind"))
+        assertEquals(setOf("cut", "whole", "behind"), SlideEdits.assetsOf(design, slide, design.layers).keys)
+    }
 }

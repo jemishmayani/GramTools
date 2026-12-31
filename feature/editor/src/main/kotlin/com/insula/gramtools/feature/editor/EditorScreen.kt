@@ -385,8 +385,6 @@ private fun ReadyContent(
         view.keepScreenOn = isRecording
         onDispose { view.keepScreenOn = false }
     }
-    // Back ends a recording (and keeps it) instead of leaving the design.
-    androidx.activity.compose.BackHandler(enabled = isRecording) { vm.stopRecording() }
     val pickCollagePhotos = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(MAX_PICK)) { uris ->
         vm.fillCollage(uris, context.contentResolver)
     }
@@ -394,6 +392,30 @@ private fun ReadyContent(
         vm.collageFill.collect { pickCollagePhotos.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)) }
     }
     val cropTarget by vm.cropTarget.collectAsStateWithLifecycle()
+    // Back closes what's open, the last thing opened first, and only then leaves the design. A
+    // recording is kept; a crop goes back to how it was, as its Cancel does.
+    val typing by vm.editingText.collectAsStateWithLifecycle()
+    val swapping by vm.swapFrom.collectAsStateWithLifecycle()
+    val tapping by vm.tapping.collectAsStateWithLifecycle()
+    val drawingArrow by vm.drawingArrow.collectAsStateWithLifecycle()
+    val somethingOpen = isRecording || tapping != null || typing != null || cropTarget != null || swapping != null || drawingArrow != null ||
+        panel != Panel.NONE || multiSelect || timelineMode
+    androidx.activity.compose.BackHandler(enabled = somethingOpen) {
+        when {
+            isRecording -> vm.stopRecording()
+            tapping != null -> vm.cancelTapping()
+            typing != null -> vm.finishTextEdit()
+            cropTarget != null -> vm.finishCrop(false)
+            swapping != null -> vm.finishSwap(null)
+            drawingArrow != null -> vm.stopDrawingArrow()
+            panel != Panel.NONE -> panel = Panel.NONE
+            multiSelect -> vm.setMultiSelect(false)
+            else -> {
+                musicPicked = false
+                timelineMode = false
+            }
+        }
+    }
     val replacePhoto = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         if (uri != null) vm.replaceImage(uri, context.contentResolver)
     }
@@ -434,6 +456,7 @@ private fun ReadyContent(
     // Close a panel that no longer fits the selection.
     if (panel !in panelsFor(kind)) panel = Panel.NONE
     if ((panel == Panel.TEXT_BOX_BORDER || panel == Panel.TEXT_BOX_SHADOW) && !selectedHasBox) panel = Panel.NONE
+    if ((panel == Panel.TEXT_FORMAT || panel == Panel.TEXT_MARKER) && ids.size != 1) panel = Panel.NONE
     fun toggle(p: Panel) = { on: Boolean -> panel = if (on) p else Panel.NONE }
 
     val playing by vm.playing.collectAsStateWithLifecycle()
@@ -765,7 +788,8 @@ private fun ReadyContent(
                                     opens("font", UiR.drawable.gt_font_download, "Font", Panel.TEXT_FONT),
                                     opens("size", UiR.drawable.gt_format_size, "Text size", Panel.TEXT_SIZE),
                                     opens("color", UiR.drawable.gt_format_color_text, "Color", Panel.TEXT_COLOR),
-                                    opens("format", UiR.drawable.gt_format_bold, "Format", Panel.TEXT_FORMAT),
+                                    // Parts of one text's words: with several picked there's nothing to show.
+                                    if (one) opens("format", UiR.drawable.gt_format_bold, "Format", Panel.TEXT_FORMAT) else null,
                                     opens("align", UiR.drawable.gt_format_align_center, "Text align", Panel.TEXT_ALIGN),
                                     opens("spacing", UiR.drawable.gt_format_line_spacing, "Spacing", Panel.TEXT_SPACING),
                                 ))),
@@ -773,7 +797,7 @@ private fun ReadyContent(
                                 toolGroup("effects", "Effects", *(if (!isText) emptyArray() else arrayOf(
                                     opens("outline", UiR.drawable.gt_border_color, "Outline", Panel.TEXT_OUTLINE),
                                     opens("shadow", UiR.drawable.gt_shadow, "Shadow", Panel.TEXT_SHADOW),
-                                    opens("highlight", UiR.drawable.gt_ink_highlighter, "Highlight", Panel.TEXT_MARKER),
+                                    if (one) opens("highlight", UiR.drawable.gt_ink_highlighter, "Highlight", Panel.TEXT_MARKER) else null,
                                     opens("curve", UiR.drawable.gt_line_curve, "Curve", Panel.TEXT_CURVE),
                                     opens("opacity", UiR.drawable.gt_opacity, "Opacity", Panel.OPACITY),
                                     opens("fill", UiR.drawable.gt_format_color_fill, if (selectedHasBox) "Box fill & size" else "Add box", Panel.TEXT_BACKGROUND),
@@ -1648,10 +1672,10 @@ private fun TimelineActions(
                         "cut", "Cut",
                         acts("split", UiR.drawable.gt_content_cut, "Split") {
                             val part = com.insula.gramtools.core.model.newId()
-                            store.dispatch("Split", t.split(id, at(), part))
+                            vm.cutAtPlayhead("Split", t.split(id, at(), part))
                         },
-                        acts("before", UiR.drawable.gt_trim_start, "Cut before") { store.dispatch("Cut before", t.cutBefore(id, at())) },
-                        acts("after", UiR.drawable.gt_trim_end, "Cut after") { store.dispatch("Cut after", t.cutAfter(id, at())) },
+                        acts("before", UiR.drawable.gt_trim_start, "Cut before") { vm.cutAtPlayhead("Cut before", t.cutBefore(id, at())) },
+                        acts("after", UiR.drawable.gt_trim_end, "Cut after") { vm.cutAtPlayhead("Cut after", t.cutAfter(id, at())) },
                         acts("move", UiR.drawable.gt_move_here, "Move here") { store.dispatch("Move to playhead", t.moveTo(id, at())) },
                         opens("length", UiR.drawable.gt_timer, "Length", Panel.LENGTH),
                         if (image?.video != null) opens("clip", UiR.drawable.gt_movie, "Speed & sound", Panel.CLIP) else null,
@@ -1934,7 +1958,12 @@ private fun EditorCanvas(
                 return@Canvas
             }
             if (imagesVersion.value < 0 || clipVersion.value < 0 || effectsVersion.intValue < 0) return@Canvas
-            snapshot.draw(this, projectState.value, v, renderer, viewGesture)
+            // Playing: the design keeps moving, drawn live as ever.
+            if (playingState.value) {
+                snapshot.reset()
+                return@Canvas
+            }
+            snapshot.draw(this, drawnState.value, v, renderer, viewGesture, playheadState.value, momentState.value)
         }
         DesignLayer(belowState, cached = true)
         DesignLayer(movingState, cached = false)
@@ -2446,14 +2475,14 @@ class ViewSnapshot {
 
     private var gesture = 0
 
-    fun draw(scope: androidx.compose.ui.graphics.drawscope.DrawScope, project: Project, v: Viewport, renderer: DocumentRenderer, gestureId: Int) {
+    fun draw(scope: androidx.compose.ui.graphics.drawscope.DrawScope, project: Project, v: Viewport, renderer: DocumentRenderer, gestureId: Int, timeMs: Long, moment: Boolean) {
         // A new pan/zoom gesture always starts from a fresh picture of the current design.
         if (gestureId != gesture) { reset(); gesture = gestureId }
         val start = startView ?: v.also { startView = it }
         if (v == start && bitmap == null) { active = false; return } // the view hasn't moved: an object drag, not a pan/zoom
         val w = scope.size.width
         val h = scope.size.height
-        if (bitmap == null) create(project, v, w, h, renderer)
+        if (bitmap == null) create(project, v, w, h, renderer, timeMs, moment)
         val bmp = bitmap ?: run { active = false; return }
         val r = region ?: run { active = false; return }
         // Use it only while it covers everything on screen; otherwise draw live.
@@ -2465,7 +2494,7 @@ class ViewSnapshot {
         scope.drawIntoCanvas { it.nativeCanvas.drawBitmap(bmp, null, dst, paint) }
     }
 
-    private fun create(project: Project, v: Viewport, w: Float, h: Float, renderer: DocumentRenderer) {
+    private fun create(project: Project, v: Viewport, w: Float, h: Float, renderer: DocumentRenderer, timeMs: Long, moment: Boolean) {
         val art = project.artboardRect()
         val whole = maxOf(art.width, art.height) * v.zoom <= MAX_PX
         val r = if (whole) art else {
@@ -2482,7 +2511,8 @@ class ViewSnapshot {
         val bmp = runCatching { androidx.core.graphics.createBitmap(bw, bh) }.getOrNull() ?: return
         val c = android.graphics.Canvas(bmp)
         c.scale(scale, scale)
-        renderer.render(c, project, r, pixelScale = scale, interactive = true)
+        // The moment shown, as the canvas shows it: with every layer at the start's place, the design would jump.
+        renderer.render(c, project, r, timeMs = timeMs, pixelScale = scale, interactive = true, animate = moment)
         bitmap = bmp
         region = r
     }

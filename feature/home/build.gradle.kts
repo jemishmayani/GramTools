@@ -20,6 +20,7 @@ dependencies {
     implementation(project(":core:model"))
     implementation(project(":core:storage"))
     implementation(project(":core:render"))
+    implementation(project(":core:media"))
     implementation(project(":core:editing"))
     implementation(libs.androidx.activity.compose)
     implementation(project(":feature:export"))

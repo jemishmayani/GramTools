@@ -45,7 +45,18 @@ class Templates(root: File) {
     /** Saves [project] as a template named [name]; its photos are copied from [assetsFrom]. */
     fun save(project: Project, name: String, category: String, assetsFrom: File, now: Long): TemplateInfo {
         val id = newId()
-        val target = File(dir, id).apply { mkdirs() }
+        val target = File(dir, id)
+        try {
+            return write(target, id, project, name, category, assetsFrom, now)
+        } catch (e: Throwable) {
+            // The phone is full, say: half a template would take space and never show.
+            target.deleteRecursively()
+            throw e
+        }
+    }
+
+    private fun write(target: File, id: String, project: Project, name: String, category: String, assetsFrom: File, now: Long): TemplateInfo {
+        target.mkdirs()
         // The caption belongs to that one post, not to every design made from the template.
         val design = project.withUsedAssetsOnly().copy(name = name, caption = "", folder = "")
         val assets = File(target, ASSETS).apply { mkdirs() }
@@ -97,12 +108,7 @@ class Templates(root: File) {
     }
 
     private fun writeAtomically(target: File, text: String) {
-        val tmp = File(target.parentFile, target.name + ".tmp")
-        tmp.writeText(text)
-        if (!tmp.renameTo(target)) {
-            target.delete()
-            tmp.renameTo(target)
-        }
+        AtomicFiles.write(target, text)
     }
 
     private companion object {

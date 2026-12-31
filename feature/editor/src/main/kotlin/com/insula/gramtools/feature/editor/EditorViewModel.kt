@@ -377,8 +377,22 @@ class EditorViewModel(
     fun deleteSelection() {
         val st = store ?: return
         val ids = selected().ifEmpty { return }
-        st.dispatch("Delete", com.insula.gramtools.core.editing.Edits.delete(ids))
-        st.setSelection(emptySet())
+        val p = st.project.value
+        val one = ids.singleOrNull()
+        when {
+            // One of the clips or photos that play one after another: no blank moment is left where it was.
+            one != null && com.insula.gramtools.core.editing.ClipRuns.inRun(p, one) -> deleteClip()
+            one != null && com.insula.gramtools.core.editing.TimelineEdits.takesTurns(p, one) -> {
+                val start = p.findNode(one)?.animation?.startMs ?: 0L
+                st.dispatch("Delete", com.insula.gramtools.core.editing.TimelineEdits.deleteFromTurns(one))
+                st.setSelection(emptySet())
+                setPlayhead(start.coerceAtMost(designLength()))
+            }
+            else -> {
+                st.dispatch("Delete", com.insula.gramtools.core.editing.Edits.delete(ids))
+                st.setSelection(emptySet())
+            }
+        }
     }
 
     /** Locking or hiding also deselects, since locked and hidden objects can't be picked on the canvas. */
@@ -1226,10 +1240,15 @@ class EditorViewModel(
     /** Where a short preview (one layer's motion) stops; null = loop the whole design. */
     private var stopAt: Long? = null
 
-    /** Plays [fromMs]..[toMs] once (a preset just picked), then shows the design at rest again. */
+    /** The moment shown before a short preview, and whether it was shown as it plays: it's shown again afterwards. */
+    private var returnTo: Pair<Long, Boolean> = 0L to false
+
+    /** Plays [fromMs]..[toMs] once (a preset just picked), then shows the design as it was again. */
     fun playRange(fromMs: Long, toMs: Long) {
         val len = designLength()
         if (len <= 0L) return
+        // Several presets tried in a row: back to where it was before the first.
+        if (!_playing.value || stopAt == null) returnTo = _playhead.value to _moment.value
         setPlayhead(fromMs.coerceIn(0L, len))
         stopAt = toMs.coerceIn(_playhead.value, len)
         _moment.value = true
@@ -1452,6 +1471,14 @@ class EditorViewModel(
         if (next.first + next.starts.size >= count) pause()
     }
 
+    /** Does [command] to the layer at the playhead, or says that the playhead has to be over it: a tap that does nothing says why. */
+    fun cutAtPlayhead(label: String, command: com.insula.gramtools.core.editing.Command) {
+        val st = store ?: return
+        val before = st.project.value
+        st.dispatch(label, command)
+        if (st.project.value === before) _notice.value = "Move the playhead inside the layer to cut it there"
+    }
+
     /** Stops without changing any times. */
     fun cancelTapping() {
         _tapping.value = null
@@ -1598,9 +1625,10 @@ class EditorViewModel(
         if (end != null && _playhead.value + ms >= end) {
             stopAt = null
             _playing.value = false
-            _moment.value = false
-            setPlayhead(0L)
+            _moment.value = returnTo.second
+            setPlayhead(returnTo.first.coerceIn(0L, len))
             syncMedia(false)
+            savedState[KEY_PLAYHEAD] = _playhead.value
             return
         }
         setPlayhead((_playhead.value + ms) % (len + 1))
@@ -1760,33 +1788,26 @@ class EditorViewModel(
         viewModelScope.launch {
             val measured = com.insula.gramtools.core.editing.TextEdits.remeasureAll(design, measure)
             val layers = com.insula.gramtools.core.editing.SlideEdits.layersOfSlide(measured, index, p.slideSize)
-            val used = buildSet {
-                fun walk(nodes: List<com.insula.gramtools.core.model.Node>) {
-                    nodes.forEach { n ->
-                        when (n) {
-                            is com.insula.gramtools.core.model.ImageNode -> add(n.assetId)
-                            is com.insula.gramtools.core.model.GroupNode -> walk(n.children)
-                            is com.insula.gramtools.core.model.CollageNode -> walk(n.cells)
-                            else -> Unit
-                        }
-                    }
-                }
-                walk(layers)
-            }
-            val assets = design.assets.filterKeys { it in used }
-            busy("Adding the slide") { withContext(Dispatchers.IO) {
-                val target = storage.assetsDir(projectId).apply { mkdirs() }
-                assets.values.forEach { a ->
-                    val from = assetsFrom?.let { java.io.File(it, a.fileName) }
-                    if (from != null && from.isFile) from.copyTo(java.io.File(target, a.fileName), overwrite = true)
-                }
-            } }
             val background = design.slides.getOrNull(index)?.background ?: design.background.takeIf { it != p.background }
-            slideAction(
-                "Add slide",
-                com.insula.gramtools.core.editing.SlideEdits.insertWith(at, com.insula.gramtools.core.model.Slide(com.insula.gramtools.core.model.newId(), background), layers, assets),
-                at,
-            )
+            val slide = com.insula.gramtools.core.model.Slide(com.insula.gramtools.core.model.newId(), background)
+            // Its photos, the one behind it, and the whole ones of photos with their background removed.
+            val assets = com.insula.gramtools.core.editing.SlideEdits.assetsOf(design, slide, layers)
+            val ok = busy("Adding the slide") { withContext(Dispatchers.IO) {
+                runCatching {
+                    val target = storage.assetsDir(projectId).apply { mkdirs() }
+                    assets.values.forEach { a ->
+                        val from = assetsFrom?.let { java.io.File(it, a.fileName) }
+                        val to = java.io.File(target, a.fileName)
+                        // One that's here already is the same file: its name is its contents'.
+                        if (from != null && from.isFile && to.length() != from.length()) com.insula.gramtools.core.storage.AssetStore.copyWhole(from, to)
+                    }
+                }.isSuccess
+            } }
+            if (!ok) {
+                _notice.value = "Couldn't add the slide. Check the phone has free space and try again."
+                return@launch
+            }
+            slideAction("Add slide", com.insula.gramtools.core.editing.SlideEdits.insertWith(at, slide, layers, assets), at)
         }
     }
 

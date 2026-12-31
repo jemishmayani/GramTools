@@ -5,6 +5,7 @@ import com.insula.gramtools.core.model.Project
 import com.insula.gramtools.core.model.ProjectFormatException
 import com.insula.gramtools.core.model.ProjectJson
 import com.insula.gramtools.core.model.ProjectMigrator
+import com.insula.gramtools.core.model.usedAssetIds
 import java.io.File
 import java.io.IOException
 
@@ -211,10 +212,20 @@ class ProjectStorage(
         throw e
     }
 
-    /** Copies a project's assets folder (used when duplicating a project). */
-    fun copyAssets(fromId: String, toId: String) {
+    /** Copies a project's assets folder (used when duplicating a project), or just the files that [only] uses. */
+    fun copyAssets(fromId: String, toId: String, only: Project? = null) {
         val from = assetsDir(fromId)
-        if (from.isDirectory) from.copyRecursively(assetsDir(toId), overwrite = true)
+        if (!from.isDirectory) return
+        val to = assetsDir(toId)
+        if (only == null) {
+            from.copyRecursively(to, overwrite = true)
+            return
+        }
+        to.mkdirs()
+        val used = only.usedAssetIds()
+        only.assets.filterKeys { it in used }.values.map { it.fileName }.distinct().forEach { name ->
+            File(from, name).takeIf { it.isFile }?.copyTo(File(to, name), overwrite = true)
+        }
     }
 
     private fun Attempt.Ok.toLoaded(dir: File, recovered: Boolean): LoadResult.Loaded {

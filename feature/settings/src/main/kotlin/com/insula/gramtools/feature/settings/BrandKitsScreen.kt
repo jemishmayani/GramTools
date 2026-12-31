@@ -93,14 +93,19 @@ fun BrandKitsScreen(kits: BrandKits, fonts: FontLibrary, onBack: () -> Unit) {
     var editingId by rememberSaveable { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
     val snackbar = remember { androidx.compose.material3.SnackbarHostState() }
+    // One after the other: while typing a name, an earlier letter's save must not land last.
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    val saving = remember { Dispatchers.IO.limitedParallelism(1) }
     fun io(block: () -> Unit) = scope.launch {
         try {
-            withContext(Dispatchers.IO) { block() }
+            withContext(saving) { block() }
         } catch (e: java.io.IOException) {
             snackbar.showSnackbar("Couldn't save the Brand Kit. Check the phone has free space and try again.")
         }
     }
     val editing = all.firstOrNull { it.id == editingId }
+    // Back goes from a kit to the list, as the arrow does.
+    androidx.activity.compose.BackHandler(enabled = editing != null) { editingId = null }
 
     Scaffold(
         snackbarHost = { androidx.compose.material3.SnackbarHost(snackbar) },

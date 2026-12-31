@@ -100,6 +100,18 @@ object AssetStore {
         }
     }
 
+    /** Copies [from] to [to], which only appears once it's whole (a full phone leaves nothing behind). */
+    fun copyWhole(from: File, to: File) {
+        val tmp = File.createTempFile("import", ".tmp", to.absoluteFile.parentFile)
+        try {
+            from.inputStream().use { input -> tmp.outputStream().use { out -> input.copyTo(out); out.fd.sync() } }
+            if (to.exists()) to.delete()
+            if (!tmp.renameTo(to)) throw IOException("Could not store file")
+        } finally {
+            tmp.delete()
+        }
+    }
+
     /** Clips bigger than this aren't copied in (phone storage). */
     const val MAX_CLIP_BYTES = 1024L * 1024L * 1024L
 }

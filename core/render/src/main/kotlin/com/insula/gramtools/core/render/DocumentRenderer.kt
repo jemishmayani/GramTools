@@ -495,7 +495,7 @@ class DocumentRenderer {
 
         val backing = textPass != TextPass.LETTERS
         val letters = textPass != TextPass.BACKING
-        if (backing) style.shadow?.let { shadow -> drawTextShadow(canvas, node, laid, shadow, opacity, scale) }
+        if (backing) style.shadow?.let { shadow -> drawTextShadow(canvas, node, laid, boldFace, shadow, opacity, scale) }
 
         if (!laid.curved && backing) {
             style.background?.let { bg ->
@@ -752,14 +752,17 @@ class DocumentRenderer {
     }
 
     /** A soft text shadow: the letters' silhouette, blurred once (in the background in the editor). */
-    private fun drawTextShadow(canvas: Canvas, node: TextNode, laid: LaidOutText, shadow: Shadow, opacity: Float, scale: Float) {
+    private fun drawTextShadow(canvas: Canvas, node: TextNode, laid: LaidOutText, boldFace: Typeface?, shadow: Shadow, opacity: Float, scale: Float) {
         val w = node.size.width
         // The silhouette's size depends only on the laid-out text, never on the box height, so a
         // box resized out of step with its text can't stretch the shadow.
         val h = laid.height
         val pad = shadow.blur * 2f + 4f
         val px = quantize((pixelScale * scale).coerceIn(0.05f, 1f).let { k -> minOf(k, MAX_SHADOW_PX / maxOf(w, h)) })
-        val base = "tsh:${node.text.hashCode()}:${node.style.copy(fill = Fill.Solid(Color.Black)).hashCode()}:${w.roundToInt()}x${h.roundToInt()}:${shadow.blur.roundToInt()}:${shadow.paint.hashCode()}"
+        // Bold and italic words are wider: without them the shadow's letters would sit beside the words'.
+        val shaped = node.formats.filter { it.bold || it.italic }
+        val face = System.identityHashCode(laid.paint.typeface)
+        val base = "tsh:${node.text.hashCode()}:${shaped.hashCode()}:$face:${System.identityHashCode(boldFace)}:${node.style.copy(fill = Fill.Solid(Color.Black)).hashCode()}:${w.roundToInt()}x${h.roundToInt()}:${shadow.blur.roundToInt()}:${shadow.paint.hashCode()}"
         val blurred = effect("tsh:${node.id}", "$base:$px") {
             val bw = maxOf(1, ((w + 2 * pad) * px).roundToInt())
             val bh = maxOf(1, ((h + 2 * pad) * px).roundToInt())
@@ -768,7 +771,7 @@ class DocumentRenderer {
             c.scale(px, px)
             c.translate(pad, pad)
             // Its own layout and paint: this may run on a background thread.
-            val copy = TextLayouts.build(laid.text, laid.style, laid.paint.typeface, maxOf(1, w.roundToInt()))
+            val copy = TextLayouts.build(laid.text, laid.style, laid.paint.typeface, maxOf(1, w.roundToInt()), shaped, boldFace)
             // Only color/gradient: this paint also carries the font and size, so it must not be reset.
             val tint = Paint()
             configurePaint(shadow.paint, RectF(0f, 0f, w, h), 1f, tint)

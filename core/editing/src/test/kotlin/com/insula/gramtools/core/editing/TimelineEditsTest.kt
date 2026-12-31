@@ -1,5 +1,7 @@
 package com.insula.gramtools.core.editing
 
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
 import com.insula.gramtools.core.editing.geometry.findNode
 import com.insula.gramtools.core.model.Asset
 import com.insula.gramtools.core.model.AssetType
@@ -133,5 +135,37 @@ class TimelineEditsTest {
         val photo = ToolsInUse.of(reel, listOf(reel.layers[1].id))
         assertEquals(setOf("Animate", "Length", "Crop"), photo)
         assertEquals(emptySet(), ToolsInUse.of(photos().let { p -> p.copy(layers = listOf(rect("x", 0f, 0f, 10f, 10f))) }, listOf("x")))
+    }
+
+    /** A Reel from photos, 2 s each, the last to the end (6 s). */
+    private fun photoReel(): Project = photos().let { p ->
+        p.copy(layers = p.layers.map { com.insula.gramtools.core.model.ImageNode(id = it.id, size = com.insula.gramtools.core.model.Size(10f, 10f), assetId = "x", transform = it.transform, animation = it.animation) })
+    }
+
+    @Test
+    fun aPhotoTakenOutOfAReelLeavesNoBlankMoment() {
+        assertTrue(TimelineEdits.takesTurns(photoReel(), "b"))
+        val middle = TimelineEdits.deleteFromTurns("b").apply(photoReel())
+        assertEquals(2_000L to null, middle.window("c"))
+        assertEquals(4_000L, middle.timeline.durationMs)
+        // Without the last one, the design ends where the one before it does.
+        val last = TimelineEdits.deleteFromTurns("c").apply(photoReel())
+        assertEquals(listOf("a", "b"), last.layers.map { it.id })
+        assertEquals(4_000L, last.timeline.durationMs)
+        assertEquals(2_000L to null, last.window("b"))
+    }
+
+    @Test
+    fun aLayerThatOthersNeedLongerKeepsTheDesignAsLong() {
+        val title = rect("title", 0f, 0f, 10f, 10f).copy(animation = LayerAnimation(startMs = 0, endMs = 5_000))
+        val p = photoReel().let { it.copy(layers = it.layers + title) }
+        assertEquals(5_000L, TimelineEdits.deleteFromTurns("c").apply(p).timeline.durationMs)
+        assertEquals(0L to 5_000L, p.window("title"))
+    }
+
+    @Test
+    fun aPhotoOnItsOwnTakesNoTurns() {
+        assertFalse(TimelineEdits.takesTurns(photoReel().let { it.copy(layers = it.layers.take(1)) }, "a"))
+        assertFalse(TimelineEdits.takesTurns(photoReel().let { it.copy(timeline = it.timeline.copy(durationMs = 0)) }, "a"))
     }
 }

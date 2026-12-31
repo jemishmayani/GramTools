@@ -112,11 +112,13 @@ class BrandKits(root: File) {
     @Synchronized
     fun delete(id: String) {
         val kit = state.value.kits.firstOrNull { it.id == id } ?: return
-        kit.logos.forEach { File(logosDir, it.fileName).delete() }
         update { s ->
             val left = s.kits.filter { it.id != id }
             s.copy(kits = left, activeId = if (s.activeId == id) null else s.activeId)
         }
+        // A copy of a kit has the same pictures: those stay.
+        val used = state.value.kits.flatMap { it.logos }.mapTo(HashSet()) { it.fileName }
+        kit.logos.filter { it.fileName !in used }.forEach { File(logosDir, it.fileName).delete() }
     }
 
     @Synchronized

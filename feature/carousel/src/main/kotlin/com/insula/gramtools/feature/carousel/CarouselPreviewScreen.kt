@@ -40,6 +40,7 @@ import androidx.core.graphics.withScale
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.dp
 import com.insula.gramtools.core.model.Project
+import com.insula.gramtools.core.model.stillAt
 import com.insula.gramtools.core.render.DocumentRenderer
 import com.insula.gramtools.core.render.SyncImageSource
 import com.insula.gramtools.core.render.TypefaceSource
@@ -84,7 +85,9 @@ fun CarouselPreviewScreen(
             }
             val count = project.slides.size
             drawn.value = 0 to count
-            Preview(project, project.slides.indices.map { i -> runCatching { draw(renderer, project, i) }.getOrNull().also { drawn.value = i + 1 to count } }, renderer)
+            // Slides that aren't playing, and the profile grid, show the cover's moment.
+            val still = project.stillAt(project.coverMs)
+            Preview(project, project.slides.indices.map { i -> runCatching { draw(renderer, still, i) }.getOrNull().also { drawn.value = i + 1 to count } }, renderer)
         }
     }
     var tab by rememberSaveable { mutableIntStateOf(0) }
@@ -132,7 +135,7 @@ private fun draw(renderer: DocumentRenderer, project: Project, index: Int): Bitm
     val bmp = androidx.core.graphics.createBitmap((r.width * k).toInt().coerceAtLeast(1), (r.height * k).toInt().coerceAtLeast(1))
     val c = android.graphics.Canvas(bmp)
     c.scale(k, k)
-    renderer.render(c, project, r, pixelScale = k)
+    renderer.render(c, project, r, timeMs = project.coverMs, pixelScale = k)
     return bmp
 }
 
@@ -149,7 +152,8 @@ private fun SwipeView(p: Preview, aspect: Float, media: com.insula.gramtools.cor
                 var last = androidx.compose.runtime.withFrameNanos { it }
                 while (true) {
                     androidx.compose.runtime.withFrameNanos { now ->
-                        time.longValue = (time.longValue + (now - last) / 1_000_000L) % (p.project.timeline.durationMs + 1)
+                        // At the pace of the sound, as in the editor: the picture waits for it to start and never runs ahead.
+                        time.longValue = (time.longValue + media.step((now - last) / 1_000_000L)) % (p.project.timeline.durationMs + 1)
                         last = now - (now - last) % 1_000_000L
                         media.sync(p.project, time.longValue, playing = true)
                     }

@@ -177,6 +177,25 @@ object TimelineEdits {
             .withLength(p.timeline.durationMs - gap).longEnoughForClips().settled()
     }
 
+    /** True when photo or clip [id] is one of several that play one after another (a Reel from photos). */
+    fun takesTurns(p: Project, id: String): Boolean =
+        p.timeline.durationMs > 0L && rows(p).any { row -> row.size > 1 && row.any { it.id == id } }
+
+    /**
+     * Removes [id], one of several photos that play one after another, with no blank moment left where
+     * it was: the ones after it move up, and without the last one the design ends where the one
+     * before it does (or where another layer's own time ends, if that's later).
+     */
+    fun deleteFromTurns(id: String) = Command { p ->
+        val row = rows(p).firstOrNull { r -> r.size > 1 && r.any { it.id == id } } ?: return@Command deleteRippled(id).apply(p)
+        if (row.last().id != id) return@Command deleteRippled(id).apply(p)
+        val removed = p.removeNodes(setOf(id))
+        val before = endOf(p, row[row.lastIndex - 1])
+        val others = removed.layers.mapNotNull { n -> endOf(p, n).takeIf { n.animation?.endMs != null || (n is ImageNode && n.video?.loop == false) } }
+        val end = (others + before).max()
+        if (end >= p.timeline.durationMs) removed else AnimationEdits.setLength(end).apply(removed)
+    }
+
     /**
      * A copy of top-level layer [id] ([newId]) right after it, for the same length; what came after
      * moves along to make room, and the design gets longer by the same.

@@ -75,4 +75,15 @@ class TemplatesTest {
         templates.delete(info.id)
         assertTrue(templates.list().isEmpty())
     }
+
+    @Test
+    fun aTemplateThatCantBeSavedLeavesNothingBehind() {
+        val templates = Templates(tmp.root)
+        val (design, assets) = designWithPhoto()
+        // A folder where the design's file should be written stands for a phone with no room: it fails once the photos are copied.
+        File(tmp.newFolder("design.json.tmp"), "b.jpg").writeBytes(byteArrayOf(4))
+        val broken = design.copy(assets = mapOf("a" to design.assets.getValue("a").copy(fileName = "../design.json.tmp/b.jpg")))
+        assertTrue(runCatching { templates.save(broken, "Half", "Other", assets, now = 1L) }.isFailure)
+        assertEquals(emptyList(), File(tmp.root, "templates").list().orEmpty().toList(), "no half templates")
+    }
 }

@@ -5,6 +5,7 @@ import com.insula.gramtools.core.editing.geometry.artboardBounds
 import com.insula.gramtools.core.editing.geometry.centerX
 import com.insula.gramtools.core.editing.geometry.updateNode
 import com.insula.gramtools.core.model.Asset
+import com.insula.gramtools.core.model.Color
 import com.insula.gramtools.core.model.Fill
 import com.insula.gramtools.core.model.PixelSize
 import com.insula.gramtools.core.model.Node
@@ -13,6 +14,7 @@ import com.insula.gramtools.core.model.ProjectKind
 import com.insula.gramtools.core.model.Slide
 import com.insula.gramtools.core.model.Vec2
 import com.insula.gramtools.core.model.newId
+import com.insula.gramtools.core.model.usedAssetIds
 
 /**
  * Carousel slides (Phase 5): add, duplicate, delete and reorder slides, and move or copy layers
@@ -152,6 +154,12 @@ object SlideEdits {
                 children = own,
             ),
         )
+    }
+
+    /** The files [slide] and its [layers], taken from [design], need: every photo, the one behind them and the uncut ones. */
+    fun assetsOf(design: Project, slide: Slide, layers: List<Node>): Map<String, Asset> {
+        val used = design.copy(slides = listOf(slide), layers = layers, background = Fill.Solid(Color.White), audio = emptyList(), voice = emptyList()).usedAssetIds()
+        return design.assets.filterKeys { it in used }
     }
 
     /**

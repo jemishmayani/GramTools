@@ -59,4 +59,27 @@ class AssetStoreTest {
         storage.copyAssets("p1", "p2")
         assertEquals(listOf(stored.fileName), storage.assetsDir("p2").list()!!.toList())
     }
+
+    @Test
+    fun aPartOfADesignTakesOnlyItsOwnFiles() {
+        val storage = ProjectStorage(tmp.root)
+        val used = AssetStore.import(jpeg.inputStream(), storage.assetsDir("p1"))
+        val other = AssetStore.import(png.inputStream(), storage.assetsDir("p1"))
+        fun asset(s: StoredAsset) = Asset(s.sha256, AssetType.IMAGE, s.fileName, s.sha256, 1, 1)
+        val part = testProject().copy(
+            layers = emptyList(), background = com.insula.gramtools.core.model.Fill.ImageFill(used.sha256),
+            assets = listOf(used, other).associate { it.sha256 to asset(it) },
+        )
+        storage.copyAssets("p1", "p2", only = part)
+        assertEquals(listOf(used.fileName), storage.assetsDir("p2").list()!!.toList())
+    }
+
+    @Test
+    fun aCopiedFileIsWhole() {
+        val from = tmp.newFile("from.jpg").apply { writeBytes(jpeg) }
+        val to = File(tmp.newFolder("to"), "x.jpg").apply { writeBytes(byteArrayOf(1)) } // half of an earlier try
+        AssetStore.copyWhole(from, to)
+        assertTrue(jpeg.contentEquals(to.readBytes()))
+        assertEquals(listOf("x.jpg"), to.parentFile!!.list()!!.toList())
+    }
 }

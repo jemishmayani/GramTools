@@ -91,4 +91,18 @@ class BrandKitsTest {
         store.save(kit)
         assertEquals(g, BrandKits(tmp.root).kits.value.single().palette.single().paint)
     }
+
+    @Test
+    fun aCopyOfAKitKeepsItsLogoWhenTheOriginalGoes() {
+        val store = BrandKits(tmp.root)
+        val logo = store.addLogoFile(byteArrayOf(1, 2, 3), "png", 10, 10)
+        val a = BrandKit(name = "A", logos = listOf(logo))
+        val copy = a.copy(id = "copy", name = "A copy")
+        store.save(a)
+        store.save(copy)
+        store.delete(a.id)
+        assertTrue(store.logoFile(logo).isFile, "the copy still needs it")
+        store.delete(copy.id)
+        assertFalse(store.logoFile(logo).exists())
+    }
 }

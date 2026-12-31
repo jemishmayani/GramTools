@@ -4,6 +4,7 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.os.Build
 import com.insula.gramtools.core.model.Project
+import com.insula.gramtools.core.model.stillAt
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
@@ -27,13 +28,15 @@ object Thumbnails {
      * Renders the first slide at [widthPx] wide, in the slide's own proportions. Carousels look like
      * a little stack of pages inside that same frame: the cover in front, slides 2 and 3 behind it,
      * each offset down and to the right, with soft shadows. Around the stack is see-through.
+     * A design with a length is shown as it is at its cover: only what's on screen then.
      */
     fun render(
-        project: Project,
+        design: Project,
         renderer: DocumentRenderer = DocumentRenderer(),
         widthPx: Int = WIDTH_PX,
         images: ImageSource? = null,
     ): Bitmap {
+        val project = design.stillAt(design.coverMs)
         renderer.images = images
         val first = project.slideRect(0)
         val scale = widthPx / first.width

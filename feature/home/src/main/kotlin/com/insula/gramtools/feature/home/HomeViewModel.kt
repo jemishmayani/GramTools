@@ -11,6 +11,7 @@ import com.insula.gramtools.core.editing.BuiltInTemplates
 import com.insula.gramtools.core.editing.TextEdits
 import com.insula.gramtools.core.model.Project
 import com.insula.gramtools.core.model.newId
+import com.insula.gramtools.core.model.withUsedAssetsOnly
 import com.insula.gramtools.core.render.SyncImageSource
 import com.insula.gramtools.core.render.Thumbnails
 import com.insula.gramtools.core.storage.LoadResult
@@ -200,7 +201,7 @@ class HomeViewModel(
                 runCatching {
                     val file = storage.thumbnailFile(project.id)
                     Thumbnails.write(
-                        Thumbnails.render(project, renderer = com.insula.gramtools.core.render.DocumentRenderer().apply { fonts = typefaces }, images = SyncImageSource(storage.assetsDir(project.id))),
+                        Thumbnails.render(project, renderer = rendererFor(project.id), images = SyncImageSource(storage.assetsDir(project.id))),
                         file,
                     )
                     item.meta.id to item(item.meta)
@@ -290,8 +291,8 @@ class HomeViewModel(
                 val posts = com.insula.gramtools.core.editing.Resize.postsOf(source)
                 progress(0, posts.size)
                 posts.mapIndexed { i, post ->
-                    val copy = post.copy(id = newId(), name = "${source.name} \u00b7 ${i + 1}", createdAt = now + i, updatedAt = now + i)
-                    runCatching { storage.making(copy.id) { storage.copyAssets(source.id, copy.id); saveWithThumbnail(copy) } }.isSuccess.also { step() }
+                    val copy = post.copy(id = newId(), name = "${source.name} \u00b7 ${i + 1}", createdAt = now + i, updatedAt = now + i).withUsedAssetsOnly()
+                    runCatching { storage.making(copy.id) { storage.copyAssets(source.id, copy.id, only = copy); saveWithThumbnail(copy) } }.isSuccess.also { step() }
                 }.count { it }
             } }
             refresh()
@@ -409,6 +410,12 @@ class HomeViewModel(
 
     private fun saveWithThumbnail(project: Project) {
         val saved = storage.save(project)
-        runCatching { Thumbnails.write(Thumbnails.render(saved, renderer = com.insula.gramtools.core.render.DocumentRenderer().apply { fonts = typefaces }, images = SyncImageSource(storage.assetsDir(saved.id))), storage.thumbnailFile(saved.id)) }
+        runCatching { Thumbnails.write(Thumbnails.render(saved, renderer = rendererFor(saved.id), images = SyncImageSource(storage.assetsDir(saved.id))), storage.thumbnailFile(saved.id)) }
+    }
+
+    /** Draws design [id] for its picture, its videos' frames included. */
+    private fun rendererFor(id: String) = com.insula.gramtools.core.render.DocumentRenderer().apply {
+        fonts = typefaces
+        videos = com.insula.gramtools.core.media.SyncClipFrames(storage.assetsDir(id))
     }
 }

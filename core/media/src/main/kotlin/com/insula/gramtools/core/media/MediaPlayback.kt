@@ -29,12 +29,16 @@ import kotlin.math.max
 /** A video layer and its time on screen ([startMs] until [endMs] on the design). */
 data class ClipSlot(val layerId: String, val asset: Asset, val clip: VideoClip, val startMs: Long, val endMs: Long)
 
-/** Every video layer in [design] (in groups and collages too) with its time on screen, transitions included. */
+/**
+ * Every video layer in [design] (in groups and collages too) with its time on screen, transitions
+ * included. Hidden ones aren't drawn, so they aren't played or heard either.
+ */
 fun clipSlots(design: Project): List<ClipSlot> {
     val p = com.insula.gramtools.core.model.Transitions.shown(design)
     val len = p.timeline.durationMs
     val out = ArrayList<ClipSlot>()
     fun walk(n: Node) {
+        if (n.hidden) return
         when (n) {
             is ImageNode -> {
                 val clip = n.video ?: return
@@ -52,12 +56,31 @@ fun clipSlots(design: Project): List<ClipSlot> {
 }
 
 /**
+ * Which of [slots] should have their file open at [timeMs] of a design [lengthMs] long: those on
+ * screen, then those that come up within [AHEAD_MS] (after the end it starts over), soonest first,
+ * up to [MOST_OPEN] in all. A phone can open only so many videos at once: with every clip of a long
+ * Reel open, the later ones showed nothing and made no sound.
+ */
+internal fun openAt(slots: List<ClipSlot>, timeMs: Long, lengthMs: Long): Set<String> {
+    val (on, off) = slots.partition { timeMs >= it.startMs && timeMs < it.endMs }
+    fun wait(s: ClipSlot): Long = (s.startMs - timeMs).let { if (it >= 0L) it else it + lengthMs }
+    val next = off.filter { wait(it) in 0L..AHEAD_MS }.sortedBy(::wait).take((MOST_OPEN - on.size).coerceAtLeast(0))
+    return (on + next).mapTo(HashSet()) { it.layerId }
+}
+
+/** How long before it's on screen a clip's file is opened (ms). */
+internal const val AHEAD_MS = 2_500L
+
+/** The most clips open at once, but for more than this on screen together (a collage of videos). */
+internal const val MOST_OPEN = 4
+
+/**
  * Plays a design's clips and music in step with the editor's playhead. One player leads: the music,
  * else a voice recording, else a clip with sound. The playhead goes at that sound's pace ([step]) and
  * waits for it to be heard, so the sound plays on without a gap; the other players are put back
  * when they drift. [sync] is called every display frame. Each clip decodes straight into graphics
- * memory, and [frames] hands those frames to the renderer. Players are made on the first play and
- * kept until [release].
+ * memory, and [frames] hands those frames to the renderer. Players are made as their clip comes up
+ * and kept until [release], but only the clips around the playhead have their file open ([openAt]).
  */
 class MediaPlayback(private val context: Context, private val assetsDir: File) {
     private val clips = java.util.concurrent.ConcurrentHashMap<String, ClipPlayer>()
@@ -74,6 +97,8 @@ class MediaPlayback(private val context: Context, private val assetsDir: File) {
 
     /** Frames from the clip players (Android 10 and later); null on older phones, where exact frames are read instead. */
     val frames: VideoFrames? = if (android.os.Build.VERSION.SDK_INT >= 29) Frames() else null
+
+    private val main = Handler(android.os.Looper.getMainLooper())
 
     /** Nothing is heard while this is on (recording a voice), so the phone's own sound isn't recorded too. */
     var muted = false
@@ -115,6 +140,9 @@ class MediaPlayback(private val context: Context, private val assetsDir: File) {
         val live = slots.map { it.layerId }.toSet()
         // Layers removed since: let their players go.
         clips.keys.filter { it !in live }.forEach { clips.remove(it)?.release() }
+        // Files are closed before others are opened, so there's never one too many.
+        val open = openAt(slots, timeMs, p.timeline.durationMs)
+        clips.forEach { (id, player) -> if (id !in open) player.close() }
         val was = lastMs
         val fresh = was == null || com.insula.gramtools.core.model.SoundClock.jumped(was, timeMs)
         lastMs = timeMs.takeIf { playing }
@@ -125,6 +153,7 @@ class MediaPlayback(private val context: Context, private val assetsDir: File) {
         var leads: Lead? = null
         var clipSound = false
         for (s in slots) {
+            if (s.layerId !in open) continue
             val player = clips.getOrPut(s.layerId) { ClipPlayer(s) }
             player.update(s)
             val onScreen = timeMs >= s.startMs && timeMs < s.endMs
@@ -136,6 +165,7 @@ class MediaPlayback(private val context: Context, private val assetsDir: File) {
                 onScreen && playing && (isLead || !held), target - s.clip.trimStartMs, s.clip,
                 ended = !s.clip.loop && (timeMs - s.startMs) * s.clip.speed >= s.clip.usedMs(s.asset.durationMs), jumped = fresh, leads = isLead,
             )
+            if (!onScreen && playing) player.wait()
             if (isLead) leads = Lead(player.follower) { s.startMs + (player.follower.positionMs / s.clip.speed).toLong() }
             if (onScreen && playing && s.asset.hasAudio && !s.clip.silent) clipSound = true
         }
@@ -258,6 +288,10 @@ class MediaPlayback(private val context: Context, private val assetsDir: File) {
             set(value) { if (player.volume != value) player.volume = value }
         val asset: Asset get() = current.asset
         private var current = slot
+        private var open = false
+        /** When a file that couldn't be played was tried again, and how many times since it was opened. */
+        private var triedAt = 0L
+        private var tries = 0
 
         init {
             update(slot)
@@ -268,17 +302,36 @@ class MediaPlayback(private val context: Context, private val assetsDir: File) {
         fun update(s: ClipSlot) {
             current = s
             val k = "${s.asset.fileName}:${s.clip.trimStartMs}:${s.clip.trimEndMs}"
-            if (k == key) {
-                applySettings(s.clip)
-                return
+            if (k != key) {
+                key = k
+                player.setMediaItem(clipped(File(assetsDir, s.asset.fileName), s.clip.trimStartMs, s.clip.trimEndMs))
+                if (open) player.prepare()
             }
-            key = k
-            player.setMediaItem(clipped(File(assetsDir, s.asset.fileName), s.clip.trimStartMs, s.clip.trimEndMs))
-            if (android.os.Build.VERSION.SDK_INT >= 29 && output == null) {
-                output = FrameOutput(s.asset).also { player.setVideoSurface(it.surface) }
+            if (!open) {
+                open = true
+                tries = 0
+                if (android.os.Build.VERSION.SDK_INT >= 29) output = FrameOutput(s.asset).also { player.setVideoSurface(it.surface) }
+                player.prepare()
+            } else if (follower.broken && tries < MAX_TRIES && now() - triedAt > RETRY_MS) {
+                // The phone had too many videos open, or another app had the decoder: it may play now.
+                tries++
+                triedAt = now()
+                player.prepare()
             }
-            player.prepare()
             applySettings(s.clip)
+        }
+
+        /** Its clip isn't near: the file, its decoder and its pictures are let go. [update] opens it again. */
+        fun close() {
+            if (!open) return
+            open = false
+            player.pause()
+            player.stop()
+            // At its start for the next time it comes up.
+            player.seekTo(0L)
+            // The decoder lets go of its pictures in its own time: waiting for it here would be a stutter.
+            output?.let { old -> main.postDelayed(old::release, LET_GO_MS) }
+            output = null
         }
 
         private fun applySettings(c: VideoClip) {
@@ -286,6 +339,12 @@ class MediaPlayback(private val context: Context, private val assetsDir: File) {
             val repeat = if (c.loop) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
             if (player.repeatMode != repeat) player.repeatMode = repeat
             if (player.playbackParameters.speed != c.speed) player.playbackParameters = PlaybackParameters(c.speed)
+        }
+
+        /** Not on screen yet (or on screen again after the design starts over): it waits at its start. */
+        fun wait() {
+            if (player.playWhenReady) player.pause()
+            if (abs(player.currentPosition) > AT_START_MS) player.seekTo(0L)
         }
 
         /** Plays from [positionMs] (within the trimmed clip) when [active], staying within [DRIFT_MS] of it. */
@@ -425,6 +484,13 @@ class MediaPlayback(private val context: Context, private val assetsDir: File) {
             // Not started yet, or it ran to its end (a song or clip that finished just before the design looped).
             if (!player.playWhenReady || player.playbackState == Player.STATE_ENDED || jumped) {
                 tries = 0
+                // Opened ahead and waiting right there: it starts at once, with no seek to wait for.
+                if (!jumped && !player.playWhenReady && player.playbackState == Player.STATE_READY && abs(positionMs + late - player.currentPosition) < AT_START_MS) {
+                    sentTo = player.currentPosition
+                    sentAt = now()
+                    player.play()
+                    return
+                }
                 send(if (leads) positionMs else positionMs + late)
                 player.play()
                 return
@@ -449,6 +515,12 @@ class MediaPlayback(private val context: Context, private val assetsDir: File) {
         /** How long a player gets to start before where it is says anything (ms). */
         private const val SETTLE_MS = 700L
         private const val MAX_TRIES = 3
+        /** How long between tries to open a file that didn't play (ms). */
+        private const val RETRY_MS = 600L
+        /** How long after a clip's file is closed its pictures are let go (ms). */
+        private const val LET_GO_MS = 500L
+        /** A player this close to where it should start is there already (ms). */
+        private const val AT_START_MS = 50L
         /** The longest the playhead waits for sound (ms): a big song file can take a moment to get to its part. */
         private const val MAX_WAIT_MS = 4_000L
         private const val MUSIC = "music"

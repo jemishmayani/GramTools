@@ -135,4 +135,21 @@ class TextRenderTest {
             font = FontRef(family = "does-not-exist"))), fonts = TypefaceSource { null })
         assertTrue(count(b, 10, 10, 60, 40, ::isRed) > 20)
     }
+
+    /** A shadow falls from the letters as they are: bold and italic words are wider and slanted. */
+    @Test
+    fun theShadowFollowsBoldAndItalicWords() {
+        fun shadowed(on: Boolean) = text(
+            "Hello wide world",
+            TypeStyle(
+                size = 20f, align = TextAlign.START, fill = Fill.Solid(if (on) Color.fromHex("#00000000") else red),
+                shadow = if (on) com.insula.gramtools.core.model.Shadow(red, blur = 0f, offset = Vec2(0f, 0f)) else null,
+            ),
+        ).copy(formats = listOf(com.insula.gramtools.core.model.TextFormat(start = 0, end = 10, bold = true, italic = true)))
+        val letters = render(shadowed(false))
+        val shadow = render(shadowed(true))
+        fun right(b: Bitmap): Int = (0 until b.width).last { x -> (0 until b.height).any { y -> isRed(b.getPixel(x, y)) } }
+        val apart = kotlin.math.abs(right(letters) - right(shadow))
+        assertTrue(apart <= 2, "the shadow ends $apart pixels from the words")
+    }
 }
