@@ -203,6 +203,8 @@ object TimelineEdits {
     fun duplicateAfter(id: String, newId: String) = Command { p ->
         val n = p.findNode(id) ?: return@Command p
         if (p.layers.none { it.id == id }) return@Command p
+        // A still design has no "after": a copy beside it, as on the canvas.
+        if (p.timeline.durationMs <= 0L) return@Command Edits.duplicate(listOf(id), listOf(newId)).apply(p)
         val s = start(n)
         val e = endOf(p, n)
         // The copy comes in where the next layer did, so photos that fade into each other still do.

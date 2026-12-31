@@ -237,4 +237,15 @@ class EditorStoreTest {
         assertEquals(100, steps)
         assertEquals(5, s.project.value.bg()) // the 5 oldest steps were dropped
     }
+
+    /** The same choice tapped twice: Undo takes back the choice, not a step that did nothing. */
+    @Test
+    fun anEditThatChangesNothingIsNoStep() {
+        val s = store()
+        s.dispatch("Background", setBackground(0xFF112233.toInt()))
+        s.dispatch("Background", setBackground(0xFF112233.toInt()))
+        s.undo()
+        assertEquals(false, s.canUndo.value)
+        assertEquals(testProject(), s.project.value)
+    }
 }

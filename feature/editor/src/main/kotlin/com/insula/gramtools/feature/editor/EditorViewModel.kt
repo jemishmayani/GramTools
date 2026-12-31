@@ -1472,11 +1472,11 @@ class EditorViewModel(
     }
 
     /** Does [command] to the layer at the playhead, or says that the playhead has to be over it: a tap that does nothing says why. */
-    fun cutAtPlayhead(label: String, command: com.insula.gramtools.core.editing.Command) {
+    fun atPlayhead(label: String, command: com.insula.gramtools.core.editing.Command, otherwise: String = "Move the playhead inside the layer to cut it there") {
         val st = store ?: return
         val before = st.project.value
         st.dispatch(label, command)
-        if (st.project.value === before) _notice.value = "Move the playhead inside the layer to cut it there"
+        if (st.project.value === before) _notice.value = if (designLength() <= 0L) "Give the design a length first: it doesn't move yet" else otherwise
     }
 
     /** Stops without changing any times. */

@@ -73,7 +73,8 @@ class EditorStore(
         if (transaction != null) commit()
         val before = _project.value
         val after = command.apply(before).let { a -> if (a === before) a else adjust?.invoke(label, before, a) ?: a }
-        if (after === before) return
+        // Nothing changed (the same choice tapped again, say): not a step, or Undo would seem to do nothing.
+        if (after == before) return
 
         val now = clock()
         val top = undoStack.lastOrNull()

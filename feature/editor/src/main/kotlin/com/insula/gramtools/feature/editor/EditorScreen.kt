@@ -1672,11 +1672,11 @@ private fun TimelineActions(
                         "cut", "Cut",
                         acts("split", UiR.drawable.gt_content_cut, "Split") {
                             val part = com.insula.gramtools.core.model.newId()
-                            vm.cutAtPlayhead("Split", t.split(id, at(), part))
+                            vm.atPlayhead("Split", t.split(id, at(), part))
                         },
-                        acts("before", UiR.drawable.gt_trim_start, "Cut before") { vm.cutAtPlayhead("Cut before", t.cutBefore(id, at())) },
-                        acts("after", UiR.drawable.gt_trim_end, "Cut after") { vm.cutAtPlayhead("Cut after", t.cutAfter(id, at())) },
-                        acts("move", UiR.drawable.gt_move_here, "Move here") { store.dispatch("Move to playhead", t.moveTo(id, at())) },
+                        acts("before", UiR.drawable.gt_trim_start, "Cut before") { vm.atPlayhead("Cut before", t.cutBefore(id, at())) },
+                        acts("after", UiR.drawable.gt_trim_end, "Cut after") { vm.atPlayhead("Cut after", t.cutAfter(id, at())) },
+                        acts("move", UiR.drawable.gt_move_here, "Move here") { vm.atPlayhead("Move to playhead", t.moveTo(id, at()), otherwise = "It starts here already") },
                         opens("length", UiR.drawable.gt_timer, "Length", Panel.LENGTH),
                         if (image?.video != null) opens("clip", UiR.drawable.gt_movie, "Speed & sound", Panel.CLIP) else null,
                     ),
@@ -1684,7 +1684,7 @@ private fun TimelineActions(
                         "motion", "Motion",
                         if (com.insula.gramtools.core.model.Transitions.before(project, id) != null) opens("transition", UiR.drawable.gt_transition, "Transition", Panel.TRANSITION) else null,
                         opens("animate", UiR.drawable.gt_animation, "Animate", Panel.ANIMATE),
-                        acts("keyframe", UiR.drawable.gt_keyframe, "Keyframe") { store.dispatch("Keyframe", com.insula.gramtools.core.editing.KeyframeEdits.add(id, at())) },
+                        acts("keyframe", UiR.drawable.gt_keyframe, "Keyframe") { vm.atPlayhead("Keyframe", com.insula.gramtools.core.editing.KeyframeEdits.add(id, at()), otherwise = "There\u2019s a keyframe here already") },
                     ),
                     toolGroup(
                         "picture", "Look",

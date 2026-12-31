@@ -168,4 +168,13 @@ class TimelineEditsTest {
         assertFalse(TimelineEdits.takesTurns(photoReel().let { it.copy(layers = it.layers.take(1)) }, "a"))
         assertFalse(TimelineEdits.takesTurns(photoReel().let { it.copy(timeline = it.timeline.copy(durationMs = 0)) }, "a"))
     }
+
+    /** The Timeline can be open over a design that doesn't move yet: Duplicate there closed the app. */
+    @Test
+    fun duplicatingInAStillDesignIsAPlainCopy() {
+        val still = project(listOf(rect("a", 0f, 0f, 10f, 10f)))
+        val p = TimelineEdits.duplicateAfter("a", "a2").apply(still)
+        assertEquals(listOf("a", "a2"), p.layers.map { it.id })
+        assertEquals(0L, p.timeline.durationMs)
+    }
 }

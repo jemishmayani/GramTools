@@ -165,7 +165,7 @@ class MediaPlayback(private val context: Context, private val assetsDir: File) {
                 onScreen && playing && (isLead || !held), target - s.clip.trimStartMs, s.clip,
                 ended = !s.clip.loop && (timeMs - s.startMs) * s.clip.speed >= s.clip.usedMs(s.asset.durationMs), jumped = fresh, leads = isLead,
             )
-            if (!onScreen && playing) player.wait()
+            if (!onScreen && playing) player.standBy()
             if (isLead) leads = Lead(player.follower) { s.startMs + (player.follower.positionMs / s.clip.speed).toLong() }
             if (onScreen && playing && s.asset.hasAudio && !s.clip.silent) clipSound = true
         }
@@ -342,7 +342,7 @@ class MediaPlayback(private val context: Context, private val assetsDir: File) {
         }
 
         /** Not on screen yet (or on screen again after the design starts over): it waits at its start. */
-        fun wait() {
+        fun standBy() {
             if (player.playWhenReady) player.pause()
             if (abs(player.currentPosition) > AT_START_MS) player.seekTo(0L)
         }
