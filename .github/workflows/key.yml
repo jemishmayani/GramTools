@@ -1,4 +1,4 @@
-# Tries the change of signing keys on virtual phones, from Android 8 to 16, with keys made for the
+# Tries the change of signing keys on virtual phones, from Android 9 to 16, with keys made for the
 # occasion: an old version is updated, its files must stay, and fakes must be refused. Only for commits
 # that say "[key test]". Publishes nothing.
 name: Check the signing
@@ -55,7 +55,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        image: ["android-26;default", "android-28;default", "android-30;default", "android-33;default", "android-36;google_apis"]
+        image: ["android-28;default", "android-30;default", "android-33;default", "android-36;google_apis"]
     env:
       ANDROID_AVD_HOME: /home/runner/avd
     steps:

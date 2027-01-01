@@ -5,7 +5,7 @@ import java.io.IOException
 import java.io.InputStream
 import java.security.MessageDigest
 
-/** Image formats GramTools accepts. HEIF needs Android 9+, checked by the caller. */
+/** Image formats GramTools accepts. */
 enum class ImageFormat(val extension: String) { JPEG("jpg"), PNG("png"), WEBP("webp"), HEIF("heic") }
 
 /** A photo copied into a project's assets folder, named by its content hash. */

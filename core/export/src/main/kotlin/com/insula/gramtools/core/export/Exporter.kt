@@ -28,7 +28,7 @@ import kotlinx.coroutines.withContext
 /** Where finished files go: the Gallery, or a private folder for handing to another app. */
 enum class Destination {
     GALLERY, SHARE, INSTAGRAM,
-    /** A folder the user picked (Android 8 and 9, where the Gallery needs a permission). */
+    /** A folder the user picked (Android 9, where the Gallery needs a permission). */
     FOLDER,
     /** One ZIP of all the files, through the share sheet (for a computer or Drive). */
     ZIP,

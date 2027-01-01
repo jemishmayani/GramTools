@@ -320,7 +320,7 @@ fun ExportSheet(design: Project, exporter: Exporter, momentMs: Long, onCaption: 
             } else {
                 exporter.exportPhotos(project, PhotoRequest(picked.sorted(), PhotoFormat.entries[format], timeMs), to, folder)
             }
-            // Android 8 and 9: the Gallery would need a permission, so the files go to a folder picked in Android's own picker.
+            // Android 9: the Gallery would need a permission, so the files go to a folder picked in Android's own picker.
             val pickFolder = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { folder ->
                 if (folder != null) export(Destination.FOLDER, folder)
             }

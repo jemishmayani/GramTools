@@ -765,9 +765,6 @@ class EditorViewModel(
                 runCatching {
                     val stored = resolver.openInputStream(uri)?.use { com.insula.gramtools.core.storage.AssetStore.import(it, dir) }
                         ?: throw java.io.IOException("Can't open photo")
-                    if (stored.format == com.insula.gramtools.core.storage.ImageFormat.HEIF && android.os.Build.VERSION.SDK_INT < 28) {
-                        throw com.insula.gramtools.core.storage.UnsupportedImageException("HEIC needs Android 9")
-                    }
                     val info = com.insula.gramtools.core.render.ImageDecoding.probe(java.io.File(dir, stored.fileName))
                         ?: throw com.insula.gramtools.core.storage.UnsupportedImageException("Unreadable photo")
                     com.insula.gramtools.core.model.Asset(

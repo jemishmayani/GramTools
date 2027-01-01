@@ -17,7 +17,7 @@ android {
 
     defaultConfig {
         applicationId = "com.insula.gramtools"
-        minSdk = 26
+        minSdk = 28
         targetSdk = 36
         // Always the same until the Play Store release, on purpose: Android doesn't install a lower
         // number over a higher one, so this is what lets an older build go back over a newer one

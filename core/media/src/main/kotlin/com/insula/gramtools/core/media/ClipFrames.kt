@@ -37,13 +37,7 @@ internal fun frameSize(asset: Asset, side: Int): Pair<Int, Int> {
 internal fun MediaMetadataRetriever.frameAt(asset: Asset, ms: Long, side: Int): Bitmap? {
     val us = ms * 1000L
     val (w, h) = frameSize(asset, side)
-    return if (android.os.Build.VERSION.SDK_INT >= 27) {
-        getScaledFrameAtTime(us, MediaMetadataRetriever.OPTION_CLOSEST, w, h)
-    } else {
-        getFrameAtTime(us, MediaMetadataRetriever.OPTION_CLOSEST)?.let { full ->
-            if (full.width <= w && full.height <= h) full else Bitmap.createScaledBitmap(full, w, h, true).also { full.recycle() }
-        }
-    }
+    return getScaledFrameAtTime(us, MediaMetadataRetriever.OPTION_CLOSEST, w, h)
 }
 
 /**

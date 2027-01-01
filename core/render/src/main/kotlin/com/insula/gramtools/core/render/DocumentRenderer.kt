@@ -303,7 +303,7 @@ class DocumentRenderer {
 
     /** Draws a node in its parent's coordinate space. Group children are relative to the group's top-left. */
     /**
-     * A paint that mixes a layer in with [mode]. Android 10+ has every mode; Android 8–9 has the
+     * A paint that mixes a layer in with [mode]. Android 10+ has every mode; Android 9 has the
      * classic ones, and other modes draw as Normal there (null).
      */
     private fun blendPaint(mode: com.insula.gramtools.core.model.BlendMode): Paint? {
@@ -834,7 +834,7 @@ class DocumentRenderer {
         val asset = project?.assets?.get(node.assetId)
         val px = pixelScale * scale
         bounds.set(0f, 0f, w, h)
-        @Suppress("DEPRECATION") // the EdgeType overload is the one available on Android 8+
+        @Suppress("DEPRECATION") // the EdgeType overload is the one available on Android 9
         if (canvas.quickReject(bounds, Canvas.EdgeType.AA)) {
             // Entirely off screen: don't load it or spend this frame's photo memory on it.
             canvas.restoreToCount(count)

@@ -7,7 +7,7 @@
 # Up to 1.0.0 the app was signed with app/debug.keystore, which is public. Android 9 and later take the
 # new key in its place because the old one vouches for it here, so the app goes in over an older one
 # and the designs stay. From then on the phone refuses anything signed with the old key. Android 8 can't
-# change keys: there the file still counts as signed with the old one.
+# change keys, which is why the app needs Android 9.
 set -euo pipefail
 in=$1
 out=$2
@@ -29,7 +29,7 @@ new=(--ks "$work/new.p12" --ks-key-alias gramtools --ks-pass env:NEW_PASS --key-
   --old-signer "${old[@]}" --set-installed-data true --set-shared-uid false --set-permission true --set-rollback false --set-auth false \
   --new-signer "${new[@]}"
 "$tools/apksigner" sign --lineage "$work/lineage" --rotation-min-sdk-version 28 --v4-signing-enabled false \
-  --out "$out" "${old[@]}" --next-signer "${new[@]}" "$in"
+  --out "$out" "${new[@]}" "$in"
 
 # The right key, and not another one pasted by mistake.
 got=$("$tools/apksigner" verify --min-sdk-version 28 --print-certs "$out" | grep -oE 'SHA-256 digest: [0-9a-f]{64}' | head -1 | grep -oE '[0-9a-f]{64}')

@@ -32,13 +32,9 @@ kept "after the change of keys"
 opens "the new key"
 goes newer "a later version with the new key"
 kept "after a later version"
-if [ "$sdk" -ge 28 ]; then
-  refused old "the old, public key over the new one"
-  refused fake "someone else's key that the old one vouches for"
-  kept "after the fakes"
-else
-  say "Android 8 can't change keys: the old one still counts there"
-fi
+refused old "the old, public key over the new one"
+refused fake "someone else's key that the old one vouches for"
+kept "after the fakes"
 adb uninstall $app > /dev/null 2>&1
 goes new "the new key, on an empty phone"
 opens "the new key on an empty phone"

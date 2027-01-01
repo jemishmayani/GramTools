@@ -35,7 +35,7 @@ private class BitmapLru(maxKb: Int) : LruCache<String, Bitmap>(maxKb), MemoryPre
     override fun trim(severe: Boolean) = if (severe) evictAll() else trimToSize(maxSize() / 2)
 }
 
-/** A share of the app's memory limit, in kilobytes. Bitmap pixels live outside the Java heap on Android 8+. */
+/** A share of the app's memory limit, in kilobytes. Bitmap pixels live outside the Java heap. */
 private fun memoryShareKb(divisor: Int) = (Runtime.getRuntime().maxMemory() / divisor / 1024).toInt()
 
 /** How much memory [asset] takes at [sample] reduction (KB). */
