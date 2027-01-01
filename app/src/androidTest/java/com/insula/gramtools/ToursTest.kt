@@ -127,8 +127,10 @@ class ToursTest {
         open()
         Thread.sleep(2_500)
         tap("New design", 8_000L)
-        scrollDown()
-        (findStarting("See all") ?: run { scrollDown(); findStarting("See all") })?.click() ?: note("No See all")
+        Thread.sleep(1_500)
+        picture("new-design")
+        if (findStarting("See all", 2_000L) == null) { tap("New design"); Thread.sleep(1_500) }
+        findStarting("See all")?.click() ?: note("No See all")
         // The previews are drawn a few at a time.
         Thread.sleep(9_000)
         picture("all-1")
