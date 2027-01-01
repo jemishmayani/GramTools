@@ -101,6 +101,9 @@ class ToursTest {
             findStarting("Recently deleted")?.click() ?: note("No Recently deleted")
             Thread.sleep(900)
             picture("recently-deleted")
+            tap("Delete all permanently")
+            picture("delete-permanently")
+            tap("Cancel")
             tap("Put back")
             Thread.sleep(900)
             picture("put-back")
@@ -117,6 +120,34 @@ class ToursTest {
         finish()
     }
 
+    /** Every built-in template in the list, drawn by the phone itself, and a few opened. */
+    @Test
+    fun t_templates() = Phone("templates").run {
+        clear()
+        open()
+        tap("New design")
+        scrollDown()
+        (findStarting("See all") ?: run { scrollDown(); findStarting("See all") })?.click() ?: note("No See all")
+        // The previews are drawn a few at a time.
+        Thread.sleep(9_000)
+        picture("all-1")
+        repeat(10) { i ->
+            device.swipe(device.displayWidth / 2, device.displayHeight * 85 / 100, device.displayWidth / 2, device.displayHeight * 35 / 100, 60)
+            Thread.sleep(700)
+            picture("all-${i + 2}")
+        }
+        for (name in listOf("health-explainer", "warning-signs", "checklist", "reel-explain", "story-ticket")) step(name) {
+            val t = BuiltInTemplates.all.first { it.id.endsWith(name) }
+            design { t.build().copy(id = com.insula.gramtools.core.model.newId(), name = t.name) }
+            open()
+            home(t.name)
+            Thread.sleep(2_500)
+            picture(name)
+            back()
+        }
+        finish()
+    }
+
     @Test
     fun b_settings() = Phone("settings").run {
         open()
@@ -125,6 +156,33 @@ class ToursTest {
         repeat(3) {
             scrollDown()
             picture("scrolled")
+        }
+        step("updates") {
+            // What GitHub answers isn't up to the app: any of its lines will do, as long as one comes.
+            tap("Check for updates")
+            val said = listOf("You have the newest version", "There's no release to compare with yet.", "is out. Tap to see", "Couldn't reach the releases page", "The releases page")
+            val end = System.currentTimeMillis() + 15_000L
+            while (said.none { device.hasObject(androidx.test.uiautomator.By.textContains(it)) } && System.currentTimeMillis() < end) Thread.sleep(300)
+            if (said.none { device.hasObject(androidx.test.uiautomator.By.textContains(it)) }) note("Check for updates said nothing")
+            picture("checked")
+            if (find("Not now", 800L) != null) tap("Not now")
+            kotlinx.coroutines.runBlocking {
+                container.settings.markUpdateCheck(
+                    System.currentTimeMillis(),
+                    com.insula.gramtools.core.storage.AppRelease("9.0.0", "\u2022 A new thing\n\u2022 Another, with a longer line that has to wrap onto the next one", "https://github.com/jemishmayani/GramTools/releases", 27_000_000L),
+                )
+            }
+            open()
+            expect("GramTools 9.0.0 is out")
+            picture("home-note")
+            tap("See what's new")
+            picture("whats-new")
+            tap("Not now")
+            tap("Later")
+            Thread.sleep(900)
+            if (find("GramTools 9.0.0 is out", 800L) != null) note("Later leaves the update note on Home")
+            kotlinx.coroutines.runBlocking { container.settings.markUpdateCheck(System.currentTimeMillis(), null) }
+            tap("Settings")
         }
         listOf("Back up and restore", "Fonts", "Toolbar order", "Performance").forEach { page ->
             step(page) {

@@ -92,6 +92,8 @@ fun HomeScreen(
     settings: com.insula.gramtools.core.storage.AppSettings? = null,
     /** Goes up when a backup has been restored: the designs are read again. */
     restores: kotlinx.coroutines.flow.StateFlow<Int>? = null,
+    /** Says when a newer version of the app is out. */
+    updates: com.insula.gramtools.core.storage.Updates? = null,
     onOpenSettings: () -> Unit,
     /** Opens Settings at Back up and restore. */
     onOpenBackup: () -> Unit = onOpenSettings,
@@ -155,6 +157,9 @@ fun HomeScreen(
     val backupWords = remember(state.projects, lastBackup, putOff) {
         if (settings == null) null else BackupReminder.words(state.projects.map { it.meta.updatedAt }, lastBackup, putOff, System.currentTimeMillis())
     }
+    val newer by (updates?.waiting ?: kotlinx.coroutines.flow.flowOf(null)).collectAsStateWithLifecycle(initialValue = null)
+    var readingUpdate by rememberSaveable { mutableStateOf(false) }
+    androidx.compose.runtime.LaunchedEffect(updates) { updates?.checkDaily() }
     androidx.activity.compose.BackHandler(enabled = folder.isNotEmpty() && query == null && joining == null) { folderShown = "" }
     androidx.activity.compose.BackHandler(enabled = query != null && joining == null) { query = null }
     // Back while picking posts to join stops picking instead of leaving the app.
@@ -253,6 +258,15 @@ fun HomeScreen(
                         )
                     }
                     if (!searching) item(key = "makers", span = full) { MakeForMe { folderShown = ""; onMakeCarousel(it) } }
+                    newer?.takeIf { !searching }?.let { release ->
+                        item(key = "update", span = full) {
+                            UpdateCard(
+                                release.version, onSee = { readingUpdate = true },
+                                onLater = { scope.launch { settings?.putOffRelease(release.version) } },
+                                modifier = Modifier.fillMaxWidth().animateItem(fadeInSpec = Motion.medium(), placementSpec = Motion.long(), fadeOutSpec = Motion.quick()),
+                            )
+                        }
+                    }
                     if (!searching && backupWords != null) {
                         item(key = "backup", span = full) {
                             BackupCard(
@@ -423,6 +437,12 @@ fun HomeScreen(
         }
     }
 
+    newer?.takeIf { readingUpdate }?.let { r ->
+        com.insula.gramtools.core.ui.UpdateDialog(
+            r.version, r.notes, r.download, r.bytes, onDismiss = { readingUpdate = false },
+            onNoBrowser = { tell("No browser on this phone could open the download") },
+        )
+    }
     if (crashNote != null) {
         val context = androidx.compose.ui.platform.LocalContext.current
         AlertDialog(

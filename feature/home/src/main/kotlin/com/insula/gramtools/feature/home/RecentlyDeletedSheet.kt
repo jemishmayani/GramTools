@@ -37,7 +37,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.insula.gramtools.core.storage.ProjectStorage
 
-/** Designs deleted in the last 30 days: put one back, or remove them all for good to free their space. */
+/** Designs deleted in the last 30 days: put one back, or delete them all permanently to free their space. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun RecentlyDeletedSheet(vm: HomeViewModel, deleted: List<ProjectStorage.Trashed>, onDismiss: () -> Unit) {
@@ -49,7 +49,7 @@ internal fun RecentlyDeletedSheet(vm: HomeViewModel, deleted: List<ProjectStorag
             Text("Recently deleted", style = MaterialTheme.typography.titleLarge)
             Text(
                 if (deleted.isEmpty()) "Nothing here. Deleted designs are kept for ${ProjectStorage.KEEP_DELETED_DAYS} days."
-                else "Kept for ${ProjectStorage.KEEP_DELETED_DAYS} days, then removed for good." + (bytes?.let { " They take ${Formatter.formatShortFileSize(context, it)}." } ?: ""),
+                else "Kept for ${ProjectStorage.KEEP_DELETED_DAYS} days, then deleted permanently." + (bytes?.let { " They take ${Formatter.formatShortFileSize(context, it)}." } ?: ""),
                 style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(top = 2.dp, bottom = 8.dp),
             )
@@ -72,14 +72,14 @@ internal fun RecentlyDeletedSheet(vm: HomeViewModel, deleted: List<ProjectStorag
                     }
                 }
             }
-            if (deleted.isNotEmpty()) TextButton(onClick = { confirming = true }) { Text("Delete all for good") }
+            if (deleted.isNotEmpty()) TextButton(onClick = { confirming = true }) { Text("Delete all permanently") }
         }
     }
     if (confirming) AlertDialog(
         onDismissRequest = { confirming = false },
-        title = { Text("Delete for good?") },
+        title = { Text("Delete permanently?") },
         text = { Text(if (deleted.size == 1) "1 design will be gone, with its photos and videos." else "${deleted.size} designs will be gone, with their photos and videos.") },
-        confirmButton = { TextButton(onClick = { confirming = false; vm.emptyDeleted(); onDismiss() }) { Text("Delete for good") } },
+        confirmButton = { TextButton(onClick = { confirming = false; vm.emptyDeleted(); onDismiss() }) { Text("Delete permanently") } },
         dismissButton = { TextButton(onClick = { confirming = false }) { Text("Cancel") } },
     )
 }

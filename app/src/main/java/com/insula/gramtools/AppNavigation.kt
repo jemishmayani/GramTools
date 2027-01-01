@@ -64,6 +64,7 @@ fun AppNavigation(container: AppContainer) {
                 onCrashNoteDone = { crashNote = null },
                 settings = container.settings,
                 restores = container.backups.restores,
+                updates = container.updates,
                 onOpenSettings = { nav.navigate(SettingsRoute()) { launchSingleTop = true } },
                 onOpenBackup = { nav.navigate(SettingsRoute(backup = true)) { launchSingleTop = true } },
                 onOpenBrandKits = { nav.navigate(BrandKitsRoute) { launchSingleTop = true } },
@@ -155,6 +156,7 @@ fun AppNavigation(container: AppContainer) {
                 importedFonts = container.importedFonts,
                 backups = container.backups,
                 storage = container.storage,
+                updates = container.updates,
                 openBackup = entry.toRoute<SettingsRoute>().backup,
                 onCreateTestProject = { texts ->
                     container.appScope.launch {

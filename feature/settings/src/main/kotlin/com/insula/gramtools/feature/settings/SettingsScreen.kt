@@ -57,7 +57,7 @@ private enum class SettingsPage(val title: String) {
 
 /**
  * Settings, in five groups: Your designs (backup), Look (theme), Your brand (Brand kits, fonts),
- * Editor (finger taps, toolbar order) and Help and about (tips, licenses, version, performance). Longer lists open a
+ * Editor (finger taps, toolbar order) and Help and about (tips, licenses, updates, version, performance). Longer lists open a
  * page of their own; Back returns to the main page.
  */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -72,6 +72,8 @@ fun SettingsScreen(
     backups: com.insula.gramtools.core.storage.Backups? = null,
     /** For how much space the designs take. */
     storage: com.insula.gramtools.core.storage.ProjectStorage? = null,
+    /** Looks for newer versions of the app. */
+    updates: com.insula.gramtools.core.storage.Updates? = null,
     /** Opens at Back up and restore (from Home's reminder); Back then leaves Settings. */
     openBackup: Boolean = false,
     onOpenLicenses: () -> Unit,
@@ -215,6 +217,7 @@ fun SettingsScreen(
                             if (performance != null) {
                                 SettingsRow("Performance", "Speed measurements, for testing", UiR.drawable.gt_timer, Pop.Mint, onClick = { page = SettingsPage.PERFORMANCE })
                             }
+                            if (updates != null) UpdateRows(updates, settings) { msg -> scope.launch { snackbar.showSnackbar(msg) } }
                             SettingsRow("Version", versionName, UiR.drawable.gt_smartphone, Pop.Mint, onClick = null, chevron = false)
                         }
                     }
@@ -257,7 +260,7 @@ private val GAPS = androidx.compose.foundation.layout.Arrangement.spacedBy(2.dp)
 
 /** One row of a Settings group: its name, a line about it, and an arrow when it opens something. */
 @Composable
-private fun SettingsRow(title: String, subtitle: String?, icon: Int, tint: androidx.compose.ui.graphics.Color, onClick: (() -> Unit)?, chevron: Boolean = onClick != null) {
+internal fun SettingsRow(title: String, subtitle: String?, icon: Int, tint: androidx.compose.ui.graphics.Color, onClick: (() -> Unit)?, chevron: Boolean = onClick != null) {
     Row(
         Modifier
             .fillMaxWidth()
@@ -283,7 +286,7 @@ private fun SettingsRow(title: String, subtitle: String?, icon: Int, tint: andro
 
 /** The disc that starts a row: rows are found by their picture before their words are read. */
 @Composable
-private fun RowIcon(icon: Int, tint: androidx.compose.ui.graphics.Color) {
+internal fun RowIcon(icon: Int, tint: androidx.compose.ui.graphics.Color) {
     androidx.compose.foundation.layout.Box(
         Modifier.padding(end = 16.dp).size(40.dp).clip(androidx.compose.foundation.shape.CircleShape).background(tint),
         contentAlignment = Alignment.Center,

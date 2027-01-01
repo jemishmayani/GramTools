@@ -36,11 +36,12 @@ jobs:
           AAPT2="$ANDROID_HOME/build-tools/36.0.0/aapt2"
           "$AAPT2" dump permissions app/build/outputs/apk/release/app-release.apk | tee -a build.log
           # Allowed: AndroidX's app-private receiver permission, the microphone (voice recordings), and
-          # what making a video behind another app takes. Music on the phone, to pick a song from.
+          # what making a video behind another app takes. Music on the phone, to pick a song from. The
+          # internet, to ask whether a newer version is out.
           if "$AAPT2" dump permissions app/build/outputs/apk/release/app-release.apk \
               | grep "uses-permission" | grep -v -e "DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION" -e "android.permission.RECORD_AUDIO" \
               -e "android.permission.FOREGROUND_SERVICE" -e "android.permission.POST_NOTIFICATIONS" -e "android.permission.WAKE_LOCK" \
-              -e "android.permission.READ_MEDIA_AUDIO" -e "android.permission.READ_EXTERNAL_STORAGE"; then
+              -e "android.permission.INTERNET" -e "android.permission.READ_MEDIA_AUDIO" -e "android.permission.READ_EXTERNAL_STORAGE"; then
             echo "Unexpected permission found" | tee -a build.log; exit 1
           fi
           echo "Permission check passed" | tee -a build.log
@@ -48,9 +49,11 @@ jobs:
 
       # Only the release APK is kept, for 14 days: older builds piling up filled the free artifact
       # storage, which made every build fail at this step.
-      # Every build gets a release of its own, so an older one can be put back (the last eight are
-      # kept), and "Latest build" always holds the newest under the same address. Release files don't
-      # use the Actions storage quota. The artifact copy is a bonus and never fails the build.
+      # A version number that isn't released yet (release/version.txt) becomes a full release, which is
+      # what the app's "Check for updates" finds. Every build also gets a test release of its own, so an
+      # older one can be put back (the last eight are kept), and "Latest build" always holds the newest
+      # under the same address. Release files don't use the Actions storage quota. The artifact copy is
+      # a bonus and never fails the build.
       - name: Publish the APK
         shell: bash
         env:

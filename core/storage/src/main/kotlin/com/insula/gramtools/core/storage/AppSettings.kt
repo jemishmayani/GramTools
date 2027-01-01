@@ -273,6 +273,41 @@ class AppSettings(private val dataStore: DataStore<Preferences>) {
         keep { it[BACKUP_PUT_OFF] = until }
     }
 
+    /** Looking for a new version once a day; on unless it's switched off. */
+    val checkUpdates: Flow<Boolean> = dataStore.data
+        .catch { e -> if (e is IOException) emit(emptyPreferences()) else throw e }
+        .map { it[CHECK_UPDATES] ?: true }
+
+    suspend fun setCheckUpdates(on: Boolean) {
+        keep { it[CHECK_UPDATES] = on }
+    }
+
+    /** When the releases page last answered, or null. */
+    val lastUpdateCheck: Flow<Long?> = dataStore.data
+        .catch { e -> if (e is IOException) emit(emptyPreferences()) else throw e }
+        .map { it[LAST_UPDATE_CHECK] }
+
+    /** The newer version that was there then, or null. */
+    val foundRelease: Flow<AppRelease?> = dataStore.data
+        .catch { e -> if (e is IOException) emit(emptyPreferences()) else throw e }
+        .map { prefs -> prefs[FOUND_RELEASE]?.let { runCatching { com.insula.gramtools.core.model.ProjectJson.json.decodeFromString(AppRelease.serializer(), it) }.getOrNull() } }
+
+    suspend fun markUpdateCheck(at: Long, found: AppRelease?) {
+        keep { prefs ->
+            prefs[LAST_UPDATE_CHECK] = at
+            if (found == null) prefs.remove(FOUND_RELEASE) else prefs[FOUND_RELEASE] = com.insula.gramtools.core.model.ProjectJson.json.encodeToString(AppRelease.serializer(), found)
+        }
+    }
+
+    /** The version Home doesn't mention again ("Later" was tapped); the one after it is mentioned. */
+    val releasePutOff: Flow<String?> = dataStore.data
+        .catch { e -> if (e is IOException) emit(emptyPreferences()) else throw e }
+        .map { it[RELEASE_PUT_OFF] }
+
+    suspend fun putOffRelease(version: String) {
+        keep { it[RELEASE_PUT_OFF] = version }
+    }
+
     @kotlinx.serialization.Serializable
     private data class Saved(
         val looks: List<com.insula.gramtools.core.model.Look> = emptyList(),
@@ -331,6 +366,10 @@ class AppSettings(private val dataStore: DataStore<Preferences>) {
         private val LAST_BACKUP = longPreferencesKey("last_backup")
         private val HOME_SORT = stringPreferencesKey("home_sort")
         private val BACKUP_PUT_OFF = longPreferencesKey("backup_put_off")
+        private val CHECK_UPDATES = booleanPreferencesKey("check_updates")
+        private val LAST_UPDATE_CHECK = longPreferencesKey("last_update_check")
+        private val FOUND_RELEASE = stringPreferencesKey("found_release")
+        private val RELEASE_PUT_OFF = stringPreferencesKey("release_put_off")
         // Far more than anyone saves: past these, the oldest one goes.
         const val LOOK_LIMIT = 200
         const val STYLE_LIMIT = 200

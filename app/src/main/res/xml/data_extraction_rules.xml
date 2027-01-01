@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- GramTools is offline-only: nothing is copied to cloud backup or device transfer.
+<!-- Designs stay on the phone: nothing is copied to cloud backup or device transfer.
      Revisit in Phase 11 if device-to-device transfer of projects is wanted. -->
 <data-extraction-rules>
     <cloud-backup>

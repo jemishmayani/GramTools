@@ -99,6 +99,18 @@ internal fun BackupCard(words: String, onBackUp: () -> Unit, onLater: () -> Unit
     }
 }
 
+/** Says a newer GramTools is out. */
+@Composable
+internal fun UpdateCard(version: String, onSee: () -> Unit, onLater: () -> Unit, modifier: Modifier = Modifier) {
+    PopCard(modifier, color = MaterialTheme.colorScheme.primaryContainer, shape = MaterialTheme.shapes.medium) {
+        Row(Modifier.fillMaxWidth().padding(start = 14.dp, end = 4.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text("GramTools $version is out", style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f).padding(end = 10.dp))
+            TextButton(onClick = onSee) { Text("See what's new") }
+            GtIconButton(UiR.drawable.gt_close, "Later", onLater)
+        }
+    }
+}
+
 /** The folders as pills, with how many designs are in each; under them, what can be done with the one that's [shown] (empty = all designs). */
 @Composable
 internal fun FolderRow(folders: List<Pair<String, Int>>, all: Int, shown: String, onPick: (String) -> Unit, onRename: () -> Unit, onRemove: () -> Unit, modifier: Modifier = Modifier) {

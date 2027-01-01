@@ -19,6 +19,10 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
 
+    <!-- Only for asking the releases page whether a newer GramTools is out (Updates), once a day or when
+         asked to. Designs, photos and everything else stay on the phone. -->
+    <uses-permission android:name="android.permission.INTERNET" />
+
     <!-- Media3 asks for this one (streaming); GramTools plays only files on the phone. -->
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" tools:node="remove" />
 

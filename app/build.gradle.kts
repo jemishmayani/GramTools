@@ -6,6 +6,8 @@ plugins {
 
 // Which build this is: how many changes the app has had (the workflows count them).
 val buildNumber = providers.gradleProperty("buildNumber").orNull?.toIntOrNull() ?: 0
+// The version people see. A new number here, with release/whats-new.md, is what makes a release.
+val appVersion: String = providers.fileContents(rootProject.layout.projectDirectory.file("release/version.txt")).asText.get().trim()
 // The app as "Check on a phone" tours it: shrunk like the real one, and also for a computer's processor.
 val tour = providers.gradleProperty("tour").isPresent
 
@@ -19,16 +21,18 @@ android {
         targetSdk = 36
         // Always the same until the Play Store release, on purpose: Android doesn't install a lower
         // number over a higher one, so this is what lets an older build go back over a newer one
-        // without uninstalling (which would delete the designs). The name tells the builds apart.
+        // without uninstalling (which would delete the designs). The version and build number tell them apart.
         versionCode = 1
-        versionName = "0.1.$buildNumber"
+        versionName = appVersion
+        buildConfigField("int", "BUILD_NUMBER", "$buildNumber")
         // Tours of the app on a virtual phone (src/androidTest), run by "Check on a phone".
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
     signingConfigs {
         // A fixed, non-secret test key so every build installs over the previous one.
-        // Phase 11 adds the real release key, which is never committed.
+        // Changing it would mean uninstalling first, which deletes the designs; the Play Store would need
+        // a private key of its own.
         getByName("debug") {
             storeFile = file("debug.keystore")
             storePassword = "android"
@@ -49,15 +53,14 @@ android {
                 proguardFile("tour-rules.pro")
                 testProguardFile("tour-test-rules.pro")
             }
-            signingConfig = signingConfigs.getByName("debug") // test key until Phase 11
+            signingConfig = signingConfigs.getByName("debug") 
             // Phones only: the library that removes backgrounds has a large part for each kind of
             // processor, and the ones for computers would only make the download bigger.
             ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") + if (tour) listOf("x86_64") else emptyList() }
         }
-        all {
-            // Phase 0 acceptance: on-device performance readout. Turned off in Phase 11.
-            buildConfigField("boolean", "SHOW_PERFORMANCE", "true")
-        }
+        // The speed readout in Settings is for testing: not in the app people get.
+        release { buildConfigField("boolean", "SHOW_PERFORMANCE", "$tour") }
+        debug { buildConfigField("boolean", "SHOW_PERFORMANCE", "true") }
     }
 
     compileOptions {

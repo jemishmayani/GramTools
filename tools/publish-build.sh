@@ -1,10 +1,16 @@
 #!/usr/bin/env bash
-# Publishes a finished APK on the releases page: as "Build N" (N counts the changes in main), and as
-# "Latest build", whose address never changes. Older builds stay, up to KEEP of them, so one can be
-# put back over a newer one. Needs gh signed in, and the whole history checked out.
+# Publishes a finished APK on the releases page.
+#   - A version in release/version.txt that isn't out yet becomes a full release, "GramTools 1.2.0", with
+#     release/whats-new.md as its notes. The app's "Check for updates" finds these, and they stay for good.
+#   - Every build is also kept as a test release, "Build N" (N counts the changes in main), and as "Latest
+#     build", whose address never changes. Older builds stay, up to KEEP of them, so one can be put back
+#     over a newer one.
+# Needs gh signed in, and the whole history checked out.
 set -euo pipefail
 apk=$1
 keep=${KEEP:-8}
+version=$(tr -d '[:space:]' < release/version.txt)
+[[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "release/version.txt must hold a version like 1.2.0, not '$version'"; exit 1; }
 sha=$(git rev-parse HEAD)
 n=$(git rev-list --count HEAD)
 work=$(mktemp -d)
@@ -32,7 +38,7 @@ if [ -z "$last" ] && gh release view latest > /dev/null 2>&1; then
   if [ -n "$old" ] && git cat-file -e "$old^{commit}" 2> /dev/null && gh release download latest -p GramTools-latest.apk -D "$work"; then
     on=$(git rev-list --count "$old")
     if [ "$on" != "$n" ]; then
-      publish "$on" "$work/GramTools-latest.apk" "$(git rev-parse "$old")" "$note" --latest=false
+      publish "$on" "$work/GramTools-latest.apk" "$(git rev-parse "$old")" "$note" --latest=false --prerelease
       last="build-$on"
     fi
   fi
@@ -46,12 +52,20 @@ fi
 publish "$n" "$apk" "$sha" "${what:+New in this build:
 $what
 
-}$note" --latest
+}$note" --latest=false --prerelease
 
 cp "$apk" "$work/GramTools-latest.apk"
 gh release view latest > /dev/null 2>&1 || gh release create latest --prerelease --title "Latest build" --notes "Newest build from main."
 gh release upload latest "$work/GramTools-latest.apk" --clobber
 gh release edit latest --notes "Newest build from main: build $n, ${sha:0:7} ($(date -u '+%Y-%m-%d %H:%M UTC'))"
+
+# A version that's new: the release people are told about. Made last, once the build itself is safely up.
+if gh release view "v$version" > /dev/null 2>&1; then
+  echo "GramTools $version is already released"
+else
+  cp "$apk" "$work/GramTools-$version.apk"
+  gh release create "v$version" "$work/GramTools-$version.apk" --target "$sha" --title "GramTools $version" --notes-file release/whats-new.md --latest
+fi
 
 # Only the oldest go, and only ones this script made.
 builds | head -n "-$keep" | while read -r tag; do

@@ -111,7 +111,9 @@ class AppContainer(app: Application) {
     /** True until the first activity is created in this process (cold start). */
     var isColdStart = true
 
-    val versionName: String = runCatching {
-        app.packageManager.getPackageInfo(app.packageName, 0).versionName
-    }.getOrNull() ?: "?"
+    /** The version and which build of it this is, as Settings and crash notes say it. */
+    val versionName: String = "${BuildConfig.VERSION_NAME} (build ${BuildConfig.BUILD_NUMBER})"
+
+    /** Looks for newer versions; outlives screens, so a look isn't lost when Settings closes. */
+    val updates = com.insula.gramtools.core.storage.Updates(settings, BuildConfig.VERSION_NAME, appScope)
 }
