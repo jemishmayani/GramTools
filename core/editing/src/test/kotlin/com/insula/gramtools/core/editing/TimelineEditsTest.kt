@@ -1,6 +1,7 @@
 package com.insula.gramtools.core.editing
 
 import kotlin.test.assertFalse
+import kotlin.test.assertSame
 import kotlin.test.assertTrue
 import com.insula.gramtools.core.editing.geometry.findNode
 import com.insula.gramtools.core.model.Asset
@@ -167,6 +168,23 @@ class TimelineEditsTest {
     fun aPhotoOnItsOwnTakesNoTurns() {
         assertFalse(TimelineEdits.takesTurns(photoReel().let { it.copy(layers = it.layers.take(1)) }, "a"))
         assertFalse(TimelineEdits.takesTurns(photoReel().let { it.copy(timeline = it.timeline.copy(durationMs = 0)) }, "a"))
+    }
+
+    /** A Reel opened on its last photo, and a tap on the photo you saw picked the last one. */
+    @Test
+    fun aReelIsEditedOnThePhotoOfTheMoment() {
+        val title = rect("title", 0f, 0f, 10f, 10f).copy(animation = LayerAnimation(startMs = 5_000))
+        // All in the same place, as in a Reel; the title is its own row and always there.
+        val p = photoReel().let { r -> r.copy(layers = r.layers.map { (it as com.insula.gramtools.core.model.ImageNode).copy(transform = r.layers.first().transform) } + title) }
+        fun on(ms: Long, vararg picked: String) = TimelineEdits.restAt(p, ms, picked.toSet()).layers.map { it.id }
+        assertEquals(listOf("a", "title"), on(0))
+        assertEquals(listOf("b", "title"), on(p.layers[1].animation!!.startMs + 100))
+        assertEquals(listOf("c", "title"), on(p.timeline.durationMs))
+        // The picked one shows, wherever the playhead is.
+        assertEquals(listOf("b", "title"), on(0, "b"))
+        // Photos that come one after another in places of their own are all there to arrange.
+        val apart = p.copy(layers = p.layers.take(3).mapIndexed { i, n -> n.movedBy(i * 50f, 0f) })
+        assertSame(apart, TimelineEdits.restAt(apart, 0))
     }
 
     /** The Timeline can be open over a design that doesn't move yet: Duplicate there closed the app. */

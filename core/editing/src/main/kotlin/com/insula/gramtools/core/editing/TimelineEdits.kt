@@ -6,6 +6,7 @@ import com.insula.gramtools.core.editing.ClipRuns.withLength
 import com.insula.gramtools.core.editing.Edits.deepCopy
 import com.insula.gramtools.core.editing.VideoEdits.cutAt
 import com.insula.gramtools.core.editing.VideoEdits.longEnoughForClips
+import com.insula.gramtools.core.editing.geometry.artboardBounds
 import com.insula.gramtools.core.editing.geometry.findNode
 import com.insula.gramtools.core.editing.geometry.removeNodes
 import com.insula.gramtools.core.editing.geometry.updateNode
@@ -15,6 +16,7 @@ import com.insula.gramtools.core.model.ImageNode
 import com.insula.gramtools.core.model.LayerAnimation
 import com.insula.gramtools.core.model.Node
 import com.insula.gramtools.core.model.Project
+import com.insula.gramtools.core.model.Rect
 
 /**
  * The Timeline view's edits: every layer (and the music) handled on its own, in time. Split, trim to
@@ -180,6 +182,31 @@ object TimelineEdits {
     /** True when photo or clip [id] is one of several that play one after another (a Reel from photos). */
     fun takesTurns(p: Project, id: String): Boolean =
         p.timeline.durationMs > 0L && rows(p).any { row -> row.size > 1 && row.any { it.id == id } }
+
+    /**
+     * [p] as it's edited at [ms]: everything in it, but of photos and clips that play one after
+     * another in the same place only the one of that moment, or the [selected] one. With all of them
+     * there, the last would cover the others, and touching the photo you see would pick that one.
+     */
+    fun restAt(p: Project, ms: Long, selected: Set<String> = emptySet()): Project {
+        if (p.timeline.durationMs <= 0L) return p
+        val away = HashSet<String>()
+        for (row in rows(p)) {
+            if (row.size < 2) continue
+            val shown = row.filter { it.id in selected }.ifEmpty { listOf(row.lastOrNull { start(it) <= ms && !it.hidden } ?: row.first()) }
+            val at = shown.mapNotNull { p.artboardBounds(it.id) }
+            val ids = shown.mapTo(HashSet()) { it.id }
+            row.filter { n -> n.id !in ids && p.artboardBounds(n.id)?.let { b -> at.any { covers(it, b) } } == true }.mapTo(away) { it.id }
+        }
+        return if (away.isEmpty()) p else p.copy(layers = p.layers.filter { it.id !in away })
+    }
+
+    /** True when [a] and [b] are in about the same place: they share most of the smaller one. */
+    private fun covers(a: Rect, b: Rect): Boolean {
+        val w = minOf(a.right, b.right) - maxOf(a.left, b.left)
+        val h = minOf(a.bottom, b.bottom) - maxOf(a.top, b.top)
+        return w > 0f && h > 0f && w * h > minOf(a.width * a.height, b.width * b.height) / 2f
+    }
 
     /**
      * Removes [id], one of several photos that play one after another, with no blank moment left where

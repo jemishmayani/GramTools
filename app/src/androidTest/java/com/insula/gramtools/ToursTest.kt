@@ -1102,7 +1102,7 @@ class ToursTest {
     @Test
     fun s_steady() = Phone("steady").run {
         clear()
-        val holiday = dump()
+        dump()
         fun editor(after: String) {
             if (find("Timeline", 3_000L) == null) error("Back left the design with $after open")
         }
@@ -1127,18 +1127,35 @@ class ToursTest {
             editor("Timeline")
             show("back-timeline")
             back()
-            if (find("New design", 6_000L) == null) note("Back doesn't leave the design once nothing is open")
+            if (find("Photo dump", 6_000L) == null) note("Back doesn't leave the design once nothing is open")
         }
         step("copy in Timeline") {
+            val still = design("photo_1.jpg", "photo_3.jpg") { CarouselMaker.photoDump(it, CarouselAspect.PORTRAIT, 1, now + 3, name = "Stills") }
+            if (still.timeline.durationMs != 0L) note("Photos alone have a length: ${still.timeline.durationMs}")
             open()
-            home("Holiday")
+            home("Stills")
             Thread.sleep(2_500)
             device.click(device.displayWidth * 15 / 100, device.displayHeight * 42 / 100)
             Thread.sleep(800)
             tap("Timeline")
             tap("Duplicate")
-            saved(holiday.id) { it.layers.size == holiday.layers.size + 1 }
+            saved(still.id) { it.layers.size == still.layers.size + 1 }
             show("copied")
+        }
+        step("the photo you see") {
+            val trip = reel("photo_1.jpg", "photo_2.jpg", "photo_3.jpg")
+            open()
+            home("Trip reel")
+            Thread.sleep(2_500)
+            show("reel-opened")
+            device.click(device.displayWidth / 2, device.displayHeight * 42 / 100)
+            Thread.sleep(800)
+            tool("Filters")
+            tap("Vivid")
+            val now = saved(trip.id) { p -> p.layers.any { (it as? com.insula.gramtools.core.model.ImageNode)?.filter != null } }
+            val which = now.layers.indexOfFirst { (it as? com.insula.gramtools.core.model.ImageNode)?.filter != null }
+            show("reel-first-vivid")
+            if (which != 0) note("The filter went on photo ${which + 1}, not the first one that's seen")
         }
         step("hidden clips") {
             val hidden = reel("clip_a.mp4", "photo_1.jpg", "clip_b.mp4").let { r ->

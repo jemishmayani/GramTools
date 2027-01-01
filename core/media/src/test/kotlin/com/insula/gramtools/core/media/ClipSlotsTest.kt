@@ -56,6 +56,12 @@ class ClipSlotsTest {
     }
 
     @Test
+    fun aShortReelKeepsItsFilesOpen() {
+        val p = design(List(MOST_OPEN) { clip("c$it", it * 5_000L, (it + 1) * 5_000L) }, MOST_OPEN * 5_000L)
+        assertEquals(MOST_OPEN, openAt(clipSlots(p), 0L, MOST_OPEN * 5_000L).size)
+    }
+
+    @Test
     fun everyClipOnScreenIsOpenHoweverMany() {
         val p = design(List(9) { clip("c$it", 0, 5_000) } + clip("later", 5_000, 8_000), 8_000)
         val open = openAt(clipSlots(p), 4_000, 8_000)

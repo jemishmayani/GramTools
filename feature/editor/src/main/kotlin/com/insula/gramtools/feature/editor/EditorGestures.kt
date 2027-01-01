@@ -11,6 +11,7 @@ import com.insula.gramtools.core.editing.Edits
 import com.insula.gramtools.core.editing.EditorStore
 import com.insula.gramtools.core.editing.SnapLine
 import com.insula.gramtools.core.editing.Snapping
+import com.insula.gramtools.core.editing.TimelineEdits
 import com.insula.gramtools.core.editing.geometry.Handle
 import com.insula.gramtools.core.editing.geometry.artboardBounds
 import com.insula.gramtools.core.editing.geometry.collageOf
@@ -24,6 +25,7 @@ import com.insula.gramtools.core.model.Node
 import com.insula.gramtools.core.model.Project
 import com.insula.gramtools.core.model.Rect
 import com.insula.gramtools.core.model.Vec2
+import com.insula.gramtools.core.model.stillAt
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
@@ -54,9 +56,14 @@ class EditorGestures(
     private val viewport: Viewport? get() = vm.viewport.value
     private fun Offset.toArtboard(v: Viewport) = v.toArtboard(Vec2(x, y))
 
-    private fun hit(position: Offset): List<Node>? {
+    /** What's on the canvas to touch: the moment shown, or the design as it's edited ([TimelineEdits.restAt]). */
+    private fun seen(): Project =
+        if (vm.moment.value) project.stillAt(vm.playhead.value)
+        else TimelineEdits.restAt(project, vm.playhead.value, project.liveSelection(store.selection.value))
+
+    private fun hit(position: Offset, on: Project = seen()): List<Node>? {
         val v = viewport ?: return null
-        return project.hitTest(position.toArtboard(v), tolerance = touchTolerancePx / v.zoom)
+        return on.hitTest(position.toArtboard(v), tolerance = touchTolerancePx / v.zoom)
     }
 
     // --- Taps ---
@@ -72,6 +79,8 @@ class EditorGestures(
         vm.finishTextEdit() // any canvas gesture ends a typing session first
         if (cropping != null || vm.drawingArrow.value != null) return
         val path = hit(position)
+        // Editing what was touched: it gets its handles.
+        if (path != null && vm.moment.value) vm.leaveMoment()
         // Swap mode: the next tap on another photo of the same collage trades their places.
         if (vm.swapFrom.value != null) {
             vm.finishSwap(path?.lastOrNull()?.id)
@@ -232,6 +241,12 @@ class EditorGestures(
 
     override fun onDragStart(position: Offset): DragSession? {
         vm.finishTextEdit() // any canvas gesture ends a typing session first
+        val seen = seen()
+        // A photo of another moment that's still picked isn't the one under the finger.
+        if (vm.moment.value && !vm.multiSelect.value) {
+            val gone = project.layers.mapTo(HashSet()) { it.id } - seen.layers.mapTo(HashSet()) { it.id }
+            if (gone.isNotEmpty()) store.selection.value.let { s -> if (s.any { it in gone }) store.setSelection(s - gone) }
+        }
         vm.setInteracting(true)
         val v = viewport ?: return null
         // Drawing an arrow's path: one finger draws it.
@@ -311,7 +326,7 @@ class EditorGestures(
             }
         }
 
-        val path = hit(position)
+        val path = hit(position, seen)
         if (path == null) return if (vm.multiSelect.value) MarqueeSession(position, selection) else PanSession(position)
         if (cell != null && path.any { it.id == cell }) return CellPanSession(cell, position)
         // Working inside a collage: dragging another of its photos picks that one and moves it in its frame.

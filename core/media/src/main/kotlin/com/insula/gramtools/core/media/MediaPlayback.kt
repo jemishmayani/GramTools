@@ -59,9 +59,11 @@ fun clipSlots(design: Project): List<ClipSlot> {
  * Which of [slots] should have their file open at [timeMs] of a design [lengthMs] long: those on
  * screen, then those that come up within [AHEAD_MS] (after the end it starts over), soonest first,
  * up to [MOST_OPEN] in all. A phone can open only so many videos at once: with every clip of a long
- * Reel open, the later ones showed nothing and made no sound.
+ * Reel open, the later ones showed nothing and made no sound. A design with no more than that has
+ * them all open from the start, so nothing is opened while it plays.
  */
 internal fun openAt(slots: List<ClipSlot>, timeMs: Long, lengthMs: Long): Set<String> {
+    if (slots.size <= MOST_OPEN) return slots.mapTo(HashSet()) { it.layerId }
     val (on, off) = slots.partition { timeMs >= it.startMs && timeMs < it.endMs }
     fun wait(s: ClipSlot): Long = (s.startMs - timeMs).let { if (it >= 0L) it else it + lengthMs }
     val next = off.filter { wait(it) in 0L..AHEAD_MS }.sortedBy(::wait).take((MOST_OPEN - on.size).coerceAtLeast(0))

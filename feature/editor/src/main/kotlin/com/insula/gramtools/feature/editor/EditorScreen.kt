@@ -1896,8 +1896,12 @@ private fun EditorCanvas(
     // selection. The split is ready before a drag starts, so the first frame of a drag doesn't
     // redraw the whole design two more times (that frame used to be slow).
     // Transitions are worked out before it's split: a layer apart from the one it follows has none.
-    val drawnState = remember {
-        derivedStateOf { if (playingState.value || momentState.value) com.insula.gramtools.core.model.Transitions.shown(projectState.value) else projectState.value }
+    val drawnState = remember(selection) {
+        derivedStateOf {
+            if (playingState.value || momentState.value) com.insula.gramtools.core.model.Transitions.shown(projectState.value)
+            // Being edited: of photos that take turns, the one of the playhead's moment or the one picked.
+            else com.insula.gramtools.core.editing.TimelineEdits.restAt(projectState.value, playheadState.value, selection)
+        }
     }
     val split by remember(selection) {
         derivedStateOf { if (selection.isNotEmpty()) LayerSplit.of(drawnState.value, selection) else null }
