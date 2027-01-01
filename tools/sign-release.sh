@@ -29,7 +29,7 @@ new=(--ks "$work/new.p12" --ks-key-alias gramtools --ks-pass env:NEW_PASS --key-
   --old-signer "${old[@]}" --set-installed-data true --set-shared-uid false --set-permission true --set-rollback false --set-auth false \
   --new-signer "${new[@]}"
 "$tools/apksigner" sign --lineage "$work/lineage" --rotation-min-sdk-version 28 --v4-signing-enabled false \
-  --out "$out" "${new[@]}" "$in"
+  --out "$out" "${old[@]}" --next-signer "${new[@]}" "$in"
 
 # The right key, and not another one pasted by mistake.
 got=$("$tools/apksigner" verify --min-sdk-version 28 --print-certs "$out" | grep -oE 'SHA-256 digest: [0-9a-f]{64}' | head -1 | grep -oE '[0-9a-f]{64}')
