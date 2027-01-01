@@ -133,6 +133,15 @@ class UpdatesTest {
     }
 
     @Test
+    fun aConnectionThatIsJustWakingUpGetsASecondTry() = runTest {
+        var asked = 0
+        val u = Updates(settings(), "1.0.0", this, now = { 7L }) { if (++asked == 1) throw IOException() else Fetched(200, found) }
+        u.check()
+        u.settled()
+        assertIs<UpdateState.Found>(u.state.value)
+    }
+
+    @Test
     fun aQuietFailureIsTriedAgainNextTime() = runTest {
         var asked = 0
         val u = Updates(settings(), "1.0.0", this, now = { 7L }) { asked++; throw IOException() }
@@ -140,7 +149,7 @@ class UpdatesTest {
         u.settled()
         u.checkDaily()
         u.settled()
-        assertEquals(2, asked)
+        assertEquals(4, asked, "each look tries twice")
         assertEquals(UpdateState.Idle, u.state.value)
     }
 }

@@ -126,6 +126,11 @@ class ToursTest {
         clear()
         open()
         Thread.sleep(2_500)
+        if (find("New design", 4_000L) == null) {
+            log("An empty Home doesn't report New design. It reports: " + bottom())
+            design { BuiltInTemplates.all.first().build().copy(id = com.insula.gramtools.core.model.newId(), name = "First") }
+            open()
+        }
         tap("New design", 8_000L)
         scrollDown()
         (findStarting("See all") ?: run { scrollDown(); findStarting("See all") })?.click() ?: note("No See all")

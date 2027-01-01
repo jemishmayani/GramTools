@@ -61,7 +61,7 @@ class Phone(private val tour: String) {
     }
 
     /** Everything the app reports in the bottom of the screen, seen or not, with where it is: for the log. */
-    private fun bottom(): String {
+    fun bottom(): String {
         val from = device.displayHeight * 65 / 100
         val lines = mutableListOf<String>()
         fun walk(n: android.view.accessibility.AccessibilityNodeInfo?, deep: Int) {

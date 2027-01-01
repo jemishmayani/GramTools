@@ -3,6 +3,7 @@ package com.insula.gramtools.core.storage
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -143,7 +144,13 @@ class Updates(
 
     private suspend fun look(): UpdateState {
         val answer = try {
-            fetch()
+            // A phone whose connection is only just waking up fails the first time.
+            try {
+                fetch()
+            } catch (e: IOException) {
+                delay(RETRY_MS)
+                fetch()
+            }
         } catch (e: IOException) {
             return UpdateState.Failed("Couldn't reach the releases page. Check your connection and try again.")
         } catch (e: SecurityException) {
@@ -172,6 +179,7 @@ class Updates(
         /** The newest full release. Test builds aren't it: they're marked as such on the page. */
         const val LATEST = "https://api.github.com/repos/jemishmayani/GramTools/releases/latest"
         const val DAY_MS = 24L * 60 * 60 * 1000
+        private const val RETRY_MS = 2_000L
         private const val TIMEOUT_MS = 10_000
         private const val MAX_BYTES = 512 * 1024
 
