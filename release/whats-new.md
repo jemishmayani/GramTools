@@ -5,4 +5,6 @@ The first full release of GramTools.
 - Check for updates in Settings, and a note on Home when a new version is out
 - Opening a Reel shows the right photo, and short Reels play without the sound skipping
 - Saved styles and looks are never replaced by a new one with the same name
+- Recently deleted now says "Delete permanently"
+- Screen readers say the name of the New design button
 - Many smaller fixes in the makers, the color picker, gradients and video exports

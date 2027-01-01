@@ -190,7 +190,8 @@ fun HomeScreen(
             ) {
                 androidx.compose.material3.ExtendedFloatingActionButton(
                     text = { Text("New design") },
-                    icon = { Icon(painterResource(UiR.drawable.gt_add), contentDescription = if (atTop) null else "New design") },
+                    // Always named here: this button keeps its own words from screen readers.
+                    icon = { Icon(painterResource(UiR.drawable.gt_add), contentDescription = "New design") },
                     onClick = { showNewProject = true; folderShown = "" },
                     expanded = atTop,
                     containerColor = MaterialTheme.colorScheme.primary,
