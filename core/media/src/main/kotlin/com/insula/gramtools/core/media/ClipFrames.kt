@@ -87,6 +87,20 @@ class ClipFrames(private val assetsDir: File, private val scope: CoroutineScope)
         return nearest[asset.fileName]
     }
 
+    /**
+     * Reads a first frame of every clip in [slots] that hasn't shown one yet, in the background: if its
+     * player is slow to start, that frame stands in for it rather than an empty box.
+     */
+    fun ready(slots: List<ClipSlot>) {
+        for (s in slots) {
+            val name = s.asset.fileName
+            if (nearest[name] != null || name in unreadable) continue
+            val ms = s.clip.trimStartMs / STEP_MS
+            wanted.putIfAbsent(name, Want(s.asset, ms * STEP_MS, READY_SIDE, "$name@$ms@$READY_SIDE"))
+        }
+        if (wanted.isNotEmpty()) pump()
+    }
+
     private fun pump() {
         if (!busy.compareAndSet(false, true)) return
         scope.launch(worker) {
@@ -196,6 +210,9 @@ class ClipFrames(private val assetsDir: File, private val scope: CoroutineScope)
     private companion object {
         /** Frames are fetched at most every 33 ms of clip time (30 per second). */
         const val STEP_MS = 33L
+
+        /** The longer side of the frames that stand in for a player, pixels: there can be one for every clip. */
+        const val READY_SIDE = 540
 
         /** Strip frames' longer side, pixels. */
         const val STRIP_SIDE = 160

@@ -147,6 +147,7 @@ class EditorViewModel(
                     }
                 }
                 _state.value = EditorState.Ready(store)
+                trackClips(store)
                 trackSelection(store)
                 trackSuggestions(store)
                 trackSlideThumbs(store)
@@ -266,6 +267,14 @@ class EditorViewModel(
     /** Colors from the current design, shown first in every color picker. */
     val suggestions: StateFlow<List<Int>> = _suggestions.asStateFlow()
     private val photoPalettes = java.util.concurrent.ConcurrentHashMap<String, List<Int>>()
+
+    /** The clips that aren't on screen yet get a frame too, once the first one has drawn. */
+    @OptIn(kotlinx.coroutines.FlowPreview::class)
+    private fun trackClips(st: com.insula.gramtools.core.editing.EditorStore) {
+        viewModelScope.launch {
+            st.project.debounce(CLIPS_READY_MS).collect { p -> clipFrames.ready(com.insula.gramtools.core.media.clipSlots(p)) }
+        }
+    }
 
     @OptIn(kotlinx.coroutines.FlowPreview::class)
     private fun trackSuggestions(st: com.insula.gramtools.core.editing.EditorStore) {
@@ -2228,6 +2237,9 @@ class EditorViewModel(
         /** Past this many layers (counting those inside groups and collages) a design may feel slow. */
         const val MANY_LAYERS = 300
         const val KEY_PLAYHEAD = "playhead"
+
+        /** How long after the design opens or changes its other clips' first frames are read (ms). */
+        const val CLIPS_READY_MS = 600L
         const val KEY_SNAPPING = "snapping"
         const val KEY_GRID = "grid"
         const val KEY_RULERS = "rulers"

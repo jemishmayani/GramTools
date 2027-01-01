@@ -1174,10 +1174,22 @@ class ToursTest {
             home("Many clips")
             Thread.sleep(2_500)
             tap("Play")
+            var empty = 0
+            var looks = 0
             repeat(4) { i ->
-                Thread.sleep(4_000)
+                // Every half second: a clip that isn't ready in time would show as an empty grey box.
+                repeat(8) {
+                    Thread.sleep(300)
+                    val b = androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot()?.copy(android.graphics.Bitmap.Config.ARGB_8888, false) ?: return@repeat
+                    val seen = (2..8).map { k -> b.getPixel(b.width * k / 10, b.height * 45 / 100) }.distinct()
+                    val grey = seen.singleOrNull()?.let { p -> listOf(p shr 16 and 0xFF, p shr 8 and 0xFF, p and 0xFF).let { it.max() - it.min() < 12 } } == true
+                    if (grey) empty++
+                    looks++
+                }
                 showNow("many-$i")
             }
+            log("$empty of $looks looks at the playing clips were empty")
+            if (empty > 0) note("A clip showed as an empty box in $empty of $looks looks")
             picture("many-playing")
         }
         finish()
