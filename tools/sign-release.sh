@@ -22,9 +22,11 @@ printf '%s\n' "$SIGNING_KEY" | tail -n +2 | tr -d '[:space:]' | base64 -d > "$wo
 old=(--ks app/debug.keystore --ks-key-alias androiddebugkey --ks-pass env:OLD_PASS --key-pass env:OLD_PASS)
 new=(--ks "$work/new.p12" --ks-key-alias gramtools --ks-pass env:NEW_PASS --key-pass env:NEW_PASS)
 
-# The old key vouches for the new one, and keeps one right only: that its app's data carries over.
+# The old key vouches for the new one. It keeps only what the handover takes: that its app's data carries
+# over, and so does the permission the app has for itself (without it phones refuse the update, with
+# INSTALL_FAILED_DUPLICATE_PERMISSION). "rollback" off is what makes phones refuse the old key afterwards.
 "$tools/apksigner" rotate --out "$work/lineage" \
-  --old-signer "${old[@]}" --set-installed-data true --set-shared-uid false --set-permission false --set-rollback false --set-auth false \
+  --old-signer "${old[@]}" --set-installed-data true --set-shared-uid false --set-permission true --set-rollback false --set-auth false \
   --new-signer "${new[@]}"
 "$tools/apksigner" sign --lineage "$work/lineage" --rotation-min-sdk-version 28 --v4-signing-enabled false \
   --out "$out" "${old[@]}" --next-signer "${new[@]}" "$in"
