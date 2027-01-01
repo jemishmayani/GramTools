@@ -125,7 +125,8 @@ class ToursTest {
     fun t_templates() = Phone("templates").run {
         clear()
         open()
-        tap("New design")
+        Thread.sleep(2_500)
+        tap("New design", 8_000L)
         scrollDown()
         (findStarting("See all") ?: run { scrollDown(); findStarting("See all") })?.click() ?: note("No See all")
         // The previews are drawn a few at a time.
@@ -159,6 +160,10 @@ class ToursTest {
         }
         step("updates") {
             // What GitHub answers isn't up to the app: any of its lines will do, as long as one comes.
+            // For the log: how the page answers from here, without the app in between.
+            for (address in listOf(com.insula.gramtools.core.storage.Updates.LATEST, "https://api.github.com/zen", "https://www.google.com/generate_204")) {
+                log("$address: " + runCatching { (java.net.URL(address).openConnection() as java.net.HttpURLConnection).run { connectTimeout = 10_000; readTimeout = 10_000; responseCode.toString() } }.getOrElse { it.toString() })
+            }
             tap("Check for updates")
             val said = listOf("You have the newest version", "There's no release to compare with yet.", "is out. Tap to see", "Couldn't reach the releases page", "The releases page")
             val end = System.currentTimeMillis() + 15_000L
