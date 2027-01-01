@@ -1,0 +1,1436 @@
+Starting a Gradle Daemon (subsequent builds will be faster)
+> Task :core:export:preBuild UP-TO-DATE
+> Task :app:preBuild UP-TO-DATE
+> Task :core:model:checkKotlinGradlePluginConfigurationErrors SKIPPED
+> Task :core:editing:checkKotlinGradlePluginConfigurationErrors SKIPPED
+> Task :core:export:preDebugBuild UP-TO-DATE
+> Task :app:preDebugBuild UP-TO-DATE
+> Task :core:editing:processResources NO-SOURCE
+> Task :core:fonts:preBuild UP-TO-DATE
+> Task :core:fonts:preDebugBuild UP-TO-DATE
+> Task :core:export:processDebugNavigationResources
+> Task :core:media:preBuild UP-TO-DATE
+> Task :core:fonts:processDebugNavigationResources
+> Task :core:render:preBuild UP-TO-DATE
+> Task :core:render:preDebugBuild UP-TO-DATE
+> Task :core:media:preDebugBuild UP-TO-DATE
+> Task :app:generateDebugBuildConfig
+> Task :core:media:processDebugNavigationResources
+> Task :core:storage:preBuild UP-TO-DATE
+> Task :core:storage:preDebugBuild UP-TO-DATE
+> Task :core:render:processDebugNavigationResources
+> Task :core:ui:preBuild UP-TO-DATE
+> Task :core:ui:preDebugBuild UP-TO-DATE
+> Task :core:storage:processDebugNavigationResources
+> Task :feature:carousel:preBuild UP-TO-DATE
+> Task :feature:carousel:preDebugBuild UP-TO-DATE
+> Task :app:generateDebugResources
+> Task :core:ui:processDebugNavigationResources
+> Task :feature:editor:preBuild UP-TO-DATE
+> Task :feature:editor:preDebugBuild UP-TO-DATE
+> Task :feature:editor:processDebugNavigationResources
+> Task :feature:carousel:processDebugNavigationResources
+> Task :feature:export:preBuild UP-TO-DATE
+> Task :feature:export:preDebugBuild UP-TO-DATE
+> Task :feature:home:preBuild UP-TO-DATE
+> Task :feature:home:preDebugBuild UP-TO-DATE
+> Task :feature:export:processDebugNavigationResources
+> Task :feature:home:processDebugNavigationResources
+> Task :feature:songs:preBuild UP-TO-DATE
+> Task :feature:songs:preDebugBuild UP-TO-DATE
+> Task :feature:settings:preBuild UP-TO-DATE
+> Task :feature:settings:preDebugBuild UP-TO-DATE
+> Task :feature:settings:processDebugNavigationResources
+> Task :feature:songs:processDebugNavigationResources
+> Task :core:export:generateDebugResources
+> Task :core:media:generateDebugResources
+> Task :core:export:packageDebugResources
+> Task :core:media:packageDebugResources
+> Task :app:packageDebugResources
+> Task :app:processDebugNavigationResources
+> Task :core:model:processResources NO-SOURCE
+> Task :core:export:parseDebugLocalResources
+> Task :core:media:parseDebugLocalResources
+> Task :app:parseDebugLocalResources
+> Task :core:media:generateDebugRFile
+> Task :core:export:generateDebugRFile
+> Task :app:generateDebugRFile
+> Task :core:render:generateDebugResources
+> Task :core:storage:generateDebugResources
+> Task :core:media:javaPreCompileDebug
+> Task :core:render:packageDebugResources
+> Task :core:storage:packageDebugResources
+> Task :core:export:javaPreCompileDebug
+> Task :core:fonts:generateDebugResources
+> Task :core:render:javaPreCompileDebug
+> Task :core:render:parseDebugLocalResources
+> Task :core:storage:parseDebugLocalResources
+> Task :core:storage:javaPreCompileDebug
+> Task :core:fonts:packageDebugResources
+> Task :core:storage:generateDebugRFile
+> Task :core:render:generateDebugRFile
+> Task :core:ui:generateDebugResources
+> Task :feature:carousel:generateDebugResources
+> Task :core:fonts:javaPreCompileDebug
+> Task :core:fonts:parseDebugLocalResources
+> Task :feature:carousel:packageDebugResources
+> Task :core:fonts:generateDebugRFile
+> Task :feature:songs:generateDebugResources
+> Task :feature:carousel:parseDebugLocalResources
+> Task :feature:songs:packageDebugResources
+> Task :feature:carousel:generateDebugRFile
+> Task :feature:songs:javaPreCompileDebug
+> Task :feature:songs:parseDebugLocalResources
+> Task :feature:carousel:javaPreCompileDebug
+> Task :feature:editor:generateDebugResources
+> Task :core:ui:packageDebugResources
+> Task :feature:songs:generateDebugRFile
+> Task :feature:export:generateDebugResources
+> Task :core:ui:javaPreCompileDebug
+> Task :feature:editor:packageDebugResources
+> Task :feature:export:packageDebugResources
+> Task :feature:editor:parseDebugLocalResources
+> Task :feature:editor:generateDebugRFile
+> Task :feature:export:parseDebugLocalResources
+> Task :feature:export:javaPreCompileDebug
+> Task :feature:editor:javaPreCompileDebug
+> Task :feature:home:generateDebugResources
+> Task :feature:export:generateDebugRFile
+> Task :feature:home:packageDebugResources
+> Task :feature:settings:generateDebugResources
+> Task :feature:home:parseDebugLocalResources
+> Task :feature:settings:packageDebugResources
+> Task :core:ui:parseDebugLocalResources
+> Task :feature:settings:parseDebugLocalResources
+> Task :feature:home:generateDebugRFile
+> Task :feature:home:javaPreCompileDebug
+> Task :app:javaPreCompileDebug
+> Task :feature:settings:generateDebugRFile
+> Task :feature:settings:javaPreCompileDebug
+> Task :core:ui:generateDebugRFile
+> Task :core:export:writeDebugAarMetadata
+> Task :core:fonts:writeDebugAarMetadata
+> Task :core:media:writeDebugAarMetadata
+> Task :core:render:writeDebugAarMetadata
+> Task :core:ui:writeDebugAarMetadata
+> Task :core:storage:writeDebugAarMetadata
+> Task :feature:editor:writeDebugAarMetadata
+> Task :feature:export:writeDebugAarMetadata
+> Task :feature:carousel:writeDebugAarMetadata
+> Task :feature:home:writeDebugAarMetadata
+> Task :feature:settings:writeDebugAarMetadata
+> Task :feature:songs:writeDebugAarMetadata
+> Task :app:mapDebugSourceSetPaths
+> Task :core:export:extractDeepLinksDebug
+> Task :core:fonts:extractDeepLinksDebug
+> Task :core:fonts:processDebugManifest
+> Task :core:export:processDebugManifest
+> Task :core:media:extractDeepLinksDebug
+> Task :core:render:extractDeepLinksDebug
+> Task :core:media:processDebugManifest
+> Task :core:render:processDebugManifest
+> Task :core:storage:extractDeepLinksDebug
+> Task :core:ui:extractDeepLinksDebug
+> Task :app:checkDebugAarMetadata
+> Task :core:storage:processDebugManifest
+> Task :app:compileDebugNavigationResources
+> Task :core:ui:processDebugManifest
+> Task :feature:carousel:extractDeepLinksDebug
+> Task :feature:editor:extractDeepLinksDebug
+> Task :feature:carousel:processDebugManifest
+> Task :feature:export:extractDeepLinksDebug
+> Task :feature:editor:processDebugManifest
+> Task :feature:home:extractDeepLinksDebug
+> Task :feature:home:processDebugManifest
+> Task :feature:export:processDebugManifest
+> Task :feature:songs:extractDeepLinksDebug
+> Task :feature:settings:extractDeepLinksDebug
+> Task :feature:songs:processDebugManifest
+> Task :feature:settings:processDebugManifest
+> Task :core:fonts:mapDebugSourceSetPaths
+> Task :core:export:mapDebugSourceSetPaths
+> Task :core:export:compileDebugLibraryResources
+> Task :core:fonts:compileDebugLibraryResources
+> Task :core:render:mapDebugSourceSetPaths
+> Task :core:media:mapDebugSourceSetPaths
+> Task :core:media:compileDebugLibraryResources
+> Task :core:render:compileDebugLibraryResources
+> Task :core:storage:mapDebugSourceSetPaths
+> Task :core:storage:compileDebugLibraryResources
+> Task :core:ui:mapDebugSourceSetPaths
+> Task :feature:carousel:mapDebugSourceSetPaths
+> Task :feature:carousel:compileDebugLibraryResources
+> Task :feature:editor:mapDebugSourceSetPaths
+> Task :feature:editor:compileDebugLibraryResources
+> Task :feature:export:mapDebugSourceSetPaths
+> Task :feature:export:compileDebugLibraryResources
+> Task :feature:home:mapDebugSourceSetPaths
+> Task :feature:home:compileDebugLibraryResources
+> Task :core:ui:compileDebugLibraryResources
+> Task :feature:songs:mapDebugSourceSetPaths
+> Task :feature:settings:mapDebugSourceSetPaths
+> Task :feature:songs:compileDebugLibraryResources
+> Task :core:editing:processTestResources NO-SOURCE
+> Task :core:export:preDebugUnitTestBuild UP-TO-DATE
+> Task :feature:settings:compileDebugLibraryResources
+> Task :core:fonts:preDebugUnitTestBuild UP-TO-DATE
+> Task :core:fonts:generateDebugUnitTestStubRFile
+> Task :core:fonts:javaPreCompileDebugUnitTest
+> Task :core:export:javaPreCompileDebugUnitTest
+> Task :core:media:preDebugUnitTestBuild UP-TO-DATE
+> Task :core:export:generateDebugUnitTestStubRFile
+> Task :core:render:generateDebugAssets UP-TO-DATE
+> Task :core:render:mergeDebugAssets
+> Task :core:media:checkDebugUnitTestAarMetadata
+> Task :core:media:mapDebugUnitTestSourceSetPaths
+> Task :core:media:generateDebugUnitTestResources
+> Task :core:model:processTestResources
+> Task :core:render:preDebugUnitTestBuild UP-TO-DATE
+> Task :core:render:checkDebugUnitTestAarMetadata
+> Task :core:render:mapDebugUnitTestSourceSetPaths
+> Task :core:render:generateDebugUnitTestResources
+> Task :core:render:mergeDebugUnitTestResources
+> Task :core:render:mergeDebugUnitTestManifest
+> Task :core:render:processDebugUnitTestManifest
+> Task :core:media:mergeDebugUnitTestResources
+> Task :core:media:mergeDebugUnitTestManifest
+> Task :app:createDebugCompatibleScreenManifests
+> Task :core:render:processDebugUnitTestResources
+> Task :app:extractDeepLinksDebug
+> Task :core:media:processDebugUnitTestManifest
+> Task :core:media:processDebugUnitTestResources
+> Task :core:media:javaPreCompileDebugUnitTest
+> Task :core:media:generateDebugUnitTestAssets UP-TO-DATE
+> Task :core:media:generateDebugAssets UP-TO-DATE
+> Task :app:processDebugMainManifest
+> Task :app:processDebugManifest
+> Task :app:processDebugManifestForPackage
+> Task :app:preDebugUnitTestBuild UP-TO-DATE
+> Task :app:javaPreCompileDebugUnitTest
+> Task :core:render:javaPreCompileDebugUnitTest
+> Task :core:render:generateDebugUnitTestAssets UP-TO-DATE
+> Task :core:media:mergeDebugAssets
+> Task :core:render:mergeDebugUnitTestAssets
+> Task :core:media:mergeDebugUnitTestAssets
+> Task :core:render:packageDebugUnitTestForUnitTest
+> Task :core:storage:preDebugUnitTestBuild UP-TO-DATE
+> Task :core:media:packageDebugUnitTestForUnitTest
+> Task :app:mergeDebugResources
+> Task :core:storage:javaPreCompileDebugUnitTest
+> Task :core:ui:preDebugUnitTestBuild UP-TO-DATE
+> Task :core:storage:generateDebugUnitTestStubRFile
+> Task :feature:carousel:preDebugUnitTestBuild UP-TO-DATE
+> Task :feature:carousel:generateDebugUnitTestStubRFile
+> Task :core:ui:generateDebugUnitTestStubRFile
+> Task :feature:carousel:javaPreCompileDebugUnitTest
+> Task :feature:editor:preDebugUnitTestBuild UP-TO-DATE
+> Task :core:ui:javaPreCompileDebugUnitTest
+> Task :feature:export:preDebugUnitTestBuild UP-TO-DATE
+> Task :feature:editor:generateDebugUnitTestStubRFile
+> Task :feature:export:generateDebugUnitTestStubRFile
+> Task :feature:editor:javaPreCompileDebugUnitTest
+> Task :feature:home:preDebugUnitTestBuild UP-TO-DATE
+> Task :feature:export:javaPreCompileDebugUnitTest
+> Task :feature:settings:preDebugUnitTestBuild UP-TO-DATE
+> Task :feature:settings:generateDebugUnitTestStubRFile
+> Task :feature:home:javaPreCompileDebugUnitTest
+> Task :feature:home:generateDebugUnitTestStubRFile
+> Task :feature:songs:preDebugUnitTestBuild UP-TO-DATE
+> Task :feature:settings:javaPreCompileDebugUnitTest
+> Task :feature:songs:generateDebugUnitTestStubRFile
+> Task :feature:songs:javaPreCompileDebugUnitTest
+> Task :core:ui:checkDebugAarMetadata
+> Task :core:ui:extractDeepLinksForAarDebug
+> Task :core:ui:generateDebugAssets UP-TO-DATE
+> Task :core:ui:mergeDebugAssets
+> Task :core:storage:checkDebugAarMetadata
+> Task :core:ui:prepareDebugArtProfile
+> Task :core:storage:extractDeepLinksForAarDebug
+> Task :core:storage:generateDebugAssets UP-TO-DATE
+> Task :core:ui:prepareLintJarForPublish
+> Task :core:storage:mergeDebugAssets
+> Task :core:storage:prepareDebugArtProfile
+> Task :core:fonts:checkDebugAarMetadata
+> Task :core:storage:prepareLintJarForPublish
+> Task :core:fonts:extractDeepLinksForAarDebug
+> Task :core:fonts:generateDebugAssets UP-TO-DATE
+> Task :app:processDebugResources
+> Task :feature:home:checkDebugAarMetadata
+> Task :feature:home:extractDeepLinksForAarDebug
+> Task :feature:home:generateDebugAssets UP-TO-DATE
+> Task :feature:home:mergeDebugAssets
+> Task :feature:home:prepareDebugArtProfile
+> Task :feature:home:prepareLintJarForPublish
+> Task :feature:editor:checkDebugAarMetadata
+> Task :feature:editor:extractDeepLinksForAarDebug
+> Task :feature:editor:generateDebugAssets UP-TO-DATE
+> Task :feature:editor:mergeDebugAssets
+> Task :feature:editor:prepareDebugArtProfile
+> Task :feature:editor:prepareLintJarForPublish
+> Task :feature:settings:checkDebugAarMetadata
+> Task :feature:settings:extractDeepLinksForAarDebug
+> Task :feature:settings:generateDebugAssets UP-TO-DATE
+> Task :feature:settings:mergeDebugAssets
+> Task :feature:settings:prepareDebugArtProfile
+> Task :feature:settings:prepareLintJarForPublish
+> Task :feature:carousel:checkDebugAarMetadata
+> Task :feature:carousel:extractDeepLinksForAarDebug
+> Task :feature:carousel:generateDebugAssets UP-TO-DATE
+> Task :core:media:checkDebugAarMetadata
+> Task :core:media:extractDeepLinksForAarDebug
+> Task :feature:carousel:mergeDebugAssets
+> Task :feature:carousel:prepareDebugArtProfile
+> Task :core:media:prepareDebugArtProfile
+> Task :feature:carousel:prepareLintJarForPublish
+> Task :core:media:prepareLintJarForPublish
+> Task :core:fonts:mergeDebugAssets
+> Task :core:fonts:prepareDebugArtProfile
+> Task :core:export:checkDebugAarMetadata
+> Task :core:render:checkDebugAarMetadata
+> Task :core:export:extractDeepLinksForAarDebug
+> Task :core:export:generateDebugAssets UP-TO-DATE
+> Task :core:fonts:prepareLintJarForPublish
+> Task :app:preDebugAndroidTestBuild SKIPPED
+> Task :core:render:extractDeepLinksForAarDebug
+> Task :core:render:prepareDebugArtProfile
+> Task :core:export:mergeDebugAssets
+> Task :core:render:prepareLintJarForPublish
+> Task :core:fonts:writeDebugLintModelMetadata
+> Task :core:export:prepareDebugArtProfile
+> Task :core:render:writeDebugLintModelMetadata
+> Task :core:media:writeDebugLintModelMetadata
+> Task :core:export:prepareLintJarForPublish
+> Task :core:storage:writeDebugLintModelMetadata
+> Task :feature:carousel:writeDebugLintModelMetadata
+> Task :core:export:writeDebugLintModelMetadata
+> Task :core:ui:writeDebugLintModelMetadata
+> Task :feature:home:writeDebugLintModelMetadata
+> Task :feature:editor:writeDebugLintModelMetadata
+> Task :feature:settings:writeDebugLintModelMetadata
+> Task :core:media:extractProguardFiles
+> Task :app:extractProguardFiles
+> Task :core:export:extractProguardFiles
+> Task :core:render:extractProguardFiles
+> Task :core:fonts:extractProguardFiles
+> Task :core:ui:extractProguardFiles
+> Task :core:storage:extractProguardFiles
+> Task :feature:carousel:extractProguardFiles
+> Task :feature:editor:extractProguardFiles
+> Task :feature:export:extractProguardFiles
+> Task :feature:songs:extractProguardFiles
+> Task :feature:export:prepareLintJarForPublish
+> Task :feature:home:extractProguardFiles
+> Task :feature:songs:prepareLintJarForPublish
+> Task :feature:settings:extractProguardFiles
+> Task :core:export:preDebugAndroidTestBuild UP-TO-DATE
+> Task :core:fonts:preDebugAndroidTestBuild UP-TO-DATE
+> Task :core:media:preDebugAndroidTestBuild UP-TO-DATE
+> Task :core:render:preDebugAndroidTestBuild UP-TO-DATE
+> Task :core:storage:preDebugAndroidTestBuild UP-TO-DATE
+> Task :core:ui:preDebugAndroidTestBuild UP-TO-DATE
+> Task :feature:carousel:preDebugAndroidTestBuild UP-TO-DATE
+> Task :feature:editor:preDebugAndroidTestBuild UP-TO-DATE
+> Task :feature:home:preDebugAndroidTestBuild UP-TO-DATE
+> Task :feature:settings:preDebugAndroidTestBuild UP-TO-DATE
+> Task :app:mergeDebugNativeDebugMetadata NO-SOURCE
+> Task :app:generateDebugAssets UP-TO-DATE
+> Task :feature:export:checkDebugAarMetadata
+> Task :feature:export:extractDeepLinksForAarDebug
+> Task :feature:export:generateDebugAssets UP-TO-DATE
+> Task :feature:songs:checkDebugAarMetadata
+> Task :feature:export:mergeDebugAssets
+> Task :feature:songs:extractDeepLinksForAarDebug
+> Task :feature:songs:generateDebugAssets UP-TO-DATE
+> Task :feature:export:prepareDebugArtProfile
+> Task :feature:export:writeDebugLintModelMetadata
+> Task :feature:export:preDebugAndroidTestBuild UP-TO-DATE
+> Task :feature:songs:mergeDebugAssets
+> Task :feature:songs:prepareDebugArtProfile
+> Task :core:export:mergeDebugJniLibFolders
+> Task :core:export:mergeDebugNativeLibs NO-SOURCE
+> Task :feature:songs:writeDebugLintModelMetadata
+> Task :feature:songs:preDebugAndroidTestBuild UP-TO-DATE
+> Task :core:fonts:mergeDebugJniLibFolders
+> Task :core:fonts:mergeDebugNativeLibs NO-SOURCE
+> Task :core:export:copyDebugJniLibsProjectOnly
+> Task :core:fonts:copyDebugJniLibsProjectOnly
+> Task :core:media:mergeDebugJniLibFolders
+> Task :core:media:mergeDebugNativeLibs NO-SOURCE
+> Task :core:render:mergeDebugJniLibFolders
+> Task :core:render:mergeDebugNativeLibs NO-SOURCE
+> Task :core:media:copyDebugJniLibsProjectOnly
+> Task :core:render:copyDebugJniLibsProjectOnly
+> Task :core:storage:mergeDebugJniLibFolders
+> Task :core:storage:mergeDebugNativeLibs NO-SOURCE
+> Task :core:ui:mergeDebugJniLibFolders
+> Task :core:ui:mergeDebugNativeLibs NO-SOURCE
+> Task :core:storage:copyDebugJniLibsProjectOnly
+> Task :core:ui:copyDebugJniLibsProjectOnly
+> Task :feature:carousel:mergeDebugJniLibFolders
+> Task :feature:carousel:mergeDebugNativeLibs NO-SOURCE
+> Task :feature:editor:mergeDebugJniLibFolders
+> Task :feature:editor:mergeDebugNativeLibs NO-SOURCE
+> Task :feature:carousel:copyDebugJniLibsProjectOnly
+> Task :feature:editor:copyDebugJniLibsProjectOnly
+> Task :feature:export:mergeDebugJniLibFolders
+> Task :feature:export:mergeDebugNativeLibs NO-SOURCE
+> Task :feature:home:mergeDebugJniLibFolders
+> Task :feature:home:mergeDebugNativeLibs NO-SOURCE
+> Task :feature:export:copyDebugJniLibsProjectOnly
+> Task :feature:home:copyDebugJniLibsProjectOnly
+> Task :feature:songs:mergeDebugJniLibFolders
+> Task :feature:settings:mergeDebugJniLibFolders
+> Task :feature:settings:mergeDebugNativeLibs NO-SOURCE
+> Task :feature:songs:mergeDebugNativeLibs NO-SOURCE
+> Task :feature:settings:copyDebugJniLibsProjectOnly
+> Task :core:export:stripDebugDebugSymbols NO-SOURCE
+> Task :feature:songs:copyDebugJniLibsProjectOnly
+> Task :core:fonts:stripDebugDebugSymbols NO-SOURCE
+> Task :core:export:copyDebugJniLibsProjectAndLocalJars
+> Task :core:fonts:copyDebugJniLibsProjectAndLocalJars
+> Task :core:media:stripDebugDebugSymbols NO-SOURCE
+> Task :core:render:stripDebugDebugSymbols NO-SOURCE
+> Task :core:media:copyDebugJniLibsProjectAndLocalJars
+> Task :core:storage:stripDebugDebugSymbols NO-SOURCE
+> Task :core:render:copyDebugJniLibsProjectAndLocalJars
+> Task :core:ui:stripDebugDebugSymbols NO-SOURCE
+> Task :core:storage:copyDebugJniLibsProjectAndLocalJars
+> Task :feature:carousel:stripDebugDebugSymbols NO-SOURCE
+> Task :core:ui:copyDebugJniLibsProjectAndLocalJars
+> Task :feature:editor:stripDebugDebugSymbols NO-SOURCE
+> Task :feature:carousel:copyDebugJniLibsProjectAndLocalJars
+> Task :feature:export:stripDebugDebugSymbols NO-SOURCE
+> Task :feature:editor:copyDebugJniLibsProjectAndLocalJars
+> Task :feature:home:stripDebugDebugSymbols NO-SOURCE
+> Task :feature:export:copyDebugJniLibsProjectAndLocalJars
+> Task :feature:settings:stripDebugDebugSymbols NO-SOURCE
+> Task :feature:home:copyDebugJniLibsProjectAndLocalJars
+> Task :feature:songs:stripDebugDebugSymbols NO-SOURCE
+> Task :feature:settings:copyDebugJniLibsProjectAndLocalJars
+> Task :feature:songs:copyDebugJniLibsProjectAndLocalJars
+> Task :core:fonts:preReleaseBuild UP-TO-DATE
+> Task :core:export:preReleaseBuild UP-TO-DATE
+> Task :core:fonts:mergeReleaseJniLibFolders
+> Task :core:export:mergeReleaseJniLibFolders
+> Task :core:fonts:mergeReleaseNativeLibs NO-SOURCE
+> Task :core:export:mergeReleaseNativeLibs NO-SOURCE
+> Task :core:fonts:copyReleaseJniLibsProjectOnly
+> Task :core:media:preReleaseBuild UP-TO-DATE
+> Task :core:export:copyReleaseJniLibsProjectOnly
+> Task :core:render:preReleaseBuild UP-TO-DATE
+> Task :core:media:mergeReleaseJniLibFolders
+> Task :core:render:mergeReleaseJniLibFolders
+> Task :core:media:mergeReleaseNativeLibs NO-SOURCE
+> Task :core:render:mergeReleaseNativeLibs NO-SOURCE
+> Task :core:media:copyReleaseJniLibsProjectOnly
+> Task :core:storage:preReleaseBuild UP-TO-DATE
+> Task :core:render:copyReleaseJniLibsProjectOnly
+> Task :core:ui:preReleaseBuild UP-TO-DATE
+> Task :core:ui:mergeReleaseJniLibFolders
+> Task :core:storage:mergeReleaseJniLibFolders
+> Task :core:ui:mergeReleaseNativeLibs NO-SOURCE
+> Task :core:storage:mergeReleaseNativeLibs NO-SOURCE
+> Task :core:ui:copyReleaseJniLibsProjectOnly
+> Task :feature:carousel:preReleaseBuild UP-TO-DATE
+> Task :core:storage:copyReleaseJniLibsProjectOnly
+> Task :feature:editor:preReleaseBuild UP-TO-DATE
+> Task :feature:editor:mergeReleaseJniLibFolders
+> Task :feature:carousel:mergeReleaseJniLibFolders
+> Task :feature:carousel:mergeReleaseNativeLibs NO-SOURCE
+> Task :feature:editor:mergeReleaseNativeLibs NO-SOURCE
+> Task :feature:carousel:copyReleaseJniLibsProjectOnly
+> Task :feature:export:preReleaseBuild UP-TO-DATE
+> Task :feature:editor:copyReleaseJniLibsProjectOnly
+> Task :feature:home:preReleaseBuild UP-TO-DATE
+> Task :feature:export:mergeReleaseJniLibFolders
+> Task :feature:home:mergeReleaseJniLibFolders
+> Task :feature:export:mergeReleaseNativeLibs NO-SOURCE
+> Task :feature:home:mergeReleaseNativeLibs NO-SOURCE
+> Task :feature:export:copyReleaseJniLibsProjectOnly
+> Task :feature:settings:preReleaseBuild UP-TO-DATE
+> Task :feature:home:copyReleaseJniLibsProjectOnly
+> Task :feature:songs:preReleaseBuild UP-TO-DATE
+> Task :feature:songs:mergeReleaseJniLibFolders
+> Task :feature:settings:mergeReleaseJniLibFolders
+> Task :feature:songs:mergeReleaseNativeLibs NO-SOURCE
+> Task :feature:settings:mergeReleaseNativeLibs NO-SOURCE
+> Task :feature:songs:copyReleaseJniLibsProjectOnly
+> Task :feature:settings:copyReleaseJniLibsProjectOnly
+> Task :core:export:generateReleaseResources
+> Task :core:media:generateReleaseResources
+> Task :core:export:packageReleaseResources
+> Task :core:export:processReleaseNavigationResources
+> Task :core:media:packageReleaseResources
+> Task :core:media:processReleaseNavigationResources
+> Task :core:media:parseReleaseLocalResources
+> Task :core:export:parseReleaseLocalResources
+> Task :core:export:generateReleaseRFile
+> Task :core:render:generateReleaseResources
+> Task :core:media:generateReleaseRFile
+> Task :core:media:javaPreCompileRelease
+> Task :core:storage:generateReleaseResources
+> Task :core:render:packageReleaseResources
+> Task :core:render:processReleaseNavigationResources
+> Task :core:storage:packageReleaseResources
+> Task :core:render:javaPreCompileRelease
+> Task :core:storage:processReleaseNavigationResources
+> Task :core:render:parseReleaseLocalResources
+> Task :core:render:generateReleaseRFile
+> Task :core:export:javaPreCompileRelease
+> Task :core:fonts:generateReleaseResources
+> Task :core:fonts:packageReleaseResources
+> Task :core:storage:javaPreCompileRelease
+> Task :core:fonts:processReleaseNavigationResources
+> Task :core:storage:parseReleaseLocalResources
+> Task :core:fonts:parseReleaseLocalResources
+> Task :core:storage:generateReleaseRFile
+> Task :core:fonts:generateReleaseRFile
+> Task :core:fonts:javaPreCompileRelease
+> Task :core:ui:generateReleaseResources
+> Task :feature:export:generateReleaseResources
+> Task :feature:export:packageReleaseResources
+> Task :feature:export:processReleaseNavigationResources
+> Task :feature:export:parseReleaseLocalResources
+> Task :feature:export:generateReleaseRFile
+> Task :feature:export:javaPreCompileRelease
+> Task :feature:home:generateReleaseResources
+> Task :feature:home:packageReleaseResources
+> Task :feature:home:processReleaseNavigationResources
+> Task :feature:home:parseReleaseLocalResources
+> Task :feature:home:generateReleaseRFile
+> Task :feature:home:javaPreCompileRelease
+> Task :feature:editor:generateReleaseResources
+> Task :core:ui:packageReleaseResources
+> Task :core:ui:processReleaseNavigationResources
+> Task :feature:editor:packageReleaseResources
+> Task :feature:editor:processReleaseNavigationResources
+> Task :feature:editor:parseReleaseLocalResources
+> Task :core:ui:javaPreCompileRelease
+> Task :feature:editor:generateReleaseRFile
+> Task :feature:songs:generateReleaseResources
+> Task :feature:songs:packageReleaseResources
+> Task :feature:songs:processReleaseNavigationResources
+> Task :feature:songs:parseReleaseLocalResources
+> Task :feature:songs:generateReleaseRFile
+> Task :feature:songs:javaPreCompileRelease
+> Task :feature:editor:javaPreCompileRelease
+> Task :feature:settings:generateReleaseResources
+> Task :core:ui:parseReleaseLocalResources
+> Task :feature:settings:packageReleaseResources
+> Task :feature:settings:processReleaseNavigationResources
+> Task :feature:settings:parseReleaseLocalResources
+> Task :core:ui:generateReleaseRFile
+> Task :feature:carousel:generateReleaseResources
+> Task :feature:settings:generateReleaseRFile
+> Task :feature:settings:javaPreCompileRelease
+> Task :feature:carousel:packageReleaseResources
+> Task :core:export:prepareReleaseArtProfile
+> Task :feature:carousel:processReleaseNavigationResources
+> Task :core:fonts:prepareReleaseArtProfile
+> Task :core:media:prepareReleaseArtProfile
+> Task :feature:carousel:parseReleaseLocalResources
+> Task :feature:carousel:javaPreCompileRelease
+> Task :core:render:prepareReleaseArtProfile
+> Task :core:storage:prepareReleaseArtProfile
+> Task :feature:carousel:generateReleaseRFile
+> Task :core:ui:prepareReleaseArtProfile
+> Task :feature:carousel:prepareReleaseArtProfile
+> Task :feature:export:prepareReleaseArtProfile
+> Task :feature:editor:prepareReleaseArtProfile
+> Task :feature:home:prepareReleaseArtProfile
+> Task :feature:settings:prepareReleaseArtProfile
+> Task :feature:songs:prepareReleaseArtProfile
+> Task :core:fonts:writeReleaseAarMetadata
+> Task :core:export:writeReleaseAarMetadata
+> Task :core:media:writeReleaseAarMetadata
+> Task :core:render:writeReleaseAarMetadata
+> Task :core:storage:writeReleaseAarMetadata
+> Task :core:ui:writeReleaseAarMetadata
+> Task :feature:carousel:writeReleaseAarMetadata
+> Task :feature:editor:writeReleaseAarMetadata
+> Task :feature:home:writeReleaseAarMetadata
+> Task :feature:export:writeReleaseAarMetadata
+> Task :feature:settings:writeReleaseAarMetadata
+> Task :feature:songs:writeReleaseAarMetadata
+> Task :core:fonts:extractDeepLinksRelease
+> Task :core:export:extractDeepLinksRelease
+> Task :core:fonts:processReleaseManifest
+> Task :core:export:processReleaseManifest
+> Task :core:media:extractDeepLinksRelease
+> Task :core:render:extractDeepLinksRelease
+> Task :core:media:processReleaseManifest
+> Task :core:render:processReleaseManifest
+> Task :core:storage:extractDeepLinksRelease
+> Task :core:ui:extractDeepLinksRelease
+> Task :core:ui:processReleaseManifest
+> Task :core:storage:processReleaseManifest
+> Task :feature:carousel:extractDeepLinksRelease
+> Task :feature:editor:extractDeepLinksRelease
+> Task :feature:carousel:processReleaseManifest
+> Task :feature:editor:processReleaseManifest
+> Task :feature:home:extractDeepLinksRelease
+> Task :feature:export:extractDeepLinksRelease
+> Task :feature:export:processReleaseManifest
+> Task :feature:home:processReleaseManifest
+> Task :feature:settings:extractDeepLinksRelease
+> Task :feature:songs:extractDeepLinksRelease
+> Task :feature:songs:processReleaseManifest
+> Task :feature:settings:processReleaseManifest
+> Task :core:fonts:mapReleaseSourceSetPaths
+> Task :core:export:mapReleaseSourceSetPaths
+> Task :core:fonts:compileReleaseLibraryResources
+> Task :core:export:compileReleaseLibraryResources
+> Task :core:render:mapReleaseSourceSetPaths
+> Task :core:media:mapReleaseSourceSetPaths
+> Task :core:media:compileReleaseLibraryResources
+> Task :core:render:compileReleaseLibraryResources
+> Task :core:storage:mapReleaseSourceSetPaths
+> Task :core:ui:mapReleaseSourceSetPaths
+> Task :core:storage:compileReleaseLibraryResources
+> Task :feature:carousel:mapReleaseSourceSetPaths
+> Task :feature:carousel:compileReleaseLibraryResources
+> Task :feature:editor:mapReleaseSourceSetPaths
+> Task :feature:editor:compileReleaseLibraryResources
+> Task :feature:export:mapReleaseSourceSetPaths
+> Task :feature:export:compileReleaseLibraryResources
+> Task :feature:home:mapReleaseSourceSetPaths
+> Task :feature:home:compileReleaseLibraryResources
+> Task :feature:settings:mapReleaseSourceSetPaths
+> Task :feature:settings:compileReleaseLibraryResources
+> Task :feature:songs:mapReleaseSourceSetPaths
+> Task :feature:songs:compileReleaseLibraryResources
+> Task :core:export:generateReleaseAssets UP-TO-DATE
+> Task :core:export:mergeReleaseAssets
+> Task :core:fonts:generateReleaseAssets UP-TO-DATE
+> Task :core:ui:compileReleaseLibraryResources
+> Task :core:media:generateReleaseAssets UP-TO-DATE
+> Task :core:media:mergeReleaseAssets
+> Task :core:render:generateReleaseAssets UP-TO-DATE
+> Task :core:render:mergeReleaseAssets
+> Task :core:storage:generateReleaseAssets UP-TO-DATE
+> Task :core:storage:mergeReleaseAssets
+> Task :core:ui:generateReleaseAssets UP-TO-DATE
+> Task :core:fonts:mergeReleaseAssets
+> Task :feature:carousel:generateReleaseAssets UP-TO-DATE
+> Task :core:ui:mergeReleaseAssets
+> Task :feature:editor:generateReleaseAssets UP-TO-DATE
+> Task :feature:carousel:mergeReleaseAssets
+> Task :feature:export:generateReleaseAssets UP-TO-DATE
+> Task :feature:editor:mergeReleaseAssets
+> Task :feature:home:generateReleaseAssets UP-TO-DATE
+> Task :feature:export:mergeReleaseAssets
+> Task :feature:settings:generateReleaseAssets UP-TO-DATE
+> Task :feature:settings:mergeReleaseAssets
+> Task :feature:songs:generateReleaseAssets UP-TO-DATE
+> Task :feature:home:mergeReleaseAssets
+> Task :feature:songs:mergeReleaseAssets
+> Task :feature:editor:checkReleaseAarMetadata
+> Task :feature:home:checkReleaseAarMetadata
+> Task :feature:home:extractDeepLinksForAarRelease
+> Task :feature:editor:extractDeepLinksForAarRelease
+> Task :feature:settings:checkReleaseAarMetadata
+> Task :feature:settings:extractDeepLinksForAarRelease
+> Task :feature:carousel:checkReleaseAarMetadata
+> Task :feature:carousel:extractDeepLinksForAarRelease
+> Task :feature:export:checkReleaseAarMetadata
+> Task :feature:export:extractDeepLinksForAarRelease
+> Task :feature:songs:checkReleaseAarMetadata
+> Task :feature:songs:extractDeepLinksForAarRelease
+> Task :core:export:checkReleaseAarMetadata
+> Task :core:export:extractDeepLinksForAarRelease
+> Task :core:ui:checkReleaseAarMetadata
+> Task :core:ui:extractDeepLinksForAarRelease
+> Task :core:storage:checkReleaseAarMetadata
+> Task :core:fonts:checkReleaseAarMetadata
+> Task :core:storage:extractDeepLinksForAarRelease
+> Task :core:fonts:extractDeepLinksForAarRelease
+> Task :core:render:checkReleaseAarMetadata
+> Task :core:render:extractDeepLinksForAarRelease
+> Task :core:render:writeReleaseLintModelMetadata
+> Task :core:media:checkReleaseAarMetadata
+> Task :core:media:extractDeepLinksForAarRelease
+> Task :core:storage:writeReleaseLintModelMetadata
+> Task :core:media:writeReleaseLintModelMetadata
+> Task :core:export:writeReleaseLintModelMetadata
+> Task :core:ui:writeReleaseLintModelMetadata
+> Task :core:fonts:writeReleaseLintModelMetadata
+> Task :feature:songs:writeReleaseLintModelMetadata
+> Task :feature:carousel:writeReleaseLintModelMetadata
+> Task :feature:export:writeReleaseLintModelMetadata
+> Task :feature:editor:writeReleaseLintModelMetadata
+> Task :feature:home:writeReleaseLintModelMetadata
+> Task :core:export:stripReleaseDebugSymbols NO-SOURCE
+> Task :feature:settings:writeReleaseLintModelMetadata
+> Task :core:fonts:stripReleaseDebugSymbols NO-SOURCE
+> Task :core:export:copyReleaseJniLibsProjectAndLocalJars
+> Task :core:fonts:copyReleaseJniLibsProjectAndLocalJars
+> Task :core:fonts:mergeReleaseResources
+> Task :core:fonts:verifyReleaseResources
+> Task :core:media:stripReleaseDebugSymbols NO-SOURCE
+> Task :core:media:copyReleaseJniLibsProjectAndLocalJars
+> Task :core:export:mergeReleaseResources
+> Task :core:media:mergeReleaseResources
+> Task :core:export:verifyReleaseResources
+> Task :core:render:stripReleaseDebugSymbols NO-SOURCE
+> Task :core:render:copyReleaseJniLibsProjectAndLocalJars
+> Task :core:render:mergeReleaseResources
+> Task :core:media:verifyReleaseResources
+> Task :core:storage:stripReleaseDebugSymbols NO-SOURCE
+> Task :core:storage:copyReleaseJniLibsProjectAndLocalJars
+> Task :core:storage:mergeReleaseResources
+> Task :core:render:verifyReleaseResources
+> Task :core:ui:stripReleaseDebugSymbols NO-SOURCE
+> Task :core:ui:copyReleaseJniLibsProjectAndLocalJars
+> Task :core:storage:verifyReleaseResources
+> Task :feature:carousel:stripReleaseDebugSymbols NO-SOURCE
+> Task :feature:carousel:copyReleaseJniLibsProjectAndLocalJars
+> Task :core:ui:mergeReleaseResources
+> Task :feature:carousel:mergeReleaseResources
+> Task :app:generateDebugGlobalSynthetics
+> Task :app:mergeDebugAssets
+> Task :feature:carousel:verifyReleaseResources
+> Task :feature:editor:stripReleaseDebugSymbols NO-SOURCE
+> Task :core:ui:verifyReleaseResources
+> Task :feature:editor:copyReleaseJniLibsProjectAndLocalJars
+> Task :app:desugarDebugFileDependencies
+> Task :app:mergeDebugJniLibFolders
+> Task :app:validateSigningDebug
+> Task :app:checkDebugDuplicateClasses
+> Task :app:compressDebugAssets
+> Task :feature:export:stripReleaseDebugSymbols NO-SOURCE
+> Task :app:writeDebugAppMetadata
+> Task :feature:export:copyReleaseJniLibsProjectAndLocalJars
+> Task :feature:export:mergeReleaseResources
+> Task :feature:editor:mergeReleaseResources
+> Task :core:model:compileKotlin
+> Task :app:mergeExtDexDebug
+> Task :feature:export:verifyReleaseResources
+> Task :feature:editor:verifyReleaseResources
+> Task :core:model:compileJava NO-SOURCE
+> Task :core:editing:compileKotlin
+> Task :core:editing:compileJava NO-SOURCE
+> Task :core:editing:classes UP-TO-DATE
+> Task :core:editing:jar
+> Task :core:model:classes UP-TO-DATE
+> Task :core:model:jar
+> Task :core:fonts:compileDebugKotlin
+> Task :core:fonts:compileDebugJavaWithJavac NO-SOURCE
+> Task :core:fonts:bundleLibCompileToJarDebug
+> Task :core:render:compileDebugKotlin
+> Task :core:render:compileDebugJavaWithJavac NO-SOURCE
+> Task :core:render:bundleLibCompileToJarDebug
+> Task :core:storage:compileDebugKotlin
+> Task :core:storage:compileDebugJavaWithJavac NO-SOURCE
+> Task :core:storage:bundleLibCompileToJarDebug
+> Task :core:fonts:bundleLibRuntimeToJarDebug
+> Task :core:fonts:compressDebugJavaRes
+> Task :core:render:bundleLibRuntimeToJarDebug
+> Task :core:render:compressDebugJavaRes
+> Task :core:storage:bundleLibRuntimeToJarDebug
+> Task :core:storage:compressDebugJavaRes
+> Task :core:media:compileDebugKotlin
+> Task :core:media:compileDebugJavaWithJavac NO-SOURCE
+> Task :core:media:bundleLibCompileToJarDebug
+> Task :core:media:bundleLibRuntimeToJarDebug
+> Task :core:media:compressDebugJavaRes
+> Task :core:fonts:compileDebugUnitTestKotlin
+> Task :core:fonts:compileDebugUnitTestJavaWithJavac NO-SOURCE
+> Task :core:fonts:compressDebugUnitTestJavaRes
+> Task :core:fonts:extractDebugUnitTestJavaRes
+> Task :core:fonts:testDebugUnitTest
+> Task :core:fonts:test
+> Task :core:media:compileDebugUnitTestKotlin
+> Task :core:media:compileDebugUnitTestJavaWithJavac NO-SOURCE
+> Task :core:media:compressDebugUnitTestJavaRes
+> Task :core:media:extractDebugUnitTestJavaRes
+> Task :core:media:generateDebugUnitTestConfig
+> Task :core:media:testDebugUnitTest
+> Task :core:media:test
+> Task :core:ui:compileDebugKotlin
+> Task :core:ui:compileDebugJavaWithJavac NO-SOURCE
+> Task :core:ui:bundleLibCompileToJarDebug
+> Task :core:export:compileDebugKotlin
+> Task :core:export:compileDebugJavaWithJavac NO-SOURCE
+> Task :core:export:bundleLibCompileToJarDebug
+> Task :feature:songs:compileDebugKotlin
+> Task :feature:songs:compileDebugJavaWithJavac NO-SOURCE
+> Task :feature:songs:bundleLibCompileToJarDebug
+> Task :core:model:compileTestKotlin
+> Task :core:editing:compileTestKotlin
+> Task :core:export:bundleLibRuntimeToJarDebug
+> Task :feature:export:compileDebugKotlin
+> Task :feature:export:compileDebugJavaWithJavac NO-SOURCE
+> Task :core:export:compressDebugJavaRes
+> Task :feature:export:bundleLibCompileToJarDebug
+> Task :core:ui:bundleLibRuntimeToJarDebug
+> Task :feature:carousel:compileDebugKotlin
+> Task :feature:carousel:compileDebugJavaWithJavac NO-SOURCE
+> Task :feature:carousel:bundleLibCompileToJarDebug
+> Task :core:ui:compressDebugJavaRes
+> Task :feature:carousel:bundleLibRuntimeToJarDebug
+> Task :feature:carousel:compressDebugJavaRes
+> Task :feature:export:bundleLibRuntimeToJarDebug
+> Task :feature:export:compressDebugJavaRes
+> Task :feature:songs:bundleLibRuntimeToJarDebug
+> Task :feature:songs:compressDebugJavaRes
+> Task :core:editing:compileTestJava NO-SOURCE
+> Task :core:editing:testClasses UP-TO-DATE
+> Task :feature:settings:compileDebugKotlin
+> Task :feature:settings:compileDebugJavaWithJavac NO-SOURCE
+> Task :feature:settings:bundleLibCompileToJarDebug
+> Task :feature:settings:bundleLibRuntimeToJarDebug
+> Task :feature:settings:compressDebugJavaRes
+> Task :core:export:compileDebugUnitTestKotlin
+> Task :core:export:compileDebugUnitTestJavaWithJavac NO-SOURCE
+> Task :core:export:compressDebugUnitTestJavaRes
+> Task :core:export:extractDebugUnitTestJavaRes
+> Task :feature:home:compileDebugKotlin
+> Task :feature:home:compileDebugJavaWithJavac NO-SOURCE
+> Task :feature:home:bundleLibCompileToJarDebug
+> Task :feature:home:bundleLibRuntimeToJarDebug
+> Task :feature:home:compressDebugJavaRes
+> Task :core:model:compileTestJava NO-SOURCE
+> Task :core:model:testClasses
+> Task :core:export:testDebugUnitTest
+> Task :core:export:test
+> Task :core:render:compileDebugUnitTestKotlin
+> Task :core:render:compileDebugUnitTestJavaWithJavac NO-SOURCE
+> Task :core:render:compressDebugUnitTestJavaRes
+> Task :core:render:extractDebugUnitTestJavaRes
+> Task :core:render:generateDebugUnitTestConfig
+> Task :core:editing:test
+> Task :core:storage:compileDebugUnitTestKotlin
+> Task :core:storage:compileDebugUnitTestJavaWithJavac NO-SOURCE
+> Task :core:storage:compressDebugUnitTestJavaRes
+> Task :core:storage:extractDebugUnitTestJavaRes
+> Task :feature:editor:compileDebugKotlin
+> Task :core:storage:testDebugUnitTest
+> Task :core:storage:test
+> Task :core:ui:compileDebugUnitTestKotlin
+> Task :core:ui:compileDebugUnitTestJavaWithJavac NO-SOURCE
+> Task :core:ui:compressDebugUnitTestJavaRes
+> Task :core:ui:extractDebugUnitTestJavaRes
+> Task :core:ui:testDebugUnitTest
+> Task :core:ui:test
+> Task :feature:carousel:compileDebugUnitTestKotlin NO-SOURCE
+> Task :feature:carousel:compileDebugUnitTestJavaWithJavac NO-SOURCE
+> Task :feature:carousel:compressDebugUnitTestJavaRes NO-SOURCE
+> Task :feature:carousel:extractDebugUnitTestJavaRes
+> Task :feature:carousel:testDebugUnitTest NO-SOURCE
+> Task :feature:carousel:test UP-TO-DATE
+> Task :feature:export:compileDebugUnitTestKotlin
+> Task :feature:export:compileDebugUnitTestJavaWithJavac NO-SOURCE
+> Task :feature:export:compressDebugUnitTestJavaRes
+> Task :feature:export:extractDebugUnitTestJavaRes
+> Task :feature:export:testDebugUnitTest
+> Task :feature:export:test
+> Task :feature:home:compileDebugUnitTestKotlin NO-SOURCE
+> Task :feature:home:compileDebugUnitTestJavaWithJavac NO-SOURCE
+> Task :feature:home:compressDebugUnitTestJavaRes NO-SOURCE
+> Task :feature:home:extractDebugUnitTestJavaRes
+> Task :feature:home:testDebugUnitTest NO-SOURCE
+> Task :feature:home:test UP-TO-DATE
+> Task :feature:settings:compileDebugUnitTestKotlin NO-SOURCE
+> Task :feature:settings:compileDebugUnitTestJavaWithJavac NO-SOURCE
+> Task :feature:settings:compressDebugUnitTestJavaRes NO-SOURCE
+> Task :feature:settings:extractDebugUnitTestJavaRes
+> Task :feature:settings:testDebugUnitTest NO-SOURCE
+> Task :feature:settings:test UP-TO-DATE
+> Task :feature:songs:compileDebugUnitTestKotlin NO-SOURCE
+> Task :feature:songs:compileDebugUnitTestJavaWithJavac NO-SOURCE
+> Task :feature:songs:compressDebugUnitTestJavaRes NO-SOURCE
+> Task :feature:songs:extractDebugUnitTestJavaRes
+> Task :feature:songs:testDebugUnitTest NO-SOURCE
+> Task :feature:songs:test UP-TO-DATE
+> Task :core:model:test
+> Task :core:ui:extractDebugAnnotations
+> Task :core:ui:mergeDebugGeneratedProguardFiles
+> Task :core:ui:mergeDebugConsumerProguardFiles
+> Task :core:ui:mergeDebugJavaResource
+> Task :core:ui:syncDebugLibJars
+> Task :core:ui:bundleDebugLocalLintAar
+> Task :core:storage:extractDebugAnnotations
+> Task :core:storage:mergeDebugGeneratedProguardFiles
+> Task :core:storage:mergeDebugConsumerProguardFiles
+> Task :core:storage:mergeDebugJavaResource
+> Task :core:storage:syncDebugLibJars
+> Task :core:storage:bundleDebugLocalLintAar
+> Task :core:fonts:extractDebugAnnotations
+> Task :core:fonts:mergeDebugGeneratedProguardFiles
+> Task :core:fonts:mergeDebugConsumerProguardFiles
+> Task :core:fonts:mergeDebugJavaResource
+> Task :core:fonts:syncDebugLibJars
+> Task :core:fonts:bundleDebugLocalLintAar
+> Task :feature:home:extractDebugAnnotations
+> Task :feature:home:mergeDebugGeneratedProguardFiles
+> Task :feature:home:mergeDebugConsumerProguardFiles
+> Task :feature:home:mergeDebugJavaResource
+> Task :feature:home:syncDebugLibJars
+> Task :feature:home:bundleDebugLocalLintAar
+> Task :feature:editor:extractDebugAnnotations
+> Task :feature:settings:extractDebugAnnotations
+> Task :feature:settings:mergeDebugGeneratedProguardFiles
+> Task :feature:settings:mergeDebugConsumerProguardFiles
+> Task :feature:settings:mergeDebugJavaResource
+> Task :feature:settings:syncDebugLibJars
+> Task :feature:settings:bundleDebugLocalLintAar
+> Task :feature:carousel:extractDebugAnnotations
+> Task :feature:carousel:mergeDebugGeneratedProguardFiles
+> Task :feature:carousel:mergeDebugConsumerProguardFiles
+> Task :feature:carousel:mergeDebugJavaResource
+> Task :feature:carousel:syncDebugLibJars
+> Task :feature:carousel:bundleDebugLocalLintAar
+> Task :core:media:extractDebugAnnotations
+> Task :core:media:mergeDebugGeneratedProguardFiles
+> Task :core:media:mergeDebugConsumerProguardFiles
+> Task :core:media:mergeDebugJavaResource
+> Task :core:media:syncDebugLibJars
+> Task :core:media:bundleDebugLocalLintAar
+> Task :core:export:extractDebugAnnotations
+> Task :core:export:mergeDebugGeneratedProguardFiles
+> Task :core:export:mergeDebugConsumerProguardFiles
+> Task :core:export:mergeDebugJavaResource
+> Task :core:export:syncDebugLibJars
+> Task :core:export:bundleDebugLocalLintAar
+> Task :core:export:createFullJarDebug
+> Task :core:fonts:createFullJarDebug
+> Task :core:media:createFullJarDebug
+> Task :core:storage:createFullJarDebug
+> Task :core:ui:createFullJarDebug
+> Task :feature:carousel:createFullJarDebug
+> Task :feature:home:createFullJarDebug
+> Task :feature:settings:createFullJarDebug
+> Task :core:storage:generateDebugLintModel
+> Task :core:fonts:generateDebugLintModel
+> Task :core:ui:generateDebugLintModel
+> Task :feature:songs:createFullJarDebug
+> Task :feature:export:createFullJarDebug
+> Task :feature:settings:generateDebugLintModel
+> Task :feature:export:extractDebugAnnotations
+> Task :feature:export:mergeDebugGeneratedProguardFiles
+> Task :feature:export:mergeDebugConsumerProguardFiles
+> Task :feature:export:mergeDebugJavaResource
+> Task :feature:export:syncDebugLibJars
+> Task :feature:export:bundleDebugLocalLintAar
+> Task :feature:songs:extractDebugAnnotations
+> Task :feature:songs:mergeDebugGeneratedProguardFiles
+> Task :feature:songs:mergeDebugConsumerProguardFiles
+> Task :feature:songs:mergeDebugJavaResource
+> Task :feature:songs:syncDebugLibJars
+> Task :feature:songs:bundleDebugLocalLintAar
+> Task :core:render:testDebugUnitTest
+> Task :core:render:test
+> Task :core:render:extractDebugAnnotations
+> Task :core:render:mergeDebugGeneratedProguardFiles
+> Task :core:render:mergeDebugConsumerProguardFiles
+> Task :core:render:mergeDebugJavaResource
+> Task :core:render:syncDebugLibJars
+> Task :core:render:bundleDebugLocalLintAar
+> Task :core:render:createFullJarDebug
+> Task :core:render:generateDebugLintModel
+> Task :core:media:generateDebugLintModel
+> Task :core:export:generateDebugLintModel
+> Task :feature:songs:generateDebugLintModel
+> Task :feature:carousel:generateDebugLintModel
+> Task :feature:export:generateDebugLintModel
+> Task :feature:home:generateDebugLintModel
+> Task :feature:editor:compileDebugJavaWithJavac NO-SOURCE
+> Task :feature:editor:bundleLibCompileToJarDebug
+> Task :app:compileDebugKotlin
+> Task :app:compileDebugJavaWithJavac
+> Task :app:bundleDebugClassesToRuntimeJar
+> Task :app:bundleDebugClassesToCompileJar
+> Task :app:compileDebugUnitTestKotlin NO-SOURCE
+> Task :app:compileDebugUnitTestJavaWithJavac NO-SOURCE
+> Task :app:compressDebugJavaRes
+> Task :app:compressDebugUnitTestJavaRes NO-SOURCE
+> Task :app:extractDebugUnitTestJavaRes
+> Task :feature:editor:bundleLibRuntimeToJarDebug
+> Task :feature:editor:compressDebugJavaRes
+> Task :app:testDebugUnitTest NO-SOURCE
+> Task :app:test UP-TO-DATE
+> Task :core:storage:lintAnalyzeDebug
+> Task :feature:editor:compileDebugUnitTestKotlin
+> Task :feature:editor:compileDebugUnitTestJavaWithJavac NO-SOURCE
+> Task :feature:editor:compressDebugUnitTestJavaRes
+> Task :feature:editor:extractDebugUnitTestJavaRes
+> Task :core:fonts:lintAnalyzeDebug
+> Task :feature:editor:testDebugUnitTest
+> Task :feature:editor:test
+> Task :feature:editor:mergeDebugGeneratedProguardFiles
+> Task :feature:editor:mergeDebugConsumerProguardFiles
+> Task :feature:editor:mergeDebugJavaResource
+> Task :feature:editor:syncDebugLibJars
+> Task :feature:editor:bundleDebugLocalLintAar
+> Task :feature:editor:createFullJarDebug
+> Task :app:generateDebugAndroidTestLintModel
+> Task :feature:editor:generateDebugLintModel
+> Task :app:generateDebugLintReportModel
+> Task :app:generateDebugUnitTestLintModel
+> Task :core:render:lintAnalyzeDebug
+> Task :app:lintAnalyzeDebugAndroidTest
+> Task :core:export:generateDebugAndroidTestLintModel
+> Task :app:lintAnalyzeDebugUnitTest
+> Task :core:export:generateDebugUnitTestLintModel
+> Task :core:fonts:generateDebugAndroidTestLintModel
+> Task :core:fonts:generateDebugUnitTestLintModel
+> Task :core:fonts:lintAnalyzeDebugAndroidTest
+> Task :core:export:lintAnalyzeDebugAndroidTest
+> Task :core:fonts:lintAnalyzeDebugUnitTest
+> Task :core:media:generateDebugAndroidTestLintModel
+> Task :core:media:generateDebugUnitTestLintModel
+> Task :core:media:lintAnalyzeDebugAndroidTest
+> Task :core:media:lintAnalyzeDebugUnitTest
+> Task :core:render:generateDebugAndroidTestLintModel
+> Task :core:render:generateDebugUnitTestLintModel
+> Task :core:render:lintAnalyzeDebugAndroidTest
+> Task :core:ui:lintAnalyzeDebug
+> Task :core:export:lintAnalyzeDebugUnitTest
+> Task :core:storage:generateDebugAndroidTestLintModel
+> Task :core:storage:generateDebugUnitTestLintModel
+> Task :core:storage:lintAnalyzeDebugAndroidTest
+> Task :core:render:lintAnalyzeDebugUnitTest
+> Task :core:ui:generateDebugAndroidTestLintModel
+> Task :core:ui:generateDebugUnitTestLintModel
+> Task :core:ui:lintAnalyzeDebugAndroidTest
+> Task :core:ui:lintAnalyzeDebugUnitTest
+> Task :feature:carousel:generateDebugAndroidTestLintModel
+> Task :feature:carousel:generateDebugUnitTestLintModel
+> Task :feature:carousel:lintAnalyzeDebugAndroidTest
+> Task :feature:carousel:lintAnalyzeDebugUnitTest
+> Task :feature:editor:generateDebugAndroidTestLintModel
+> Task :feature:editor:generateDebugUnitTestLintModel
+> Task :core:storage:lintAnalyzeDebugUnitTest
+> Task :feature:editor:lintAnalyzeDebugAndroidTest
+> Task :feature:export:generateDebugAndroidTestLintModel
+> Task :feature:export:generateDebugUnitTestLintModel
+> Task :feature:export:lintAnalyzeDebugAndroidTest
+> Task :feature:export:lintAnalyzeDebugUnitTest
+> Task :feature:home:generateDebugAndroidTestLintModel
+> Task :feature:home:generateDebugUnitTestLintModel
+> Task :feature:home:lintAnalyzeDebugAndroidTest
+> Task :core:media:lintAnalyzeDebug
+> Task :feature:home:lintAnalyzeDebugUnitTest
+> Task :feature:editor:lintAnalyzeDebugUnitTest
+> Task :feature:settings:generateDebugAndroidTestLintModel
+> Task :feature:settings:generateDebugUnitTestLintModel
+> Task :feature:settings:lintAnalyzeDebugAndroidTest
+> Task :feature:settings:lintAnalyzeDebugUnitTest
+> Task :feature:songs:generateDebugAndroidTestLintModel
+> Task :feature:songs:generateDebugUnitTestLintModel
+> Task :feature:songs:lintAnalyzeDebugAndroidTest
+> Task :feature:songs:lintAnalyzeDebugUnitTest
+> Task :core:export:generateDebugLintReportModel
+> Task :core:fonts:generateDebugLintReportModel
+> Task :core:fonts:lintReportDebug
+> Task :core:fonts:lintDebug
+> Task :core:fonts:lint
+> Task :core:media:generateDebugLintReportModel
+> Task :core:media:lintReportDebug
+> Task :core:media:lintDebug
+> Task :core:media:lint
+> Task :core:render:generateDebugLintReportModel
+> Task :core:render:lintReportDebug
+> Task :core:render:lintDebug
+> Task :core:render:lint
+> Task :core:storage:generateDebugLintReportModel
+> Task :core:storage:lintReportDebug
+> Task :core:storage:lintDebug
+> Task :core:storage:lint
+> Task :core:ui:generateDebugLintReportModel
+> Task :core:ui:lintReportDebug
+> Task :core:ui:lintDebug
+> Task :core:ui:lint
+> Task :feature:carousel:generateDebugLintReportModel
+> Task :feature:editor:generateDebugLintReportModel
+> Task :feature:export:generateDebugLintReportModel
+> Task :feature:home:generateDebugLintReportModel
+> Task :feature:settings:generateDebugLintReportModel
+> Task :feature:songs:generateDebugLintReportModel
+> Task :app:mergeDebugJavaResource
+> Task :feature:home:bundleLibRuntimeToDirDebug
+> Task :feature:editor:bundleLibRuntimeToDirDebug
+> Task :feature:songs:lintAnalyzeDebug
+> Task :feature:settings:lintAnalyzeDebug
+> Task :feature:settings:lintReportDebug
+> Task :feature:settings:lintDebug
+> Task :feature:settings:lint
+> Task :feature:songs:lintReportDebug
+> Task :feature:songs:lintDebug
+> Task :feature:songs:lint
+> Task :feature:settings:bundleLibRuntimeToDirDebug
+> Task :feature:carousel:bundleLibRuntimeToDirDebug
+> Task :feature:export:bundleLibRuntimeToDirDebug
+> Task :feature:songs:bundleLibRuntimeToDirDebug
+> Task :core:ui:bundleLibRuntimeToDirDebug
+> Task :core:export:bundleLibRuntimeToDirDebug
+> Task :core:export:lintAnalyzeDebug
+> Task :core:export:lintReportDebug
+> Task :core:export:lintDebug
+> Task :core:export:lint
+> Task :core:storage:bundleLibRuntimeToDirDebug
+> Task :core:fonts:bundleLibRuntimeToDirDebug
+> Task :core:media:bundleLibRuntimeToDirDebug
+> Task :core:render:bundleLibRuntimeToDirDebug
+> Task :feature:carousel:lintAnalyzeDebug
+> Task :feature:carousel:lintReportDebug
+> Task :feature:carousel:lintDebug
+> Task :feature:carousel:lint
+> Task :core:export:bundleDebugAar
+> Task :core:export:assembleDebug
+> Task :app:dexBuilderDebug
+> Task :app:mergeProjectDexDebug
+> Task :core:media:bundleDebugAar
+> Task :app:mergeDebugNativeLibs
+
+> Task :app:stripDebugDebugSymbols
+Unable to strip the following libraries, packaging them as they are: libandroidx.graphics.path.so, libdatastore_shared_counter.so, libtensorflowlite_jni.so. Run with --info option to learn more.
+
+> Task :app:writeDebugSigningConfigVersions
+> Task :core:media:assembleDebug
+> Task :core:fonts:bundleDebugAar
+> Task :core:fonts:assembleDebug
+> Task :core:render:bundleDebugAar
+> Task :core:render:assembleDebug
+> Task :core:storage:bundleDebugAar
+> Task :core:storage:assembleDebug
+> Task :feature:carousel:bundleDebugAar
+> Task :feature:carousel:assembleDebug
+> Task :app:mergeLibDexDebug
+> Task :feature:editor:bundleDebugAar
+> Task :feature:editor:assembleDebug
+> Task :core:ui:bundleDebugAar
+> Task :core:ui:assembleDebug
+> Task :feature:export:bundleDebugAar
+> Task :feature:export:assembleDebug
+> Task :feature:settings:bundleDebugAar
+> Task :feature:settings:assembleDebug
+> Task :feature:home:bundleDebugAar
+> Task :feature:home:assembleDebug
+> Task :app:preReleaseBuild UP-TO-DATE
+> Task :feature:songs:bundleDebugAar
+> Task :feature:songs:assembleDebug
+> Task :app:mergeReleaseJniLibFolders
+> Task :app:mergeReleaseNativeLibs
+
+> Task :app:stripReleaseDebugSymbols
+Unable to strip the following libraries, packaging them as they are: libandroidx.graphics.path.so, libdatastore_shared_counter.so, libtensorflowlite_jni.so. Run with --info option to learn more.
+
+> Task :app:extractReleaseNativeSymbolTables
+> Task :app:mergeReleaseNativeDebugMetadata NO-SOURCE
+> Task :app:packageDebug
+> Task :app:createDebugApkListingFileRedirect
+> Task :app:assembleDebug
+> Task :core:fonts:compileReleaseKotlin
+> Task :core:fonts:compileReleaseJavaWithJavac NO-SOURCE
+> Task :core:fonts:bundleLibCompileToJarRelease
+> Task :feature:export:lintAnalyzeDebug
+> Task :core:render:compileReleaseKotlin
+> Task :core:storage:compileReleaseKotlin
+> Task :feature:export:lintReportDebug
+> Task :feature:export:lintDebug
+> Task :feature:export:lint
+> Task :core:render:compileReleaseJavaWithJavac NO-SOURCE
+> Task :core:render:bundleLibCompileToJarRelease
+> Task :core:media:compileReleaseKotlin
+> Task :core:media:compileReleaseJavaWithJavac NO-SOURCE
+> Task :core:media:bundleLibCompileToJarRelease
+> Task :core:storage:compileReleaseJavaWithJavac NO-SOURCE
+> Task :core:storage:bundleLibCompileToJarRelease
+> Task :core:ui:compileReleaseKotlin
+> Task :core:ui:compileReleaseJavaWithJavac NO-SOURCE
+> Task :core:ui:bundleLibCompileToJarRelease
+> Task :feature:songs:compileReleaseKotlin
+> Task :feature:songs:compileReleaseJavaWithJavac NO-SOURCE
+> Task :feature:songs:bundleLibCompileToJarRelease
+> Task :core:export:compileReleaseKotlin
+> Task :core:export:compileReleaseJavaWithJavac NO-SOURCE
+> Task :core:export:bundleLibCompileToJarRelease
+> Task :feature:settings:compileReleaseKotlin
+> Task :feature:settings:compileReleaseJavaWithJavac NO-SOURCE
+> Task :feature:settings:mergeReleaseGeneratedProguardFiles
+> Task :feature:settings:exportReleaseConsumerProguardFiles
+> Task :feature:export:compileReleaseKotlin
+> Task :feature:export:compileReleaseJavaWithJavac NO-SOURCE
+> Task :feature:export:bundleLibCompileToJarRelease
+> Task :feature:editor:lintAnalyzeDebug
+> Task :feature:home:lintAnalyzeDebug
+> Task :feature:carousel:compileReleaseKotlin
+> Task :feature:home:compileReleaseKotlin
+> Task :feature:home:compileReleaseJavaWithJavac NO-SOURCE
+> Task :feature:home:mergeReleaseGeneratedProguardFiles
+> Task :feature:home:exportReleaseConsumerProguardFiles
+> Task :feature:carousel:compileReleaseJavaWithJavac NO-SOURCE
+> Task :feature:carousel:mergeReleaseGeneratedProguardFiles
+> Task :feature:carousel:exportReleaseConsumerProguardFiles
+> Task :feature:export:mergeReleaseGeneratedProguardFiles
+> Task :feature:export:exportReleaseConsumerProguardFiles
+> Task :feature:songs:mergeReleaseGeneratedProguardFiles
+> Task :feature:songs:exportReleaseConsumerProguardFiles
+> Task :core:ui:mergeReleaseGeneratedProguardFiles
+> Task :core:ui:exportReleaseConsumerProguardFiles
+> Task :core:export:mergeReleaseGeneratedProguardFiles
+> Task :core:export:exportReleaseConsumerProguardFiles
+> Task :core:storage:mergeReleaseGeneratedProguardFiles
+> Task :core:storage:exportReleaseConsumerProguardFiles
+> Task :core:fonts:mergeReleaseGeneratedProguardFiles
+> Task :core:fonts:exportReleaseConsumerProguardFiles
+> Task :core:media:mergeReleaseGeneratedProguardFiles
+> Task :core:media:exportReleaseConsumerProguardFiles
+> Task :core:render:mergeReleaseGeneratedProguardFiles
+> Task :core:render:exportReleaseConsumerProguardFiles
+> Task :app:checkReleaseDuplicateClasses
+> Task :app:generateReleaseBuildConfig
+> Task :app:generateReleaseResources
+> Task :app:packageReleaseResources
+> Task :app:processReleaseNavigationResources
+> Task :app:parseReleaseLocalResources
+> Task :app:generateReleaseRFile
+> Task :feature:carousel:bundleLibCompileToJarRelease
+> Task :feature:home:bundleLibCompileToJarRelease
+> Task :feature:settings:bundleLibCompileToJarRelease
+> Task :app:javaPreCompileRelease
+> Task :app:mergeReleaseArtProfile
+> Task :app:checkReleaseAarMetadata
+> Task :app:mapReleaseSourceSetPaths
+> Task :app:compileReleaseNavigationResources
+> Task :feature:home:lintReportDebug
+> Task :feature:home:lintDebug
+> Task :feature:home:lint
+> Task :core:export:bundleLibRuntimeToJarRelease
+> Task :core:fonts:bundleLibRuntimeToJarRelease
+> Task :core:media:bundleLibRuntimeToJarRelease
+> Task :core:render:bundleLibRuntimeToJarRelease
+> Task :core:storage:bundleLibRuntimeToJarRelease
+> Task :core:ui:bundleLibRuntimeToJarRelease
+> Task :app:createReleaseCompatibleScreenManifests
+> Task :app:extractDeepLinksRelease
+> Task :app:processReleaseMainManifest
+> Task :app:processReleaseManifest
+> Task :app:processReleaseManifestForPackage
+> Task :feature:carousel:bundleLibRuntimeToJarRelease
+> Task :feature:export:bundleLibRuntimeToJarRelease
+> Task :feature:home:bundleLibRuntimeToJarRelease
+> Task :feature:settings:bundleLibRuntimeToJarRelease
+> Task :feature:songs:bundleLibRuntimeToJarRelease
+> Task :core:export:compressReleaseJavaRes
+> Task :core:fonts:compressReleaseJavaRes
+> Task :core:media:compressReleaseJavaRes
+> Task :core:render:compressReleaseJavaRes
+> Task :core:storage:compressReleaseJavaRes
+> Task :core:ui:compressReleaseJavaRes
+> Task :feature:carousel:compressReleaseJavaRes
+> Task :feature:export:compressReleaseJavaRes
+> Task :feature:home:compressReleaseJavaRes
+> Task :feature:settings:compressReleaseJavaRes
+> Task :feature:songs:compressReleaseJavaRes
+> Task :app:mergeReleaseStartupProfile
+> Task :app:generateReleaseAssets UP-TO-DATE
+> Task :app:mergeReleaseResources
+> Task :core:export:createFullJarRelease
+> Task :core:media:createFullJarRelease
+> Task :core:render:createFullJarRelease
+> Task :core:render:generateReleaseLintModel
+> Task :app:mergeReleaseAssets
+> Task :core:media:generateReleaseLintModel
+> Task :core:storage:createFullJarRelease
+> Task :app:processReleaseResources
+> Task :app:extractReleaseVersionControlInfo
+> Task :core:storage:generateReleaseLintModel
+> Task :core:export:generateReleaseLintModel
+> Task :core:fonts:createFullJarRelease
+> Task :core:fonts:generateReleaseLintModel
+> Task :core:ui:createFullJarRelease
+> Task :core:ui:generateReleaseLintModel
+> Task :feature:carousel:createFullJarRelease
+> Task :feature:songs:createFullJarRelease
+> Task :feature:songs:generateReleaseLintModel
+> Task :feature:carousel:generateReleaseLintModel
+> Task :feature:export:createFullJarRelease
+> Task :feature:export:generateReleaseLintModel
+> Task :feature:home:createFullJarRelease
+> Task :feature:home:generateReleaseLintModel
+> Task :feature:settings:createFullJarRelease
+> Task :feature:settings:generateReleaseLintModel
+> Task :feature:home:extractReleaseAnnotations
+> Task :feature:home:mergeReleaseConsumerProguardFiles
+> Task :feature:home:mergeReleaseJavaResource
+> Task :feature:home:syncReleaseLibJars
+> Task :app:compressReleaseAssets
+> Task :feature:home:bundleReleaseLocalLintAar
+> Task :feature:editor:extractReleaseAnnotations
+> Task :feature:settings:extractReleaseAnnotations
+> Task :feature:settings:mergeReleaseConsumerProguardFiles
+> Task :feature:settings:mergeReleaseJavaResource
+> Task :feature:carousel:extractReleaseAnnotations
+> Task :feature:carousel:mergeReleaseConsumerProguardFiles
+> Task :feature:carousel:mergeReleaseJavaResource
+> Task :feature:settings:syncReleaseLibJars
+> Task :feature:settings:bundleReleaseLocalLintAar
+> Task :feature:carousel:syncReleaseLibJars
+> Task :feature:export:extractReleaseAnnotations
+> Task :feature:export:mergeReleaseConsumerProguardFiles
+> Task :feature:carousel:bundleReleaseLocalLintAar
+> Task :feature:export:mergeReleaseJavaResource
+> Task :feature:songs:extractReleaseAnnotations
+> Task :feature:songs:mergeReleaseConsumerProguardFiles
+> Task :feature:export:syncReleaseLibJars
+> Task :feature:songs:mergeReleaseJavaResource
+> Task :feature:export:bundleReleaseLocalLintAar
+> Task :feature:songs:syncReleaseLibJars
+> Task :core:ui:extractReleaseAnnotations
+> Task :core:ui:mergeReleaseConsumerProguardFiles
+> Task :core:ui:mergeReleaseJavaResource
+> Task :feature:songs:bundleReleaseLocalLintAar
+> Task :core:export:extractReleaseAnnotations
+> Task :core:export:mergeReleaseConsumerProguardFiles
+> Task :core:export:mergeReleaseJavaResource
+> Task :core:ui:syncReleaseLibJars
+> Task :core:export:syncReleaseLibJars
+> Task :core:export:bundleReleaseLocalLintAar
+> Task :core:ui:bundleReleaseLocalLintAar
+> Task :core:storage:extractReleaseAnnotations
+> Task :core:storage:mergeReleaseConsumerProguardFiles
+> Task :core:fonts:extractReleaseAnnotations
+> Task :core:fonts:mergeReleaseConsumerProguardFiles
+> Task :core:fonts:mergeReleaseJavaResource
+> Task :core:storage:mergeReleaseJavaResource
+> Task :core:fonts:syncReleaseLibJars
+> Task :core:fonts:bundleReleaseLocalLintAar
+> Task :core:storage:syncReleaseLibJars
+> Task :core:storage:bundleReleaseLocalLintAar
+> Task :core:media:extractReleaseAnnotations
+> Task :core:media:mergeReleaseConsumerProguardFiles
+> Task :core:media:mergeReleaseJavaResource
+> Task :core:media:syncReleaseLibJars
+> Task :core:render:extractReleaseAnnotations
+> Task :core:render:mergeReleaseConsumerProguardFiles
+> Task :core:render:mergeReleaseJavaResource
+> Task :core:media:bundleReleaseLocalLintAar
+> Task :core:render:syncReleaseLibJars
+> Task :core:render:bundleReleaseLocalLintAar
+> Task :core:fonts:lintVitalAnalyzeRelease
+> Task :core:media:lintVitalAnalyzeRelease
+> Task :core:export:lintVitalAnalyzeRelease
+> Task :core:render:lintVitalAnalyzeRelease
+> Task :feature:editor:compileReleaseKotlin
+> Task :core:storage:lintVitalAnalyzeRelease
+> Task :core:ui:lintVitalAnalyzeRelease
+> Task :feature:carousel:lintVitalAnalyzeRelease
+> Task :feature:export:lintVitalAnalyzeRelease
+> Task :feature:home:lintVitalAnalyzeRelease
+> Task :feature:settings:lintVitalAnalyzeRelease
+> Task :feature:editor:compileReleaseJavaWithJavac NO-SOURCE
+> Task :feature:editor:mergeReleaseGeneratedProguardFiles
+> Task :core:export:generateReleaseLintVitalModel
+> Task :feature:editor:exportReleaseConsumerProguardFiles
+> Task :core:fonts:generateReleaseLintVitalModel
+> Task :feature:editor:bundleLibRuntimeToJarRelease
+> Task :feature:editor:bundleLibCompileToJarRelease
+> Task :feature:editor:compressReleaseJavaRes
+> Task :core:media:generateReleaseLintVitalModel
+> Task :feature:editor:createFullJarRelease
+> Task :feature:editor:generateReleaseLintModel
+> Task :feature:editor:mergeReleaseConsumerProguardFiles
+> Task :feature:editor:mergeReleaseJavaResource
+> Task :feature:editor:syncReleaseLibJars
+> Task :feature:editor:bundleReleaseLocalLintAar
+> Task :feature:songs:lintVitalAnalyzeRelease
+> Task :core:render:generateReleaseLintVitalModel
+> Task :core:storage:generateReleaseLintVitalModel
+> Task :core:ui:generateReleaseLintVitalModel
+> Task :feature:carousel:generateReleaseLintVitalModel
+> Task :feature:editor:generateReleaseLintVitalModel
+> Task :feature:export:generateReleaseLintVitalModel
+> Task :feature:home:generateReleaseLintVitalModel
+> Task :feature:settings:generateReleaseLintVitalModel
+> Task :feature:songs:generateReleaseLintVitalModel
+> Task :app:collectReleaseDependencies
+> Task :app:sdkReleaseDependencyData
+> Task :app:validateSigningRelease
+> Task :app:writeReleaseAppMetadata
+> Task :app:writeReleaseSigningConfigVersions
+> Task :core:export:bundleReleaseAar
+> Task :core:export:assembleRelease
+> Task :core:fonts:bundleReleaseAar
+> Task :core:fonts:assembleRelease
+> Task :core:media:bundleReleaseAar
+> Task :core:media:assembleRelease
+> Task :core:render:bundleReleaseAar
+> Task :core:render:assembleRelease
+> Task :core:storage:bundleReleaseAar
+> Task :core:storage:assembleRelease
+> Task :app:compileReleaseKotlin
+> Task :core:ui:bundleReleaseAar
+> Task :core:ui:assembleRelease
+> Task :feature:carousel:bundleReleaseAar
+> Task :feature:carousel:assembleRelease
+> Task :feature:editor:bundleReleaseAar
+> Task :feature:editor:assembleRelease
+> Task :feature:export:bundleReleaseAar
+> Task :feature:export:assembleRelease
+> Task :feature:home:stripReleaseDebugSymbols NO-SOURCE
+> Task :feature:home:copyReleaseJniLibsProjectAndLocalJars
+> Task :feature:home:bundleReleaseAar
+> Task :app:compileReleaseJavaWithJavac
+> Task :feature:home:mergeReleaseResources
+> Task :app:mergeReleaseGeneratedProguardFiles
+> Task :app:compressReleaseJavaRes
+> Task :app:mergeReleaseJavaResource
+> Task :app:expandReleaseArtProfileWildcards
+> Task :app:produceReleaseComposeMapping
+> Task :app:reportReleaseComposeMappingErrors
+> Task :app:generateReleaseLintVitalReportModel
+> Task :feature:home:verifyReleaseResources
+> Task :feature:home:assembleRelease
+> Task :feature:settings:stripReleaseDebugSymbols NO-SOURCE
+> Task :feature:settings:copyReleaseJniLibsProjectAndLocalJars
+> Task :feature:settings:bundleReleaseAar
+> Task :feature:settings:mergeReleaseResources
+> Task :feature:settings:verifyReleaseResources
+> Task :feature:settings:assembleRelease
+> Task :feature:songs:stripReleaseDebugSymbols NO-SOURCE
+> Task :feature:songs:copyReleaseJniLibsProjectAndLocalJars
+> Task :feature:songs:bundleReleaseAar
+> Task :feature:songs:mergeReleaseResources
+> Task :feature:songs:verifyReleaseResources
+> Task :feature:songs:assembleRelease
+> Task :feature:editor:lintVitalAnalyzeRelease
+> Task :app:minifyReleaseWithR8
+> Task :app:lintVitalAnalyzeRelease
+> Task :app:lintVitalReportRelease SKIPPED
+> Task :app:lintVitalRelease SKIPPED
+> Task :feature:editor:lintReportDebug
+> Task :feature:editor:lintDebug
+> Task :feature:editor:lint
+> Task :app:lintAnalyzeDebug
+> Task :app:lintReportDebug
+> Task :app:lintDebug
+> Task :app:lint
+> Task :app:mergeReleaseComposeMapping
+> Task :app:convertShrunkResourcesToBinaryRelease
+> Task :app:optimizeReleaseResources
+> Task :app:compileReleaseArtProfile
+> Task :app:packageRelease
+> Task :app:createReleaseApkListingFileRedirect
+> Task :app:assembleRelease
+gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/__run_2-1798816951682.json
+
+BUILD SUCCESSFUL in 10m 34s
+1147 actionable tasks: 1147 executed
+Consider enabling configuration cache to speed up this build: https://docs.gradle.org/9.9.3/userguide/configuration_cache_enabling.html
+package: com.insula.gramtools
+uses-permission: name='android.permission.RECORD_AUDIO'
+uses-permission: name='android.permission.READ_MEDIA_AUDIO'
+uses-permission: name='android.permission.READ_EXTERNAL_STORAGE' maxSdkVersion='32'
+uses-permission: name='android.permission.FOREGROUND_SERVICE'
+uses-permission: name='android.permission.FOREGROUND_SERVICE_DATA_SYNC'
+uses-permission: name='android.permission.FOREGROUND_SERVICE_MEDIA_PROCESSING'
+uses-permission: name='android.permission.POST_NOTIFICATIONS'
+uses-permission: name='android.permission.WAKE_LOCK'
+uses-permission: name='android.permission.INTERNET'
+permission: com.insula.gramtools.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION
+uses-permission: name='com.insula.gramtools.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION'
+Permission check passed
+APK size (release): 30128330 bytes
+Signed with GramTools' key (9860ef75c40fe6029196b9431a483452fad2d1aba5a991ee4e5c8d947e1d8f89)

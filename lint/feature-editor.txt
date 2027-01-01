@@ -1,0 +1,29 @@
+/home/runner/work/GramTools/GramTools/feature/editor/src/main/kotlin/com/insula/gramtools/feature/editor/CutoutScreen.kt:53: Hint: Prefer mutableIntStateOf instead of mutableStateOf [AutoboxingStateCreation from androidx.compose.runtime]
+    var taking by remember { mutableStateOf(0) }
+                             ~~~~~~~~~~~~~~
+/home/runner/work/GramTools/GramTools/feature/editor/src/main/kotlin/com/insula/gramtools/feature/editor/EditorScreen.kt:1746: Hint: Prefer mutableLongStateOf instead of mutableStateOf [AutoboxingStateCreation from androidx.compose.runtime]
+    var ms by remember { mutableStateOf(if (now > 0L) now else 10_000L) }
+                         ~~~~~~~~~~~~~~
+/home/runner/work/GramTools/GramTools/feature/editor/src/main/kotlin/com/insula/gramtools/feature/editor/ToolBar.kt:171: Hint: Prefer mutableIntStateOf instead of mutableStateOf [AutoboxingStateCreation from androidx.compose.runtime]
+    var from by remember { mutableStateOf(0) }
+                           ~~~~~~~~~~~~~~
+/home/runner/work/GramTools/GramTools/feature/editor/src/main/kotlin/com/insula/gramtools/feature/editor/ToolBar.kt:172: Hint: Prefer mutableIntStateOf instead of mutableStateOf [AutoboxingStateCreation from androidx.compose.runtime]
+    var to by remember { mutableStateOf(0) }
+                         ~~~~~~~~~~~~~~
+
+   Explanation for issues of type "AutoboxingStateCreation":
+   Calling mutableStateOf<T>() when T is either backed by a primitive type on
+   the JVM or is a value class results in a state implementation that requires
+   all state values to be boxed. This usually causes an additional allocation
+   for each state write, and adds some additional work to auto-unbox values
+   when reading the value of the state. Instead, prefer to use a specialized
+   primitive state implementation for Int, Long, Float, and Double when the
+   state does not need to track null values and does not override the default
+   SnapshotMutationPolicy. See mutableIntStateOf(), mutableLongStateOf(),
+   mutableFloatStateOf(), and mutableDoubleStateOf() for more information.
+
+   Vendor: Jetpack Compose
+   Identifier: androidx.compose.runtime
+   Feedback: https://issuetracker.google.com/issues/new?component=612128
+
+0 errors, 0 warnings, 4 hints
