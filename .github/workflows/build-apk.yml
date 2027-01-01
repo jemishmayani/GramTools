@@ -47,6 +47,16 @@ jobs:
           echo "Permission check passed" | tee -a build.log
           echo "APK size (release): $(stat -c %s app/build/outputs/apk/release/app-release.apk) bytes" | tee -a build.log
 
+      # With the private key. Without it nothing is published: a file signed with the public key
+      # couldn't go in over the ones people have.
+      - name: Sign with the private key
+        shell: bash
+        env:
+          SIGNING_KEY: ${{ secrets.SIGNING_KEY }}
+        run: |
+          set -o pipefail
+          bash tools/sign-release.sh app/build/outputs/apk/release/app-release.apk GramTools.apk 2>&1 | tee -a build.log
+
       # Only the release APK is kept, for 14 days: older builds piling up filled the free artifact
       # storage, which made every build fail at this step.
       # A version number that isn't released yet (release/version.txt) becomes a full release, which is
@@ -59,13 +69,13 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          bash tools/publish-build.sh app/build/outputs/apk/release/app-release.apk
+          bash tools/publish-build.sh GramTools.apk
 
       - uses: actions/upload-artifact@v5
         continue-on-error: true
         with:
           name: GramTools-release-apk
-          path: app/build/outputs/apk/release/app-release.apk
+          path: GramTools.apk
           retention-days: 14
 
       # Publishes the build log to the ci-log branch so it can be reviewed in chat.

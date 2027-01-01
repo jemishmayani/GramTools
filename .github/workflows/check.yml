@@ -46,9 +46,19 @@ jobs:
           # What the download is made of.
           unzip -v app/build/outputs/apk/release/app-release.apk | awk '$3 ~ /^[0-9]+$/ { n = split($8, p, "/"); k = n > 1 ? p[1] "/" p[2] : p[1]; if (p[1] == "res") k = "res"; s[k] += $3 } END { for (k in s) print s[k], k }' | sort -rn | head -12
 
+      # So it goes in over the version on the phone, and the key is tried before the branch goes into main.
+      - name: Sign with the private key
+        shell: bash
+        env:
+          SIGNING_KEY: ${{ secrets.SIGNING_KEY }}
+        run: |
+          if [ -z "$SIGNING_KEY" ]; then echo "::warning::The SIGNING_KEY secret isn't there yet, so this build isn't signed with it"; exit 0; fi
+          bash tools/sign-release.sh app/build/outputs/apk/release/app-release.apk GramTools.apk
+
       - uses: actions/upload-artifact@v5
         continue-on-error: true
         with:
           name: GramTools-branch-apk
-          path: app/build/outputs/apk/release/app-release.apk
+          path: GramTools.apk
+          if-no-files-found: ignore
           retention-days: 5

@@ -9,6 +9,8 @@ captures/
 *.aab
 *.jks
 *.keystore
+*.p12
+*signing?key*.txt
 !app/debug.keystore
 phone-test/
 emulator.log

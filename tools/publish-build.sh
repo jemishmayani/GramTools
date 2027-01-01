@@ -14,7 +14,7 @@ version=$(tr -d '[:space:]' < release/version.txt)
 sha=$(git rev-parse HEAD)
 n=$(git rev-list --count HEAD)
 work=$(mktemp -d)
-note="To go back to this build, download it and install it over the one you have. Make a backup in Settings first: designs saved in a newer build may not open in an older one, but they stay on the phone and open again in the newer one."
+note="To go back to this build, download it and install it over the one you have. Make a backup in Settings first: designs saved in a newer build may not open in an older one, but they stay on the phone and open again in the newer one. GramTools 1.0.0 and the builds before 1.0.1 are signed with an older key: the phone refuses them over a newer one."
 
 builds() { gh release list --limit 100 --json tagName --jq '.[].tagName' | grep -E '^build-[0-9]+$' | sort -t- -k2 -n || true; }
 

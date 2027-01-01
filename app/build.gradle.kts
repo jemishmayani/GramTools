@@ -30,9 +30,9 @@ android {
     }
 
     signingConfigs {
-        // A fixed, non-secret test key so every build installs over the previous one.
-        // Changing it would mean uninstalling first, which deletes the designs; the Play Store would need
-        // a private key of its own.
+        // The public test key. What's released is signed again with the private one, which only GitHub's
+        // secrets hold (tools/sign-release.sh). This one stays as it is: it's what 1.0.0 and older
+        // versions were signed with, and it has to vouch for the new key for phones to take it.
         getByName("debug") {
             storeFile = file("debug.keystore")
             storePassword = "android"

@@ -14,4 +14,10 @@ The workflow tests and builds the app, then publishes "GramTools 1.1.0" with the
 
 Use a bigger last number for fixes (1.0.1), the middle one for new features (1.1.0), and the first for a big change (2.0.0).
 
-Every build is signed with the same key (`app/debug.keystore`), which is what lets a new version go in over the old one. Keep it.
+## Signing
+
+Every build on the releases page is signed with GramTools' private key. Phones only take an update that has it. The key isn't in this repository: it's the secret `SIGNING_KEY` (Settings > Secrets and variables > Actions), and the whole text of the key file is its value. Keep a copy of that file somewhere safe and private. If it's lost, the app can't be updated any more, and whoever has it can make updates that phones accept.
+
+The key's fingerprint (SHA-256), which `apksigner verify --print-certs` shows for a real GramTools on Android 9 and later, is in `release/signing-key.sha256`.
+
+Versions up to 1.0.0 were signed with `app/debug.keystore`, which is public. That file has to stay: it vouches for the new key, which is how the app goes in over an older version without losing the designs. Once 1.0.1 is on a phone with Android 9 or later, the phone refuses anything signed with the old key. Android 8 can't change keys, so there the old one still counts.
