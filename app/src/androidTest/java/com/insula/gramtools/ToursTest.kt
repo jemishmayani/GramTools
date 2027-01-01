@@ -1116,6 +1116,8 @@ class ToursTest {
             expect("Brightness")
             back()
             editor("Adjust")
+            // A slow phone takes a moment to say that it has gone.
+            Thread.sleep(1_500)
             if (find("Brightness", 500L) != null) note("Back didn't close Adjust")
             show("back-panel")
             tool("Crop")
