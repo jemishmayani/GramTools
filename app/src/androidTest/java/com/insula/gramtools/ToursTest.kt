@@ -267,6 +267,11 @@ class ToursTest {
             tap("Carousel")
             Thread.sleep(3_000)
             picture("shared-carousel")
+            // Back asks before the picked ones go.
+            back()
+            expect("Leave without making the carousel?")
+            picture("shared-leaving")
+            tap("Stay")
             scrollDown()
             picture("shared-carousel-scrolled")
         }

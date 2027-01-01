@@ -278,6 +278,21 @@ fun CarouselMakerScreen(
         } }
     }
 
+    // Photos in their order, filters, a song and its part: a Back by accident asks before they go.
+    var leaving by rememberSaveable { mutableStateOf(false) }
+    val chosen = picked.isNotEmpty() && !created
+    fun leave() {
+        if (chosen) leaving = true else onBack()
+    }
+    androidx.activity.compose.BackHandler(enabled = chosen) { leaving = true }
+    if (leaving) androidx.compose.material3.AlertDialog(
+        onDismissRequest = { leaving = false },
+        title = { Text(if (mode == CarouselMakerMode.REEL) "Leave without making the Reel?" else "Leave without making the carousel?") },
+        text = { Text("What you picked here isn\u2019t kept.") },
+        confirmButton = { androidx.compose.material3.TextButton(onClick = { leaving = false; onBack() }) { Text("Leave") } },
+        dismissButton = { androidx.compose.material3.TextButton(onClick = { leaving = false }) { Text("Stay") } },
+    )
+
     Scaffold(
         // What it will make, and the button that makes it: always in reach, however long the choices are.
         bottomBar = {
@@ -295,7 +310,7 @@ fun CarouselMakerScreen(
         },
         topBar = {
             Column {
-                TopAppBar(title = { Text(mode.title) }, navigationIcon = { com.insula.gramtools.core.ui.PopIconButton(UiR.drawable.gt_arrow_back, "Back", onBack) })
+                TopAppBar(title = { Text(mode.title) }, navigationIcon = { com.insula.gramtools.core.ui.PopIconButton(UiR.drawable.gt_arrow_back, "Back", ::leave) })
                 com.insula.gramtools.core.ui.WorkBanner(work)
             }
         },
