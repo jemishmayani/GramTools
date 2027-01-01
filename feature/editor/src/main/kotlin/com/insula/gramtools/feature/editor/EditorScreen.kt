@@ -1035,7 +1035,7 @@ private fun ReadyContent(
                                 TemplateChoice(t.id, t.name, t.slideCount) { branded(t.build()) to null }
                             }
                         }
-                        val previewRenderer = remember { com.insula.gramtools.core.render.DocumentRenderer().apply { this.fonts = vm.typefaces } }
+                        val previewRenderer = remember { com.insula.gramtools.core.render.DocumentRenderer().apply { this.fonts = vm.typefaces; faintSamples = false } }
                         TemplateSlidePicker(
                             choices = choices,
                             draw = { design, i ->

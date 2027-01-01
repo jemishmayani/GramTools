@@ -170,7 +170,7 @@ class HomeViewModel(
         val missing = BuiltInTemplates.all.filter { (it.id to brand) !in builtInThumbs }
         missing.chunked(BUILT_IN_BATCH).forEach { batch ->
             val drawn = withContext(Dispatchers.Default) {
-                val renderer = com.insula.gramtools.core.render.DocumentRenderer().apply { fonts = typefaces }
+                val renderer = com.insula.gramtools.core.render.DocumentRenderer().apply { fonts = typefaces; faintSamples = false }
                 batch.associate { t ->
                     t.id to runCatching { Thumbnails.render(prepared(t, brand), renderer = renderer).asImageBitmap() }.getOrNull()
                 }

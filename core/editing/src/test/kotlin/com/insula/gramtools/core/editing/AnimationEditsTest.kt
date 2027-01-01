@@ -101,7 +101,7 @@ class AnimatedTemplatesTest {
     @Test
     fun animatedTemplatesArriveAndPlay() {
         val animated = BuiltInTemplates.all.filter { it.category == BuiltInTemplates.ANIMATED }
-        assertEquals(6, animated.size)
+        assertEquals(8, animated.size)
         for (t in animated) {
             val p = t.build()
             assertTrue(p.timeline.durationMs >= AnimationEdits.MIN_LENGTH_MS, "${t.name} has a length")

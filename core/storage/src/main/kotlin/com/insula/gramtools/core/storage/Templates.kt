@@ -9,7 +9,7 @@ import kotlinx.serialization.Serializable
 import java.io.File
 
 /** Template categories offered when saving and browsing. */
-val TemplateCategories = listOf("Reel", "Animated", "Announcement", "Quote", "Tips", "Product", "Event", "Before/after", "Personal", "Other")
+val TemplateCategories = listOf("Reel", "Animated", "Announcement", "Quote", "Tips", "Health", "Product", "Event", "Before/after", "Personal", "Other")
 
 /** What the browser shows about a template (the design itself is loaded only when used). */
 @Serializable

@@ -140,8 +140,27 @@ class DocumentRenderer {
      */
     var showPlaceholders: Boolean = true
 
+    /** Whether sample words are faint. Off in template previews, which show the design as it will look. */
+    var faintSamples: Boolean = true
+
+    /** An empty photo spot's color and its symbol's: soft tints of the design's own colors, else greys. */
+    private fun spotColors(): Pair<Int, Int> {
+        val palette = project?.palette.orEmpty()
+        val back = palette[com.insula.gramtools.core.model.ColorRole.BACKGROUND]?.argb
+        val accent = palette[com.insula.gramtools.core.model.ColorRole.ACCENT]?.argb
+        val primary = palette[com.insula.gramtools.core.model.ColorRole.PRIMARY]?.argb
+        if (back == null || accent == null || primary == null) return PLACEHOLDER to PLACEHOLDER_SYMBOL
+        val spot = mixed(mixed(back, accent, 0.5f), primary, 0.14f)
+        return spot to mixed(spot, primary, 0.5f)
+    }
+
+    private fun mixed(a: Int, b: Int, k: Float): Int {
+        fun part(shift: Int) = ((a shr shift and 255) + ((b shr shift and 255) - (a shr shift and 255)) * k).roundToInt().coerceIn(0, 255)
+        return (255 shl 24) or (part(16) shl 16) or (part(8) shl 8) or part(0)
+    }
+
     /** A simple photo symbol (frame, mountains and sun) in the middle of an empty photo spot. */
-    private fun drawPhotoSymbol(canvas: Canvas, w: Float, h: Float, opacity: Float) {
+    private fun drawPhotoSymbol(canvas: Canvas, w: Float, h: Float, opacity: Float, color: Int) {
         val size = minOf(w, h) * 0.28f
         if (size < 4f) return
         val cx = w / 2f
@@ -149,7 +168,7 @@ class DocumentRenderer {
         val half = size / 2f
         paint.reset()
         paint.isAntiAlias = true
-        paint.color = PLACEHOLDER_SYMBOL
+        paint.color = color
         paint.alpha = (opacity * 255).roundToInt()
         paint.style = Paint.Style.STROKE
         paint.strokeWidth = size * 0.07f
@@ -169,14 +188,14 @@ class DocumentRenderer {
     }
 
     /** An empty video spot's mark: a play button. */
-    private fun drawPlaySymbol(canvas: Canvas, w: Float, h: Float, opacity: Float) {
+    private fun drawPlaySymbol(canvas: Canvas, w: Float, h: Float, opacity: Float, color: Int) {
         val size = minOf(w, h) * 0.28f
         if (size < 4f) return
         val cx = w / 2f
         val cy = h / 2f
         paint.reset()
         paint.isAntiAlias = true
-        paint.color = PLACEHOLDER_SYMBOL
+        paint.color = color
         paint.alpha = (opacity * 255).roundToInt()
         paint.style = Paint.Style.STROKE
         paint.strokeWidth = size * 0.07f
@@ -443,7 +462,7 @@ class DocumentRenderer {
      */
     private fun drawText(canvas: Canvas, node: TextNode, opacityIn: Float, scale: Float) {
         // Placeholder text (sample words in a template) shows faintly until it's replaced.
-        val opacity = if (node.placeholder && showPlaceholders) opacityIn * PLACEHOLDER_TEXT_ALPHA else opacityIn
+        val opacity = if (node.placeholder && showPlaceholders && faintSamples) opacityIn * PLACEHOLDER_TEXT_ALPHA else opacityIn
         val style = node.style
         val typeface = fonts?.typeface(style.font) ?: Typeface.DEFAULT
         val fixedBox = style.background?.takeIf { it.keepSize && style.curve == 0f }
@@ -834,13 +853,14 @@ class DocumentRenderer {
             }
         }
         if (bitmap == null) {
+            val (spot, symbol) = if (node.placeholder && asset == null) spotColors() else PLACEHOLDER to PLACEHOLDER_SYMBOL
             paint.reset()
-            paint.color = PLACEHOLDER
+            paint.color = spot
             paint.alpha = (opacity * 255).roundToInt()
             paint.isAntiAlias = true
             if (simple != null) drawSimpleShape(canvas, node.mask, simple, shapeBox, paint) else canvas.drawRect(0f, 0f, w, h, paint)
             if (node.placeholder && asset == null && showPlaceholders) {
-                if (clip != null) drawPlaySymbol(canvas, w, h, opacity) else drawPhotoSymbol(canvas, w, h, opacity)
+                if (clip != null) drawPlaySymbol(canvas, w, h, opacity, symbol) else drawPhotoSymbol(canvas, w, h, opacity, symbol)
             }
         } else {
             if (node.flipX || node.flipY) canvas.scale(if (node.flipX) -1f else 1f, if (node.flipY) -1f else 1f, w / 2f, h / 2f)
@@ -1421,7 +1441,7 @@ class DocumentRenderer {
         /** The photo symbol on an empty photo spot. */
         const val PLACEHOLDER_SYMBOL = 0xFF9A9AA5.toInt()
         /** How strongly sample (placeholder) text shows. */
-        const val PLACEHOLDER_TEXT_ALPHA = 0.45f
+        const val PLACEHOLDER_TEXT_ALPHA = 0.7f
         const val BLUR_COPIES = 6
         const val EFFECT_CACHE_KB = 24 * 1024
         /** Longest side of a shadow silhouette, in pixels. */

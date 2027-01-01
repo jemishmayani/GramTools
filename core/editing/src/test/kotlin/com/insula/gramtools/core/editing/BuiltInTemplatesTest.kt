@@ -23,9 +23,11 @@ class BuiltInTemplatesTest {
 
     @Test
     fun theLibraryHasPostsCarouselsAndStories() {
-        assertEquals(12, all.count { it.kind == ProjectKind.POST })
-        assertEquals(10, all.count { it.kind == ProjectKind.CAROUSEL })
-        assertEquals(14, all.count { it.kind == ProjectKind.STORY }) // 8 stills + 6 in motion
+        assertEquals(20, all.count { it.kind == ProjectKind.POST })
+        assertEquals(14, all.count { it.kind == ProjectKind.CAROUSEL })
+        assertEquals(20, all.count { it.kind == ProjectKind.STORY }) // 12 stills + 8 in motion
+        assertEquals(6, all.count { it.kind == ProjectKind.REEL })
+        assertTrue(all.count { it.category == BuiltInTemplates.HEALTH } >= 6)
         assertEquals(all.size, all.map { it.id }.toSet().size, "ids are unique")
         assertTrue(all.all { BuiltInTemplates.isBuiltIn(it.id) })
         assertTrue(all.any { it.kind == ProjectKind.POST && it.height == 1080 } && all.any { it.kind == ProjectKind.POST && it.height == 1350 })
@@ -88,6 +90,31 @@ class BuiltInTemplatesTest {
             }
         }
         assertTrue(problems.isEmpty(), "Hard to read: $problems")
+    }
+
+    /** Instagram draws its own buttons over the edges of a story or Reel: no template puts words there. */
+    @Test
+    fun storiesAndReelsKeepTheirWordsClearOfInstagramsOwnButtons() {
+        val problems = all.filter { it.kind == ProjectKind.STORY || it.kind == ProjectKind.REEL }.flatMap { t ->
+            val p = t.build()
+            val reel = t.kind == ProjectKind.REEL
+            flat(p.layers).filterIsInstance<TextNode>().filter { it.transform.rotation.value == 0f }.filter { n ->
+                val top = n.transform.position.value.y - n.size.height / 2f
+                // The last line's top, as heights here are only estimates (the app measures the real ones).
+                val lastLine = top + n.style.size
+                top < 250f || lastLine > 1920f - (if (reel) 400f else 250f) || (reel && n.transform.position.value.x + n.size.width / 2f > 960f && n.style.background == null)
+            }.map { "${t.id} \"${it.text.take(18)}\"" }
+        }
+        assertTrue(problems.isEmpty(), "Covered by Instagram: $problems")
+    }
+
+    /** Sample words say different things on each slide, so a template reads as a finished design. */
+    @Test
+    fun carouselSlidesDontRepeatTheSameSampleText() {
+        all.filter { it.kind == ProjectKind.CAROUSEL }.forEach { t ->
+            val long = flat(t.build().layers).filterIsInstance<TextNode>().filter { it.placeholder && it.text.length > 12 }.map { it.text }
+            assertEquals(long.size, long.toSet().size, "${t.id} repeats: ${long.groupBy { it }.filter { it.value.size > 1 }.keys}")
+        }
     }
 
     @Test
